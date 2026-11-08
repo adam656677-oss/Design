@@ -1,0 +1,144 @@
+// Vendor catalog package: format, validation, configuration, pricing, revision tracking.
+// Dimensions are inches. Prices are integer cents (avoids floating-point money errors).
+export const CATALOG_FORMAT = "designapp-catalog";
+export const CATALOG_FORMAT_VERSION = 1;
+export const PRODUCT_TYPES = ["base", "wall", "tall", "corner", "vanity", "filler", "panel", "molding", "accessory"];
+export const PRODUCT_STATUS = ["active", "discontinued"];
+
+const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+const isDate = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+const near = (a, b) => Math.abs(a - b) < 1e-9;
+
+// Dimension spec: { values: [..] } or { min, max, step }
+export function dimensionAllowed(spec, v) {
+  if (!Number.isFinite(v)) return false;
+  if (Array.isArray(spec.values)) return spec.values.some((x) => near(x, v));
+  if (v < spec.min - 1e-9 || v > spec.max + 1e-9) return false;
+  const k = (v - spec.min) / spec.step;
+  return near(k, Math.round(k));
+}
+
+function validateDimSpec(spec, tag, problems) {
+  if (!isObj(spec)) return problems.push(`${tag}: dimension spec missing`);
+  if (Array.isArray(spec.values)) {
+    if (!spec.values.length || !spec.values.every((x) => Number.isFinite(x) && x > 0)) problems.push(`${tag}: values must be positive numbers`);
+  } else if (!(Number.isFinite(spec.min) && Number.isFinite(spec.max) && Number.isFinite(spec.step) && spec.min > 0 && spec.max >= spec.min && spec.step > 0)) {
+    problems.push(`${tag}: needs values[] or valid min/max/step`);
+  }
+}
+
+export function validateCatalog(cat) {
+  const p = [];
+  if (!isObj(cat)) return ["catalog must be an object"];
+  if (cat.format !== CATALOG_FORMAT) p.push(`format must be "${CATALOG_FORMAT}"`);
+  if (cat.formatVersion !== CATALOG_FORMAT_VERSION) p.push(`unsupported formatVersion ${cat.formatVersion}`);
+  if (!isObj(cat.vendor) || !cat.vendor.id || !cat.vendor.name) p.push("vendor.id and vendor.name are required");
+  if (!cat.collection) p.push("collection is required");
+  if (!cat.revision) p.push("revision is required");
+  if (!isDate(cat.effective)) p.push("effective must be YYYY-MM-DD");
+  if (!cat.currency) p.push("currency is required");
+  if (!isObj(cat.options)) p.push("options (option groups) are required");
+  if (!Array.isArray(cat.products) || !cat.products.length) { p.push("products[] is required"); return p; }
+
+  const seen = new Set();
+  for (const prod of cat.products) {
+    const tag = `product ${prod?.sku ?? "?"}`;
+    if (!isObj(prod)) { p.push("product must be an object"); continue; }
+    if (!prod.sku) p.push(`${tag}: sku required`);
+    else if (seen.has(prod.sku)) p.push(`${tag}: duplicate sku`);
+    seen.add(prod.sku);
+    if (!prod.name) p.push(`${tag}: name required`);
+    if (!PRODUCT_TYPES.includes(prod.type)) p.push(`${tag}: unknown type "${prod.type}"`);
+    if (!PRODUCT_STATUS.includes(prod.status)) p.push(`${tag}: status must be active or discontinued`);
+    for (const d of ["width", "height", "depth"]) validateDimSpec(prod.dims?.[d], `${tag}: ${d}`, p);
+
+    const opts = prod.options ?? {};
+    for (const [group, vals] of Object.entries(opts)) {
+      if (!isObj(cat.options) || !isObj(cat.options[group])) { p.push(`${tag}: unknown option group "${group}"`); continue; }
+      if (!Array.isArray(vals) || !vals.length) p.push(`${tag}: option "${group}" needs at least one value`);
+      else for (const v of vals) if (!(v in cat.options[group])) p.push(`${tag}: option "${group}" references unknown value "${v}"`);
+    }
+    const pr = prod.price;
+    if (!isObj(pr)) p.push(`${tag}: price is required`);
+    else {
+      if (!Number.isInteger(pr.baseCents) || pr.baseCents < 0) p.push(`${tag}: price.baseCents must be a non-negative integer`);
+      if (pr.perInchCents !== undefined && (!Number.isInteger(pr.perInchCents) || !Number.isFinite(pr.baseWidth))) p.push(`${tag}: perInchCents needs integer value and baseWidth`);
+      for (const [k, v] of Object.entries(pr.optionCents ?? {})) {
+        const [g, val] = k.split(":");
+        if (!(g in opts) || !opts[g].includes(val)) p.push(`${tag}: price option "${k}" is not an offered option`);
+        if (!Number.isInteger(v)) p.push(`${tag}: price option "${k}" must be integer cents`);
+      }
+    }
+    for (const [i, r] of (prod.rules ?? []).entries()) {
+      if (!isObj(r.when) || !isObj(r.restrict)) { p.push(`${tag}: rule ${i} needs when{} and restrict{}`); continue; }
+      for (const [g, v] of Object.entries(r.when)) if (!(g in opts) || !opts[g].includes(v)) p.push(`${tag}: rule ${i} "when" ${g}=${v} is not offered`);
+      for (const [g, vs] of Object.entries(r.restrict)) if (!(g in opts) || !Array.isArray(vs) || vs.some((v) => !opts[g].includes(v))) p.push(`${tag}: rule ${i} "restrict" ${g} invalid`);
+    }
+  }
+  return p;
+}
+
+export function importCatalog(text) {
+  let cat;
+  try { cat = JSON.parse(text); } catch (e) { throw new Error(`Catalog is not valid JSON: ${e.message}`); }
+  if (isObj(cat) && cat.formatVersion > CATALOG_FORMAT_VERSION) throw new Error(`Catalog format v${cat.formatVersion} is newer than supported v${CATALOG_FORMAT_VERSION}`);
+  const problems = validateCatalog(cat);
+  if (problems.length) throw new Error(`Invalid catalog:\n- ${problems.join("\n- ")}`);
+  return cat;
+}
+
+export const findProduct = (cat, sku) => cat.products.find((x) => x.sku === sku);
+
+// selection: { width, height, depth, options: { group: value } }
+export function configureProduct(cat, sku, selection) {
+  const prod = findProduct(cat, sku);
+  if (!prod) return { valid: false, problems: [`unknown sku ${sku}`], warnings: [] };
+  const problems = [], warnings = [];
+  for (const d of ["width", "height", "depth"]) if (!dimensionAllowed(prod.dims[d], selection[d])) problems.push(`${d} ${selection[d]} is not offered for ${sku}`);
+  const sel = selection.options ?? {};
+  for (const [g, vals] of Object.entries(prod.options ?? {})) {
+    if (sel[g] === undefined) problems.push(`option "${g}" must be chosen`);
+    else if (!vals.includes(sel[g])) problems.push(`${g} "${sel[g]}" is not offered for ${sku}`);
+  }
+  for (const g of Object.keys(sel)) if (!(g in (prod.options ?? {}))) problems.push(`option group "${g}" does not apply to ${sku}`);
+  for (const r of prod.rules ?? []) {
+    if (!Object.entries(r.when).every(([g, v]) => sel[g] === v)) continue;
+    for (const [g, allowed] of Object.entries(r.restrict)) if (sel[g] !== undefined && !allowed.includes(sel[g]))
+      problems.push(r.message ?? `${g} "${sel[g]}" is not allowed with ${Object.entries(r.when).map(([a, b]) => `${a} ${b}`).join(", ")}`);
+  }
+  if (prod.status === "discontinued") warnings.push(`${sku} is discontinued`);
+  if (problems.length) return { valid: false, problems, warnings };
+
+  const pr = prod.price;
+  let cents = pr.baseCents;
+  if (pr.perInchCents) cents += Math.round((selection.width - pr.baseWidth) * pr.perInchCents);
+  for (const [g, v] of Object.entries(sel)) cents += pr.optionCents?.[`${g}:${v}`] ?? 0;
+  return { valid: true, problems: [], warnings, priceCents: cents,
+    snapshot: { vendor: cat.vendor.id, collection: cat.collection, revision: cat.revision, pricedOn: cat.effective, currency: cat.currency,
+      sku, name: prod.name, width: selection.width, height: selection.height, depth: selection.depth, options: { ...sel }, priceCents: cents } };
+}
+
+// Compare two catalog revisions: what changed for a project's decision-making.
+export function diffCatalogs(oldCat, newCat) {
+  const o = new Map(oldCat.products.map((x) => [x.sku, x])), n = new Map(newCat.products.map((x) => [x.sku, x]));
+  const out = { added: [], removed: [], priceChanged: [], statusChanged: [], optionsRemoved: [] };
+  for (const [sku, np] of n) {
+    const op = o.get(sku);
+    if (!op) { out.added.push(sku); continue; }
+    if (JSON.stringify(op.price) !== JSON.stringify(np.price)) out.priceChanged.push(sku);
+    if (op.status !== np.status) out.statusChanged.push({ sku, from: op.status, to: np.status });
+    for (const [g, vals] of Object.entries(op.options ?? {})) for (const v of vals) if (!(np.options?.[g] ?? []).includes(v)) out.optionsRemoved.push({ sku, group: g, value: v });
+  }
+  for (const sku of o.keys()) if (!n.has(sku)) out.removed.push(sku);
+  return out;
+}
+
+// Re-check a saved project item against a newer catalog without silently changing it.
+export function checkSnapshot(snapshot, cat) {
+  if (!findProduct(cat, snapshot.sku)) return { status: "removed", oldCents: snapshot.priceCents };
+  const r = configureProduct(cat, snapshot.sku, { width: snapshot.width, height: snapshot.height, depth: snapshot.depth, options: snapshot.options });
+  if (!r.valid) return { status: "invalid", problems: r.problems, oldCents: snapshot.priceCents };
+  if (r.warnings.length) return { status: "discontinued", oldCents: snapshot.priceCents, newCents: r.priceCents };
+  if (r.priceCents !== snapshot.priceCents) return { status: "priceChanged", oldCents: snapshot.priceCents, newCents: r.priceCents };
+  return { status: "ok", oldCents: snapshot.priceCents, newCents: r.priceCents };
+}
