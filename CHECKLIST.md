@@ -1,22 +1,22 @@
 # Checklist
 
-[x] done  [ ] not started
+[x] done  [~] partly done  [ ] not started
 
 ## Phase 0 - Foundation
 - [ ] Confirm vendor targets; v1 = shop drawings/cut lists or design + quotes
-- [ ] Repo, TypeScript config, lint, CI
+- [ ] TypeScript config, lint, CI
 - [ ] Electron shell launches on Windows with React UI
 - [ ] Three.js viewport renders a test scene
+- [x] Repo created
 - [x] Versioned project file format with migrations
-- [x] Automated test harness
+- [x] Automated test harness (node --test)
 
 ## Phase 1 - Editor core
-- [x] Core data model
-- [x] Command system with undo/redo
+- [x] Core data model, commands with undo/redo
 - [x] Snapping, alignment, typed-dimension math (click-select needs viewport)
 - [x] Units: feet/inches and metric
 - [x] Save/reopen without data loss (autosave timer not built)
-- [x] Wall corner joins (two-wall mitres)
+- [x] Two-wall mitre corner joins
 - [ ] T-junction and 3+ wall joins
 
 ## Phase 2 - Plan and 3D views
@@ -28,20 +28,29 @@
 - [ ] Dimensioned plan PDF export
 
 ## Phase 3 - Reference images
-- [ ] Image reference layers
-- [x] Two-point scale calibration (math only)
-- [ ] Trace tools, perspective photo match, multi-photo
+- [~] Two-point scale calibration (math only)
+- [ ] Image reference layers, trace tools, perspective photo match, multi-photo
 - [ ] Unverified-dimension flags
 
 ## Phase 4 - Vendor catalogs
-- [ ] Package schema, importer, authoring tool, browser
-- [ ] Compatibility rules, revision tracking, update flow
-- [ ] Sample catalog; vendor data feasibility
+- [x] Package schema, importer/validator
+- [x] Compatibility rules
+- [x] Revision tracking, snapshots, update diff
+- [x] Sample catalog (invented test data)
+- [ ] Catalog authoring tool and browser (need UI)
+- [ ] Vendor data feasibility (research/legal)
 
 ## Phase 5 - Cabinets
-- [ ] Cabinet types, snapping, fillers, countertops
-- [ ] Manufacturer vs custom mode
-- [ ] Elevations, schedules, quotes
+- [x] Cabinet runs: placement, collisions, openings, resize, move, pack
+- [x] Gap analysis, filler logic, best-fit suggestions
+- [x] BOM and quote in integer cents
+- [~] Inside-corner conflicts between two runs (first cut)
+- [~] Countertops: segments, overhangs, seams, cutouts, pricing (first cut)
+- [ ] Backsplash geometry, L-shaped tops at corners, door swing clearance
+- [ ] Moldings, toe kicks, end panels
+- [ ] Link runs to walls/rooms automatically
+- [ ] Elevations and schedules
+- [ ] Custom cabinet construction (parts, cut lists)
 
 ## Phase 6 - Furniture
 - [ ] Part-based assemblies, templates, shape editing
