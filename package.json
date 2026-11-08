@@ -1,0 +1,1 @@
+{"name":"designapp","version":"0.5.0","type":"module","scripts":{"test":"node --test test/"}}
