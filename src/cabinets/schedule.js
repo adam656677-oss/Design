@@ -1,0 +1,50 @@
+
+// Cabinet and opening schedules with CSV output. Money in integer cents.
+import { fmtIn } from './elevation.js';
+const PREFIX = { base: 'B', wall: 'W', tall: 'T', corner: 'C', vanity: 'V', filler: 'F', panel: 'P' };
+const csvCell = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export const toCsv = (rows, columns) => [columns.join(','), ...rows.map((r) => columns.map((c) => csvCell(r[c])).join(','))].join('\n');
+
+export function cabinetSchedule(runs) {
+  const map = new Map();
+  for (const run of runs) for (const it of run.items) {
+    const w = it.width, h = it.top - it.bottom, d = it.depth;
+    const kind = it.bottom > 0 ? 'wall' : it.type;
+    const key = JSON.stringify([kind, it.sku, w, h, d, it.snapshot?.options ?? null]);
+    const row = map.get(key) ?? { kind, sku: it.sku ?? '', name: it.snapshot?.name ?? '', width: w, height: h, depth: d,
+      size: `${fmtIn(w)} x ${fmtIn(h)} x ${fmtIn(d)}`, qty: 0, unitCents: it.priceCents ?? 0, totalCents: 0, locations: [] };
+    row.qty += 1; row.totalCents += it.priceCents ?? 0; row.locations.push(`${run.id}:${it.id}`);
+    map.set(key, row);
+  }
+  const rows = [...map.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.sku.localeCompare(b.sku) || a.width - b.width);
+  const counters = {};
+  for (const r of rows) {
+    const p = PREFIX[r.kind] ?? (r.kind[0] ?? 'X').toUpperCase();
+    counters[p] = (counters[p] ?? 0) + 1;
+    r.mark = `${p}${counters[p]}`;
+    r.locations = r.locations.join(' ');
+  }
+  return { rows, totalQty: rows.reduce((s, r) => s + r.qty, 0), totalCents: rows.reduce((s, r) => s + r.totalCents, 0) };
+}
+export const CABINET_COLUMNS = ['mark', 'sku', 'name', 'size', 'qty', 'unitCents', 'totalCents', 'locations'];
+
+// openings: array or object of { id, wallId, kind, width, height, sill, offset } in feet (as in openings.js).
+export function openingSchedule(openings) {
+  const list = Array.isArray(openings) ? openings : Object.values(openings);
+  const map = new Map();
+  for (const o of list) {
+    const key = JSON.stringify([o.kind, o.width, o.height, o.sill]);
+    const row = map.get(key) ?? { kind: o.kind, widthIn: o.width * 12, heightIn: o.height * 12, sillIn: o.sill * 12,
+      size: `${fmtIn(o.width * 12)} x ${fmtIn(o.height * 12)}`, sill: fmtIn(o.sill * 12), qty: 0, walls: new Set() };
+    row.qty += 1; row.walls.add(o.wallId ?? '');
+    map.set(key, row);
+  }
+  const rows = [...map.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.widthIn - b.widthIn);
+  const n = {};
+  for (const r of rows) {
+    const p = r.kind === 'door' ? 'D' : r.kind === 'window' ? 'W' : (r.kind[0] ?? 'X').toUpperCase();
+    n[p] = (n[p] ?? 0) + 1; r.mark = `${p}${n[p]}`; r.walls = [...r.walls].filter(Boolean).sort().join(' ');
+  }
+  return { rows, totalQty: rows.reduce((s, r) => s + r.qty, 0) };
+}
+export const OPENING_COLUMNS = ['mark', 'kind', 'size', 'sill', 'qty', 'walls'];

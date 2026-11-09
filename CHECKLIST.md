@@ -46,10 +46,12 @@
 - [x] BOM and quote in integer cents
 - [~] Inside-corner conflicts between two runs (first cut)
 - [~] Countertops: segments, overhangs, seams, cutouts, pricing (first cut)
-- [ ] Backsplash geometry, L-shaped tops at corners, door swing clearance
+- [~] L-shaped tops at inside corners (src/cabinets/lcounter.js): outline, miter/butt seams, area, edges, pricing; no cutouts, radiused corners or outside corners; not wired into buildCountertops
+- [~] Backsplash geometry (src/cabinets/backsplash.js): short/full zones with window and outlet holes, tile count; not wired to countertops or L-tops; defaults are assumptions
+- [~] Door swing clearance (src/cabinets/swing.js): 90 degree swings vs same run, perpendicular run and facing run, aisle check; door layouts inferred unless supplied; no appliances or pulls
 - [~] Moldings, toe kicks, end panels: straight-run lengths and parts only (src/cabinets/trim.js); no corner miters, no pricing; defaults are assumptions
 - [~] Link runs to walls/rooms (src/cabinets/link.js): runs, openings and corner flags built from a room; nearest-run lookup; run-to-trim conversion; straight walls only; placeCabinet in run.js still takes openings by hand; tested on a sample rectangular room and one T-junction piece count
-- [ ] Elevations and schedules
+- [~] Elevations and schedules (src/cabinets/elevation.js, schedule.js): run elevation data and SVG, cabinet and opening schedules with CSV; layout drawing only, no title block or line weights; built against assumed run data shapes
 - [~] Custom cabinet construction: frameless and face-frame both build parts, cut list, hardware and cost (src/cabinets/custom.js, faceframe.js); hardwood priced by board foot; joinery detail, mullions and false fronts missing; assumed defaults unverified against real shops
 
 ## Phase 6 - Furniture
