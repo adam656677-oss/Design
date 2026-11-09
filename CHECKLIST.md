@@ -17,7 +17,7 @@
 - [x] Units: feet/inches and metric
 - [x] Save/reopen without data loss (autosave timer not built)
 - [x] Two-wall mitre corner joins
-- [ ] T-junction and 3+ wall joins
+- [~] T-junction and 3+ wall joins: solver and tests exist (src/core/junctions.js); not yet used by joins.js, rooms or any viewport output; not checked against real project wall data
 
 ## Phase 2 - Plan and 3D views
 - [x] Room detection from wall loops (islands, gap welding)
