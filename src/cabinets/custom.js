@@ -1,8 +1,10 @@
 
+import { buildFaceFrame } from './faceframe.js';
+
 export const DEFAULTS = {
   thickness: 0.75, backThickness: 0.25, toeKick: 4.5, reveal: 0.0625,
   shelfClearance: 0.0625, shelfSetback: 1, minWidth: 9, stretcherWidth: 3,
-  maxDoorWidthWarn: 24, maxShelfSpanWarn: 36,
+  maxDoorWidthWarn: 24, maxShelfSpanWarn: 36, hardwoodWaste: 1.25, hardwoodRoughThickness: 1,
   sheet: { width: 48, length: 96 }, slideLengths: [9, 12, 15, 18, 21],
   sizes: { base: { height: 34.5, depth: 24 }, wall: { height: 30, depth: 12 }, tall: { height: 84, depth: 24 } },
 };
@@ -11,18 +13,23 @@ const part = (name, length, width, thickness, o = {}) => ({
   name, length: r16(length), width: r16(width), thickness, qty: 1,
   material: 'plywood', grain: 'length', banding: 0, ...o,
 });
+const hingesFor = (h) => (h <= 40 ? 2 : h <= 60 ? 3 : 4);
 
 export function buildCabinet(input, overrides = {}) {
   const s = { ...DEFAULTS, ...overrides };
   const type = input.type;
   if (!s.sizes[type]) throw new Error(`Unknown cabinet type: ${type}`);
-  if (input.construction === 'face-frame') throw new Error('Face-frame construction is not implemented');
+  const construction = input.construction ?? 'frameless';
+  if (!['frameless', 'face-frame'].includes(construction)) throw new Error(`Unknown construction: ${construction}`);
+  const faceFrame = construction === 'face-frame';
   const width = input.width;
   const height = input.height ?? s.sizes[type].height;
   const depth = input.depth ?? s.sizes[type].depth;
   const shelves = input.shelves ?? 0;
   const doors = input.doors ?? 0;
-  const drawers = input.drawerFronts ?? [];
+  if (faceFrame && input.drawerFronts) throw new Error('Face-frame cabinets take drawerOpenings, not drawerFronts');
+  if (!faceFrame && input.drawerOpenings) throw new Error('drawerOpenings applies to face-frame cabinets only');
+  const drawers = (faceFrame ? input.drawerOpenings : input.drawerFronts) ?? [];
   const t = s.thickness, bt = s.backThickness;
   if (!(width > 0) || !(height > 0) || !(depth > 0)) throw new Error('Dimensions must be positive');
   if (!Number.isInteger(shelves) || shelves < 0) throw new Error('Shelves must be a non-negative integer');
@@ -32,12 +39,12 @@ export function buildCabinet(input, overrides = {}) {
   const inner = width - 2 * t;
   const warnings = [];
   const parts = [];
-  parts.push(part('Side', height, depth, t, { qty: 2, banding: height }));
-  parts.push(part('Bottom', inner, depth - bt, t, { banding: inner }));
+  parts.push(part('Side', height, depth, t, { qty: 2, banding: faceFrame ? 0 : height }));
+  parts.push(part('Bottom', inner, depth - bt, t, { banding: faceFrame ? 0 : inner }));
   if (type === 'base') {
     parts.push(part('Front stretcher', inner, s.stretcherWidth, t));
     parts.push(part('Rear stretcher', inner, s.stretcherWidth, t));
-  } else parts.push(part('Top', inner, depth - bt, t, { banding: inner }));
+  } else parts.push(part('Top', inner, depth - bt, t, { banding: faceFrame ? 0 : inner }));
   if (toe) parts.push(part('Toe kick', inner, toe, t));
   parts.push(part('Back', inner, height - toe, bt, { material: 'back', grain: 'none' }));
   const shelfLen = inner - s.shelfClearance;
@@ -45,29 +52,53 @@ export function buildCabinet(input, overrides = {}) {
   if (shelves) parts.push(part('Shelf', shelfLen, depth - bt - s.shelfSetback, t, { qty: shelves, banding: shelfLen }));
 
   const frontH = height - toe;
-  const hardware = { hinges: 0, shelfPins: shelves * 4, slidePairs: 0, pulls: 0 };
-  const dsum = drawers.reduce((a, b) => a + b, 0);
-  for (const h of drawers) if (!(h > 0)) throw new Error('Drawer front height must be positive');
-  const doorH = frontH - dsum - s.reveal * (drawers.length + 2);
-  if (drawers.length && doors && !(doorH > 0)) throw new Error('Drawer fronts leave no room for doors');
-  if (drawers.length && !doors && dsum + s.reveal * (drawers.length + 1) > frontH + 1e-9)
-    throw new Error('Drawer fronts are taller than the opening');
-  if (doors) {
-    const h = drawers.length ? doorH : frontH - 2 * s.reveal;
-    const w = (width - s.reveal * (doors + 1)) / doors;
-    if (w > s.maxDoorWidthWarn) warnings.push(`Door width ${r16(w)}" exceeds ${s.maxDoorWidthWarn}"`);
-    parts.push(part('Door', h, w, t, { qty: doors, banding: 2 * (h + w) }));
-    hardware.hinges += doors * (h <= 40 ? 2 : h <= 60 ? 3 : 4);
-    hardware.pulls += doors;
+  const hardware = { hinges: 0, shelfPins: shelves * 4, slidePairs: 0, pulls: 0, pocketScrews: 0 };
+  for (const h of drawers) if (!(h > 0)) throw new Error('Drawer height must be positive');
+
+  let frame = null, doorSizes = [], drawerSizes = [], boxW = inner - 1;
+  if (faceFrame) {
+    frame = buildFaceFrame({ type, width, height, doors, drawerOpenings: drawers, style: input.doorStyle },
+      { toeKick: s.toeKick, thickness: t });
+    parts.push(...frame.parts.map((p) => ({ ...p, banding: 0 })));
+    doorSizes = frame.doors;
+    drawerSizes = frame.drawerFronts;
+    hardware.pocketScrews = frame.pocketScrews;
+    boxW = frame.openings.find((o) => o.kind === 'drawer')?.width - 1 ?? boxW;
+  } else {
+    const dsum = drawers.reduce((a, b) => a + b, 0);
+    const doorH = frontH - dsum - s.reveal * (drawers.length + 2);
+    if (drawers.length && doors && !(doorH > 0)) throw new Error('Drawer fronts leave no room for doors');
+    if (drawers.length && !doors && dsum + s.reveal * (drawers.length + 1) > frontH + 1e-9)
+      throw new Error('Drawer fronts are taller than the opening');
+    if (doors) {
+      const h = drawers.length ? doorH : frontH - 2 * s.reveal;
+      const w = (width - s.reveal * (doors + 1)) / doors;
+      doorSizes = Array.from({ length: doors }, () => ({ width: r16(w), height: r16(h) }));
+    }
+    drawerSizes = drawers.map((h) => ({ width: r16(width - 2 * s.reveal), height: h }));
+  }
+
+  if (doorSizes.length) {
+    const groups = new Map();
+    for (const d of doorSizes) {
+      const k = `${d.width}x${d.height}`;
+      groups.set(k, { ...d, qty: (groups.get(k)?.qty ?? 0) + 1 });
+    }
+    for (const d of groups.values()) {
+      parts.push(part('Door', d.height, d.width, t, { qty: d.qty, banding: 2 * (d.height + d.width) }));
+      if (d.width > s.maxDoorWidthWarn) warnings.push(`Door width ${d.width}" exceeds ${s.maxDoorWidthWarn}"`);
+    }
+    for (const d of doorSizes) hardware.hinges += hingesFor(d.height);
+    hardware.pulls += doorSizes.length;
   }
   if (drawers.length) {
     const avail = depth - bt - 1;
     const slide = [...s.slideLengths].reverse().find((l) => l <= avail);
     if (!slide) throw new Error(`Cabinet depth ${depth}" is too shallow for drawer slides`);
-    const boxW = inner - 2 * 0.5 - 0.0; // 1/2" slide clearance each side
     drawers.forEach((h, i) => {
       const n = i + 1;
-      parts.push(part(`Drawer front ${n}`, width - 2 * s.reveal, h, t, { banding: 2 * (width - 2 * s.reveal + h) }));
+      const f = drawerSizes[i];
+      parts.push(part(`Drawer front ${n}`, f.width, f.height, t, { banding: 2 * (f.width + f.height) }));
       const boxH = Math.max(h - 1.5, 2);
       parts.push(part(`Drawer ${n} side`, slide, boxH, 0.5, { qty: 2 }));
       parts.push(part(`Drawer ${n} front/back`, boxW - 1, boxH, 0.5, { qty: 2 }));
@@ -76,7 +107,7 @@ export function buildCabinet(input, overrides = {}) {
     });
     hardware.slideLength = slide;
   }
-  return { type, width, height, depth, parts, hardware, warnings };
+  return { type, construction, width, height, depth, parts, hardware, warnings, frame };
 }
 
 export function cutList(cab) {
@@ -87,10 +118,11 @@ export function bandingLength(cab) {
   return r16(cab.parts.reduce((a, p) => a + p.banding * p.qty, 0));
 }
 
-// Upper-bound row packing; not a cutting plan.
+// Upper-bound row packing for sheet goods; solid hardwood is priced by board foot instead.
 export function estimateSheets(cab, sheet = DEFAULTS.sheet) {
   const out = {};
   for (const mat of new Set(cab.parts.map((p) => p.material))) {
+    if (mat === 'hardwood') continue;
     const items = [];
     for (const p of cab.parts.filter((q) => q.material === mat))
       for (let i = 0; i < p.qty; i++) {
@@ -111,6 +143,11 @@ export function estimateSheets(cab, sheet = DEFAULTS.sheet) {
   }
   return out;
 }
+export function hardwoodBoardFeet(cab, settings = DEFAULTS) {
+  const raw = cab.parts.filter((p) => p.material === 'hardwood')
+    .reduce((a, p) => a + (p.length * p.width * settings.hardwoodRoughThickness * p.qty) / 144, 0);
+  return raw * settings.hardwoodWaste;
+}
 export function costCabinet(cab, prices, sheet) {
   const sheets = estimateSheets(cab, sheet);
   let cents = 0;
@@ -118,10 +155,15 @@ export function costCabinet(cab, prices, sheet) {
     if (!Number.isInteger(prices.sheets?.[m])) throw new Error(`Missing sheet price for ${m}`);
     cents += n * prices.sheets[m];
   }
+  const bf = hardwoodBoardFeet(cab);
+  if (bf > 0) {
+    if (!Number.isInteger(prices.hardwoodBoardFoot)) throw new Error('Missing hardwood board-foot price');
+    cents += Math.round(bf * prices.hardwoodBoardFoot);
+  }
   for (const [k, n] of Object.entries(cab.hardware)) {
     if (k === 'slideLength' || !n) continue;
     if (!Number.isInteger(prices.hardware?.[k])) throw new Error(`Missing hardware price for ${k}`);
     cents += n * prices.hardware[k];
   }
-  return { sheets, cents };
+  return { sheets, boardFeet: bf, cents };
 }
