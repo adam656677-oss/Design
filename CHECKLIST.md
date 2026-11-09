@@ -47,7 +47,7 @@
 - [~] Inside-corner conflicts between two runs (first cut)
 - [~] Countertops: segments, overhangs, seams, cutouts, pricing (first cut)
 - [ ] Backsplash geometry, L-shaped tops at corners, door swing clearance
-- [ ] Moldings, toe kicks, end panels
+- [~] Moldings, toe kicks, end panels: straight-run lengths and parts only (src/cabinets/trim.js); no corner miters, no pricing, not linked to runs; defaults are assumptions
 - [ ] Link runs to walls/rooms automatically
 - [ ] Elevations and schedules
 - [~] Custom cabinet construction: frameless and face-frame both build parts, cut list, hardware and cost (src/cabinets/custom.js, faceframe.js); hardwood priced by board foot; joinery detail, mullions and false fronts missing; assumed defaults unverified against real shops
