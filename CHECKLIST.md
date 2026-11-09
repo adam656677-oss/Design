@@ -50,7 +50,7 @@
 - [ ] Moldings, toe kicks, end panels
 - [ ] Link runs to walls/rooms automatically
 - [ ] Elevations and schedules
-- [ ] Custom cabinet construction (parts, cut lists)
+- [~] Custom cabinet construction: frameless parts, cut list, hardware, cost done (src/cabinets/custom.js); face-frame layout done (src/cabinets/faceframe.js) but not yet joined to the box or cut list; joinery detail missing
 
 ## Phase 6 - Furniture
 - [ ] Part-based assemblies, templates, shape editing
