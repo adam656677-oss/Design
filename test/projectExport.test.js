@@ -27,7 +27,7 @@ const bounds = (nodes) => {
 };
 test('a room becomes 4 walls and a floor', () => {
   const r = exportProjectGlb(room());
-  assert.deepEqual(r.counts, { walls: 4, floors: 1, ceilings: 0 });
+  assert.deepEqual(r.counts, { walls: 4, floors: 1, ceilings: 0, cabinets: 0 });
   assert.equal(r.glb.readUInt32LE(0), 0x46546c67);
 });
 test('openings are found through wallId and cut the right wall', () => {
@@ -88,7 +88,7 @@ test('two levels each get walls and a floor', () => {
   p.levels.push({ id: 'L2', name: 'Level 2', elevation: 9 });
   for (const [id, w] of Object.entries(room().walls)) p.walls[id + 'b'] = { ...w, id: id + 'b', level: 'L2' };
   const r = exportProjectGlb(p);
-  assert.deepEqual(r.counts, { walls: 8, floors: 2, ceilings: 0 });
+  assert.deepEqual(r.counts, { walls: 8, floors: 2, ceilings: 0, cabinets: 0 });
 });
 test('ceilings are optional and use the wall height', () => {
   const { nodes } = buildProjectNodes(room(), { ceilings: true });

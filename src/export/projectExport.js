@@ -1,10 +1,12 @@
-// Whole-project export: walls (with openings found through opening.wallId), floors and optional ceilings, as glTF nodes.
-// Project units are feet (as in commands.js and openings.js); the glTF writer takes inches, so meshes are scaled by 12.
+// Whole-project export: walls (with openings found through opening.wallId), floors, optional ceilings and cabinets, as glTF nodes.
+// Project units are feet (as in commands.js and openings.js); the glTF writer takes inches, so wall and slab meshes are scaled by 12.
+// Cabinet runs (from createRunsForRoom) are passed as options.runs or kept in project.runs; they are already in inches.
 import { detectRooms } from '../core/rooms.js';
 import { buildFloor, buildCeiling } from '../core/slabs.js';
 import { OPENING_PRESETS } from '../core/openings.js';
 import { buildWallMesh } from './wallMesh.js';
 import { buildSlabMesh } from './slabMesh.js';
+import { buildCabinetNodes } from './cabinetMesh.js';
 import { buildGlb } from './gltf.js';
 import { createCodeRegistry, labelElement } from '../core/codeRefs.js';
 
@@ -47,16 +49,19 @@ export function cornerExtensions(walls) {
 }
 
 export function buildProjectNodes(project, { registry = createCodeRegistry(), corners = true, floors = true, ceilings = false,
-  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight } = {}) {
+  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs } = {}) {
   if (project.units && project.units !== 'imperial') throw new Error('Only imperial (feet) projects can be exported so far');
   const warnings = [], nodes = [], unlabeled = new Set();
   const opMap = openingsByWall(project, warnings);
+  const allRuns = runs ?? (Array.isArray(project.runs) ? project.runs : Object.values(project.runs ?? {}));
   const label = (kind, id, extra = {}) => {
     const l = labelElement(registry, { kind, id });
     if (!l.refs.length) unlabeled.add(kind);
     return { kind, id, codeRefs: l.labels, needsVerification: l.needsVerification, ...extra };
   };
   const levels = project.levels?.length ? project.levels : [{ id: undefined, name: 'Level 1', elevation: 0 }];
+  const known = new Set(levels.map((l) => l.id));
+  for (const run of allRuns) if (!known.has(run.levelId ?? levels[0].id)) throw new Error(`Run ${run.id ?? '?'} refers to missing level ${run.levelId}`);
   for (const level of levels) {
     const walls = Object.values(project.walls ?? {}).filter((w) => w.level === level.id || (levels.length === 1 && !w.level));
     const ext = corners ? cornerExtensions(walls) : new Map();
@@ -68,6 +73,12 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
       const openings = ops.map((o) => ({ id: o.id ?? null, kind: o.kind, codeRefs: labelElement(registry, { kind: o.kind }).labels }));
       ops.forEach((o) => { if (!labelElement(registry, { kind: o.kind }).refs.length) unlabeled.add(o.kind); });
       nodes.push({ name: `Wall ${w.id}`, mesh: scaleMesh(mesh, FEET_TO_INCHES), color: [0.9, 0.9, 0.88, 1], extras: label('wall', w.id, { level: level.name, openings }) });
+    }
+    for (const run of allRuns.filter((r) => (r.levelId ?? levels[0].id) === level.id)) {
+      let cabs;
+      try { cabs = buildCabinetNodes(run, { elevation: level.elevation ?? 0 }); }
+      catch (e) { throw new Error(`Run ${run.id ?? '?'}: ${e.message}`); }
+      for (const c of cabs) nodes.push({ name: c.name, mesh: c.mesh, color: c.color, extras: label('cabinet', c.itemId, { level: level.name, ...c.extras }) });
     }
     if (!floors && !ceilings) continue;
     const rooms = detectRooms(walls);
@@ -92,5 +103,5 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
 export function exportProjectGlb(project, opts = {}) {
   const { nodes, warnings, unlabeled } = buildProjectNodes(project, opts);
   const count = (k) => nodes.filter((n) => n.extras.kind === k).length;
-  return { glb: buildGlb(nodes, { generator: 'designapp' }), warnings, unlabeled, counts: { walls: count('wall'), floors: count('floor'), ceilings: count('ceiling') } };
+  return { glb: buildGlb(nodes, { generator: 'designapp' }), warnings, unlabeled, counts: { walls: count('wall'), floors: count('floor'), ceilings: count('ceiling'), cabinets: count('cabinet') } };
 }
