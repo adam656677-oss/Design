@@ -40,7 +40,7 @@ Test status: modules were tested one at a time in earlier sessions. No full-suit
 - [x] Revision tracking, snapshots, update diff
 - [x] Sample catalog (invented test data)
 - [ ] Catalog authoring tool and browser (need UI)
-- [ ] Vendor data feasibility (research/legal)
+- [ ] Vendor data feasibility
 
 ## Phase 5 - Cabinets
 - [x] Cabinet runs: placement, collisions, openings, resize, move, pack
