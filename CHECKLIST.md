@@ -2,6 +2,8 @@
 
 [x] done  [~] partly done  [ ] not started
 
+Test status: modules were tested one at a time in earlier sessions. No full-suite run from a clean checkout is recorded. Run `npm test` before relying on any [x] below.
+
 ## Phase 0 - Foundation
 - [ ] Confirm vendor targets; v1 = shop drawings/cut lists or design + quotes
 - [ ] TypeScript config, lint, CI
@@ -52,7 +54,7 @@
 - [~] Moldings, toe kicks, end panels: straight-run lengths and parts only (src/cabinets/trim.js); no corner miters, no pricing; defaults are assumptions
 - [~] Link runs to walls/rooms (src/cabinets/link.js): runs, openings and corner flags built from a room; nearest-run lookup; run-to-trim conversion; straight walls only; placeCabinet in run.js still takes openings by hand; tested on a sample rectangular room and one T-junction piece count
 - [~] Elevations and schedules (src/cabinets/elevation.js, schedule.js): run elevation data and SVG, cabinet and opening schedules with CSV; layout drawing only, no title block or line weights; built against assumed run data shapes
-- [~] Custom cabinet construction: frameless and face-frame both build parts, cut list, hardware and cost (src/cabinets/custom.js, faceframe.js); hardwood priced by board foot; joinery detail, mullions and false fronts missing; assumed defaults unverified against real shops
+- [~] Custom cabinet construction: frameless and face-frame (overlay and inset) build parts, cut list, hardware and cost (src/cabinets/custom.js, faceframe.js); custom.js use of faceframe.js checked by reading the code on 2026-11-10, not by running it; hardwood priced by board foot; joinery detail, mullions and false fronts missing; assumed defaults unverified against real shops
 
 ## Phase 6 - Furniture
 - [ ] Part-based assemblies, templates, shape editing
@@ -66,3 +68,6 @@
 
 ## Phase 9 - Release
 - [ ] Performance, workers, crash recovery, installer, end-to-end acceptance test
+
+## Repo notes
+- 2026-11-10: faceframe.js and its test were overwritten by mistake (05720cd) and restored (9052f8d). A duplicate construction.js and its test were added (edfefae) and removed (cd5c051, bbd3bf9).
