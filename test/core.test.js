@@ -25,5 +25,35 @@ test("footprint thickness", () => {
 test("calibration", () => assert.equal(calibrateScale({x:0,y:0},{x:100,y:0},50), 0.5));
 test("migrate v1 project", () => {
   const m = migrate({ schemaVersion:1, name:"old", units:"metric", levels:[], walls:{}, openings:{} });
-  assert.equal(m.schemaVersion, 2); assert.deepEqual(m.references, {}); });
+  assert.equal(m.schemaVersion, 3); assert.deepEqual(m.references, {}); });
 test("newer schema rejected", () => assert.throws(() => migrate({schemaVersion:99})));
+
+test("openings carry wallId and a sill", () => {
+  const { e, id } = build();
+  e.run(addOpening(id,"window",6,3,4)); e.run(addOpening(id,"window",9,2,2,4.5));
+  const ops = Object.values(e.project.openings);
+  assert.ok(ops.every((o) => o.wallId === id && !("wall" in o)));
+  assert.deepEqual(ops.map((o) => o.sill), [0, 3, 4.5]); });
+test("opening on an unknown wall is rejected without side effects", () => {
+  const { e } = build(); const depth = e.undoStack.length; const snap = structuredClone(e.project);
+  assert.throws(() => e.run(addOpening("nope","door",1,3,6.67)), /Unknown wall: nope/);
+  assert.equal(e.undoStack.length, depth); assert.deepEqual(e.project, snap); });
+test("changing one wall only checks that wall's openings", () => {
+  const { e, id } = build(); e.run(addWall({x:0,y:5},{x:12,y:5})); const other = Object.keys(e.project.walls).find((k) => k !== id);
+  e.run(setWallLength(other, 4)); assert.ok(Math.abs(wallLength(e.project.walls[other]) - 4) < 1e-9);
+  assert.throws(() => e.run(setWallLength(id, 4))); });
+test("migrate v2 renames wall to wallId and fills sills", () => {
+  const v2 = { schemaVersion:2, name:"old", units:"imperial", levels:[], walls:{}, references:{}, objects:{},
+    openings: { a:{id:"a",wall:"w1",kind:"door",offset:1,width:3,height:6.67}, b:{id:"b",wall:"w1",kind:"window",offset:6,width:3,height:4},
+      c:{id:"c",wallId:"w2",kind:"window",offset:1,width:3,height:4,sill:2.5} } };
+  const m = migrate(v2);
+  assert.equal(m.schemaVersion, 3);
+  assert.deepEqual([m.openings.a.wallId, m.openings.a.sill], ["w1", 0]);
+  assert.deepEqual([m.openings.b.wallId, m.openings.b.sill], ["w1", 3]);
+  assert.deepEqual([m.openings.c.wallId, m.openings.c.sill], ["w2", 2.5]);
+  assert.ok(Object.values(m.openings).every((o) => !("wall" in o)));
+  assert.deepEqual(migrate(m), m); assert.equal(v2.openings.a.wall, "w1"); });
+test("a saved v2 file opens with wallId", () => {
+  const old = JSON.stringify({ schemaVersion:2, name:"x", units:"imperial", levels:[], walls:{}, references:{}, objects:{},
+    openings:{ a:{id:"a",wall:"w1",kind:"door",offset:1,width:3,height:6.67} } });
+  assert.equal(deserialize(old).openings.a.wallId, "w1"); });

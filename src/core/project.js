@@ -1,4 +1,5 @@
-export const SCHEMA_VERSION = 2;
+import { OPENING_PRESETS } from "./openings.js";
+export const SCHEMA_VERSION = 3;
 let n = 0;
 export const newId = (p) => `${p}_${(++n).toString(36)}_${Math.random().toString(36).slice(2,6)}`;
 
@@ -10,6 +11,14 @@ export function createProject(name = "Untitled", units = "imperial") {
 
 const migrations = {
   1: (p) => ({ ...p, references: p.references ?? {}, objects: p.objects ?? {}, schemaVersion: 2 }),
+  // v3: openings point to their wall with wallId (was "wall") and always carry a sill height.
+  2: (p) => ({
+    ...p, schemaVersion: 3,
+    openings: Object.fromEntries(Object.entries(p.openings ?? {}).map(([id, o]) => {
+      const { wall, ...rest } = o;
+      return [id, { ...rest, wallId: o.wallId ?? wall, sill: o.sill ?? OPENING_PRESETS[o.kind]?.sill ?? 0 }];
+    })),
+  }),
 };
 
 export function migrate(p) {
