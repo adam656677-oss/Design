@@ -1,16 +1,20 @@
 // Whole-project export: walls (with openings found through opening.wallId), floors, optional ceilings and cabinets, as glTF nodes.
 // Project units are feet (as in commands.js and openings.js); the glTF writer takes inches, so wall and slab meshes are scaled by 12.
 // Cabinet runs (from createRunsForRoom) are passed as options.runs or kept in project.runs; they are already in inches.
+// options.cornerCheck: 'warn' (default) reports cabinets from different runs that occupy the same floor space in warnings and conflicts,
+// 'error' throws instead, 'off' skips the check.
 import { detectRooms } from '../core/rooms.js';
 import { buildFloor, buildCeiling } from '../core/slabs.js';
 import { OPENING_PRESETS } from '../core/openings.js';
 import { buildWallMesh } from './wallMesh.js';
 import { buildSlabMesh } from './slabMesh.js';
 import { buildCabinetNodes } from './cabinetMesh.js';
+import { planConflicts, describeConflict } from '../cabinets/planConflicts.js';
 import { buildGlb } from './gltf.js';
 import { createCodeRegistry, labelElement } from '../core/codeRefs.js';
 
 const FEET_TO_INCHES = 12, TOL = 1e-6;
+const CORNER_CHECKS = ['warn', 'error', 'off'];
 const scaleMesh = (m, k) => ({ ...m, positions: m.positions.map((x) => x * k) });
 const samePt = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < TOL;
 
@@ -49,9 +53,10 @@ export function cornerExtensions(walls) {
 }
 
 export function buildProjectNodes(project, { registry = createCodeRegistry(), corners = true, floors = true, ceilings = false,
-  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts' } = {}) {
+  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts', cornerCheck = 'warn' } = {}) {
   if (project.units && project.units !== 'imperial') throw new Error('Only imperial (feet) projects can be exported so far');
-  const warnings = [], nodes = [], unlabeled = new Set();
+  if (!CORNER_CHECKS.includes(cornerCheck)) throw new Error(`cornerCheck must be one of ${CORNER_CHECKS.join(', ')}`);
+  const warnings = [], nodes = [], unlabeled = new Set(), conflicts = [];
   const opMap = openingsByWall(project, warnings);
   const allRuns = runs ?? (Array.isArray(project.runs) ? project.runs : Object.values(project.runs ?? {}));
   const label = (kind, id, extra = {}) => {
@@ -74,11 +79,18 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
       ops.forEach((o) => { if (!labelElement(registry, { kind: o.kind }).refs.length) unlabeled.add(o.kind); });
       nodes.push({ name: `Wall ${w.id}`, mesh: scaleMesh(mesh, FEET_TO_INCHES), color: [0.9, 0.9, 0.88, 1], extras: label('wall', w.id, { level: level.name, openings }) });
     }
-    for (const run of allRuns.filter((r) => (r.levelId ?? levels[0].id) === level.id)) {
+    const levelRuns = allRuns.filter((r) => (r.levelId ?? levels[0].id) === level.id);
+    for (const run of levelRuns) {
       let cabs;
       try { cabs = buildCabinetNodes(run, { elevation: level.elevation ?? 0, detail: cabinetDetail }); }
       catch (e) { throw new Error(`Run ${run.id ?? '?'}: ${e.message}`); }
       for (const c of cabs) nodes.push({ name: c.name, mesh: c.mesh, color: c.color, extras: label('cabinet', c.itemId, { level: level.name, ...c.extras }) });
+    }
+    if (cornerCheck !== 'off') {
+      const found = planConflicts(levelRuns).map((c) => ({ ...c, level: level.name }));
+      if (found.length && cornerCheck === 'error') throw new Error(`Cabinets overlap:\n- ${found.map((c) => `${level.name}: ${describeConflict(c)}`).join('\n- ')}`);
+      for (const c of found) warnings.push(`${level.name}: ${describeConflict(c)}`);
+      conflicts.push(...found);
     }
     if (!floors && !ceilings) continue;
     const rooms = detectRooms(walls);
@@ -97,11 +109,11 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
     });
   }
   if (!nodes.length) throw new Error('Project has nothing to export');
-  return { nodes, warnings, unlabeled: [...unlabeled].sort() };
+  return { nodes, warnings, unlabeled: [...unlabeled].sort(), conflicts };
 }
 
 export function exportProjectGlb(project, opts = {}) {
-  const { nodes, warnings, unlabeled } = buildProjectNodes(project, opts);
+  const { nodes, warnings, unlabeled, conflicts } = buildProjectNodes(project, opts);
   const count = (k) => new Set(nodes.filter((n) => n.extras.kind === k).map((n) => n.extras.id)).size;
-  return { glb: buildGlb(nodes, { generator: 'designapp' }), warnings, unlabeled, counts: { walls: count('wall'), floors: count('floor'), ceilings: count('ceiling'), cabinets: count('cabinet') } };
+  return { glb: buildGlb(nodes, { generator: 'designapp' }), warnings, unlabeled, conflicts, counts: { walls: count('wall'), floors: count('floor'), ceilings: count('ceiling'), cabinets: count('cabinet') } };
 }
