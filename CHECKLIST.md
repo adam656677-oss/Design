@@ -54,7 +54,8 @@ Test status: modules were tested one at a time in earlier sessions. No full-suit
 - [~] Moldings, toe kicks, end panels: straight-run lengths and parts only (src/cabinets/trim.js); no corner miters, no pricing; defaults are assumptions
 - [~] Link runs to walls/rooms (src/cabinets/link.js): runs, openings and corner flags built from a room; nearest-run lookup; run-to-trim conversion; straight walls only; placeCabinet in run.js still takes openings by hand; tested on a sample rectangular room and one T-junction piece count
 - [~] Elevations and schedules (src/cabinets/elevation.js, schedule.js): run elevation data and SVG, cabinet and opening schedules with CSV; layout drawing only, no title block or line weights; built against assumed run data shapes
-- [~] Custom cabinet construction: frameless and face-frame (overlay and inset) build parts, cut list, hardware and cost (src/cabinets/custom.js, faceframe.js); custom.js use of faceframe.js checked by reading the code on 2026-11-10, not by running it; hardwood priced by board foot; joinery detail, mullions and false fronts missing; assumed defaults unverified against real shops
+- [~] Custom cabinet construction: frameless and face-frame (overlay and inset) build parts, cut list, hardware and cost (src/cabinets/custom.js, faceframe.js); custom.js use of faceframe.js checked by reading the code on 2026-11-10, not by running it; hardwood priced by board foot; mullions and false fronts missing; joinery is a separate module and is not wired in; assumed defaults unverified against real shops
+- [~] Joinery detail (src/cabinets/joinery.js): dados, back rabbets, shelf-pin holes (32 mm), pocket holes, drawer-box rabbets and grooves, fastener counts, adjusted panel sizes; checked by hand against real buildCabinet output for five cabinet types on 2026-11-10; custom.js cut list does not use the adjusted sizes yet; all dimensions are assumed defaults
 
 ## Phase 6 - Furniture
 - [ ] Part-based assemblies, templates, shape editing
@@ -64,10 +65,16 @@ Test status: modules were tested one at a time in earlier sessions. No full-suit
 - [ ] Multi-story, roofs, stairs, foundations, terrain, sheets, takeoffs
 
 ## Phase 8 - Interop
-- [ ] PDF/image, OBJ/glTF, DXF/DWG study, IFC study, CNC (separate)
+- [ ] PDF/image, DXF/DWG study, IFC study, CNC (separate)
+- [~] glTF/GLB export for Twinmotion (src/export/gltf.js): box meshes only, inches to meters, Y up, names/colors/metadata per node; header, alignment, scaling and winding tested; not opened in Twinmotion; no wall, room or cabinet mesh builders yet; no live link to Twinmotion
 
 ## Phase 9 - Release
 - [ ] Performance, workers, crash recovery, installer, end-to-end acceptance test
 
+## Cross-cutting
+- [~] IRC 2024 code labels (src/core/codeRefs.js): section numbers and short titles for windows, doors and countertops; egress window and door checks; each reference carries a source status; glazing numbering is flagged as conflicting; walls, rooms, floors and cabinets have no references yet; secondary-source values must be verified against the licensed code book
+- [~] Custom design elements (src/core/customElements.js): named box-shaped types with bounded parameters, placement, rotation, code references and GLB export; no non-box shapes, no cut lists, not connected to the project file or undo/redo
+
 ## Repo notes
 - 2026-11-10: faceframe.js and its test were overwritten by mistake (05720cd) and restored (9052f8d). A duplicate construction.js and its test were added (edfefae) and removed (cd5c051, bbd3bf9).
+- 2026-11-10: added joinery.js (7644241), then codeRefs.js, gltf.js and customElements.js (b4161bf). Their tests passed in a workspace, not from a clean checkout.
