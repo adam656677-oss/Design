@@ -49,7 +49,7 @@ export function cornerExtensions(walls) {
 }
 
 export function buildProjectNodes(project, { registry = createCodeRegistry(), corners = true, floors = true, ceilings = false,
-  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs } = {}) {
+  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts' } = {}) {
   if (project.units && project.units !== 'imperial') throw new Error('Only imperial (feet) projects can be exported so far');
   const warnings = [], nodes = [], unlabeled = new Set();
   const opMap = openingsByWall(project, warnings);
@@ -76,7 +76,7 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
     }
     for (const run of allRuns.filter((r) => (r.levelId ?? levels[0].id) === level.id)) {
       let cabs;
-      try { cabs = buildCabinetNodes(run, { elevation: level.elevation ?? 0 }); }
+      try { cabs = buildCabinetNodes(run, { elevation: level.elevation ?? 0, detail: cabinetDetail }); }
       catch (e) { throw new Error(`Run ${run.id ?? '?'}: ${e.message}`); }
       for (const c of cabs) nodes.push({ name: c.name, mesh: c.mesh, color: c.color, extras: label('cabinet', c.itemId, { level: level.name, ...c.extras }) });
     }
@@ -102,6 +102,6 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
 
 export function exportProjectGlb(project, opts = {}) {
   const { nodes, warnings, unlabeled } = buildProjectNodes(project, opts);
-  const count = (k) => nodes.filter((n) => n.extras.kind === k).length;
+  const count = (k) => new Set(nodes.filter((n) => n.extras.kind === k).map((n) => n.extras.id)).size;
   return { glb: buildGlb(nodes, { generator: 'designapp' }), warnings, unlabeled, counts: { walls: count('wall'), floors: count('floor'), ceilings: count('ceiling'), cabinets: count('cabinet') } };
 }

@@ -44,7 +44,7 @@ export function buildGlb(nodes, { generator = 'designapp' } = {}) {
     const idx = accessors.length;
     accessors.push({ bufferView: push(m.indices, Uint32Array, 34963), componentType: 5125, count: m.indices.length, type: 'SCALAR' });
     const color = n.color ?? [0.8, 0.8, 0.8, 1], key = color.join(',');
-    if (!matKey.has(key)) { matKey.set(key, materials.length); materials.push({ pbrMetallicRoughness: { baseColorFactor: color, metallicFactor: 0, roughnessFactor: 0.8 } }); }
+    if (!matKey.has(key)) { matKey.set(key, materials.length); materials.push({ pbrMetallicRoughness: { baseColorFactor: color, metallicFactor: 0, roughnessFactor: 0.8 }, ...(color[3] < 1 ? { alphaMode: 'BLEND', doubleSided: true } : {}) }); }
     meshes.push({ name: n.name, primitives: [{ attributes: attrs, indices: idx, material: matKey.get(key) }] });
     gltfNodes.push({ name: n.name, mesh: meshes.length - 1, ...(n.extras ? { extras: n.extras } : {}) });
   }

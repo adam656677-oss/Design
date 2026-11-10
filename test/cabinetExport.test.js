@@ -56,13 +56,19 @@ test('every cabinet at the ends of every run stays inside the room', () => {
     assert.ok(b.min[0] >= 3 - 1e-6 && b.max[0] <= 141 + 1e-6 && b.min[1] >= 3 - 1e-6 && b.max[1] <= 117 + 1e-6, `${r.wallId} u=${u}`);
   }
 });
+test('detailed cabinets also stay inside the room, bodies and fronts alike', () => {
+  const nodes = [];
+  for (const r of makeRuns()) nodes.push(...buildCabinetNodes({ ...r, items: [item('a', 0), item('b', r.lengthIn - 24, { width: 24 })] }).filter((n) => n.extras.part !== 'hardware'));
+  assert.ok(nodes.length >= 16);
+  for (const n of nodes) { const b = box(n.mesh); assert.ok(b.min[0] >= 3 - 1e-6 && b.max[0] <= 141 + 1e-6 && b.min[1] >= 3 - 1e-6 && b.max[1] <= 117 + 1e-6, n.name); }
+});
 test('wall cabinets are lifted and level elevation is added', () => {
   const m = buildCabinetMesh(item('w1', 0, { type: 'wall', bottom: 54, top: 84, depth: 12 }), run('S'), { elevation: 9 });
   const b = box(m); near(b.min[2], 54 + 108); near(b.max[2], 84 + 108); near(b.max[1], 15);
 });
 test('nodes carry sku, size and runId', () => {
   const r = { ...run('S'), items: [item('c1', 0), item('c2', 24, { sku: 'B30', width: 30 })] };
-  const nodes = buildCabinetNodes(r);
+  const nodes = buildCabinetNodes(r, { detail: 'box' });
   assert.equal(nodes.length, 2); assert.equal(nodes[1].extras.sku, 'B30'); assert.equal(nodes[1].extras.widthIn, 30); assert.equal(nodes[0].extras.runId, r.id);
 });
 test('bad runs and items are rejected', () => {
@@ -71,12 +77,14 @@ test('bad runs and items are rejected', () => {
   assert.throws(() => buildCabinetMesh(item('c', 0, { width: 0 }), run('S')), /invalid size/);
   assert.throws(() => buildCabinetMesh(item('c', 0, { top: 0 }), run('S')), /invalid size/);
 });
-test('project export includes cabinets, labels them and counts them', () => {
+test('project export includes cabinets, labels them and counts them once each', () => {
   const runs = withItems(makeRuns(), 'S', [item('c1', 0), item('c2', 24)]);
   const r = exportProjectGlb(project(), { runs });
   assert.deepEqual(r.counts, { walls: 4, floors: 1, ceilings: 0, cabinets: 2 });
   assert.deepEqual(r.unlabeled, ['cabinet', 'floor', 'wall']);
   assert.equal(r.glb.readUInt32LE(0), 0x46546c67);
+  assert.equal(buildProjectNodes(project(), { runs }).nodes.filter((n) => n.extras.kind === 'cabinet').length, 4);
+  assert.equal(buildProjectNodes(project(), { runs, cabinetDetail: 'box' }).nodes.filter((n) => n.extras.kind === 'cabinet').length, 2);
 });
 test('runs stored on the project are used, and cabinet references appear in the node data', () => {
   const reg = createCodeRegistry(); addReference(reg, 'cabinet', { section: 'X1', title: 'Test ref' });
