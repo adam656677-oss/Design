@@ -1,0 +1,96 @@
+// Whole-project export: walls (with openings found through opening.wallId), floors and optional ceilings, as glTF nodes.
+// Project units are feet (as in commands.js and openings.js); the glTF writer takes inches, so meshes are scaled by 12.
+import { detectRooms } from '../core/rooms.js';
+import { buildFloor, buildCeiling } from '../core/slabs.js';
+import { OPENING_PRESETS } from '../core/openings.js';
+import { buildWallMesh } from './wallMesh.js';
+import { buildSlabMesh } from './slabMesh.js';
+import { buildGlb } from './gltf.js';
+import { createCodeRegistry, labelElement } from '../core/codeRefs.js';
+
+const FEET_TO_INCHES = 12, TOL = 1e-6;
+const scaleMesh = (m, k) => ({ ...m, positions: m.positions.map((x) => x * k) });
+const samePt = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < TOL;
+
+export function openingsByWall(project, warnings = []) {
+  const byWall = new Map();
+  let legacy = 0;
+  for (const op of Object.values(project.openings ?? {})) {
+    const wallId = op.wallId ?? op.wall;
+    if (op.wallId === undefined && op.wall !== undefined) legacy++;
+    if (!wallId) throw new Error(`Opening ${op.id ?? '?'} has no wallId`);
+    if (!project.walls?.[wallId]) throw new Error(`Opening ${op.id ?? '?'} refers to missing wall ${wallId}`);
+    const preset = OPENING_PRESETS[op.kind] ?? {};
+    const full = { ...op, width: op.width ?? preset.width, height: op.height ?? preset.height, sill: op.sill ?? preset.sill ?? 0 };
+    byWall.set(wallId, [...(byWall.get(wallId) ?? []), full]);
+  }
+  if (legacy) warnings.push(`${legacy} opening(s) use the old "wall" field instead of "wallId"`);
+  return byWall;
+}
+
+// At a corner shared by exactly two non-parallel walls, the wall with the lower id is lengthened by half the other wall's thickness.
+export function cornerExtensions(walls) {
+  const ext = new Map(walls.map((w) => [w.id, { extendStart: 0, extendEnd: 0 }]));
+  const ends = [];
+  walls.forEach((w) => { ends.push({ w, at: w.start, which: 'extendStart' }, { w, at: w.end, which: 'extendEnd' }); });
+  for (const e of ends) {
+    const group = ends.filter((o) => samePt(o.at, e.at));
+    if (group.length !== 2 || group[0] !== e) continue;
+    const [a, b] = group;
+    const da = { x: a.w.end.x - a.w.start.x, y: a.w.end.y - a.w.start.y }, db = { x: b.w.end.x - b.w.start.x, y: b.w.end.y - b.w.start.y };
+    const sin = (da.x * db.y - da.y * db.x) / (Math.hypot(da.x, da.y) * Math.hypot(db.x, db.y));
+    if (Math.abs(sin) < 1e-6 || a.w.id === b.w.id) continue;
+    const [lo, hi] = a.w.id < b.w.id ? [a, b] : [b, a];
+    ext.get(lo.w.id)[lo.which] = hi.w.thickness / 2;
+  }
+  return ext;
+}
+
+export function buildProjectNodes(project, { registry = createCodeRegistry(), corners = true, floors = true, ceilings = false,
+  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight } = {}) {
+  if (project.units && project.units !== 'imperial') throw new Error('Only imperial (feet) projects can be exported so far');
+  const warnings = [], nodes = [], unlabeled = new Set();
+  const opMap = openingsByWall(project, warnings);
+  const label = (kind, id, extra = {}) => {
+    const l = labelElement(registry, { kind, id });
+    if (!l.refs.length) unlabeled.add(kind);
+    return { kind, id, codeRefs: l.labels, needsVerification: l.needsVerification, ...extra };
+  };
+  const levels = project.levels?.length ? project.levels : [{ id: undefined, name: 'Level 1', elevation: 0 }];
+  for (const level of levels) {
+    const walls = Object.values(project.walls ?? {}).filter((w) => w.level === level.id || (levels.length === 1 && !w.level));
+    const ext = corners ? cornerExtensions(walls) : new Map();
+    for (const w of walls) {
+      const ops = opMap.get(w.id) ?? [];
+      let mesh;
+      try { mesh = buildWallMesh({ ...w, baseElevation: w.baseElevation ?? level.elevation ?? 0 }, ops, ext.get(w.id)); }
+      catch (e) { throw new Error(`Wall ${w.id}: ${e.message}`); }
+      const openings = ops.map((o) => ({ id: o.id ?? null, kind: o.kind, codeRefs: labelElement(registry, { kind: o.kind }).labels }));
+      ops.forEach((o) => { if (!labelElement(registry, { kind: o.kind }).refs.length) unlabeled.add(o.kind); });
+      nodes.push({ name: `Wall ${w.id}`, mesh: scaleMesh(mesh, FEET_TO_INCHES), color: [0.9, 0.9, 0.88, 1], extras: label('wall', w.id, { level: level.name, openings }) });
+    }
+    if (!floors && !ceilings) continue;
+    const rooms = detectRooms(walls);
+    rooms.forEach((room, i) => {
+      const base = level.elevation ?? 0;
+      if (floors) {
+        const slab = buildFloor(room, { thickness: floorThickness, elevation: base });
+        nodes.push({ name: `Floor ${level.name} ${i + 1}`, mesh: scaleMesh(buildSlabMesh(slab), FEET_TO_INCHES), color: [0.6, 0.55, 0.5, 1], extras: label('floor', `${level.name}-${i + 1}`, { area: room.area }) });
+      }
+      if (ceilings) {
+        const h = ceilingHeight ?? Math.min(...room.walls.map((id) => project.walls[id].height));
+        const c = buildCeiling(room, { height: h, thickness: ceilingThickness });
+        const slab = { ...c, bottomElevation: c.bottomElevation + base, topElevation: c.topElevation + base };
+        nodes.push({ name: `Ceiling ${level.name} ${i + 1}`, mesh: scaleMesh(buildSlabMesh(slab), FEET_TO_INCHES), color: [0.95, 0.95, 0.95, 1], extras: label('ceiling', `${level.name}-${i + 1}`, { area: room.area }) });
+      }
+    });
+  }
+  if (!nodes.length) throw new Error('Project has nothing to export');
+  return { nodes, warnings, unlabeled: [...unlabeled].sort() };
+}
+
+export function exportProjectGlb(project, opts = {}) {
+  const { nodes, warnings, unlabeled } = buildProjectNodes(project, opts);
+  const count = (k) => nodes.filter((n) => n.extras.kind === k).length;
+  return { glb: buildGlb(nodes, { generator: 'designapp' }), warnings, unlabeled, counts: { walls: count('wall'), floors: count('floor'), ceilings: count('ceiling') } };
+}
