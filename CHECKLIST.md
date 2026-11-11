@@ -60,7 +60,7 @@ Last reviewed against commits through 3d7fdf3 (2026-11-11 18:04 UTC). The review
 - [~] Moldings, toe kicks, end panels: straight-run lengths and parts only (src/cabinets/trim.js); no corner miters, no pricing; defaults are assumptions
 - [~] Link runs to walls/rooms (src/cabinets/link.js): runs, openings and corner flags built from a room; matches openings by wallId; nearest-run lookup; run-to-trim conversion; feet/inches conversion goes through src/core/scale.js; straight walls only; placeCabinet in run.js still takes openings by hand
 - [~] Elevations and schedules (src/cabinets/elevation.js, schedule.js): run elevation data and SVG, cabinet and opening schedules with CSV; layout drawing only, no title block or line weights; built against assumed run data shapes
-- [~] Custom cabinet construction: frameless and face-frame (overlay and inset) build parts, cut list, hardware and cost (src/cabinets/custom.js, faceframe.js); face-frame integration passed in the 2026-11-11 run; hardwood priced by board foot; false fronts (frameless and face-frame, no slides, one pull each) and door mullions (hardwood bars sized from the door minus its frame, vertical and horizontal counts) were added in 3d7fdf3 with 8 tests, unrun; assumed defaults unverified against real shops
+- [~] Custom cabinet construction: frameless and face-frame (overlay and inset) build parts, cut list, hardware and cost (src/cabinets/custom.js, faceframe.js); face-frame integration passed in the 2026-11-11 run; hardwood priced by board foot; false fronts (frameless and face-frame, no slides, one pull each) and door mullions (hardwood bars sized from the door minus its frame, vertical and horizontal counts) were added in 3d7fdf3 with 8 tests, unrun; defaults were compared with published sources on 2026-11-11 (see Default dimension review) and are not checked against any specific shop
 - [x] Face-frame construction value: custom.js accepts construction values frameless and face-frame only and throws Unknown construction for any other spelling (faceframe and faceFrame included); joinery.js checks the same face-frame string; faceframe.js is only the module name (buildFaceFrame). Confirmed by reading custom.js, joinery.js, manufacturing.js and runManufacturing.js on 2026-11-11, not by running tests; faceframe.js and cabinetMesh.js were not read.
 - [~] Superseded: src/cabinets/construct.js is the old frameless builder. Its header (aad3832) says it is superseded by custom.js, is kept only because test/construct.test.js covers it, and differs from custom.js (door gap 1/8 in, different bottom and back panel sizes, 49 x 97 sheet, no face-frame, no joinery). Do not use it for new work.
 - [~] Joinery detail (src/cabinets/joinery.js): dados, back rabbets, shelf-pin holes (32 mm), pocket holes, drawer-box rabbets and grooves, fastener counts, adjusted panel sizes; all dimensions are assumed defaults; buildCabinet itself still outputs unadjusted sizes
@@ -89,6 +89,40 @@ Last reviewed against commits through 3d7fdf3 (2026-11-11 18:04 UTC). The review
 - [~] Custom design elements (src/core/customElements.js): named box-shaped types with bounded parameters, placement, rotation, code references and GLB export; no non-box shapes, no cut lists, not connected to the project file or undo/redo
 - [~] Feet/inches boundary (src/core/scale.js): conversion helpers for lengths, areas and openings; e7a6590 edited backsplash, countertops, lcounter, planConflicts, run, schedule, cabinetMesh, projectExport and junctionProjectExport to use scale.js (its message says these were the remaining conversions); scale-adoption.test.js (6 tests, unrun) scans a list of 15 files for hand-written multiply or divide by 12 or 144: those nine plus link, elevation, surfaceAssembly, trim, swing and corners; files outside that list are not scanned
 
+## Default dimension review (2026-11-11)
+Method: web search of published cabinet standards and guides, plus reading dimensions.js, faceframe.js, custom.js and cabinetMesh.js. Most sources are retailer, maker and calculator pages with no independent rating; the KCMA A161.1 standard was seen only as a search excerpt, not in full. The sources describe stock cabinets, so a custom shop may reasonably differ. No tests were run and no code was changed.
+
+Matches published sources:
+- Base cabinet 34.5 in high by 24 in deep (KCMA A161.1 excerpt, kcma.org; KraftMaid; The Spruce).
+- Wall cabinet 12 in deep and 30 in high (KCMA; KraftMaid; cabinetshop.com guide). The Spruce lists wall depths of 15 to 24 in, which conflicts with KCMA and KraftMaid.
+- Toe kick 4.5 in high and 3 in deep (closeoutkitchens.com, kitchencabinetkings.com); other sources say about 4 in high; the KCMA excerpt gives a minimum toe space of 3 in high by 2 in deep.
+- Minimum width 9 in (closeoutkitchens.com lists base widths of 9 to 48 in in 3 in steps).
+- Panel thickness 3/4 in (cutlistor.com calls 3/4 in carcasses the shop standard).
+- Back thickness 1/4 in is one common practice: one shop forum thread describes 1/4 in backs in dados with 3/4 in nailers, others use 3/4 in rabbeted backs, and cutlistor.com lists 1/4 in or 1/2 in full backs. It is a choice, not a standard.
+- Tall cabinet 24 in deep; 84 in is the shortest of the three common heights of 84, 90 and 96 in (tcwholesalecabinetry.com, doublebuilding.com).
+- Drawer slide side clearance 1/2 in per side (zoro.com resource hub). Slide lengths of 9, 12, 15, 18 and 21 in are sold (undermount 12, 15, 18 and 21 in at bertastore.com and hingeoutlet.com; 9 in at zoro.com).
+- Shaker door frame 2.25 in (a door calculator page, buildrefs.com, gives 2 to 2.5 in).
+- Face-frame inset gap 1/16 in (myikeabedroom.com; toolraxy.com).
+- Wall cabinet bottom at 54 in, 18 in above a 36 in counter (kitchencabinetkings.com, finaldraftcabinetry.com). The constant DEFAULT_WALL_MOUNT is in run.js as pushed in 178c1f6; run.js was not re-read.
+
+Shop preference with no single standard:
+- Face-frame overlay 1/2 in: one source lists partial overlay at 3/8 to 1/2 in and full overlay at 5/8 to 1 in (myikeabedroom.com); another gives a typical range of 1/2 to 1-1/4 in (best-calculators.com). 1/2 in is the low end.
+- Stile and rail width 1.5 in: 1.5 to 2 in is common and the choice trades strength against hinge room and look (calculatorhub.com).
+
+Differs from, or is less cautious than, a source:
+- Hinge counts: custom.js gives 2 hinges up to 40 in tall, 3 up to 60 in and 4 above. One door calculator (toolraxy.com) suggests 2 up to 24 in, 3 for 24 to 36 in and 4 above 36 in, and hinge makers also size by door weight. Check against the hinge maker chart before buying from these counts.
+- Shelf span warning at 36 in: for 3/4 in plywood under heavy load the sources give lower limits, about 31 in at 20 lb per foot (theplywood.com), 32 to 36 in (woodcalcs.com) and about 32 in (myikeabedroom.com). AWI allows 1/4 in of sag on adjustable shelves (awinet.org), which permits longer spans. No warning fires for shelves of 31 to 36 in.
+- Drawer slide length rule: custom.js picks the longest slide not over depth minus back thickness minus 1 in. One slide chart (zoro.com) lists a minimum internal depth of slide length plus 1.5 in. Under that chart the code can choose a slide 1/2 in too long for cabinet depths in a narrow band, for example 22.25 to under 22.75 in for a 21 in slide. Manufacturers differ; check the slide maker data.
+
+Door gap mismatch:
+- In code: dimensions.js sets DOOR_GAP and EDGE_REVEAL to 1/16 in each. custom.js (frameless), cabinetMesh.js and swing.js use them. faceframe.js has its own doorGap of 1/8 in (between a pair of overlay doors over a center stile) and insetGap of 1/16 in. So the gap between neighbouring doors is 1/16 in in frameless cabinets and 1/8 in in face-frame cabinets.
+- In sources: the gap between neighbouring doors is usually 1/8 in or about 3 mm (knobs.co lists 1/8 to 3/16 in; craftedcabinet.com says about 3 mm and that under about 2 mm doors look crowded and catch each other; a cabinetry forum thread says 1/16 in at ends and 1/8 in in the middle; a woodworking forum thread calls 1/16 in tight and 1/8 in the most to use). Blum CLIP top side adjustment is plus or minus 2 mm (captivatingcabinets.com), so a gap near 1.6 mm leaves little room to adjust. The 1/16 in edge reveal is supported; the 1/16 in gap between doors and drawer fronts is the tight end.
+- Size of the effect: moving frameless DOOR_GAP to 1/8 in narrows a pair of doors by 1/32 in each and adds 1/16 in for every gap in a stack of fronts. custom.js rounds sizes to 1/16 in, so some cut sizes would move by 1/16 in.
+- Not changed. DOOR_GAP and EDGE_REVEAL are separate constants, so only DOOR_GAP would change. That would break expectations that assume 1/16 in: swing-gap.test.js (asserts DOOR_GAP is 0.0625 and a leaf radius of 14.90625), falsefront-mullion.test.js (a door height of 23.8125) and probably cabinetParts.test.js. Decide the value first, then update those tests and run them.
+
+Not verified by any source found:
+- Stretcher width 3 in; mullion width 3/4 in; shelf clearance and setback; hardwood waste factor of 1.25 and rough thickness of 1 in; door width warning at 24 in; front thickness 3/4 in; pull sizes; minimum opening of 2 in; sheet size of 48 by 96 in.
+
 ## Repo notes
 - 2026-11-10: faceframe.js and its test were overwritten by mistake (05720cd) and restored (9052f8d). A duplicate construction.js and its test were added (edfefae) and removed (cd5c051, bbd3bf9).
 - 2026-11-10: added joinery.js (7644241), then codeRefs.js, gltf.js and customElements.js (b4161bf).
@@ -96,7 +130,8 @@ Last reviewed against commits through 3d7fdf3 (2026-11-11 18:04 UTC). The review
 - 2026-11-10: cabinet overlap detection (planConflicts.js) wired into project export (8301ba3).
 - 2026-11-11: all work is on main; there are no open feature branches or pull requests.
 - 2026-11-11: junction solver wired into joins (544dbad); manufacturing.js and tests (b6891eb); run manufacturing (0147519); junction project export (c9718b0); surface assembly (aadc07d); one test dimension restored to 12 in (4defef5); shared DOOR_GAP (a706f71); checklist update (77b6208); shared feet/inches helpers in src/core/scale.js, used by link.js (f13d329).
-- 2026-11-11 (later): remaining conversions moved onto scale.js (e7a6590); corners.js and construct.js roles documented and corners-vs-plan test added (aad3832); swing.js on the shared door gap and opt-in fastener pricing (c9c2a0c); shared carcass dimensions (6ed9eff); false fronts and door mullions (3d7fdf3); checklist brought up to date (728a923).
+- 2026-11-11 (later): remaining conversions moved onto scale.js (e7a6590); corners.js and construct.js roles documented and corners-vs-plan test added (aad3832); swing.js on the shared door gap and opt-in fastener pricing (c9c2a0c); shared carcass dimensions (6ed9eff); false fronts and door mullions (3d7fdf3); checklist brought up to date (728a923) and face-frame value confirmed (a1cf792).
+- 2026-11-11 (review): default dimensions compared with published sources; findings are in the Default dimension review section; no code was changed.
 
 ## Known issues
 - Project coordinates are feet; cabinet items and cabinet code are inches. Conversion goes through src/core/scale.js in the 15 files that scale-adoption.test.js scans; files outside that list have not been checked for hand-written 12s. Metric projects are stored in metres and the project export rejects them.
@@ -105,3 +140,5 @@ Last reviewed against commits through 3d7fdf3 (2026-11-11 18:04 UTC). The review
 - custom.js and cabinetMesh.js now share the carcass dimensions and door gap in dimensions.js; other construction dimensions have not been compared, and the 3D parts do not model false fronts or mullions.
 - construct.js still exists beside custom.js and disagrees with it on several defaults; it is kept only for its test.
 - Rooms and cabinet generation do not use junction polygons; metric export is not handled; nothing has been opened in Twinmotion.
+- Door gap: frameless cabinets use 1/16 in between doors and fronts while face-frame cabinets use 1/8 in between a pair of doors; sources favor 1/8 in between doors. Undecided; see Default dimension review.
+- Hinge counts, the 36 in shelf span warning and the drawer slide length rule are less cautious than some sources; see Default dimension review.
