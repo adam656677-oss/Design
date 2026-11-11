@@ -118,7 +118,7 @@ Door gap mismatch:
 - In code: dimensions.js sets DOOR_GAP and EDGE_REVEAL to 1/16 in each. custom.js (frameless), cabinetMesh.js and swing.js use them. faceframe.js has its own doorGap of 1/8 in (between a pair of overlay doors over a center stile) and insetGap of 1/16 in. So the gap between neighbouring doors is 1/16 in in frameless cabinets and 1/8 in in face-frame cabinets.
 - In sources: the gap between neighbouring doors is usually 1/8 in or about 3 mm (knobs.co lists 1/8 to 3/16 in; craftedcabinet.com says about 3 mm and that under about 2 mm doors look crowded and catch each other; a cabinetry forum thread says 1/16 in at ends and 1/8 in in the middle; a woodworking forum thread calls 1/16 in tight and 1/8 in the most to use). Blum CLIP top side adjustment is plus or minus 2 mm (captivatingcabinets.com), so a gap near 1.6 mm leaves little room to adjust. The 1/16 in edge reveal is supported; the 1/16 in gap between doors and drawer fronts is the tight end.
 - Size of the effect: moving frameless DOOR_GAP to 1/8 in narrows a pair of doors by 1/32 in each and adds 1/16 in for every gap in a stack of fronts. custom.js rounds sizes to 1/16 in, so some cut sizes would move by 1/16 in.
-- Not changed. DOOR_GAP and EDGE_REVEAL are separate constants, so only DOOR_GAP would change. That would break expectations that assume 1/16 in: swing-gap.test.js (asserts DOOR_GAP is 0.0625 and a leaf radius of 14.90625), falsefront-mullion.test.js (a door height of 23.8125) and probably cabinetParts.test.js. Decide the value first, then update those tests and run them.
+- Decision (2026-11-11): keep DOOR_GAP at 1/16 in, the project owner's call made with the comparison above in view. No code or test change follows: swing-gap.test.js, falsefront-mullion.test.js and cabinetParts.test.js keep their 1/16 in expectations. The face-frame pair gap of 1/8 in in faceframe.js stays as it is, so the two construction types still differ on purpose. The source concern that 1/16 in leaves little hinge adjustment is unchanged; revisit it if doors are found to rub.
 
 Not verified by any source found:
 - Stretcher width 3 in; mullion width 3/4 in; shelf clearance and setback; hardwood waste factor of 1.25 and rough thickness of 1 in; door width warning at 24 in; front thickness 3/4 in; pull sizes; minimum opening of 2 in; sheet size of 48 by 96 in.
@@ -131,7 +131,8 @@ Not verified by any source found:
 - 2026-11-11: all work is on main; there are no open feature branches or pull requests.
 - 2026-11-11: junction solver wired into joins (544dbad); manufacturing.js and tests (b6891eb); run manufacturing (0147519); junction project export (c9718b0); surface assembly (aadc07d); one test dimension restored to 12 in (4defef5); shared DOOR_GAP (a706f71); checklist update (77b6208); shared feet/inches helpers in src/core/scale.js, used by link.js (f13d329).
 - 2026-11-11 (later): remaining conversions moved onto scale.js (e7a6590); corners.js and construct.js roles documented and corners-vs-plan test added (aad3832); swing.js on the shared door gap and opt-in fastener pricing (c9c2a0c); shared carcass dimensions (6ed9eff); false fronts and door mullions (3d7fdf3); checklist brought up to date (728a923) and face-frame value confirmed (a1cf792).
-- 2026-11-11 (review): default dimensions compared with published sources; findings are in the Default dimension review section; no code was changed.
+- 2026-11-11 (review): default dimensions compared with published sources (a7c2ed9); findings are in the Default dimension review section; no code was changed.
+- 2026-11-11 (decision): DOOR_GAP kept at 1/16 in.
 
 ## Known issues
 - Project coordinates are feet; cabinet items and cabinet code are inches. Conversion goes through src/core/scale.js in the 15 files that scale-adoption.test.js scans; files outside that list have not been checked for hand-written 12s. Metric projects are stored in metres and the project export rejects them.
@@ -140,5 +141,5 @@ Not verified by any source found:
 - custom.js and cabinetMesh.js now share the carcass dimensions and door gap in dimensions.js; other construction dimensions have not been compared, and the 3D parts do not model false fronts or mullions.
 - construct.js still exists beside custom.js and disagrees with it on several defaults; it is kept only for its test.
 - Rooms and cabinet generation do not use junction polygons; metric export is not handled; nothing has been opened in Twinmotion.
-- Door gap: frameless cabinets use 1/16 in between doors and fronts while face-frame cabinets use 1/8 in between a pair of doors; sources favor 1/8 in between doors. Undecided; see Default dimension review.
-- Hinge counts, the 36 in shelf span warning and the drawer slide length rule are less cautious than some sources; see Default dimension review.
+- Door gap: decided to keep 1/16 in for frameless cabinets; face-frame pairs keep 1/8 in. Sources favor 1/8 in between doors, so check for rubbing doors on a built sample. See Default dimension review.
+- Hinge counts, the 36 in shelf span warning and the drawer slide length rule are less cautious than some sources; see Default dimensions review.
