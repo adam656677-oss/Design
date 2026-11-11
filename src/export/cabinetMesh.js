@@ -1,4 +1,4 @@
-import { DOOR_GAP } from '../cabinets/dimensions.js';
+import { DOOR_GAP, EDGE_REVEAL, PANEL_THICKNESS, BACK_THICKNESS, TOE_KICK_HEIGHT, STRETCHER_WIDTH, FRONT_THICKNESS } from '../cabinets/dimensions.js';
 import { feetToInches } from '../core/scale.js';
 // Cabinets placed along linked runs (see link.js and run.js).
 // Item sizes (u, width, depth, bottom, top) are inches; run.link.origin is the plan position in feet of the run's
@@ -6,8 +6,9 @@ import { feetToInches } from '../core/scale.js';
 // which is the room side for runs built by createRunsForRoom. Output positions are inches.
 // In a cabinet's own frame: u runs along the wall, w runs from the wall (0) to the open face (depth), v is height.
 // All dimensions below are assumed defaults, not a vendor's construction.
-// gap (between doors and between drawer and door) defaults to the shared DOOR_GAP used by the cut list in custom.js.
-export const PART_DEFAULTS = { panel: 0.75, back: 0.25, toeKick: 4.5, kickSetback: 3, stretcher: 3, frontThickness: 0.75, reveal: 0.0625, gap: DOOR_GAP,
+// Panel, back, toe kick, stretcher, reveal and gap defaults come from src/cabinets/dimensions.js, shared with the cut list in custom.js.
+// Unlike custom.js, the carcass here stops FRONT_THICKNESS short of the item depth; doors and drawer fronts fill that space.
+export const PART_DEFAULTS = { panel: PANEL_THICKNESS, back: BACK_THICKNESS, toeKick: TOE_KICK_HEIGHT, kickSetback: 3, stretcher: STRETCHER_WIDTH, frontThickness: FRONT_THICKNESS, reveal: EDGE_REVEAL, gap: DOOR_GAP,
   frameWidth: 2.25, shelfInset: 0.03125, shelfSetback: 1, pullWidth: 0.5, pullProjection: 1, pullLength: 4, drawerPullLength: 5, minPartsWidth: 9, minPartsHeight: 12 };
 
 const COLORS = { base: [0.72, 0.58, 0.42, 1], wall: [0.8, 0.68, 0.52, 1], tall: [0.66, 0.52, 0.38, 1], corner: [0.7, 0.55, 0.4, 1], vanity: [0.7, 0.6, 0.5, 1], filler: [0.6, 0.6, 0.6, 1], panel: [0.6, 0.6, 0.6, 1] };

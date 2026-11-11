@@ -1,10 +1,10 @@
 
 import { buildFaceFrame } from './faceframe.js';
-import { DOOR_GAP } from './dimensions.js';
+import { DOOR_GAP, EDGE_REVEAL, PANEL_THICKNESS, BACK_THICKNESS, TOE_KICK_HEIGHT, STRETCHER_WIDTH } from './dimensions.js';
 
 export const DEFAULTS = {
-  thickness: 0.75, backThickness: 0.25, toeKick: 4.5, reveal: 0.0625, doorGap: DOOR_GAP,
-  shelfClearance: 0.0625, shelfSetback: 1, minWidth: 9, stretcherWidth: 3,
+  thickness: PANEL_THICKNESS, backThickness: BACK_THICKNESS, toeKick: TOE_KICK_HEIGHT, reveal: EDGE_REVEAL, doorGap: DOOR_GAP,
+  shelfClearance: 0.0625, shelfSetback: 1, minWidth: 9, stretcherWidth: STRETCHER_WIDTH,
   maxDoorWidthWarn: 24, maxShelfSpanWarn: 36, hardwoodWaste: 1.25, hardwoodRoughThickness: 1,
   sheet: { width: 48, length: 96 }, slideLengths: [9, 12, 15, 18, 21],
   sizes: { base: { height: 34.5, depth: 24 }, wall: { height: 30, depth: 12 }, tall: { height: 84, depth: 24 } },
