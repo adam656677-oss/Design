@@ -1,5 +1,7 @@
 // Inside-corner coordination between two runs. Plan frame: the corner is the origin;
 // run A lies along +x, run B along +y, and both project into the room (cabinet depth).
+// cornerConflicts is the 90 degree inside-corner special case of planConflicts.js (the general check, any angle,
+// uses run.link). test/corners-vs-plan.test.js checks that the two agree. cornerStartOffset has no equivalent there.
 const EPS = 1e-9;
 
 const rectA = (a) => ({ x0: a.u, x1: a.u + a.width, y0: 0, y1: a.depth });

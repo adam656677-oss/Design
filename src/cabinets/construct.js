@@ -1,4 +1,9 @@
 // Frameless cabinet construction: parts, cut list, hardware, cost. Inches; money in integer cents.
+// SUPERSEDED by custom.js, which also does face-frame construction and feeds joinery.js and manufacturing.js.
+// Kept only because test/construct.test.js still covers it. Known differences from custom.js:
+// door/drawer gap is 1/8 in here (custom.js uses the shared DOOR_GAP of 1/16 in), the bottom and back panel sizes differ,
+// the sheet size is 49 x 97 (custom.js uses 48 x 96), there is no face-frame, no pocket-screw count and no joinery.
+// Do not use it for new work.
 export const DEFAULTS = {
   carcassT: 0.75, backT: 0.25, toeKick: 4.5, reveal: 0.0625, gap: 0.125,
   shelfClear: 0.0625, bandT: 0.75, maxDoorW: 24, maxShelfSpan: 36,
