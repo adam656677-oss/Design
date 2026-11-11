@@ -1,4 +1,5 @@
 // Countertops over contiguous base/vanity/corner cabinets in a run. Inches; money in integer cents.
+import { sqInToSqFt } from '../core/scale.js';
 const EPS = 1e-9;
 const COUNTER_TYPES = ["base", "vanity", "corner"];
 
@@ -25,7 +26,7 @@ export function buildCountertops(run, opts = {}) {
     }
     const pieces = splitPieces(g.items, u0, u1, maxPieceLen, segCut, problems, idx);
     const lengthIn = u1 - u0;
-    const areaSqFt = (lengthIn * depth) / 144;
+    const areaSqFt = sqInToSqFt(lengthIn * depth);
     return { index: idx, u0, u1, lengthIn, depthIn: depth, pieces, cutouts: segCut, backsplashLengthIn: lengthIn, backsplashHeightIn: backsplashHeight,
       areaSqFt, priceCents: Math.round(areaSqFt * pricePerSqFtCents) };
   });

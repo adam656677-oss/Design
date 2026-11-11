@@ -2,11 +2,12 @@
 // Works in plan view for any wall angle, so it covers inside corners, outside corners, facing runs and 3+ wall rooms.
 // Plan coordinates: run.link.origin is in feet, run.link.dir is a unit vector, cabinets stand to the left of dir.
 // Item sizes (u, width, depth, bottom, top) are inches. Cabinets that only touch are not conflicts.
+import { feetToInches } from '../core/scale.js';
 export const OVERLAP_TOLERANCE_IN = 0.001;
 
 function plan(run, it) {
   const { origin, dir } = run.link;
-  const ox = origin.x * 12, oy = origin.y * 12, nx = -dir.y, ny = dir.x;
+  const ox = feetToInches(origin.x), oy = feetToInches(origin.y), nx = -dir.y, ny = dir.x;
   const pt = (u, w) => ({ x: ox + dir.x * u + nx * w, y: oy + dir.y * u + ny * w });
   return { pts: [pt(it.u, 0), pt(it.u + it.width, 0), pt(it.u + it.width, it.depth), pt(it.u, it.depth)], axes: [{ x: dir.x, y: dir.y }, { x: nx, y: ny }] };
 }

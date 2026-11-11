@@ -1,5 +1,6 @@
 
 // Backsplash zones above countertop segments, with window and outlet holes. Inches; run frame (u along the wall).
+import { sqInToSqFt, sqFtToSqIn } from '../core/scale.js';
 const EPS = 1e-9;
 const overlap1 = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 
@@ -42,7 +43,7 @@ export function backsplashZones(run, segments, opts = {}) {
     }
     const gross = intervals.reduce((s, iv) => s + (iv.u1 - iv.u0) * (iv.top - counterHeight), 0);
     const holeArea = holes.reduce((s, h) => s + (h.u1 - h.u0) * (h.v1 - h.v0), 0);
-    const areaSqFt = (gross - holeArea) / 144;
+    const areaSqFt = sqInToSqFt(gross - holeArea);
     return { segment: seg.index, base: counterHeight, intervals, holes, areaSqFt, priceCents: Math.round(areaSqFt * pricePerSqFtCents) };
   });
   return { style, zones, problems, totalAreaSqFt: zones.reduce((s, z) => s + z.areaSqFt, 0), totalCents: zones.reduce((s, z) => s + z.priceCents, 0) };
@@ -50,5 +51,5 @@ export function backsplashZones(run, segments, opts = {}) {
 
 export function tileCount(areaSqFt, tileWidthIn, tileHeightIn, waste = 0.1) {
   if (!(tileWidthIn > 0) || !(tileHeightIn > 0)) throw new Error('Tile size must be positive');
-  return Math.ceil(((areaSqFt * 144) / (tileWidthIn * tileHeightIn)) * (1 + waste) - 1e-9);
+  return Math.ceil((sqFtToSqIn(areaSqFt) / (tileWidthIn * tileHeightIn)) * (1 + waste) - 1e-9);
 }

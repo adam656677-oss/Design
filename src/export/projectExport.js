@@ -6,6 +6,7 @@
 import { detectRooms } from '../core/rooms.js';
 import { buildFloor, buildCeiling } from '../core/slabs.js';
 import { OPENING_PRESETS } from '../core/openings.js';
+import { INCHES_PER_FOOT } from '../core/scale.js';
 import { buildWallMesh } from './wallMesh.js';
 import { buildSlabMesh } from './slabMesh.js';
 import { buildCabinetNodes } from './cabinetMesh.js';
@@ -13,7 +14,7 @@ import { planConflicts, describeConflict } from '../cabinets/planConflicts.js';
 import { buildGlb } from './gltf.js';
 import { createCodeRegistry, labelElement } from '../core/codeRefs.js';
 
-const FEET_TO_INCHES = 12, TOL = 1e-6;
+const FEET_TO_INCHES = INCHES_PER_FOOT, TOL = 1e-6;
 const CORNER_CHECKS = ['warn', 'error', 'off'];
 const scaleMesh = (m, k) => ({ ...m, positions: m.positions.map((x) => x * k) });
 const samePt = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < TOL;

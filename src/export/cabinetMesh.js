@@ -1,4 +1,5 @@
 import { DOOR_GAP } from '../cabinets/dimensions.js';
+import { feetToInches } from '../core/scale.js';
 // Cabinets placed along linked runs (see link.js and run.js).
 // Item sizes (u, width, depth, bottom, top) are inches; run.link.origin is the plan position in feet of the run's
 // finished-face start; run.link.dir is the unit direction along the wall. Cabinets stand to the left of that direction,
@@ -26,7 +27,7 @@ function frameOf(run, elevation) {
   if (!link?.origin || !link?.dir) throw new Error(`Run ${run?.id ?? '?'} has no plan link (create runs with createRunsForRoom)`);
   const { origin, dir } = link;
   if (Math.abs(Math.hypot(dir.x, dir.y) - 1) > 1e-6) throw new Error(`Run ${run.id}: link.dir must be a unit vector`);
-  const ox = origin.x * 12, oy = origin.y * 12, z0 = elevation * 12;
+  const ox = feetToInches(origin.x), oy = feetToInches(origin.y), z0 = feetToInches(elevation);
   return {
     map: (a, w, v) => [ox + dir.x * a - dir.y * w, oy + dir.y * a + dir.x * w, z0 + v].map((x) => Math.round(x * 1e6) / 1e6),
     nmap: ([a, b, c]) => [dir.x * a - dir.y * b, dir.y * a + dir.x * b, c],

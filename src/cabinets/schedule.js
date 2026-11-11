@@ -1,6 +1,7 @@
 
 // Cabinet and opening schedules with CSV output. Money in integer cents.
 import { fmtIn } from './elevation.js';
+import { feetToInches } from '../core/scale.js';
 const PREFIX = { base: 'B', wall: 'W', tall: 'T', corner: 'C', vanity: 'V', filler: 'F', panel: 'P' };
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 export const toCsv = (rows, columns) => [columns.join(','), ...rows.map((r) => columns.map((c) => csvCell(r[c])).join(','))].join('\n');
@@ -34,8 +35,9 @@ export function openingSchedule(openings) {
   const map = new Map();
   for (const o of list) {
     const key = JSON.stringify([o.kind, o.width, o.height, o.sill]);
-    const row = map.get(key) ?? { kind: o.kind, widthIn: o.width * 12, heightIn: o.height * 12, sillIn: o.sill * 12,
-      size: `${fmtIn(o.width * 12)} x ${fmtIn(o.height * 12)}`, sill: fmtIn(o.sill * 12), qty: 0, walls: new Set() };
+    const wIn = feetToInches(o.width), hIn = feetToInches(o.height), sIn = feetToInches(o.sill);
+    const row = map.get(key) ?? { kind: o.kind, widthIn: wIn, heightIn: hIn, sillIn: sIn,
+      size: `${fmtIn(wIn)} x ${fmtIn(hIn)}`, sill: fmtIn(sIn), qty: 0, walls: new Set() };
     row.qty += 1; row.walls.add(o.wallId ?? '');
     map.set(key, row);
   }

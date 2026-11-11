@@ -1,6 +1,7 @@
 
 // L-shaped countertop at an inside corner. Corner frame (same as corners.js): corner at the origin,
 // run A along +x, run B along +y, both tops reaching the walls. Inches; money in integer cents.
+import { sqInToSqFt } from '../core/scale.js';
 const EPS = 1e-9;
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const area = (p) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + (a.x * b.y - b.x * a.y); }, 0)) / 2;
@@ -47,7 +48,7 @@ export function lShapedTop(a, b, { seam = 'miter', buttPrimary = 'a', maxPieceLe
   });
   const areaSqIn = aL * aD + bD * (bL - aD);
   const perimeter = aL + aD + (aL - bD) + (bL - aD) + bD + bL;
-  const areaSqFt = areaSqIn / 144;
+  const areaSqFt = sqInToSqFt(areaSqIn);
   return {
     outline, insideCorner: { x: bD, y: aD }, seam, seamLengthIn: r4(seamLengthIn), pieces: sized, problems,
     areaSqIn: r4(areaSqIn), areaSqFt, finishedEdgeIn: r4(perimeter - aL - bL),

@@ -1,5 +1,6 @@
 import { buildWallJoins } from '../core/joins.js';
 import { validateOpenings } from '../core/openings.js';
+import { feetToInches } from '../core/scale.js';
 import { buildSlabMesh } from './slabMesh.js';
 import { buildProjectNodes, openingsByWall } from './projectExport.js';
 import { buildGlb } from './gltf.js';
@@ -78,7 +79,7 @@ export function buildJunctionProjectNodes(project, options = {}) {
       try {
         const mesh = buildJunctionWallMesh({ ...wall, baseElevation: wall.baseElevation ?? level.elevation ?? 0 },
           solved.pieces.filter((p) => p.wallId === wall.id), opMap.get(wall.id) ?? []);
-        replacements.set(wall.id, { ...mesh, positions: mesh.positions.map((x) => x * 12) });
+        replacements.set(wall.id, { ...mesh, positions: mesh.positions.map((x) => feetToInches(x)) });
       } catch (e) { throw new Error(`Wall ${wall.id}: ${e.message}`); }
     }
   }

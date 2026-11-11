@@ -1,5 +1,6 @@
 // Cabinet runs along one wall. All dimensions in inches; u = distance from the run's left end.
 import { configureProduct, findProduct } from "../catalog/catalog.js";
+import { feetToInches } from "../core/scale.js";
 
 export const DEFAULT_WALL_MOUNT = 54;
 const EPS = 1e-9;
@@ -11,7 +12,7 @@ export const createRun = (id, wallId, lengthIn) => {
 };
 
 // Wall-opening (feet, from openings.js) -> inch rectangle for collision checks.
-export const openingToInches = (o) => ({ id: o.id, u: o.offset * 12, width: o.width * 12, bottom: o.sill * 12, top: (o.sill + o.height) * 12 });
+export const openingToInches = (o) => ({ id: o.id, u: feetToInches(o.offset), width: feetToInches(o.width), bottom: feetToInches(o.sill), top: feetToInches(o.sill + o.height) });
 
 const overlap = (a, b) => a.u < b.u + b.width - EPS && b.u < a.u + a.width - EPS && a.bottom < b.top - EPS && b.bottom < a.top - EPS;
 
