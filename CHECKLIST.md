@@ -49,6 +49,7 @@ Test status: modules were tested one at a time, in a workspace, often against tr
 - [x] Gap analysis, filler logic, best-fit suggestions
 - [x] BOM and quote in integer cents
 - [~] Inside-corner conflicts between two runs (first cut)
+- [~] Cabinet overlap detection between runs in plan view (src/cabinets/planConflicts.js, commit 8301ba3): finds cabinets from different runs that occupy the same plan area; project export warns or errors on overlaps; added 2026-11-10; written after the last test results were seen, so not yet confirmed by a CI run; corner cabinets and runs at non-right angles not checked
 - [~] Countertops: segments, overhangs, seams, cutouts, pricing (first cut)
 - [~] L-shaped tops at inside corners (src/cabinets/lcounter.js): outline, miter/butt seams, area, edges, pricing; no cutouts, radiused corners or outside corners; not wired into buildCountertops
 - [~] Backsplash geometry (src/cabinets/backsplash.js): short/full zones with window and outlet holes, tile count; not wired to countertops or L-tops; defaults are assumptions
@@ -71,7 +72,7 @@ Test status: modules were tested one at a time, in a workspace, often against tr
 - [ ] PDF/image, DXF/DWG study, IFC study, CNC (separate)
 - [~] glTF/GLB writer (src/export/gltf.js): inches to meters, Y up, node names, colors and metadata, translucent materials; header, alignment, scaling and winding tested; not opened in Twinmotion; no live link to Twinmotion
 - [~] Wall, floor and ceiling meshes (src/export/wallMesh.js, slabMesh.js): closed meshes with openings cut out and floors with island holes; volumes and shared edges tested; corners use a two-wall extension rule, not the junction solver
-- [~] Whole-project GLB export (src/export/projectExport.js): walls with openings found through wallId, floors, optional ceilings, cabinets from runs (options.runs or project.runs), IRC labels in node data; imperial projects only; not opened in Twinmotion
+- [~] Whole-project GLB export (src/export/projectExport.js): walls with openings found through wallId, floors, optional ceilings, cabinets from runs (options.runs or project.runs), IRC labels in node data; warns or errors on cabinet overlaps between runs; imperial projects only; not opened in Twinmotion
 
 ## Phase 9 - Release
 - [ ] Performance, workers, crash recovery, installer, end-to-end acceptance test
@@ -84,9 +85,11 @@ Test status: modules were tested one at a time, in a workspace, often against tr
 - 2026-11-10: faceframe.js and its test were overwritten by mistake (05720cd) and restored (9052f8d). A duplicate construction.js and its test were added (edfefae) and removed (cd5c051, bbd3bf9).
 - 2026-11-10: added joinery.js (7644241), then codeRefs.js, gltf.js and customElements.js (b4161bf). Their tests passed in a workspace, not from a clean checkout.
 - 2026-11-10: wall and slab meshes (f842564), project export (c99aac9), wallId and schema v3 (2eb9ed5), test workflow (265831c), cabinet export (d131d90), cabinet parts (4e759fb).
+- 2026-11-10: cabinet overlap detection (planConflicts.js) wired into project export (8301ba3).
+- 2026-11-11: all work is on main; there are no open feature branches or pull requests to merge. src/cabinets/construct.js is a separate file from the removed construction.js; its role has not been reviewed.
 
 ## Known issues
 - Project coordinates are feet; cabinet items and cabinet code are inches. The project export converts walls and slabs and takes cabinets as inches.
 - The schema v3 change was checked against core.test.js; other test files were read, not run.
 - Many tests were run against trimmed copies of the files they import, not a clean checkout.
-- Cabinets from two runs that meet at a corner can overlap in the export; corners.js can find the conflicts but the export does not use it.
+- Overlap detection (planConflicts.js) reports conflicts between runs in the export, but corners.js and planConflicts.js overlap in purpose; they have not been merged or compared.
