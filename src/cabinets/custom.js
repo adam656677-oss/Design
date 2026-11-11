@@ -1,10 +1,11 @@
 
 import { buildFaceFrame } from './faceframe.js';
-import { DOOR_GAP, EDGE_REVEAL, PANEL_THICKNESS, BACK_THICKNESS, TOE_KICK_HEIGHT, STRETCHER_WIDTH } from './dimensions.js';
+import { DOOR_GAP, EDGE_REVEAL, PANEL_THICKNESS, BACK_THICKNESS, TOE_KICK_HEIGHT, STRETCHER_WIDTH, DOOR_FRAME_WIDTH, MULLION_WIDTH } from './dimensions.js';
 
 export const DEFAULTS = {
   thickness: PANEL_THICKNESS, backThickness: BACK_THICKNESS, toeKick: TOE_KICK_HEIGHT, reveal: EDGE_REVEAL, doorGap: DOOR_GAP,
   shelfClearance: 0.0625, shelfSetback: 1, minWidth: 9, stretcherWidth: STRETCHER_WIDTH,
+  doorFrameWidth: DOOR_FRAME_WIDTH, mullionWidth: MULLION_WIDTH, minMullionBay: 1,
   maxDoorWidthWarn: 24, maxShelfSpanWarn: 36, hardwoodWaste: 1.25, hardwoodRoughThickness: 1,
   sheet: { width: 48, length: 96 }, slideLengths: [9, 12, 15, 18, 21],
   sizes: { base: { height: 34.5, depth: 24 }, wall: { height: 30, depth: 12 }, tall: { height: 84, depth: 24 } },
@@ -16,6 +17,8 @@ const part = (name, length, width, thickness, o = {}) => ({
 });
 const hingesFor = (h) => (h <= 40 ? 2 : h <= 60 ? 3 : 4);
 
+// input.falseFronts: heights of fixed front panels stacked above the drawers (no box, slides or pull).
+// input.mullions: { vertical, horizontal } bar counts inside every door; bars are solid hardwood.
 export function buildCabinet(input, overrides = {}) {
   const s = { ...DEFAULTS, ...overrides };
   const type = input.type;
@@ -31,6 +34,7 @@ export function buildCabinet(input, overrides = {}) {
   if (faceFrame && input.drawerFronts) throw new Error('Face-frame cabinets take drawerOpenings, not drawerFronts');
   if (!faceFrame && input.drawerOpenings) throw new Error('drawerOpenings applies to face-frame cabinets only');
   const drawers = (faceFrame ? input.drawerOpenings : input.drawerFronts) ?? [];
+  const falseFronts = input.falseFronts ?? [];
   const t = s.thickness, bt = s.backThickness;
   if (!(width > 0) || !(height > 0) || !(depth > 0)) throw new Error('Dimensions must be positive');
   if (!Number.isInteger(shelves) || shelves < 0) throw new Error('Shelves must be a non-negative integer');
@@ -55,28 +59,32 @@ export function buildCabinet(input, overrides = {}) {
   const frontH = height - toe;
   const hardware = { hinges: 0, shelfPins: shelves * 4, slidePairs: 0, pulls: 0, pocketScrews: 0 };
   for (const h of drawers) if (!(h > 0)) throw new Error('Drawer height must be positive');
+  for (const h of falseFronts) if (!(h > 0)) throw new Error('False front height must be positive');
 
-  let frame = null, doorSizes = [], drawerSizes = [], boxW = inner - 1;
+  let frame = null, doorSizes = [], drawerSizes = [], falseSizes = [], boxW = inner - 1;
   if (faceFrame) {
-    frame = buildFaceFrame({ type, width, height, doors, drawerOpenings: drawers, style: input.doorStyle },
+    frame = buildFaceFrame({ type, width, height, doors, drawerOpenings: drawers, falseFronts, style: input.doorStyle },
       { toeKick: s.toeKick, thickness: t });
     parts.push(...frame.parts.map((p) => ({ ...p, banding: 0 })));
     doorSizes = frame.doors;
     drawerSizes = frame.drawerFronts;
+    falseSizes = frame.falseFronts;
     hardware.pocketScrews = frame.pocketScrews;
     boxW = frame.openings.find((o) => o.kind === 'drawer')?.width - 1 ?? boxW;
   } else {
-    const dsum = drawers.reduce((a, b) => a + b, 0);
-    const doorH = frontH - dsum - 2 * s.reveal - drawers.length * s.doorGap;
-    if (drawers.length && doors && !(doorH > 0)) throw new Error('Drawer fronts leave no room for doors');
-    if (drawers.length && !doors && dsum + 2 * s.reveal + (drawers.length - 1) * s.doorGap > frontH + 1e-9)
+    const frontSum = drawers.reduce((a, b) => a + b, 0) + falseFronts.reduce((a, b) => a + b, 0);
+    const nFronts = drawers.length + falseFronts.length;
+    const doorH = frontH - frontSum - 2 * s.reveal - nFronts * s.doorGap;
+    if (nFronts && doors && !(doorH > 0)) throw new Error('Drawer fronts leave no room for doors');
+    if (nFronts && !doors && frontSum + 2 * s.reveal + (nFronts - 1) * s.doorGap > frontH + 1e-9)
       throw new Error('Drawer fronts are taller than the opening');
     if (doors) {
-      const h = drawers.length ? doorH : frontH - 2 * s.reveal;
+      const h = nFronts ? doorH : frontH - 2 * s.reveal;
       const w = (width - 2 * s.reveal - (doors - 1) * s.doorGap) / doors;
       doorSizes = Array.from({ length: doors }, () => ({ width: r16(w), height: r16(h) }));
     }
     drawerSizes = drawers.map((h) => ({ width: r16(width - 2 * s.reveal), height: h }));
+    falseSizes = falseFronts.map((h) => ({ width: r16(width - 2 * s.reveal), height: h }));
   }
 
   if (doorSizes.length) {
@@ -92,6 +100,29 @@ export function buildCabinet(input, overrides = {}) {
     for (const d of doorSizes) hardware.hinges += hingesFor(d.height);
     hardware.pulls += doorSizes.length;
   }
+
+  const mull = input.mullions ?? null;
+  if (mull) {
+    const v = mull.vertical ?? 0, hz = mull.horizontal ?? 0;
+    if (!Number.isInteger(v) || v < 0 || !Number.isInteger(hz) || hz < 0) throw new Error('Mullion counts must be non-negative integers');
+    if ((v || hz) && !doorSizes.length) throw new Error('Mullions need doors');
+    const F = s.doorFrameWidth, mw = s.mullionWidth;
+    const vert = new Map(), horiz = new Map();
+    for (const d of (v || hz) ? doorSizes : []) {
+      const iw = d.width - 2 * F, ih = d.height - 2 * F;
+      const bays = v + 1, rows = hz + 1;
+      const bw = (iw - v * mw) / bays, rh = (ih - hz * mw) / rows;
+      if (!(bw >= s.minMullionBay) || !(rh >= s.minMullionBay)) throw new Error('Door is too small for the requested mullions');
+      if (v) vert.set(r16(ih), (vert.get(r16(ih)) ?? 0) + v);
+      if (hz) horiz.set(r16(bw), (horiz.get(r16(bw)) ?? 0) + bays * hz);
+    }
+    for (const [len, qty] of vert) parts.push(part('Mullion (vertical)', len, mw, t, { qty, material: 'hardwood' }));
+    for (const [len, qty] of horiz) parts.push(part('Mullion (horizontal)', len, mw, t, { qty, material: 'hardwood' }));
+  }
+
+  falseSizes.forEach((f, i) => {
+    parts.push(part(`False front ${i + 1}`, f.width, f.height, t, { banding: 2 * (f.width + f.height) }));
+  });
   if (drawers.length) {
     const avail = depth - bt - 1;
     const slide = [...s.slideLengths].reverse().find((l) => l <= avail);
