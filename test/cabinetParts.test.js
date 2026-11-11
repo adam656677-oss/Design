@@ -18,12 +18,12 @@ test('24 in base: carcass panels, one door sized like the cut list', () => {
   const d = get(r, 'Door 1').box;
   near(d.u1 - d.u0, 23.875); near(d.v1 - d.v0, 29.875); near(d.w1, 24); near(d.w0, 23.25);
 });
-test('30 in base gets two 14 7/8 in doors', () => {
+test('30 in base gets two 14 29/32 in doors with the shared 1/16 in gap', () => {
   const r = cabinetParts(item({ width: 30 }));
   const doors = of(r, /^Door \d$/);
   assert.equal(doors.length, 2);
-  doors.forEach((d) => near(d.box.u1 - d.box.u0, 14.875));
-  near(doors[1].box.u0 - doors[0].box.u1, 0.125);
+  doors.forEach((d) => near(d.box.u1 - d.box.u0, 14.90625));
+  near(doors[1].box.u0 - doors[0].box.u1, 0.0625);
 });
 test('wall cabinet: top panel, no toe kick, full-height door', () => {
   const r = cabinetParts(item({ type: 'wall', depth: 12, bottom: 54, top: 84, width: 24 }));
@@ -51,7 +51,7 @@ test('everything except hardware stays inside the cabinet footprint, and the fro
 test('drawer plus door stack from the top', () => {
   const r = cabinetParts(item({ width: 18, fronts: { drawers: [6], doors: 1 } }));
   const dr = get(r, 'Drawer front 1').box, dd = get(r, 'Door 1').box;
-  near(dr.v1, 34.4375); near(dr.v0, 28.4375); near(dd.v1, 28.3125); near(dd.v0, 4.5625); near(dd.v1 - dd.v0, 23.75);
+  near(dr.v1, 34.4375); near(dr.v0, 28.4375); near(dd.v1, 28.375); near(dd.v0, 4.5625); near(dd.v1 - dd.v0, 23.8125);
 });
 test('drawers only, no door', () => {
   const r = cabinetParts(item({ fronts: { drawers: [6, 6, 6], doors: 0 } }));

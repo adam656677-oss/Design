@@ -1,8 +1,9 @@
 
 import { buildFaceFrame } from './faceframe.js';
+import { DOOR_GAP } from './dimensions.js';
 
 export const DEFAULTS = {
-  thickness: 0.75, backThickness: 0.25, toeKick: 4.5, reveal: 0.0625,
+  thickness: 0.75, backThickness: 0.25, toeKick: 4.5, reveal: 0.0625, doorGap: DOOR_GAP,
   shelfClearance: 0.0625, shelfSetback: 1, minWidth: 9, stretcherWidth: 3,
   maxDoorWidthWarn: 24, maxShelfSpanWarn: 36, hardwoodWaste: 1.25, hardwoodRoughThickness: 1,
   sheet: { width: 48, length: 96 }, slideLengths: [9, 12, 15, 18, 21],
@@ -66,13 +67,13 @@ export function buildCabinet(input, overrides = {}) {
     boxW = frame.openings.find((o) => o.kind === 'drawer')?.width - 1 ?? boxW;
   } else {
     const dsum = drawers.reduce((a, b) => a + b, 0);
-    const doorH = frontH - dsum - s.reveal * (drawers.length + 2);
+    const doorH = frontH - dsum - 2 * s.reveal - drawers.length * s.doorGap;
     if (drawers.length && doors && !(doorH > 0)) throw new Error('Drawer fronts leave no room for doors');
-    if (drawers.length && !doors && dsum + s.reveal * (drawers.length + 1) > frontH + 1e-9)
+    if (drawers.length && !doors && dsum + 2 * s.reveal + (drawers.length - 1) * s.doorGap > frontH + 1e-9)
       throw new Error('Drawer fronts are taller than the opening');
     if (doors) {
       const h = drawers.length ? doorH : frontH - 2 * s.reveal;
-      const w = (width - s.reveal * (doors + 1)) / doors;
+      const w = (width - 2 * s.reveal - (doors - 1) * s.doorGap) / doors;
       doorSizes = Array.from({ length: doors }, () => ({ width: r16(w), height: r16(h) }));
     }
     drawerSizes = drawers.map((h) => ({ width: r16(width - 2 * s.reveal), height: h }));
