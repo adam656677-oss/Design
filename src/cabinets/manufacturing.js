@@ -1,6 +1,24 @@
 import { buildCabinet, cutList, estimateSheets, costCabinet } from './custom.js';
 import { buildJoinery } from './joinery.js';
 
+// Fasteners that can be priced by count. Shelf-pin holes are holes, not fasteners, so they are not priced.
+export const PRICEABLE_FASTENERS = ['backFasteners', 'pocketScrews', 'toeKickScrews', 'frameBrads', 'slideScrews'];
+
+// prices: integer cents each, keyed by fastener name. A non-zero count with no valid price throws.
+export function priceFasteners(fasteners, prices, { skip = [] } = {}) {
+  const lines = [];
+  let cents = 0;
+  for (const name of PRICEABLE_FASTENERS) {
+    const qty = fasteners[name] ?? 0;
+    if (!qty || skip.includes(name)) continue;
+    const eachCents = prices?.[name];
+    if (!Number.isSafeInteger(eachCents) || eachCents < 0) throw new Error(`Missing fastener price for ${name}`);
+    lines.push({ name, qty, eachCents, totalCents: qty * eachCents });
+    cents += qty * eachCents;
+  }
+  return { lines, cents };
+}
+
 // All dimensions are inches. Keep the design cabinet separate from machining
 // stock sizes so a second call cannot apply allowances twice to the design.
 export function buildManufacturing(input, options = {}) {
@@ -24,16 +42,24 @@ export function buildManufacturing(input, options = {}) {
     applied.add(key);
   }
   const machiningCabinet = { ...cabinet, parts };
+  const cost = options.prices ? costCabinet(machiningCabinet, options.prices, options.sheet) : null;
+  // Fasteners are separate from the existing hardware bill. When the hardware bill already holds pocket screws
+  // (face-frame), the stretcher pocket screws are not priced again.
+  const skip = (cabinet.hardware?.pocketScrews ?? 0) > 0 ? ['pocketScrews'] : [];
+  const fastenerCost = options.fastenerPrices ? priceFasteners(joinery.fasteners, options.fastenerPrices, { skip }) : null;
+  const warnings = [...cabinet.warnings, ...joinery.warnings];
+  if (fastenerCost && skip.length && (joinery.fasteners.pocketScrews ?? 0) > 0)
+    warnings.push('Stretcher pocket screws are not priced because the hardware bill already holds pocket screws');
   return {
     cabinet,
     machiningCabinet,
     joinery,
     cutList: cutList(machiningCabinet),
     sheets: estimateSheets(machiningCabinet, options.sheet),
-    cost: options.prices ? costCabinet(machiningCabinet, options.prices, options.sheet) : null,
-    // Fasteners are separate from the existing hardware bill; they are not
-    // automatically priced or added, avoiding duplicate frame pocket screws.
+    cost,
     fasteners: { ...joinery.fasteners },
-    warnings: [...cabinet.warnings, ...joinery.warnings],
+    fastenerCost,
+    totalCents: cost && fastenerCost ? cost.cents + fastenerCost.cents : null,
+    warnings,
   };
 }

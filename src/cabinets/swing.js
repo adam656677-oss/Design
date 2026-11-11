@@ -1,16 +1,17 @@
 
 // Door swing clearance. Run frame: x = u along the wall, y = distance out from the wall. Doors open 90 degrees.
+import { DOOR_GAP, EDGE_REVEAL } from './dimensions.js';
 const EPS = 1e-9;
-const REVEAL = 0.0625;
 const vOverlap = (a, b) => a.bottom < b.top - EPS && b.bottom < a.top - EPS;
 
 export function doorLeaves(item, cfg = {}) {
   const count = cfg.count ?? (item.width > 24 ? 2 : 1);
   if (count !== 1 && count !== 2) throw new Error('Only one or two doors per cabinet are supported');
   const hinge = cfg.hinge ?? 'left';
-  const w = (item.width - REVEAL * (count + 1)) / count;
+  const gap = cfg.gap ?? DOOR_GAP;
+  const w = (item.width - 2 * EDGE_REVEAL - (count - 1) * gap) / count;
   if (!(w > 0)) throw new Error(`Cabinet ${item.id} is too narrow for its doors`);
-  const left = item.u + REVEAL, right = item.u + item.width - REVEAL;
+  const left = item.u + EDGE_REVEAL, right = item.u + item.width - EDGE_REVEAL;
   const leaves = count === 2
     ? [{ cx: left, cy: item.depth, r: w, quadrant: '+x' }, { cx: right, cy: item.depth, r: w, quadrant: '-x' }]
     : hinge === 'right' ? [{ cx: right, cy: item.depth, r: w, quadrant: '-x' }] : [{ cx: left, cy: item.depth, r: w, quadrant: '+x' }];
