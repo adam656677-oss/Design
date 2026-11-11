@@ -142,4 +142,4 @@ Not verified by any source found:
 - construct.js still exists beside custom.js and disagrees with it on several defaults; it is kept only for its test.
 - Rooms and cabinet generation do not use junction polygons; metric export is not handled; nothing has been opened in Twinmotion.
 - Door gap: decided to keep 1/16 in for frameless cabinets; face-frame pairs keep 1/8 in. Sources favor 1/8 in between doors, so check for rubbing doors on a built sample. See Default dimension review.
-- Hinge counts, the 36 in shelf span warning and the drawer slide length rule are less cautious than some sources; see Default dimensions review.
+- Hinge counts, the 36 in shelf span warning and the drawer slide length rule are less cautious than some sources; see Default dimension review.
