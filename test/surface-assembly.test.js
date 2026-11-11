@@ -32,7 +32,7 @@ test('unsupported or ambiguous L-pairs are refused', () => {
 });
 test('invalid backsplash prevents a misleading quote and input stays unchanged', () => {
   const a = run('a');
-  a.items.push({ id: 'wall', type: 'wall', u: 0, width: 60, depth: 24, bottom: 35, top: 65 });
+  a.items.push({ id: 'wall', type: 'wall', u: 0, width: 60, depth: 12, bottom: 35, top: 65 });
   const before = JSON.stringify(a);
   const r = buildSurfaceAssembly([a], { backsplash: { style: 'full' } });
   assert.equal(r.valid, false);
