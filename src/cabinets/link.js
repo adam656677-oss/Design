@@ -1,6 +1,8 @@
 
 // Links cabinet runs to room walls. Plan coordinates and wall/opening sizes are in feet; runs are in inches.
+// All feet/inches conversion goes through src/core/scale.js.
 // Run direction follows the room polygon edge (counter-clockwise, room on the left); u = inches from the finished-face start.
+import { feetToInches, inchesToFeet } from '../core/scale.js';
 const EPS = 1e-6;
 const FLOOR_BASE = ['base', 'corner', 'vanity'];
 
@@ -36,7 +38,7 @@ export function roomWallSegments(room, walls, openings = []) {
     for (const o of openings.filter((q) => q.wallId === wall.id)) {
       if (o.offset + o.width <= lo + EPS || o.offset >= hi - EPS) continue;
       const u = sameDir ? o.offset - uStart : uStart - (o.offset + o.width);
-      mapped.push({ id: o.id, u: u * 12, width: o.width * 12, bottom: o.sill * 12, top: (o.sill + o.height) * 12 });
+      mapped.push({ id: o.id, u: feetToInches(u), width: feetToInches(o.width), bottom: feetToInches(o.sill), top: feetToInches(o.sill + o.height) });
     }
     const prev = poly[(i - 1 + n) % n], next = poly[(i + 2) % n];
     const cornerAt = (p, q, r) => {
@@ -46,7 +48,7 @@ export function roomWallSegments(room, walls, openings = []) {
       return !(Math.abs(cross) < 1e-6 * Math.hypot(c1.x, c1.y) * Math.hypot(c2.x, c2.y) && dot > 0);
     };
     segs.push({
-      wallId: wall.id, edgeIndex: i, lengthIn: len * 12, origin: { x: p0.x, y: p0.y }, dir,
+      wallId: wall.id, edgeIndex: i, lengthIn: feetToInches(len), origin: { x: p0.x, y: p0.y }, dir,
       openings: mapped.sort((x, y) => x.u - y.u),
       startsAtCorner: cornerAt(prev, a, b), endsAtCorner: cornerAt(a, b, next),
     });
@@ -70,7 +72,7 @@ export function createRunsForRoom(room, walls, openings = [], { idPrefix = 'run'
 
 export function runPointToPlan(run, u) {
   const { origin, dir } = run.link;
-  return { x: origin.x + dir.x * (u / 12), y: origin.y + dir.y * (u / 12) };
+  return { x: origin.x + dir.x * inchesToFeet(u), y: origin.y + dir.y * inchesToFeet(u) };
 }
 
 // Finds the run face closest to a plan point (feet) and the u position along it.
@@ -79,10 +81,10 @@ export function nearestRun(runs, point) {
   runs.forEach((run, index) => {
     const { origin, dir } = run.link;
     const t = (point.x - origin.x) * dir.x + (point.y - origin.y) * dir.y;
-    const tc = Math.min(Math.max(t, 0), run.lengthIn / 12);
+    const tc = Math.min(Math.max(t, 0), inchesToFeet(run.lengthIn));
     const px = origin.x + dir.x * tc, py = origin.y + dir.y * tc;
     const distance = Math.hypot(point.x - px, point.y - py);
-    if (!best || distance < best.distance - 1e-12) best = { runId: run.id, index, u: tc * 12, distance };
+    if (!best || distance < best.distance - 1e-12) best = { runId: run.id, index, u: feetToInches(tc), distance };
   });
   return best;
 }
