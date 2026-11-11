@@ -2,6 +2,8 @@
 
 Prepared 2026-11-11 for the owner to give to a developer or team. It lists what is still needed to ship a Windows app that designs buildings, kitchens and cabinets, models from photos, loads vendor catalogs and designs custom furniture, with an interface in the style of 20-20 Design. It is based on CHECKLIST.md (commit ff5cbf7) and a read of several modules. No developer has reviewed it. Sizes are relative guesses, not quotes or schedules.
 
+Update (same day, later session): a browser-based interface now exists in app/ (see CHECKLIST Phase 2b), all tests were run (383 passing) and the dead fallback in custom.js was fixed. The 2020 Design Quick Start guide and Cyncly's Fusion support site could not be fetched from that session (network allowlist), so the interface is NOT built from them; its layout follows only the publicly verified points in section 9 (work area with floor plan and elevation, split screen, ribbon with standard and simplified modes, catalog browser) and generic CAD conventions, with its own tab names.
+
 Important limit: what 20-20's interface actually looks like and does has NOT been verified. Only a few public facts were confirmed (section 9). Where this file describes a 20-20-style feature, treat it as a proposal until the owner supplies the 2020 Design Quick Start guide or screenshots from a licensed copy. A separate interface spec (docs/UI-SPEC-2020-STYLE.md) will be written from those and is not in the repo yet.
 
 Related files: CHECKLIST.md (status).
@@ -15,7 +17,7 @@ A Windows desktop program, using Three.js for 3D, that lets a designer:
 - produce plans, elevations, item lists, quotes, renderings and 3D exports.
 
 ## 2. What already exists
-All code is plain JavaScript modules (ES modules, Node 20), tested with node --test. There is no user interface.
+All code is plain JavaScript modules (ES modules, Node 20), tested with node --test. There is a browser-based interface in app/ (added later the same day, see the update above); there is no Electron shell.
 
 | Area | Files | State |
 |---|---|---|
@@ -29,7 +31,7 @@ All code is plain JavaScript modules (ES modules, Node 20), tested with node --t
 | Code labels and custom elements | src/core/codeRefs.js, customElements.js | IRC 2024 labels (secondary sources, unverified); box-shaped custom elements only. |
 | CI | .github/workflows/test.yml | Runs npm test on push. Results have never been read. |
 
-Not in the repo at all: Electron, React, Three.js, TypeScript, any screen, photo tools, furniture code, a real vendor catalog, an installer.
+Not in the repo at all: Electron, React, TypeScript, photo tools, furniture code, a real vendor catalog, an installer.
 
 ## 3. Decisions the owner must make first
 | # | Decision | Why it matters |
@@ -49,8 +51,8 @@ Not in the repo at all: Electron, React, Three.js, TypeScript, any screen, photo
 Size key: S small, M medium, L large, XL very large. Each is relative to the others. Items marked (proposal) are 20-20-style ideas to confirm against the owner's guide.
 
 ### WP1 Stabilize the base (S)
-- Run npm test on main; fix every failure; read the GitHub Actions results.
-- Remove or isolate construct.js; decide whether corners.js stays beside planConflicts.js; fix the dead fallback on the boxW line in custom.js face-frame drawers.
+- Done 2026-11-11: npm test fixed for Node 22 and run (383 pass). Still to do: read the GitHub Actions results (matrix Node 20 and 22).
+- Remove or isolate construct.js; decide whether corners.js stays beside planConflicts.js; (the dead fallback on the boxW line in custom.js was fixed 2026-11-11).
 - Finish the feet/inches boundary beyond the 15 files already scanned.
 - Add lint, coverage reporting and TypeScript types (D5).
 - Done when: all tests pass in CI and the checklist test status is current.

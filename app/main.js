@@ -1,0 +1,338 @@
+// UI wiring: ribbon, catalog panel, work area panes, properties and lists. All design logic lives in store.js and src/.
+import { createApp } from './store.js';
+import { planView } from './planView.js';
+import { renderRibbon } from './ribbon.js';
+import { askForm, showInfo, toast } from './dialogs.js';
+import { dimValues, defaultConfig, groupProducts, formatMoney } from './catalogUi.js';
+import { importCatalog, configureProduct, findProduct } from '../src/catalog/catalog.js';
+import { elevationSvg, fmtIn } from '../src/cabinets/elevation.js';
+import { toCsv, CABINET_COLUMNS } from '../src/cabinets/schedule.js';
+import { nearestRun } from '../src/cabinets/link.js';
+import { parseLength, formatLength } from '../src/core/units.js';
+import { feetToInches, inchesToFeet } from '../src/core/scale.js';
+import { OPENING_PRESETS } from '../src/core/openings.js';
+
+const $ = (id) => document.getElementById(id);
+const AUTOSAVE = 'designapp.autosave.v1';
+const safe = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
+
+// Small DOM builder: text goes in as text, never as HTML.
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    if (k === 'class') el.className = v; else if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat().filter((x) => x != null && x !== false));
+  return el;
+}
+
+const ui = { tab: 'home', simple: false, layout: 'split', panes: { a: 'plan', b: 'elevation' }, active: 'a', units: 'imperial',
+  catalogOpen: true, sideOpen: true, selection: null, product: null, config: null, search: '', elevationRun: null };
+let app, catalog;
+const viewports = {}; // pane key -> viewport
+let createViewport = null;
+
+// ---------- selection helpers ----------
+const runById = (id) => app.view.runs.find((r) => r.id === id);
+const itemOf = (sel) => { const r = sel?.type === 'item' && runById(sel.runId); return r ? { run: r, item: r.items.find((i) => i.id === sel.itemId) } : null; };
+const runForSelection = () => {
+  const s = ui.selection;
+  if (s?.type === 'item') return runById(s.runId);
+  if (s?.type === 'wall') return app.view.runs.find((r) => r.wallId === s.id);
+  return null;
+};
+const targetRun = () => runForSelection() ?? app.view.runs[0] ?? null;
+const validSelection = () => {
+  const s = ui.selection; if (!s) return;
+  const ok = s.type === 'item' ? itemOf(s)?.item : s.type === 'wall' ? app.view.project.walls[s.id] : app.view.project.openings[s.id];
+  if (!ok) ui.selection = null;
+};
+const fmt = (feet) => formatLength(feet, ui.units);
+
+// ---------- commands ----------
+const download = (name, data, type) => {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+const fileName = (ext) => `${(app.view.project.name || 'project').replace(/[^\w.-]+/g, '_')}.${ext}`;
+const feetField = (label, value, hint) => ({ name: label, label, value, hint });
+
+async function cmdNewRoom() {
+  const r = await askForm('New room', [feetField('Width', "12'", "Feet and inches, e.g. 12' or 12'-6\""), feetField('Depth', "10'")], { ok: 'Create' });
+  if (!r) return;
+  app.newRoom(parseLength(r.Width), parseLength(r.Depth), nextRoomOrigin());
+}
+function nextRoomOrigin() {
+  const ws = Object.values(app.view.project.walls);
+  return ws.length ? { x: Math.max(...ws.flatMap((w) => [w.start.x, w.end.x])) + 4, y: 0 } : { x: 0, y: 0 };
+}
+async function cmdWallLength() {
+  const w = app.view.project.walls[ui.selection?.id]; if (!w) return;
+  const len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
+  const r = await askForm('Wall length', [feetField('Length', formatLength(len), 'The far end moves; walls joined at that corner follow.')], { ok: 'Apply' });
+  if (r) app.resizeWall(w.id, parseLength(r.Length));
+}
+async function cmdOpening(kind) {
+  const w = app.view.project.walls[ui.selection?.id]; if (!w) return;
+  const p = OPENING_PRESETS[kind], len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
+  const r = await askForm(`Add ${kind}`, [feetField('Offset', formatLength(Math.max(0, (len - p.width) / 2)), 'Distance from the start of the wall to the left edge'), feetField('Width', formatLength(p.width))], { ok: 'Add' });
+  if (r) app.addOpening(w.id, kind, parseLength(r.Offset), parseLength(r.Width));
+}
+function cmdAddItem() {
+  const run = targetRun();
+  if (!ui.product) return toast('Pick an item in the catalog first.', true);
+  if (!run) return toast('Draw a room first (Room > New room).', true);
+  app.place(run.id, ui.config.sku, ui.config);
+  toast(`Added ${ui.config.sku} to wall ${app.view.runs.indexOf(run) + 1}`);
+}
+function cmdGaps() {
+  const run = runForSelection(); if (!run) return;
+  const gaps = app.view.gaps[run.id];
+  const body = gaps.length
+    ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Row'), h('th', {}, 'From'), h('th', {}, 'Width'), h('th', {}, 'Status')),
+      ...gaps.map((g) => h('tr', {}, h('td', {}, g.layer), h('td', {}, fmtIn(g.u)), h('td', {}, fmtIn(g.width)), h('td', {}, { filler: 'needs a filler', tooSmall: 'too small to fill', open: 'open space' }[g.status]))))
+    : h('p', {}, 'The run is completely filled.');
+  showInfo(`Gaps along ${run.id}`, body);
+}
+function cmdQuote() {
+  const q = app.view.quote, cur = catalog.currency;
+  const rows = q.lines.map((l) => h('tr', {}, h('td', {}, l.sku), h('td', {}, l.name), h('td', {}, `${fmtIn(l.width)} x ${fmtIn(l.height)} x ${fmtIn(l.depth)}`), h('td', { class: 'n' }, String(l.qty)), h('td', { class: 'n' }, formatMoney(l.unitCents, cur)), h('td', { class: 'n' }, formatMoney(l.totalCents, cur))));
+  showInfo('Quote', h('div', {},
+    h('table', { class: 'list' }, h('tr', {}, ...['Code', 'Item', 'Size', 'Qty', 'Each', 'Total'].map((t, i) => h('th', { class: i > 2 ? 'n' : '' }, t))), ...rows,
+      h('tr', {}, h('th', { colspan: 5 }, 'Total'), h('th', { class: 'n' }, formatMoney(q.totalCents, cur)))),
+    h('p', { class: 'muted' }, `Prices from ${catalog.vendor.name}, revision ${catalog.revision}, effective ${catalog.effective}.`)));
+}
+const commands = {
+  async new() { if (app.canUndo && !(await askForm('Start a new project?', [], { ok: 'Discard and start new' }))) return; start(); },
+  open() { $('file-open').click(); },
+  save() { download(fileName('design.json'), app.save(), 'application/json'); toast('Saved'); },
+  glb() { const r = app.exportGlb(); download(fileName('glb'), r.glb, 'model/gltf-binary'); toast(`Exported 3D model${r.warnings.length ? ` with ${r.warnings.length} warning(s)` : ''}`); },
+  csv() { download(fileName('items.csv'), toCsv(app.view.schedule.rows, CABINET_COLUMNS), 'text/csv'); },
+  undo() { app.undo(); }, redo() { app.redo(); },
+  delete() {
+    const s = ui.selection; if (!s) return;
+    if (s.type === 'item') app.remove(s.runId, s.itemId); else if (s.type === 'opening') app.removeOpening(s.id);
+    ui.selection = null;
+  },
+  newRoom: cmdNewRoom, wallLength: cmdWallLength, addDoor: () => cmdOpening('door'), addWindow: () => cmdOpening('window'),
+  addItem: cmdAddItem, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, print() { window.print(); },
+  layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
+  showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
+  camPersp: () => cam('persp'), camIso: () => cam('iso'), camTop: () => cam('top'), camFront: () => cam('front'),
+  toggleCatalog() { ui.catalogOpen = !ui.catalogOpen; render(); }, toggleSide() { ui.sideOpen = !ui.sideOpen; render(); },
+  units() { ui.units = ui.units === 'imperial' ? 'metric' : 'imperial'; toast(`Showing ${ui.units} lengths. The project is stored in feet.`); render(); },
+};
+const cam = (k) => Object.values(viewports).forEach((v) => v.setCamera(k));
+async function run(cmd) {
+  try { await commands[cmd]?.(); } catch (e) { toast(e.message, true); console.error(e); }
+}
+
+// ---------- rendering ----------
+function flags() {
+  const v = app.view, s = ui.selection;
+  return {
+    canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
+    canDelete: s?.type === 'item' || s?.type === 'opening', wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
+    canAdd: !!ui.product && v.runs.length > 0, single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
+  };
+}
+function renderRibbonNow() {
+  renderRibbon({ tabsEl: $('tabs'), bodyEl: $('ribbon'), quickEl: $('quick'), activeTab: ui.tab, flags: flags(), simple: ui.simple });
+  $('ribbon-mode').textContent = ui.simple ? 'Standard ribbon' : 'Simplify ribbon';
+}
+
+function renderCatalog() {
+  const list = $('catalog-list'), groups = groupProducts(catalog, ui.search);
+  $('catalog-name').textContent = `${catalog.vendor.name.split(' (')[0]} · ${catalog.revision}`;
+  list.replaceChildren(...(groups.length ? groups.map((g) => h('details', { open: true }, h('summary', {}, `${g.type} (${g.products.length})`),
+    ...g.products.map((p) => {
+      const cfg = safe(() => defaultConfig(catalog, p.sku)), r = cfg && configureProduct(catalog, p.sku, cfg);
+      return h('button', { class: `prod${p.status === 'discontinued' ? ' disc' : ''}`, type: 'button', draggable: 'true', 'data-sku': p.sku, 'aria-pressed': String(ui.product === p.sku), title: 'Click to configure, or drag onto the plan' },
+        h('span', { class: 'sku' }, p.sku), h('span', { class: 'nm' }, p.name), h('span', { class: 'pr' }, r?.valid ? `from ${formatMoney(r.priceCents, catalog.currency)}` : ''));
+    }))) : [h('p', { class: 'muted', style: 'padding:8px 10px' }, 'No items match.')]));
+}
+
+function renderPane(key) {
+  const kind = ui.panes[key], body = $(`body-${key}`), sel = $(`view-${key}`), extra = $(`extra-${key}`);
+  sel.value = kind; extra.replaceChildren();
+  $(`pane-${key}`).style.outline = ui.layout === 'split' && ui.active === key ? '2px solid var(--accent)' : '';
+  if (kind !== '3d' && viewports[key]) { viewports[key].dispose(); delete viewports[key]; body.replaceChildren(); }
+  if (kind === 'plan') {
+    const fit = { width: Math.max(300, body.clientWidth - 2), height: Math.max(200, body.clientHeight - 2) };
+    const p = planView(app.view, { selection: ui.selection, units: ui.units, fit });
+    body.innerHTML = p.svg;
+    const svg = body.querySelector('svg');
+    body._toWorld = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return p.toWorld(q.x, q.y); };
+  } else if (kind === 'elevation') {
+    const runs = app.view.runs, cur = runForSelection() ?? runById(ui.elevationRun) ?? runs.find((r) => r.items.length) ?? runs[0];
+    if (!cur) { body.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, 'Draw a room to see wall elevations.')); return; }
+    extra.append(h('label', {}, 'Wall ', h('select', { 'aria-label': 'Wall to show', onchange: (e) => { ui.elevationRun = e.target.value; ui.selection = { type: 'wall', id: runById(e.target.value).wallId }; render(); } },
+      ...runs.map((r, i) => h('option', { value: r.id, selected: r.id === cur.id }, `${i + 1}: ${fmtIn(r.lengthIn)} long${r.items.length ? `, ${r.items.length} item(s)` : ''}`)))));
+    body.innerHTML = elevationSvg(cur, { scale: 4 });
+    const svg = body.querySelector('svg'); svg.style.width = '100%'; svg.style.height = 'auto'; svg.style.maxHeight = '100%';
+  } else if (kind === '3d') {
+    if (!viewports[key]) {
+      if (!createViewport) { body.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, '3D view is not available: Three.js did not load.')); return; }
+      body.replaceChildren(); viewports[key] = createViewport(body);
+    }
+    viewports[key].update(app.view.project, app.view.runs);
+    viewports[key].select(ui.selection?.type === 'item' ? ui.selection.itemId : null);
+  }
+}
+
+function field(label, control) { return [h('label', {}, label), control]; }
+function optionName(group, value) { return catalog.options[group]?.[value]?.name ?? value; }
+
+function renderConfigurator(box) {
+  const prod = findProduct(catalog, ui.product), cfg = ui.config;
+  const r = configureProduct(catalog, prod.sku, cfg);
+  const change = (fn) => (e) => { fn(e.target.value); renderProps(); };
+  const dimSel = (d) => h('select', { onchange: change((v) => { cfg[d] = Number(v); }) }, ...dimValues(prod.dims[d]).map((v) => h('option', { value: v, selected: v === cfg[d] }, fmtIn(v))));
+  box.append(h('h3', {}, `${prod.sku} · ${prod.name}`),
+    h('div', { class: 'kv' }, ...field('Width', dimSel('width')), ...field('Height', dimSel('height')), ...field('Depth', dimSel('depth')),
+      ...Object.entries(prod.options ?? {}).flatMap(([g, vals]) => field(g.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()),
+        h('select', { onchange: change((v) => { cfg.options[g] = v; }) }, ...vals.map((v) => h('option', { value: v, selected: cfg.options[g] === v }, optionName(g, v))))))),
+    r.valid ? h('div', { class: 'price' }, formatMoney(r.priceCents, catalog.currency)) : h('div', {}, ...r.problems.map((p) => h('div', { class: 'problem' }, p))),
+    ...r.warnings.map((w) => h('div', { class: 'problem' }, w)),
+    h('div', { class: 'btnrow' }, h('button', { class: 'primary', type: 'button', disabled: !r.valid || !app.view.runs.length, onclick: () => run('addItem') }, 'Add to wall'),
+      h('button', { class: 'ghost', type: 'button', onclick: () => { ui.product = null; ui.config = null; render(); } }, 'Done')),
+    h('p', { class: 'muted' }, app.view.runs.length ? `Goes on ${runForSelection() ? 'the selected wall' : 'the first wall'}, or drag the catalog item onto the plan.` : 'Draw a room first.'));
+}
+
+function renderProps() {
+  const box = $('props'); box.replaceChildren();
+  const s = ui.selection, v = app.view;
+  if (s?.type === 'item') {
+    const f = itemOf(s), it = f?.item, prod = it && findProduct(catalog, it.sku);
+    if (it) {
+      const widthSel = h('select', { onchange: (e) => run2(() => app.resize(s.runId, s.itemId, Number(e.target.value))) }, ...dimValues(prod.dims.width).map((w) => h('option', { value: w, selected: w === it.width }, fmtIn(w))));
+      const pos = h('input', { type: 'text', value: formatLength(inchesToFeet(it.u)), 'aria-label': 'Position from the left end of the wall', onchange: (e) => run2(() => app.move(s.runId, s.itemId, feetToInches(parseLength(e.target.value)))) });
+      box.append(h('h3', {}, `${it.sku} · ${it.snapshot.name}`),
+        h('div', { class: 'kv' }, ...field('Size', h('span', {}, `${fmtIn(it.width)} x ${fmtIn(it.top - it.bottom)} x ${fmtIn(it.depth)}`)), ...field('Width', widthSel), ...field('From left', pos),
+          ...field('Mount', h('span', {}, it.bottom > 0 ? `wall, ${fmtIn(it.bottom)} above floor` : 'floor')),
+          ...Object.entries(it.snapshot.options).flatMap(([g, val]) => field(g, h('span', {}, optionName(g, val)))), ...field('Price', h('strong', {}, formatMoney(it.priceCents, catalog.currency)))),
+        h('div', { class: 'btnrow' }, h('button', { class: 'danger', type: 'button', onclick: () => run('delete') }, 'Delete')));
+    }
+  } else if (s?.type === 'wall') {
+    const w = v.project.walls[s.id], len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y), ops = Object.values(v.project.openings).filter((o) => o.wallId === w.id);
+    box.append(h('h3', {}, 'Wall'), h('div', { class: 'kv' }, ...field('Length', h('input', { type: 'text', value: formatLength(len, ui.units), 'aria-label': 'Wall length', onchange: (e) => run2(() => app.resizeWall(w.id, parseLength(e.target.value))) })),
+      ...field('Thickness', h('span', {}, fmt(w.thickness))), ...field('Height', h('span', {}, fmt(w.height))), ...field('Openings', h('span', {}, ops.length ? ops.map((o) => `${o.kind} ${fmt(o.width)}`).join(', ') : 'none'))),
+      h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', onclick: () => run('addDoor') }, 'Add door'), h('button', { class: 'ghost', type: 'button', onclick: () => run('addWindow') }, 'Add window')));
+  } else if (s?.type === 'opening') {
+    const o = v.project.openings[s.id];
+    box.append(h('h3', {}, o.kind === 'door' ? 'Door' : 'Window'), h('div', { class: 'kv' }, ...field('Width', h('span', {}, fmt(o.width))), ...field('Height', h('span', {}, fmt(o.height))), ...field('Sill', h('span', {}, fmt(o.sill))), ...field('Offset', h('span', {}, fmt(o.offset)))),
+      h('div', { class: 'btnrow' }, h('button', { class: 'danger', type: 'button', onclick: () => run('delete') }, 'Delete')));
+  }
+  if (ui.product) renderConfigurator(box);
+  if (!box.children.length) box.append(h('p', { class: 'muted' }, Object.keys(v.project.walls).length ? 'Click a wall, door, window or cabinet to edit it, or pick an item in the catalog.' : 'Start with Room > New room.'));
+}
+async function run2(fn) { try { fn(); } catch (e) { toast(e.message, true); renderProps(); } }
+
+function renderLists() {
+  const v = app.view, cur = catalog.currency;
+  $('list-total').textContent = v.schedule.totalQty ? `${v.schedule.totalQty} item(s)` : '';
+  $('itemlist').replaceChildren(v.schedule.rows.length ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Mark'), h('th', {}, 'Code'), h('th', {}, 'Size'), h('th', { class: 'n' }, 'Qty'), h('th', { class: 'n' }, 'Total')),
+    ...v.schedule.rows.map((r) => { const [runId, itemId] = r.locations.split(' ')[0].split(':'); return h('tr', { tabindex: '0', style: 'cursor:pointer', onclick: () => select({ type: 'item', runId, itemId }) }, h('td', {}, r.mark), h('td', {}, r.sku), h('td', {}, r.size), h('td', { class: 'n' }, String(r.qty)), h('td', { class: 'n' }, formatMoney(r.totalCents, cur))); }))
+    : h('p', { class: 'muted' }, 'No items placed yet.'));
+  const warns = v.warnings;
+  $('check-count').textContent = warns.length ? `${warns.length} to review` : '';
+  $('checks').replaceChildren(...(warns.length ? warns.map((w) => h('li', { class: 'warn' }, w)) : [h('li', { class: 'ok' }, 'No problems found.')]));
+}
+
+function renderStatus() {
+  const s = ui.selection, v = app.view;
+  $('st-sel').textContent = !s ? 'Nothing selected' : s.type === 'item' ? `Cabinet ${itemOf(s)?.item?.sku ?? ''}` : s.type === 'wall' ? 'Wall' : 'Opening';
+  $('st-units').textContent = ui.units === 'imperial' ? 'Feet and inches' : 'Metric display';
+  $('st-total').textContent = v.schedule.totalQty ? `Total ${formatMoney(v.quote.totalCents, catalog.currency)}` : '';
+  $('docname').textContent = v.project.name;
+}
+
+function render() {
+  validSelection();
+  $('workspace').classList.toggle('no-catalog', !ui.catalogOpen); $('workspace').classList.toggle('no-side', !ui.sideOpen);
+  $('work').classList.toggle('single', ui.layout === 'single');
+  renderRibbonNow(); renderCatalog(); renderPane('a'); if (ui.layout === 'split') renderPane('b'); else if (viewports.b) { viewports.b.dispose(); delete viewports.b; $('body-b').replaceChildren(); }
+  renderProps(); renderLists(); renderStatus();
+  safe(() => localStorage.setItem(AUTOSAVE, app.save()));
+}
+function select(sel) {
+  ui.selection = sel;
+  if (sel?.type === 'item') ui.elevationRun = sel.runId;
+  render();
+}
+
+// ---------- events ----------
+function bind() {
+  document.addEventListener('click', (e) => {
+    const rb = e.target.closest('.rb'); if (rb && !rb.disabled) return void run(rb.dataset.cmd);
+    const tab = e.target.closest('[data-tab]'); if (tab) { ui.tab = tab.dataset.tab; return renderRibbonNow(); }
+  });
+  $('ribbon-mode').addEventListener('click', () => { ui.simple = !ui.simple; renderRibbonNow(); });
+  $('catalog-search').addEventListener('input', (e) => { ui.search = e.target.value; renderCatalog(); });
+  $('catalog-list').addEventListener('click', (e) => {
+    const b = e.target.closest('.prod'); if (!b) return;
+    ui.product = b.dataset.sku; ui.config = { sku: ui.product, ...defaultConfig(catalog, ui.product) }; render();
+  });
+  $('catalog-list').addEventListener('dragstart', (e) => { const b = e.target.closest('.prod'); if (b) { e.dataTransfer.setData('text/plain', b.dataset.sku); e.dataTransfer.effectAllowed = 'copy'; } });
+  for (const key of ['a', 'b']) {
+    $(`view-${key}`).replaceChildren(...[['plan', 'Floor plan'], ['elevation', 'Elevation'], ['3d', '3D view']].map(([v, t]) => h('option', { value: v }, t)));
+    $(`view-${key}`).addEventListener('change', (e) => { ui.panes[key] = e.target.value; ui.active = key; render(); });
+    const body = $(`body-${key}`);
+    body.addEventListener('pointerdown', () => { if (ui.active !== key) { ui.active = key; renderPane('a'); if (ui.layout === 'split') renderPane('b'); } }, true);
+    body.addEventListener('click', (e) => {
+      if (ui.panes[key] !== 'plan') return;
+      const hit = e.target.closest('[data-item]'), wall = e.target.closest('[data-wall]'), op = e.target.closest('[data-opening]');
+      if (hit) select({ type: 'item', runId: hit.dataset.run, itemId: hit.dataset.item });
+      else if (op) select({ type: 'opening', id: op.dataset.opening });
+      else if (wall) select({ type: 'wall', id: wall.dataset.wall });
+      else select(null);
+    });
+    body.addEventListener('pointermove', (e) => { if (ui.panes[key] === 'plan' && body._toWorld) { const p = body._toWorld(e.clientX, e.clientY); $('st-cursor').textContent = `${fmt(p.x)}, ${fmt(p.y)}`; } });
+    body.addEventListener('dragover', (e) => { if (ui.panes[key] === 'plan') { e.preventDefault(); body.classList.add('drop'); } });
+    body.addEventListener('dragleave', () => body.classList.remove('drop'));
+    body.addEventListener('drop', (e) => {
+      e.preventDefault(); body.classList.remove('drop');
+      const sku = e.dataTransfer.getData('text/plain'); if (!sku || !findProduct(catalog, sku) || !body._toWorld) return;
+      try {
+        const n = nearestRun(app.view.runs, body._toWorld(e.clientX, e.clientY));
+        if (!n || n.distance > 4) throw new Error('Drop the item next to a wall.');
+        const cfg = defaultConfig(catalog, sku), u = Math.max(0, Math.round(n.u - cfg.width / 2));
+        app.place(n.runId, sku, cfg, Math.min(u, runById(n.runId).lengthIn - cfg.width));
+        ui.selection = { type: 'item', runId: n.runId, itemId: runById(n.runId).items.at(-1)?.id }; render();
+      } catch (err) { toast(err.message, true); }
+    });
+  }
+  $('file-open').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { app.load(await f.text()); ui.selection = null; toast(`Opened ${f.name}`); } catch (err) { toast(`Could not open file: ${err.message}`, true); }
+  });
+  document.addEventListener('keydown', (e) => {
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName), mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); run(e.shiftKey ? 'redo' : 'undo'); }
+    else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); run('redo'); }
+    else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); run('save'); }
+    else if (!typing && (e.key === 'Delete' || e.key === 'Backspace') && flags().canDelete) { e.preventDefault(); run('delete'); }
+    else if (e.key === 'Escape' && !typing) select(null);
+  });
+}
+
+function start() {
+  app = createApp({ catalog });
+  app.subscribe(render);
+  ui.selection = null;
+  render();
+}
+
+async function boot() {
+  catalog = importCatalog(await (await fetch(new URL('../data/sample-catalog.json', import.meta.url))).text());
+  try { ({ createViewport } = await import('./viewport3d.js')); } catch (e) { console.warn('3D unavailable', e); }
+  bind(); app = createApp({ catalog });
+  const saved = safe(() => localStorage.getItem(AUTOSAVE));
+  if (saved) safe(() => app.load(saved));
+  app.subscribe(render);
+  render();
+  let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(render, 120); });
+  window.__app = app; window.__ui = ui; // for tests and debugging
+}
+boot().catch((e) => { document.body.prepend(h('pre', { style: 'color:#b42318;padding:12px' }, `Failed to start: ${e.message}`)); console.error(e); });
