@@ -464,6 +464,24 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await mx.reload(); await mx.waitForFunction(() => window.__app);
   ok(await mx.evaluate(() => window.__app.view.runs[0].items.length) === 2, 'the mixed project is remembered across a reload');
 
+  // ---- presentation sheets, printed to a real PDF
+  await mx.evaluate(() => { const a = window.__app; a.setSurfaces({ on: true }); a.setTrim({ on: true }); });
+  await mx.click('[data-tab=present]'); await mx.click('[data-cmd=sheets]');
+  await mx.waitForSelector('#sheets:not([hidden]) .sheet');
+  const sheetTitles = await mx.evaluate(() => [...document.querySelectorAll('#sheets .sheet header h2')].map((h) => h.textContent));
+  ok(sheetTitles[0] === 'Cover' && sheetTitles.includes('Floor plan') && sheetTitles.includes('Item list') && sheetTitles.includes('Cut list summary') && sheetTitles.includes('Countertops and trim'), 'the sheets are a cover, plan, elevations, lists and cut list: ' + sheetTitles.join(', '));
+  ok(await mx.evaluate(() => document.querySelectorAll('#sheets .sheet svg').length) >= 2, 'the plan and elevations are drawn on their sheets');
+  ok(await mx.evaluate(() => { const r = document.querySelector('#sheets .sheet').getBoundingClientRect(); return Math.abs(r.width / r.height - 11 / 8.5) < 0.01; }), 'a sheet is letter landscape');
+  ok(await mx.evaluate(() => [...document.querySelectorAll('#sheets .sheet')].every((s) => s.scrollHeight <= s.clientHeight + 1)), 'nothing runs off the bottom of a sheet');
+  const pdf = await mx.pdf({ width: '11in', height: '8.5in', printBackground: true, preferCSSPageSize: true });
+  const pageCount = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+  ok(pageCount === sheetTitles.length && pdf.subarray(0, 5).toString() === '%PDF-', `printing gives a PDF with one page per sheet (${pageCount} of ${sheetTitles.length})`);
+  fs.writeFileSync(OUT + '/sheets.pdf', pdf);
+  await mx.click('#sheets-close');
+  ok(await mx.evaluate(() => document.getElementById('sheets').hidden && document.querySelectorAll('#sheets .sheet').length === 0), 'closing the sheets returns to the app');
+  await mx.click('[data-cmd=sheets]'); await mx.keyboard.press('Escape');
+  ok(await mx.evaluate(() => document.getElementById('sheets').hidden), 'Escape closes the sheets');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

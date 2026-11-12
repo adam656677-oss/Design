@@ -1,0 +1,90 @@
+// Presentation sheets: the project as letter-size landscape pages (cover, floor plan, wall elevations, item list, countertops and trim, cut list,
+// checks) for printing or Save as PDF. Pure: takes the derived view and returns page objects { title, html }; the caller puts them in the page.
+// All text goes through esc(), so project and cabinet names cannot inject markup.
+import { planView, PLAN_VIEWS } from './planView.js';
+import { elevationSvg } from '../src/cabinets/elevation.js';
+import { cutListRows } from '../src/cabinets/shopCutList.js';
+import { formatLength } from '../src/core/units.js';
+
+export const PAGE = { width: 11, height: 8.5 };          // inches
+const PX = 96;                                              // CSS pixels per inch
+const BODY_W = 10 * PX, BODY_H = 6.55 * PX;                // the drawing area inside the margins and title block
+const ROWS_PER_PAGE = 26;
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (cents, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents / 100);
+const table = (head, rows, { right = [] } = {}) => `<table class="sh-table"><thead><tr>${head.map((h, i) => `<th${right.includes(i) ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${
+  rows.map((r) => `<tr>${r.map((c, i) => `<td${right.includes(i) ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+
+export function buildSheets(view, { catalog, units = 'imperial', date = new Date().toISOString().slice(0, 10), projectName = view.project.name ?? 'Project' } = {}) {
+  const pages = [], cur = catalog.currency;
+  const priced = catalog.priced !== false, shown = (c) => (priced ? money(c, cur) : '');
+  const add = (title, html) => pages.push({ title, html });
+
+  // floor plan
+  const plan = planView(view, { units, fit: { width: BODY_W, height: BODY_H }, show: { ...PLAN_VIEWS.all.show }, grid: false, hint: false, minWidth: 100, minHeight: 100 });
+  const walls = Object.values(view.project.walls), rooms = view.rooms;
+  const area = rooms.reduce((a, r) => a + r.area, 0);
+  const items = view.runs.reduce((a, r) => a + r.items.length, 0), shopItems = view.cutList?.totals.cabinets ?? 0;
+
+  // elevations: every wall that has cabinets, two to a page
+  const elevs = view.runs.map((run, i) => ({ run, n: i + 1 })).filter((e) => e.run.items.length);
+  const elevPages = chunks(elevs, 2);
+
+  // item list
+  const rows = view.schedule.rows.map((r) => [r.mark, r.sku, r.name, r.size, r.qty, shown(r.unitCents), shown(r.totalCents)]);
+  const rowPages = chunks(rows, ROWS_PER_PAGE);
+
+  const sf = view.surfaces, tr = view.trim, cl = view.cutList;
+  const partPages = cl ? chunks(cutListRows(cl.cutList), ROWS_PER_PAGE) : [];
+  const sheetNames = ['Cover', 'Floor plan', ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`), ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
+    ...(sf || tr ? ['Countertops and trim'] : []), ...(cl ? ['Cut list summary', ...partPages.map((_, i) => `Cut list parts${partPages.length > 1 ? ` ${i + 1}` : ''}`)] : []), ...(view.warnings.length ? ['Checks'] : [])];
+
+  add('Cover', `<h1>${esc(projectName)}</h1><p class="sh-sub">${esc(catalog.vendor.name)} · ${esc(catalog.collection)} · ${esc(catalog.revision)}</p>
+    <div class="sh-cols"><div>${table(['Project', ''], [['Rooms', rooms.length], ['Floor area', `${area.toFixed(0)} sq ft`], ['Walls', walls.length], ['Doors and windows', Object.keys(view.project.openings).length],
+      ['Cabinets', items], ...(shopItems ? [['Made in the shop', shopItems]] : []), ['Checks to review', view.warnings.length]], { right: [1] })}</div>
+      <div><h2>Sheets</h2><ol class="sh-index">${sheetNames.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div></div>`);
+
+  add('Floor plan', `<div class="sh-draw">${plan.svg}</div>`);
+  elevPages.forEach((pair, i) => add(`Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`, pair.map(({ run, n }) =>
+    `<div class="sh-elev"><h3>Wall ${n} · ${esc(formatLength(run.lengthIn / 12, units))}</h3>${elevationSvg(run, { scale: 3.2, margin: 24 })}</div>`).join('')));
+
+  if (rows.length) rowPages.forEach((chunk, i) => add(`Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`,
+    `${table(['Mark', 'Code', 'Item', 'Size', 'Qty', ...(priced ? ['Each', 'Total'] : ['', ''])], chunk, { right: [4, 5, 6] })}${
+      i === rowPages.length - 1 ? `<p class="sh-note">${view.schedule.totalQty} cabinet${view.schedule.totalQty === 1 ? '' : 's'}${priced ? `, ${money(view.schedule.totalCents, cur)}` : ''}. ${priced ? '' : 'This catalog has no prices.'}</p>` : ''}`));
+
+  if (sf || tr) {
+    const lines = [];
+    if (sf) {
+      for (const t of sf.tops) lines.push([`Countertop, ${t.kind === 'L' ? 'L-shaped, walls ' : 'wall '}${t.walls.join(' + ')}`, `${t.areaSqFt.toFixed(1)} sq ft`, t.cutouts.length ? `${t.cutouts.length} cutout${t.cutouts.length > 1 ? 's' : ''}` : '']);
+      if (sf.backsplashes.length) lines.push([`Backsplash (${sf.settings.backsplash.style})`, `${sf.totals.backsplashAreaSqFt.toFixed(1)} sq ft`, '']);
+    }
+    if (tr) {
+      const t = tr.totals;
+      if (tr.toeKick.boards.length) lines.push(['Toe kick', `${(t.toeKickIn / 12).toFixed(1)} ft`, `${(t.toeKickOrderIn / 12).toFixed(1)} ft to order`]);
+      if (tr.endPanels.length) lines.push([`End panels (${tr.endPanels.length})`, `${t.endPanelAreaSqFt.toFixed(1)} sq ft`, '']);
+      if (tr.crown.boards.length) lines.push(['Crown molding', `${(t.crownIn / 12).toFixed(1)} ft`, `${(t.crownOrderIn / 12).toFixed(1)} ft to order`]);
+    }
+    add('Countertops and trim', `${lines.length ? table(['Item', 'Quantity', 'Note'], lines, { right: [1] }) : '<p class="sh-note">Nothing to list yet.</p>'}<p class="sh-note">Sizes are estimates from the layout; confirm with the fabricator before ordering.</p>`);
+  }
+
+  if (cl) {
+    const t = cl.totals;
+    add('Cut list summary', `${table(['Material', 'Sheets', 'Used'], [...cl.sheets.map((x) => [x.label, x.sheets, `${x.usedPct}%`]), ...(t.boardFeet ? [['Solid wood (with waste)', `${t.boardFeet.toFixed(1)} bd ft`, '']] : []),
+      ['Edge banding', `${(t.bandingIn / 12).toFixed(1)} ft`, ''], ...cl.hardware.map((x) => [x.label, x.qty, '']), ...cl.fasteners.map((x) => [x.label, x.qty, ''])], { right: [1, 2] })}
+      <p class="sh-note">${t.cabinets} shop-built cabinet${t.cabinets === 1 ? '' : 's'}, ${t.parts} parts. Cut sizes include joinery allowances; sheet counts are an upper-bound packing, not a nesting layout.${t.cents ? ` Materials and hardware ${money(t.cents)}.` : ''}</p>`);
+    partPages.forEach((chunk, i) => add(`Cut list parts${partPages.length > 1 ? ` ${i + 1}` : ''}`, table(['Qty', 'Part', 'Length', 'Width', 'Thickness', 'Material', 'Grain', 'Cabinets'],
+      chunk.map((r) => [r.qty, r.part, r.length_in, r.width_in, r.thickness_in, r.material, r.grain, r.cabinets]), { right: [0] })));
+  }
+
+  if (view.warnings.length) add('Checks', `<ul class="sh-checks">${view.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`);
+
+  return pages.map((p, i) => ({ ...p, number: i + 1, count: pages.length, html: sheetHtml(p, i + 1, pages.length, projectName, date) }));
+}
+
+// one page: title, the content, and a title block along the bottom
+function sheetHtml(p, n, count, projectName, date) {
+  return `<section class="sheet" data-sheet="${n}" aria-label="Sheet ${n} of ${count}: ${esc(p.title)}"><header><h2>${esc(p.title)}</h2></header><div class="sh-body">${p.html}</div>` +
+    `<footer><span>${esc(projectName)}</span><span>${esc(p.title)}</span><span>Sheet ${n} of ${count}</span><span>${esc(date)}</span></footer></section>`;
+}

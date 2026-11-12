@@ -13,6 +13,7 @@ import { elevationSvg, fmtIn } from '../src/cabinets/elevation.js';
 import { toCsv, CABINET_COLUMNS } from '../src/cabinets/schedule.js';
 import { cutListRows, CUT_LIST_COLUMNS, isShopItem, effectiveDesign, shopInput, frontLayout, describeDesign, DESIGN_LIMITS } from '../src/cabinets/shopCutList.js';
 import { frontSketch } from './frontView.js';
+import { buildSheets } from './sheets.js';
 import { composeCatalogs } from '../src/catalog/compose.js';
 import { nearestRun } from '../src/cabinets/link.js';
 import { parseLength, formatLength } from '../src/core/units.js';
@@ -186,6 +187,17 @@ async function cmdDesign() {
   app.setDesign(run0.id, it.id, { construction: r.construction, doorStyle: r.doorStyle, doors: Number(r.doors), shelves: Number(r.shelves), drawers: heightList(r.drawers), falseFronts: heightList(r.falseFronts),
     mullions: { vertical: Number(r.mullionV), horizontal: Number(r.mullionH) } });
 }
+// Presentation sheets: letter landscape pages shown over the app; Print (or Save as PDF) prints only the sheets.
+function closeSheets() { $('sheets').hidden = true; $('sheets-pages').replaceChildren(); document.body.classList.remove('sheeting'); }
+function cmdSheets() {
+  const pages = buildSheets(app.view, { catalog, units: ui.units, projectName: app.view.project.name || 'Project' });
+  $('sheets-pages').innerHTML = pages.map((p) => p.html).join('');
+  $('sheets-count').textContent = `${pages.length} sheets, letter landscape`;
+  $('sheets').hidden = false; document.body.classList.add('sheeting'); $('sheets-pages').scrollTop = 0;
+}
+$('sheets-print').addEventListener('click', () => window.print());
+$('sheets-close').addEventListener('click', closeSheets);
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheets').hidden && !document.querySelector('dialog[open]')) closeSheets(); });
 // Shop prices. Sheet size and lengths are inches; money is dollars per sheet, per board foot or each.
 async function cmdShopPrices() {
   const sh = app.shopSettings, p = sh.prices, field = (name, label, value, hint) => ({ name, label, value, hint });
@@ -271,7 +283,7 @@ const commands = {
   newRoom: cmdNewRoom, wallLength: cmdWallLength, moveWall: cmdMoveWall,
   drawWalls() { toggleDraw(); },
   addDoor: () => cmdOpening('door'), addWindow: () => cmdOpening('window'),
-  addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, cutList: cmdCutList, shopPrices: cmdShopPrices, designCabinet: cmdDesign, cutCsv() { download(fileName('cutlist.csv'), toCsv(cutListRows(app.view.cutList.cutList), CUT_LIST_COLUMNS), 'text/csv'); toast('Exported the cut list'); }, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, print() { window.print(); },
+  addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, cutList: cmdCutList, shopPrices: cmdShopPrices, designCabinet: cmdDesign, cutCsv() { download(fileName('cutlist.csv'), toCsv(cutListRows(app.view.cutList.cutList), CUT_LIST_COLUMNS), 'text/csv'); toast('Exported the cut list'); }, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, sheets: cmdSheets, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
   camPersp: () => cam('persp'), camIso: () => cam('iso'), camTop: () => cam('top'), camFront: () => cam('front'),

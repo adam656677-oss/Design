@@ -65,7 +65,7 @@ export const TABS = [
     { label: 'Shop', items: [{ id: 'designCabinet', label: 'Design cabinet', icon: 'cutlist', when: 'shopSelected' }, { id: 'shopPrices', label: 'Shop prices', icon: 'ruler' }] },
   ] },
   { id: 'present', label: 'Presentation', groups: [
-    { label: 'Documents', items: [{ id: 'quote', label: 'Quote', icon: 'quote', when: 'hasItems' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'cutList', label: 'Cut list', icon: 'cutlist', when: 'hasCutList' }, { id: 'cutCsv', label: 'Cut list (CSV)', icon: 'csv', when: 'hasCutList' }, { id: 'print', label: 'Print', icon: 'print' }] },
+    { label: 'Documents', items: [{ id: 'quote', label: 'Quote', icon: 'quote', when: 'hasItems' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'cutList', label: 'Cut list', icon: 'cutlist', when: 'hasCutList' }, { id: 'cutCsv', label: 'Cut list (CSV)', icon: 'csv', when: 'hasCutList' }, { id: 'sheets', label: 'Sheets (PDF)', icon: 'plan', when: 'hasWalls' }, { id: 'print', label: 'Print', icon: 'print' }] },
     { label: '3D', items: [{ id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' }] },
   ] },
   { id: 'view', label: 'View', groups: [
