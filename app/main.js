@@ -15,6 +15,7 @@ import { cutListRows, CUT_LIST_COLUMNS, isShopItem, effectiveDesign, shopInput, 
 import { frontSketch } from './frontView.js';
 import { buildSheets } from './sheets.js';
 import { writeSafe, readSafe } from '../src/core/safeSave.js';
+import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 import { REFERENCE_LIMITS } from '../src/core/references.js';
 import { composeCatalogs } from '../src/catalog/compose.js';
 import { nearestRun } from '../src/cabinets/link.js';
@@ -296,40 +297,41 @@ function cmdCutList() {
     ...(cl.failed.length ? [h('p', { class: 'muted' }, `No parts for: ${cl.failed.map((f) => `${f.mark ?? ''} ${f.code} (${f.message})`).join('; ')}`)] : [])));
 }
 // priced lines beyond the cabinets: countertops, backsplash, then toe kick, end panels and crown
-function surfaceLines() {
-  const rows = [], sf = app.view.surfaces, tr = app.view.trim;
-  if (sf) {
-    const s = sf.settings;
-    if (sf.tops.length) rows.push({ kind: 'Surface', label: `Countertop, ${s.material}`, qty: `${sf.totals.countertopAreaSqFt.toFixed(1)} sq ft`, unit: 'sq ft', rate: s.pricePerSqFtCents, priced: !!s.pricePerSqFtCents, cents: sf.totals.countertopCents });
-    if (sf.backsplashes.length) rows.push({ kind: 'Surface', label: `Backsplash (${s.backsplash.style})`, qty: `${sf.totals.backsplashAreaSqFt.toFixed(1)} sq ft`, unit: 'sq ft', rate: s.backsplash.pricePerSqFtCents, priced: !!s.backsplash.pricePerSqFtCents, cents: sf.totals.backsplashCents });
-  }
-  if (tr) {
-    const s = tr.settings, t = tr.totals;
-    if (tr.toeKick.boards.length) rows.push({ kind: 'Trim', label: `${s.toeKick.material} (incl. ${Math.round((s.toeKick.waste - 1) * 100)}% waste)`, qty: `${(t.toeKickOrderIn / 12).toFixed(1)} ft`, unit: 'ft', rate: s.toeKick.pricePerFootCents, priced: !!s.toeKick.pricePerFootCents, cents: t.toeKickCents });
-    if (tr.endPanels.length) rows.push({ kind: 'Trim', label: `${s.endPanels.material} (${tr.endPanels.length})`, qty: `${t.endPanelAreaSqFt.toFixed(1)} sq ft`, unit: 'sq ft', rate: s.endPanels.pricePerSqFtCents, priced: !!s.endPanels.pricePerSqFtCents, cents: t.endPanelCents });
-    if (tr.crown.boards.length) rows.push({ kind: 'Trim', label: `${s.crown.material} (incl. ${Math.round((s.crown.waste - 1) * 100)}% waste)`, qty: `${(t.crownOrderIn / 12).toFixed(1)} ft`, unit: 'ft', rate: s.crown.pricePerFootCents, priced: !!s.crown.pricePerFootCents, cents: t.crownCents });
-  }
-  const cl = app.view.cutList;
-  if (cl) {      // materials for the shop-built cabinets: only the priced lines are money
-    const t = cl.totals;
-    if (t.sheetCents) rows.push({ kind: 'Materials', label: 'Sheet goods for shop-built cabinets', qty: `${t.sheets} sheet${t.sheets > 1 ? 's' : ''}`, rate: 0, priced: true, cents: t.sheetCents });
-    if (t.hardwoodCents) rows.push({ kind: 'Materials', label: 'Solid wood', qty: `${t.boardFeet.toFixed(1)} bd ft`, rate: 0, priced: true, cents: t.hardwoodCents });
-    if (t.hardwareCents) rows.push({ kind: 'Materials', label: 'Hardware', qty: `${cl.hardware.reduce((a, x) => a + (x.cents ? x.qty : 0), 0)} pieces`, rate: 0, priced: true, cents: t.hardwareCents });
-  }
-  return rows;
-}
+const surfaceLines = () => extraLines(app.view);
 // cabinets (when the catalog has prices) plus any priced surfaces
-function grandTotal() {
-  const cab = catalog.priced === false ? 0 : app.view.quote.totalCents, surf = surfaceLines().reduce((a, l) => a + (l.priced ? l.cents : 0), 0);
-  return catalog.priced === false && !surf ? '\u2014' : formatMoney(cab + surf, catalog.currency);
+const subtotalCents = () => (catalog.priced === false ? 0 : app.view.quote.totalCents) + surfaceLines().reduce((a, l) => a + (l.priced ? l.cents : 0), 0);
+const hasPrices = () => catalog.priced !== false || surfaceLines().some((l) => l.priced);
+const quoteSums = () => quoteTotals(subtotalCents(), app.quoteSettings);
+function grandTotal() { return hasPrices() ? formatMoney(quoteSums().totalCents, catalog.currency) : '\u2014'; }
+// Quote settings: who it is for, markup, discount and tax in percent, notes (terms, validity). The totals on the quote and the status bar follow them.
+async function cmdQuoteSettings() {
+  const q = app.quoteSettings, pct = (v) => String(v);
+  const r = await askForm('Quote settings', [
+    { name: 'customer', label: 'Prepared for', value: q.customer }, { name: 'markup', label: 'Markup (%)', value: pct(q.markupPct), hint: 'Added to the subtotal' },
+    { name: 'discount', label: 'Discount (%)', value: pct(q.discountPct), hint: 'Taken off after the markup' }, { name: 'tax', label: 'Sales tax (%)', value: pct(q.taxPct), hint: 'On what is left after the discount' },
+    { name: 'notes', label: 'Notes and terms', value: q.notes, hint: 'Shown at the foot of the quote and on the item list sheet' },
+  ], { ok: 'Apply' });
+  if (!r) return;
+  const n = (t, what) => { const v = Number(String(t).replace('%', '').trim() || 0); if (!Number.isFinite(v)) throw new Error(`${what} must be a number`); return v; };
+  app.setQuote({ customer: r.customer.trim(), markupPct: n(r.markup, 'Markup'), discountPct: n(r.discount, 'Discount'), taxPct: n(r.tax, 'Tax'), notes: r.notes.trim() });
+}
+// the steps between the subtotal and the total, only when markup, discount or tax change it
+function quoteSumRows() {
+  if (!hasPrices()) return [];
+  const t = quoteSums(), q = app.quoteSettings, m = (c) => formatMoney(c, catalog.currency), row = (label, v) => h('tr', {}, h('td', { colspan: 5 }, label), h('td', { class: 'n' }, v));
+  if (!t.changed) return [];
+  return [row('Subtotal', m(t.subtotalCents)), ...(t.markupCents ? [row(`Markup ${q.markupPct}%`, m(t.markupCents))] : []), ...(t.discountCents ? [row(`Discount ${q.discountPct}%`, `\u2212${m(t.discountCents)}`)] : []), ...(t.taxCents ? [row(`Tax ${q.taxPct}%`, m(t.taxCents))] : [])];
 }
 function cmdQuote() {
   const q = app.view.quote, cur = catalog.currency;
   const rows = q.lines.map((l) => h('tr', {}, h('td', {}, l.sku), h('td', {}, l.name), h('td', {}, `${fmtIn(l.width)} x ${fmtIn(l.height)} x ${fmtIn(l.depth)}`), h('td', { class: 'n' }, String(l.qty)), h('td', { class: 'n' }, money(l.unitCents)), h('td', { class: 'n' }, money(l.totalCents))));
   showInfo('Quote', h('div', {},
+    ...(app.quoteSettings.customer ? [h('p', {}, `Prepared for ${app.quoteSettings.customer}`)] : []),
     h('table', { class: 'list' }, h('tr', {}, ...['Code', 'Item', 'Size', 'Qty', 'Each', 'Total'].map((t, i) => h('th', { class: i > 2 ? 'n' : '' }, t))), ...rows,
       ...surfaceLines().map((l) => h('tr', {}, h('td', {}, l.kind), h('td', { colspan: 2 }, l.label), h('td', { class: 'n' }, l.qty), h('td', { class: 'n' }, l.rate ? `${formatMoney(l.rate, 'USD')}/${l.unit}` : '\u2014'), h('td', { class: 'n' }, l.priced ? formatMoney(l.cents, 'USD') : '\u2014'))),
+      ...quoteSumRows(),
       h('tr', {}, h('th', { colspan: 5 }, catalog.priced === false ? 'Total (materials, surfaces and trim only, the catalog has no cabinet prices)' : 'Total'), h('th', { class: 'n' }, grandTotal()))),
+    ...(app.quoteSettings.notes ? [h('p', {}, app.quoteSettings.notes)] : []),
     h('p', { class: 'muted' }, catalog.priced === false ? `${catalog.vendor.name} ${catalog.revision} has no prices, so this is a list of items only.` : `Prices from ${catalog.vendor.name}, revision ${catalog.revision}, effective ${catalog.effective}.`)));
 }
 const commands = {
@@ -355,7 +357,7 @@ const commands = {
   newRoom: cmdNewRoom, wallLength: cmdWallLength, moveWall: cmdMoveWall,
   drawWalls() { toggleDraw(); },
   addDoor: () => cmdOpening('door'), addWindow: () => cmdOpening('window'),
-  addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, cutList: cmdCutList, shopPrices: cmdShopPrices, designCabinet: cmdDesign, cutCsv() { download(fileName('cutlist.csv'), toCsv(cutListRows(app.view.cutList.cutList), CUT_LIST_COLUMNS), 'text/csv'); toast('Exported the cut list'); }, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, sheets: cmdSheets, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, print() { window.print(); },
+  addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, cutList: cmdCutList, shopPrices: cmdShopPrices, designCabinet: cmdDesign, cutCsv() { download(fileName('cutlist.csv'), toCsv(cutListRows(app.view.cutList.cutList), CUT_LIST_COLUMNS), 'text/csv'); toast('Exported the cut list'); }, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, sheets: cmdSheets, quoteSettings: cmdQuoteSettings, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
   camPersp: () => cam('persp'), camIso: () => cam('iso'), camTop: () => cam('top'), camFront: () => cam('front'),

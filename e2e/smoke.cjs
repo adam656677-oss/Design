@@ -521,6 +521,26 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await ph.click('[data-tab=present]'); await ph.click('[data-cmd=sheets]'); await ph.waitForSelector('#sheets:not([hidden]) .sheet');
   ok(await ph.evaluate(() => document.querySelectorAll('#sheets image.photo').length) === 0, 'the photo does not print on the sheets'); await ph.click('#sheets-close');
 
+  // ---- quote settings: markup, discount, tax, notes
+  const qp = await ctx3.newPage(); await qp.setViewportSize({ width: 1400, height: 950 }); qp.on('console', (m) => { if (m.type() === 'error') errors.push('quote: ' + m.text()); }); qp.on('pageerror', (e) => errors.push('quote pageerror: ' + e.message));
+  await qp.goto(URL + '?catalog=sample'); await qp.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k))); await qp.reload(); await qp.waitForFunction(() => window.__app);
+  await qp.evaluate(() => { const a = window.__app; a.newRoom(12, 10); a.place(a.view.runs[0].id, 'B-STD', { width: 24, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } }, 0); });
+  const before = await qp.evaluate(() => window.__app.view.quote.totalCents);
+  await qp.click('[data-tab=present]'); await qp.click('[data-cmd=quoteSettings]');
+  await qp.fill('#f-customer', 'Pat Lee'); await qp.fill('#f-markup', '20'); await qp.fill('#f-discount', '10'); await qp.fill('#f-tax', '8'); await qp.fill('#f-notes', 'Valid for 30 days'); await qp.click('#dlg-ok');
+  await qp.waitForFunction(() => window.__app.quoteSettings.markupPct === 20);
+  const want = Math.round((before * 1.2 - Math.round(before * 1.2 * 0.1)) * 1.08);
+  const want2 = (() => { const m = before + Math.round(before * 0.2), net = m - Math.round(m * 0.1); return net + Math.round(net * 0.08); })();
+  await qp.click('[data-cmd=quote]');
+  const qtext = await qp.textContent('#dlg-body');
+  ok(/Prepared for Pat Lee/.test(qtext) && /Markup 20%/.test(qtext) && /Discount 10%/.test(qtext) && /Tax 8%/.test(qtext) && /Valid for 30 days/.test(qtext), 'the quote shows who it is for, markup, discount, tax and the notes'); await qp.click('#dlg-ok');
+  const stTotal = await qp.textContent('#st-total');
+  ok(stTotal.replace(/[^0-9.]/g, '') === (want2 / 100).toFixed(2) && want > 0, 'the status bar total follows the settings: ' + stTotal + ' (expected ' + (want2 / 100).toFixed(2) + ')');
+  await qp.click('[data-cmd=sheets]'); await qp.waitForSelector('#sheets:not([hidden]) .sheet');
+  ok(/Pat Lee/.test(await qp.textContent('#sheets')) && /Markup 20%/.test(await qp.textContent('#sheets')), 'the cover and item list sheets carry the customer and the totals'); await qp.click('#sheets-close');
+  await qp.keyboard.press('Control+z');
+  ok(await qp.evaluate(() => window.__app.quoteSettings.markupPct) === 0, 'undo takes the quote settings back');
+
   // ---- the desktop shell's file bridge, with an in-memory stand-in for Electron
   const hp = await ctx3.newPage(); hp.on('console', (m) => { if (m.type() === 'error') errors.push('host: ' + m.text()); }); hp.on('pageerror', (e) => errors.push('host pageerror: ' + e.message));
   await hp.addInitScript(() => { const files = {}; window.__files = files; window.designHost = {
