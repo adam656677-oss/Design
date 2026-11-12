@@ -57,6 +57,11 @@ export function deriveView(doc, catalog) {
     if (end && (end === 'start' ? r.link.startKind : r.link.endKind) === 'inside' && hand !== (end === 'start' ? 'R' : 'L'))
       warnings.push(`${it.code ?? it.sku}: blind side faces away from the corner (use ${end === 'start' ? 'R' : 'L'} here)`);
   }
+  // nothing may stand taller than its wall
+  runs.forEach((r, n) => {
+    const ceiling = (doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT) * 12;
+    for (const it of r.items) if (it.top > ceiling + 1e-6) warnings.push(`${it.code ?? it.sku} (wall ${n + 1}): ${(it.top - ceiling).toFixed(1)} in too tall, its top is at ${it.top} in and the wall is ${ceiling} in high`);
+  });
   // countertops and backsplash, when switched on; their problems are checks like any other
   const surfaces = doc.surfaces?.on ? buildRoomSurfaces(runs, doc.surfaces) : null;
   if (surfaces) warnings.push(...surfaces.problems.map((p) => `Countertop: ${p}`));
