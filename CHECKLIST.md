@@ -2,12 +2,12 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Last updated 2026-11-12. Everything below is on `main` except mixed projects, presentation sheets, crash-safe saving with the desktop-shell files, and photo tracing, which are in an open pull request.
+Last updated 2026-11-12. Everything below is on `main` except the second Spec Book slice (tall utility, oven and vanity cabinets), which is in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 614 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 169 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 622 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 172 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** Electron (the shell files in `electron/` are only syntax-checked; the app side of the file bridge is tested with a stand-in), Windows, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
-- **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
+- **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall, tall utility and oven cabinets, vanity bases) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
 | Phase | Done | Partly | Not started |
 |---|---|---|---|
@@ -39,14 +39,14 @@ Last updated 2026-11-12. Everything below is on `main` except mixed projects, pr
 ### Needs you
 1. **v1 scope (D1):** shop drawings and cut lists, or design and quotes only. The cut list is started on your say-so; shop drawings, labels and a custom-cabinet designer (odd sizes, mixed drawer heights, mullions) are the rest of that choice.
 2. **Prices:** the Spec Book has none. Do you have the matching price book?
-3. **More of the Spec Book:** which sections next (door styles and finishes, appliance cabinets, tall and vanity, peninsula and island)?
+3. **More of the Spec Book:** which sections next? Read so far: base, wall, corners, sinks, fillers, tall utility, oven cabinets, vanity base and sink base. Not read: door styles and finishes, wall hoods and microwave cabinets, tall pantries and refrigerator enclosures, vanity tall and wall cabinets and mirrors, peninsula and island, end-run cabinets, panels, moldings, accessories, office, Passport.
 4. **A cabinetmaker or countertop fabricator** to confirm the default dimensions listed under "Default dimension review" before any cut list is trusted, and the countertop assumptions: 1.5 in thickness, 1 in front and 1.5 in free-end overhang, 120 in longest piece, 3 in filler gap.
 5. **Platform (D4, D5):** go ahead with Electron, and move to TypeScript now or later? A Windows test machine and a code-signing certificate are needed for the installer.
 
 ### Recommended next
 1. Run and fix the Electron shell on Windows (needs a Windows test machine), then the installer.
 2. Photo tracing next steps: perspective photo match, tracing doors, windows and cabinets, several photos of one wall.
-3. Appliance and tall/vanity cabinets from more Spec Book sections, then islands and peninsulas.
+3. More Spec Book sections (wall hoods and microwave cabinets, tall pantries and refrigerator enclosures, vanity tall and wall cabinets, then peninsula and island cabinets, panels and moldings).
 4. More of the designer: corner shop cabinets, drawer-box options, door profiles and glass.
 5. Sheets: a title block with your company, a chosen scale, a dimensioned elevation per wall, cut-list labels.
 
@@ -148,8 +148,12 @@ Cabinets
 - [x] Package schema, importer and validator; compatibility rules; revision tracking, snapshots and update diff
 - [x] Catalog features added for real data: corner and sink metadata, order codes (`codePattern`, `codeSuffix`, `heightCodes`), `mount`, `priced: false`
 - [x] Sample catalog (invented test data, 10 products)
-- [~] KraftMaid Specifications Guide 2022-2023 slice (`data/kraftmaid-2022-23-slice.json`, 45 products), built by `tools/extract-spec-slice.mjs` from the owner's PDF (owner states they have the right to use it)
+- [~] KraftMaid Specifications Guide 2022-2023 slice (`data/kraftmaid-2022-23-slice.json`, 71 products), built by `tools/extract-spec-slice.mjs` from the owner's PDF (owner states they have the right to use it)
   - included: standard base single/double door; standard wall cabinets 12-24 in; base corners (Easy Reach, lazy susan, blind with wall-space tables); wall corners (blind, angle, Easy Reach); base fillers; sink bases (standard 24 and 27 in deep, CoreGuard, clipped corners, roll-out tray, drawer, wastebasket, corner sink angle)
+  - second slice (PDF pages 289-294, 313, 318, 343, 349): tall utility cabinets with shelves (54 and 66 in high; extended top and extended bottom 84 to 96 in high; 12 and 24 in deep; single door 9 to 24 in wide with R or L, double door 24 to 36 in wide), oven cabinets with 3 in stiles (single and double oven opening, 24 to 33 in wide, 84 to 96 in high, with the printed appliance cut-out sizes for the single oven), vanity base drawer cabinets and vanity sink bases (18 or 21 in deep, 31 1/2 or 34 1/2 in high)
+  - these pages print every order code, so sizes come from the codes (last two digits the height, the two before the depth, the rest the width); the extractor refuses to run unless the codes form a full width-by-height grid and agree with the widths printed on the page
+  - not included from those sections: the full-height-door vanity cabinet (its single and double door widths cannot be told apart from the page text), utility cabinets with roll-out trays and the stack versions, multi storage pantries, oven cabinet variants with drawers, cut-out options and the universal oven cabinet, vanity sink bases with drawers
+  - the catalog now has `widthCodes` (a 31 1/2 in cabinet is ordered as 31) and an `appliance` field; vanity sink bases carry the same estimated countertop cut-out as other sink bases
   - parsed tables are checked in the tests against values read off the printed pages
   - read so far: pages for the sections above; the rest of the 480-page book is unread
 - [ ] Prices: the Spec Book has none; a price book is needed
@@ -242,4 +246,4 @@ Not verified by any source found:
 ## History
 - 2026-11-10: joinery, IRC labels, GLB writer, custom elements, wall and slab meshes, project export, schema v3, cabinet export and overlap detection.
 - 2026-11-11: junction solver wired in; manufacturing output; surface assembly; shared door gap and carcass dimensions; false fronts and mullions; default dimensions compared with published sources; DOOR_GAP kept at 1/16 in; `npm test` fixed for Node 22; GLB writer made browser-safe; browser interface added (PR #1).
-- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (PR #6); cabinet designer (PR #7); odd sizes and a sink base (PR #8); mixed projects, presentation sheets, crash-safe saving and the desktop-shell files, photo tracing and unverified-wall flags (this change).
+- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (PR #6); cabinet designer (PR #7); odd sizes and a sink base (PR #8); mixed projects, presentation sheets, crash-safe saving and the desktop-shell files, photo tracing and unverified-wall flags (PR #9); second Spec Book slice: tall utility, oven and vanity cabinets (this change).

@@ -461,8 +461,15 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(mixed.length === 2 && mixed[0][1] !== mixed[1][1] && mixed[1][1] === 'shop-built', 'one wall holds a KraftMaid and a shop-built cabinet: ' + JSON.stringify(mixed));
   ok(await mx.evaluate(() => window.__app.view.cutList.totals.cabinets) === 1, 'the cut list covers only the shop-built one');
   ok(await mx.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'the mixed layout raises no checks');
+  await mx.fill('#catalog-search', 'oven'); ok(await mx.locator('#catalog-list .prod[data-sku=OC3D]').count() === 1 && await mx.locator('#catalog-list .prod[data-sku=OC3S]').count() === 1, 'searching "oven" finds the oven cabinets');
+  await mx.click('.prod[data-sku=OC3D]'); await mx.click('#props button:has-text("Add to wall")');
+  await mx.fill('#catalog-search', 'vanity sink'); await mx.click('.prod[data-sku=VSB-21-34]'); await mx.click('#props button:has-text("Add to wall")');
+  const tallv = await mx.evaluate(() => window.__app.view.runs[0].items.filter((i) => /^(OC|VSB)/.test(i.code)).map((i) => [i.code, i.type, i.top - i.bottom]));
+  ok(tallv.length === 2 && tallv[0][0] === 'OC242484D' && tallv[0][1] === 'tall' && tallv[0][2] === 84 && /^VSB\d+2134$/.test(tallv[1][0]) && tallv[1][1] === 'vanity', 'a tall oven cabinet and a vanity sink base take their order codes: ' + JSON.stringify(tallv));
+  ok(await mx.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'they raise no checks');
+  await mx.fill('#catalog-search', '');
   await mx.reload(); await mx.waitForFunction(() => window.__app);
-  ok(await mx.evaluate(() => window.__app.view.runs[0].items.length) === 2, 'the mixed project is remembered across a reload');
+  ok(await mx.evaluate(() => window.__app.view.runs[0].items.length) === 4, 'the mixed project is remembered across a reload');
   // a damaged autosave falls back to the last good copy
   await mx.evaluate(() => { const k = 'designapp.autosave.v1.mixed'; localStorage.setItem(k, localStorage.getItem(k).slice(0, 60)); });
   await mx.reload(); await mx.waitForFunction(() => window.__app);
