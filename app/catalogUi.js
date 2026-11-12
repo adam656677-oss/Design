@@ -12,7 +12,8 @@ export function defaultConfig(catalog, sku) {
   const prod = findProduct(catalog, sku);
   if (!prod) throw new Error(`Unknown sku ${sku}`);
   const widths = dimValues(prod.dims.width).sort((a, b) => Math.abs(a - 24) - Math.abs(b - 24) || a - b);
-  const cfg = { width: widths[0], height: dimValues(prod.dims.height)[0], depth: dimValues(prod.dims.depth)[0], options: {} };
+  const d = prod.defaults ?? {};                    // a product can say where a range starts (a base cabinet 34 1/2 high, not the smallest allowed)
+  const cfg = { width: d.width ?? widths[0], height: d.height ?? dimValues(prod.dims.height)[0], depth: d.depth ?? dimValues(prod.dims.depth)[0], options: {} };
   for (const [g, vals] of Object.entries(prod.options ?? {})) cfg.options[g] = vals[0];
   if (configureProduct(catalog, sku, cfg).valid) return cfg;
   const groups = Object.entries(prod.options ?? {});

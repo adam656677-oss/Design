@@ -2,10 +2,10 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Last updated 2026-11-12. Everything below is on `main` except the cabinet designer, which is in an open pull request.
+Last updated 2026-11-12. Everything below is on `main` except the second round of designer work (odd sizes, sink base), which is in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 571 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 132 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 577 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 137 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** Electron, Windows, Twinmotion, a printer, a real manufacturing run.
 - **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
@@ -32,7 +32,7 @@ Last updated 2026-11-12. Everything below is on `main` except the cabinet design
 - Drag cabinets along or between walls with snapping; fillers; order codes; checks for overlaps and blind-corner hand.
 - Countertops and backsplash over the base cabinets (L-shaped at corners, sink cutouts, material and price) in plan, 3D, quote and GLB.
 - Trim: toe kick, end panels on open cabinet sides, and crown on wall cabinets, with mitres at inside corners, in plan, 3D, quote and GLB.
-- Shop-built cabinets (third catalog): frameless or face-frame base, wall and tall cabinets with doors, drawers and shelves, a designer (Design cabinet: mixed drawer heights, false fronts, mullions, door style, with a sketch of the front), and a cut list for the whole project: grouped parts, sheets by thickness, banding, solid wood, hardware, fasteners, material cost, CSV.
+- Shop-built cabinets (third catalog): frameless or face-frame base, wall and tall cabinets with doors, drawers and shelves, a designer (Design cabinet: mixed drawer heights, false fronts, mullions, door style, with a sketch of the front; height and depth in half inches; a sink base), and a cut list for the whole project: grouped parts, sheets by thickness, banding, solid wood, hardware, fasteners, material cost, CSV.
 - Floor plan, wall elevation and 3D views; item list, quote, CSV and GLB export; undo/redo with a history timeline; save, open and autosave.
 
 ### Needs you
@@ -43,7 +43,7 @@ Last updated 2026-11-12. Everything below is on `main` except the cabinet design
 5. **Platform (D4, D5):** go ahead with Electron, and move to TypeScript now or later? A Windows test machine and a code-signing certificate are needed for the installer.
 
 ### Recommended next
-1. More of the designer: corner and sink shop cabinets, odd heights and depths, drawer-box options, mixing shop and vendor cabinets in one project.
+1. More of the designer: corner shop cabinets, drawer-box options, door profiles and glass, mixing shop and vendor cabinets in one project.
 2. Electron shell with crash-safe save and a recent-files list.
 3. Presentation sheets and PDF export.
 4. Photo tracing and calibration (WP11).
@@ -121,8 +121,11 @@ Cabinets
   - one grouped list for the project (identical parts from different cabinets are one line, with the cabinet marks), sheets by material and thickness with how full they are, edge banding, solid wood in board feet, hardware, fasteners, material cost from your prices; CSV; problems appear in Checks and a cabinet that cannot be built is reported, not fatal
   - assumptions: carcass 3/4 in shallower than the cabinet; drawers beside doors 6 in high, otherwise equal; sheet counts are an upper-bound row packing, not a nesting layout; no kerf, grain matching or edge-banding cost; no labour; every dimension in the engine is an assumed default until a cabinetmaker confirms it
   - designer (Items > Shop > Design cabinet, or Design... in the properties): per cabinet, construction, door style (face frame), doors 0 to 3, shelves 0 to 5, drawer front heights top to bottom, false fronts, vertical and horizontal mullions in every door; a sketch of the front in the properties panel; a design the cabinet cannot be built with is refused with the reason; "start again" drops it; one undo step; saved with the project; travels with the cabinet when it is resized or moved to another wall; a designed cabinet is its own line in the item list
-  - the sketch is exact for frameless cabinets and approximate for face-frame ones (rails are not drawn); the designer does not change the cabinet's overall size, which still comes from the catalog (base 34 1/2 x 24, wall 12 deep, tall 24 deep)
-  - not yet: corner or sink shop cabinets, odd heights and depths, drawer-box options, door profiles, glass, mixing shop and vendor cabinets in one project (each catalog has its own project), cut-list labels or a shop drawing
+  - sizes: any width (base 9 to 48, tall 12 to 36), height and depth in half or whole inches (base 30 to 40 high and 12 to 30 deep, wall 12 to 48 and 8 to 24, tall 60 to 96 and 12 to 30); set when placing or afterwards with the Height and Depth lists in the properties; the cut list follows; a wall cabinet keeps its bottom
+  - sink base (SB-SINK, 24 to 60 wide, starts 36): a 5 in false front over doors, a sink cutout in the countertop (cabinet less 3 in each side and 4 in front and back), basin symbol in the plan; "start again" in the designer goes back to that starting design; there is no plumbing cutout in the cabinet itself and no sink-front or tilt-out tray
+  - catalogs can now say where a size range starts (`defaults`) and give a product a starting design (`design`)
+  - the sketch is exact for frameless cabinets and approximate for face-frame ones (rails are not drawn)
+  - not yet: corner shop cabinets, a check that a tall cabinet fits under the ceiling, drawer-box options, door profiles, glass, mixing shop and vendor cabinets in one project (each catalog has its own project), cut-list labels or a shop drawing
 - [ ] Presentation sheets, reports and PDF export
 - [ ] Photo tracing (see Phase 3)
 
@@ -229,4 +232,4 @@ Not verified by any source found:
 ## History
 - 2026-11-10: joinery, IRC labels, GLB writer, custom elements, wall and slab meshes, project export, schema v3, cabinet export and overlap detection.
 - 2026-11-11: junction solver wired in; manufacturing output; surface assembly; shared door gap and carcass dimensions; false fronts and mullions; default dimensions compared with published sources; DOOR_GAP kept at 1/16 in; `npm test` fixed for Node 22; GLB writer made browser-safe; browser interface added (PR #1).
-- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (PR #6); cabinet designer (this change).
+- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (PR #6); cabinet designer (PR #7); odd sizes and a sink base (this change).

@@ -436,6 +436,17 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(/catalog options/.test(await sh.textContent('#design-summary')), 'starting again from the catalog options drops the design');
   await sh.keyboard.press('Control+z');
   ok(await sh.evaluate((id) => window.__app.view.runs[0].items.find((i) => i.id === id).design?.drawers.length, dId) === 3, 'undo brings the design back');
+  // ---- odd sizes and the sink base
+  await sh.click('#itemlist tr:has(td:text-is("B2"))');
+  ok(await sh.locator('#props select[aria-label=Height]').count() === 1 && await sh.locator('#props select[aria-label=Depth]').count() === 1, 'a shop-built cabinet offers height and depth, not just width');
+  await sh.selectOption('#props select[aria-label=Height]', '36'); await sh.selectOption('#props select[aria-label=Depth]', '21');
+  const odd = await sh.evaluate(() => { const s = window.__ui.selection, i = window.__app.view.runs[0].items.find((x) => x.id === s.itemId); return [i.top - i.bottom, i.depth]; });
+  ok(odd[0] === 36 && odd[1] === 21, 'height 36 and depth 21 apply: ' + odd);
+  ok(await sh.evaluate(() => window.__app.view.cutList.cutList.some((r) => r.name === 'Side' && r.length === 36 && r.width === 20.25)), 'the cut list follows the new size');
+  await sh.click('.prod[data-sku=SB-SINK]'); await sh.click('#props button:has-text("Add to wall")');
+  const sink = await sh.evaluate(() => { const i = window.__app.view.runs[0].items.find((x) => x.sku === 'SB-SINK'); return { code: i?.code, ff: i?.design?.falseFronts, width: i?.width }; });
+  ok(sink.code === 'CSB36' && sink.ff?.[0] === 5 && sink.width === 36, 'a shop-built sink base starts 36 wide with a 5 in false front: ' + JSON.stringify(sink));
+  ok(await sh.evaluate(() => document.querySelectorAll('#body-a svg .sink').length) >= 1, 'the plan draws a basin in the shop-built sink base');
   await sh.screenshot({ path: OUT + '/cutlist.png' });
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
