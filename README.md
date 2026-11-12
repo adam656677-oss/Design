@@ -19,4 +19,4 @@ Browser check (needs Playwright and Chromium): `NODE_PATH=$(npm root -g) node e2
 See CHECKLIST.md for progress and docs/HANDOFF.md for what is left.
 
 ## Catalogs
-`data/sample-catalog.json` is invented test data. `data/kraftmaid-2022-23-slice.json` is a slice of the KraftMaid Specifications Guide 2022-2023 (corner, sink, standard base and wall cabinets, fillers; no prices). Pick one in the catalog panel. To rebuild the slice from the PDF: `node tools/extract-spec-slice.mjs "Spec Book.pdf"` (needs poppler's `pdftotext`).
+`data/sample-catalog.json` is invented test data. `data/kraftmaid-2022-23-slice.json` is a slice of the KraftMaid Specifications Guide 2022-2023 (corner, sink, standard base and wall cabinets, fillers, tall utility and oven cabinets, vanity bases; no prices). Pick one in the catalog panel. To rebuild the slice from the PDF: `node tools/extract-spec-slice.mjs "Spec Book.pdf"` (needs poppler's `pdftotext`).

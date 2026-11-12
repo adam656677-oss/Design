@@ -141,10 +141,84 @@ products.push(prod('BF3', 'Base Filler 3"', 'filler', { width: v(3), height: v(3
 products.push(prod('BF6', 'Base Filler 6"', 'filler', { width: v(6), height: v(30), depth: v(0.75) }, { codePattern: 'BF6' }));
 products.push(prod('BF3X3', 'Base Filler 3" x 3" (90 degrees)', 'filler', { width: v(3), height: v(30), depth: v(3) }, { codePattern: 'BF3X3' }));
 
+// ---- second slice: tall utility (PDF pages 289-294), oven cabinets (313, 318), vanity cabinets (342, 343, 349) ----
+// These pages print every order code, so sizes come from the codes: the last two digits are the height, the two before them the depth, the rest the
+// width (U122466 = 12 wide, 24 deep, 66 high). A family is one product only if its codes cover every width x height (a full grid); otherwise it is split.
+// What the codes do not say (door counts, hand) comes from the "R or L" / BUTT words beside them. Prices: none. Appliance cut-outs: only the table on page 318.
+const decode = (digits) => ({ width: +digits.slice(0, -4), depth: +digits.slice(-4, -2), h: +digits.slice(-2) });
+const collect = (text, rx) => [...text.matchAll(rx)].map((m) => ({ ...decode(m.groups.digits), single: /R or L/.test(m.groups.door ?? ''), butt: /BUTT/.test(m.groups.door ?? ''), tag: m.groups.tag ?? '' }));
+const groupBy = (list, keyOf) => { const g = new Map(); for (const x of list) { const k = keyOf(x); (g.get(k) ?? g.set(k, []).get(k)).push(x); } return g; };
+const fullGrid = (label, items, wOf, hOf) => {
+  const widths = uniq(items.map((i) => wOf(i.width))), hs = uniq(items.map((i) => hOf(i.h))), have = new Set(items.map((i) => `${wOf(i.width)}|${hOf(i.h)}`));
+  for (const w of widths) for (const h of hs) if (!have.has(`${w}|${h}`)) throw new Error(`${label}: there is no code for ${w} x ${h}`);
+  return { widths, hs };
+};
+const needText = (label, text, re) => { if (!re.test(text)) throw new Error(`${label}: the page no longer prints what was expected (${re})`); };
+const suffixMap = (items, wOf, tag = '') => { const m = {}; for (const i of items) { const w = wOf(i.width), want = i.butt ? ` BUTT${tag}` : tag; if (w in m && m[w] !== want) throw new Error(`Two different codes for width ${w}`); m[w] = want; } return m; };
+const second = [];
+
+// tall utility with shelves: single door R or L, double door BUTT; 66 and 54 in high, extended top and bottom 84-96 in high; 24 and 12 in deep
+const UTIL = /\bU(?<digits>\d{5,6})(?<door> R or L| BUTT| \(Butt\))(?<tag>(?:\.E[TB])?)\.SH\b/g;
+const utilTitle = { '': (hs) => `Utility ${hs[0]}" High w/Shelves`, '.ET': () => 'Utility Extended Top w/Shelves', '.EB': () => 'Utility Extended Bottom w/Shelves' };
+for (const page of [289, 290, 291, 292, 293, 294]) {
+  const text = pages(page);
+  for (const re of [/9˝, 12˝, 15˝,/, /18˝, 21˝, 24˝/, /24˝, 27˝,/, /33˝, 36˝/]) needText(`page ${page} printed widths`, text, re);       // the widths are printed in the drawing; the codes must agree (checked below)
+  for (const [key, items] of groupBy(collect(text, UTIL), (i) => `${i.tag}|${i.depth}|${i.single}`)) {
+    const [tag, depth, single] = key.split('|'), isSingle = single === 'true', label = `page ${page} ${key}`;
+    const { widths, hs } = fullGrid(label, items, (w) => w, (h) => h);
+    same(`${label} widths`, widths, isSingle ? [9, 12, 15, 18, 21, 24] : [24, 27, 30, 33, 36]);
+    same(`${label} heights`, hs, tag ? [84, 87, 90, 93, 96] : [page === 289 ? 66 : 54]);
+    const sku = `U${tag ? tag.slice(1) : hs[0]}-${depth}-${isSingle ? '1D' : '2D'}`, door = isSingle ? 'Single Door' : 'Double Door';
+    second.push(prod(sku, `${utilTitle[tag](hs)} ${depth}" Deep, ${door}`, 'tall', { width: v(...widths), height: v(...hs), depth: v(+depth) },
+      isSingle ? { hand: true, codePattern: `U{width}${depth}{height} {hand}${tag}.SH` } : { codePattern: `U{width}${depth}{height}{suffix}${tag}.SH`, codeSuffix: suffixMap(items, (w) => w) }));
+  }
+}
+
+// oven cabinets with 3 in stiles, 24 in deep, 84-96 in high; D = double oven opening, S = single oven opening. 31 1/2 in is ordered as 31.
+const OC = /\bOC(?<digits>\d{6})(?<door> ?\(Butt\)| ?BUTT)?(?<tag>[DS])(?=\s|$)/g, ocWidth = (c) => (c === 31 ? 31.5 : c), OC_WIDTH_CODES = { 31.5: '31' };
+const ovenFits = {};
+{
+  const t318 = pages(318);
+  for (const l of rows(t318, /^\s*(\d{2}|\d{2} \d\/\d)"\s+\d/)) {
+    const t = l.match(TOKENS).map(inches); if (t.length !== 5) throw new Error(`Oven cut-out row: expected 5 values in ${JSON.stringify(l)}`);
+    ovenFits[t[0]] = { minWidth: t[1], maxWidth: t[2], minHeight: t[3], maxHeight: t[4] };
+  }
+  same('oven cut-out table widths', Object.keys(ovenFits).map(Number).sort((a, b) => a - b), [24, 27, 30, 31.5, 33]);
+}
+for (const [page, tag, title, sku] of [[313, 'D', 'Oven Cabinet Double w/3" Stiles', 'OC3D'], [318, 'S', 'Oven Cabinet Single w/3" Stiles', 'OC3S']]) {
+  const text = pages(page);
+  needText(`page ${page} widths`, text, /24˝, 27˝, 30˝, 31 ½˝, 33˝/);
+  const items = collect(text, OC).filter((i) => i.tag === tag);
+  const { widths, hs } = fullGrid(`page ${page}`, items, ocWidth, (h) => h);
+  same(`page ${page} widths`, widths, [24, 27, 30, 31.5, 33]); same(`page ${page} heights`, hs, [84, 87, 90, 93, 96]); same(`page ${page} depths`, uniq(items.map((i) => i.depth)), [24]);
+  second.push(prod(sku, title, 'tall', { width: v(...widths), height: v(...hs), depth: v(24) },
+    { widthCodes: OC_WIDTH_CODES, codePattern: 'OC{width}24{height}{suffix}', codeSuffix: suffixMap(items, ocWidth, tag), ...(tag === 'S' ? { appliance: { kind: 'oven', cutOut: ovenFits } } : { appliance: { kind: 'oven', count: 2 } }) }));
+}
+
+// vanity cabinets: 18 and 21 in deep, 31 1/2 and 34 1/2 in high (codes 31 and 34). One product for each depth and height.
+const VANITY_H = { 31: 31.5, 34: 34.5 }, VANITY_HC = { '31.5': '31', '34.5': '34' };
+const VAN = (prefix) => new RegExp(`\\b${prefix}(?<digits>\\d{6})(?<door> R or L)?(?=\\s|$)`, 'g');
+// Not included: the full-height door vanity cabinet (VC, page 342): its single and double door widths cannot be told apart from the page text.
+const VANITY_WIDTHS = { VBD: { '18|31': [12, 15, 18], '18|34': [12, 15, 18, 21, 24, 27, 30, 33, 36], '21|31': [12, 15, 18], '21|34': [12, 15, 18, 21, 24, 27, 30, 33, 36] }, VSB: Object.fromEntries(['18|31', '18|34', '21|31', '21|34'].map((k) => [k, [24, 27, 30, 33, 36, 39, 42, 45, 48, 60]])) };
+for (const [page, prefix, title, kind] of [[343, 'VBD', 'Vanity Base Drawer', 'drawer'], [349, 'VSB', 'Vanity Sink Base Double Door', 'sink']]) {
+  const items = collect(pages(page), VAN(prefix));
+  for (const [key, group] of groupBy(items, (i) => `${i.depth}|${i.h}|${i.single}`)) {
+    const [depth, hc, single] = key.split('|'), h = VANITY_H[hc], isSingle = single === 'true', label = `page ${page} ${key}`;
+    if (!h) throw new Error(`${label}: unexpected height code ${hc}`);
+    if (![18, 21].includes(+depth)) throw new Error(`${label}: unexpected depth ${depth}`);
+    const widths = uniq(group.map((i) => i.width));
+    same(`${label} widths`, widths, VANITY_WIDTHS[prefix][`${depth}|${hc}`]);
+    if (isSingle) throw new Error(`${label}: single-door vanity codes were not expected on this page`);
+    second.push(prod(`${prefix}-${depth}-${hc}`, `${title} ${depth}" Deep, ${h === 31.5 ? '31 1/2' : '34 1/2'}" High`, 'vanity', { width: v(...widths), height: v(h), depth: v(+depth) },
+      { heightCodes: VANITY_HC, ...(kind === 'sink' ? { sink: {} } : {}), codePattern: `${prefix}{width}${depth}{height}` }));
+  }
+}
+products.push(...second);
+
 const catalog = {
   format: 'designapp-catalog', formatVersion: 1,
   vendor: { id: 'kraftmaid', name: 'KraftMaid' },
-  collection: 'Specifications Guide 2022-2023 (corner, sink, base, wall and filler slice)',
+  collection: 'Specifications Guide 2022-2023 (corner, sink, base, wall, filler, tall utility, oven and vanity slice)',
   revision: '2022-2023', effective: '2022-01-01', currency: 'USD', priced: false,
   source: { document: 'KraftMaid Specifications Guide 2022-2023', extractedBy: 'tools/extract-spec-slice.mjs',
     note: 'No prices: the Spec Book has none. Door styles, finishes and construction options are not included. Blind-corner width is the wall space A (cabinet plus the 3 in filler).' },

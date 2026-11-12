@@ -1,0 +1,83 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { importCatalog, findProduct, configureProduct, orderCode, validateCatalog } from '../src/catalog/catalog.js';
+import { createApp } from '../app/store.js';
+import { defaultConfig, dimValues } from '../app/catalogUi.js';
+import { composeCatalogs } from '../src/catalog/compose.js';
+
+const km = importCatalog(readFileSync(new URL('../data/kraftmaid-2022-23-slice.json', import.meta.url), 'utf8'));
+const code = (sku, width, height, hand) => { const p = findProduct(km, sku), d = p.dims; return orderCode(p, { width, height: height ?? d.height.values[0], depth: d.depth.values[0], options: hand ? { hand } : {} }); };
+
+test('the second slice adds tall utility, oven and vanity families and changes nothing already there', () => {
+  assert.deepEqual(validateCatalog(km), []);
+  assert.equal(km.products.length, 71);
+  for (const sku of ['B1D', 'SB2D', 'BBC', 'WBC24', 'EZR33', 'BF3']) assert.ok(findProduct(km, sku), sku);
+  assert.equal(km.products.filter((p) => p.type === 'tall').length, 18);
+  assert.equal(km.products.filter((p) => p.type === 'vanity').length, 8);
+  assert.ok(km.products.every((p) => p.price.baseCents === 0));
+});
+
+test('utility cabinet order codes follow the book: size digits, hand or BUTT, .ET/.EB, .SH', () => {
+  assert.equal(code('U66-24-1D', 9, 66, 'R'), 'U92466 R.SH');
+  assert.equal(code('U66-24-1D', 24, 66, 'L'), 'U242466 L.SH');
+  assert.equal(code('U66-24-2D', 24), 'U242466 BUTT.SH');
+  assert.equal(code('U66-24-2D', 27), 'U272466.SH');                       // "(Butt)" is printed for 27 in but is not part of the code
+  assert.equal(code('U54-12-1D', 15, 54, 'L'), 'U151254 L.SH');
+  assert.equal(code('UET-24-2D', 36, 93), 'U362493 BUTT.ET.SH');
+  assert.equal(code('UEB-12-1D', 12, 87, 'R'), 'U121287 R.EB.SH');
+});
+
+test('utility cabinets: single doors 9 to 24, double doors 24 to 36, extended 84 to 96, 12 or 24 deep', () => {
+  const s = findProduct(km, 'UET-12-1D'), d = findProduct(km, 'U66-24-2D');
+  assert.deepEqual([s.dims.width.values, s.dims.height.values, s.dims.depth.values], [[9, 12, 15, 18, 21, 24], [84, 87, 90, 93, 96], [12]]);
+  assert.deepEqual([d.dims.width.values, d.dims.height.values, d.dims.depth.values], [[24, 27, 30, 33, 36], [66], [24]]);
+  assert.deepEqual(s.options, { hand: ['L', 'R'] }); assert.deepEqual(d.options, {});
+});
+
+test('oven cabinets: 31 1/2 in wide is ordered as 31; BUTT only on 33; D for a double oven, S for a single', () => {
+  assert.equal(code('OC3D', 31.5, 84), 'OC312484D');
+  assert.equal(code('OC3D', 33, 93), 'OC332493 BUTTD');
+  assert.equal(code('OC3D', 24, 96), 'OC242496D');
+  assert.equal(code('OC3S', 27, 90), 'OC272490S');
+  assert.equal(code('OC3S', 33, 87), 'OC332487 BUTTS');
+  const s = findProduct(km, 'OC3S');
+  assert.deepEqual(s.appliance.cutOut['24'], { minWidth: 21, maxWidth: 22, minHeight: 21, maxHeight: 33.8125 });
+  assert.deepEqual(s.appliance.cutOut['31.5'], { minWidth: 25.5, maxWidth: 29.5, minHeight: 21, maxHeight: 33.8125 });
+  assert.equal(findProduct(km, 'OC3D').appliance.count, 2);
+});
+
+test('vanity base drawer and sink base: 18 or 21 deep, 31 1/2 or 34 1/2 high (codes 31 and 34)', () => {
+  assert.equal(code('VBD-18-31', 15, 31.5), 'VBD151831');
+  assert.equal(code('VSB-21-34', 36, 34.5), 'VSB362134');
+  assert.deepEqual(findProduct(km, 'VBD-21-31').dims.width.values, [12, 15, 18]);                       // the shorter drawer base stops at 18
+  assert.deepEqual(findProduct(km, 'VSB-18-34').dims.width.values, [24, 27, 30, 33, 36, 39, 42, 45, 48, 60]);
+  assert.ok(findProduct(km, 'VSB-18-34').sink && !findProduct(km, 'VBD-18-34').sink);
+});
+
+test('every new product configures at its default size and gets the code its pattern says', () => {
+  for (const p of km.products.slice(45)) {
+    const cfg = defaultConfig(km, p.sku), r = configureProduct(km, p.sku, cfg);
+    assert.equal(r.valid, true, `${p.sku}: ${r.problems}`);
+    assert.ok(r.snapshot.code && /^[A-Z]+\d+/.test(r.snapshot.code), `${p.sku}: ${r.snapshot.code}`);
+    for (const w of dimValues(p.dims.width)) for (const h of dimValues(p.dims.height)) assert.equal(configureProduct(km, p.sku, { ...cfg, width: w, height: h }).valid, true, `${p.sku} ${w} x ${h}`);
+  }
+});
+
+test('a kitchen with a tall oven cabinet, a utility pantry and a vanity sink base: placed, no checks, a top over the vanity', () => {
+  const app = createApp({ catalog: km }); app.newRoom(14, 10);
+  const run = app.view.runs[0].id, put = (sku, o = {}, u) => app.place(run, sku, { ...defaultConfig(km, sku), ...o }, u);
+  put('OC3D', { width: 30 }, 0); put('U66-24-1D', { width: 18 }, 30); put('VSB-21-34', { width: 36 }, 48);
+  const items = app.view.runs[0].items;
+  assert.deepEqual(items.map((i) => i.code), ['OC302484D', 'U182466 L.SH', 'VSB362134']);
+  assert.deepEqual(items.map((i) => i.type), ['tall', 'tall', 'vanity']);
+  assert.deepEqual(items.map((i) => i.top - i.bottom), [84, 66, 34.5]);
+  assert.equal(app.view.warnings.length, 0); assert.equal(app.view.conflicts.length, 0);
+  app.setSurfaces({ on: true }); assert.equal(app.view.surfaces.tops.length, 1); assert.equal(app.view.surfaces.tops[0].cutouts.length, 1);       // the vanity gets a top with a sink cutout, the tall ones do not
+  app.setTrim({ on: true }); assert.ok(app.view.trim.toeKick.boards.length >= 1);
+});
+
+test('the second slice composes with the shop catalog and does not clash with its option groups', () => {
+  const shop = importCatalog(readFileSync(new URL('../data/shop-catalog.json', import.meta.url), 'utf8'));
+  const mixed = composeCatalogs(km, shop);
+  assert.equal(mixed.products.length, 71 + shop.products.length);
+});

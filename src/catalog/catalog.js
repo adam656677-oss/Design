@@ -9,14 +9,14 @@ export const CORNER_KINDS = ["blind", "lazySusan", "diagonal"];
 const CORNER_TYPES = ["base", "wall", "tall", "corner"];
 export const MOUNTS = ["floor", "wall"];
 // Order codes: a product may give a pattern such as "B{width}" or "BBC{width} {hand}" that turns a configured size into the code
-// a maker's price list uses (B24, WBC2436, BBC48 R). Tokens: sku, width, height, depth, hand. `heightCodes` maps a real height to the digits
+// a maker's price list uses (B24, WBC2436, BBC48 R). Tokens: sku, width, height, depth, hand. `heightCodes` (and `widthCodes`, for a 31 1/2 in cabinet ordered as 31) map a real height or width to the digits
 // the code uses where they differ (23.5 in high is ordered as 24). `codeSuffix` maps a width to extra nomenclature for {suffix}, such as
 // " BUTT" on a double door with no centre stile.
 export const CODE_TOKENS = ["sku", "width", "height", "depth", "hand", "suffix"];   // plus any option group the product offers, e.g. {tray}
 export function orderCode(prod, sel) {
   if (!prod.codePattern) return undefined;
   const num = (v) => String(Number(v));
-  return prod.codePattern.replace(/\{(\w+)\}/g, (_, k) => (k === "sku" ? prod.sku : k === "hand" ? (sel.options?.hand ?? "") : k === "height" ? (prod.heightCodes?.[num(sel.height)] ?? num(sel.height)) : k === "suffix" ? (prod.codeSuffix?.[num(sel.width)] ?? "") : k in (prod.options ?? {}) ? (sel.options?.[k] ?? "") : num(sel[k]))).replace(/\s+/g, " ").trim();
+  return prod.codePattern.replace(/\{(\w+)\}/g, (_, k) => (k === "sku" ? prod.sku : k === "hand" ? (sel.options?.hand ?? "") : k === "height" ? (prod.heightCodes?.[num(sel.height)] ?? num(sel.height)) : k === "width" ? (prod.widthCodes?.[num(sel.width)] ?? num(sel.width)) : k === "suffix" ? (prod.codeSuffix?.[num(sel.width)] ?? "") : k in (prod.options ?? {}) ? (sel.options?.[k] ?? "") : num(sel[k]))).replace(/\s+/g, " ").trim();
 }
 // Lazy susan and diagonal units fill a square at the corner; a blind unit is a normal rectangle.
 // Sink details for a chosen width: the product's sink object with its byWidth entry for that width merged in (undefined if not a sink cabinet).
@@ -93,6 +93,8 @@ export function validateCatalog(cat) {
         if (k.byWidth !== undefined) { if (!isObj(k.byWidth)) p.push(`${tag}: sink byWidth must map widths to details`); else for (const [w, o] of Object.entries(k.byWidth)) isObj(o) ? check(o, `sink byWidth ${w} `) : p.push(`${tag}: sink byWidth ${w} must be an object`); }
       }
     }
+    if (prod.widthCodes !== undefined && !(isObj(prod.widthCodes) && Object.values(prod.widthCodes).every((x) => typeof x === "string"))) p.push(`${tag}: widthCodes must map widths to text`);
+    if (prod.appliance !== undefined && !isObj(prod.appliance)) p.push(`${tag}: appliance must be an object`);
     if (prod.heightCodes !== undefined && !(isObj(prod.heightCodes) && Object.values(prod.heightCodes).every((x) => typeof x === "string"))) p.push(`${tag}: heightCodes must map heights to text`);
     if (prod.mount !== undefined && !MOUNTS.includes(prod.mount)) p.push(`${tag}: mount must be ${MOUNTS.join(" or ")}`);
     if (prod.corner !== undefined) {
