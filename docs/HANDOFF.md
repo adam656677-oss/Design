@@ -109,6 +109,7 @@ Status 2026-11-12: countertops and backsplash are in the interface (src/cabinets
 - Reuse: countertops.js, lcounter.js, backsplash.js, surfaceAssembly.js, trim.js.
 
 ### WP10 Custom cabinets and manufacturing (L)
+Status 2026-11-12: the first cut of this is in the app: a shop-built catalog (data/shop-catalog.json) places base, wall and tall cabinets with doors, drawers and shelves, and src/cabinets/shopCutList.js builds a project-wide cut list with sheets, banding, hardware and material cost (Presentation > Cut list). Still open: mixed drawer heights, false fronts, mullions, corner and sink shop cabinets, mixed vendor and shop projects, labels and shop drawings.
 - Interface for custom.js and faceframe.js inputs; part list; joinery-adjusted cut list as the default output; hinge and slide charts from makers; labels.
 - Replace the row-packing estimate with a real sheet optimizer (grain, kerf, stacking small parts).
 - Have a cabinetmaker confirm the unverified defaults: stretcher width, mullion width, shelf clearance, hardwood waste.

@@ -373,6 +373,46 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await sk.click('[data-cmd=toggleTrim]');
   await sk.screenshot({ path: OUT + '/sinks.png' });
 
+  // ======== shop-built cabinets and the cut list ========
+  const sh = await ctx3.newPage(); sh.on('console', (m) => { if (m.type() === 'error') errors.push('sh: ' + m.text()); }); sh.on('pageerror', (e) => errors.push('sh pageerror: ' + e.message));
+  await sh.goto(URL + '?catalog=shop'); await sh.evaluate(() => localStorage.removeItem('designapp.autosave.v1.shop')); await sh.reload(); await sh.waitForFunction(() => window.__app);
+  await sh.evaluate(() => window.__app.newRoom(14, 10));
+  ok((await sh.textContent('#catalog-list')).includes('Base cabinet (shop-built)'), 'the shop catalog lists the shop-built cabinets');
+  await sh.click('[data-tab=present]');
+  ok(await sh.locator('[data-cmd=cutList]').isDisabled(), 'the cut list is disabled until a shop-built cabinet is placed');
+  await sh.click('.prod[data-sku=SB-BASE]'); await sh.click('#props button.primary');
+  ok(await sh.evaluate(() => window.__app.view.cutList?.totals.cabinets) === 1, 'a shop-built cabinet placed from the catalog gets a cut list');
+  await sh.evaluate(() => { const a = window.__app, r = a.view.runs[0], o = (x) => ({ construction: 'frameless', doors: '2', drawers: '0', shelves: '1', ...x });
+    a.place(r.id, 'SB-BASE', { width: 24, height: 34.5, depth: 24, options: o({}) }, 24);
+    a.place(r.id, 'SB-BASE', { width: 18, height: 34.5, depth: 24, options: o({ doors: '0', drawers: '3', shelves: '0' }) }, 48);
+    a.place(r.id, 'SB-WALL', { width: 30, height: 30, depth: 12, options: { construction: 'face-frame', doors: '2', shelves: '2' } }, 0); });
+  ok(await sh.evaluate(() => window.__app.view.cutList.totals.cabinets) === 4 && await sh.evaluate(() => window.__app.view.warnings.length) === 0, 'four shop-built cabinets, frameless and face-frame, build with no checks raised');
+  ok((await sh.textContent('#itemlist')).includes('Cut list') && /parts, \d+ sheet/.test(await sh.textContent('#itemlist')), 'the item list summarises the cut list');
+  await sh.click('[data-cmd=cutList]');
+  const dlgText = await sh.textContent('#dlg-body');
+  ok(/Plywood 3\/4/.test(dlgText) && /Back panel 1\/4/.test(dlgText) && /Plywood 1\/2/.test(dlgText) && /Side/.test(dlgText) && /Drawer 1 side/.test(dlgText) && /Hinges/.test(dlgText), 'the cut list dialog shows sheets, hardware and every part');
+  ok(/Stile/.test(dlgText) && /bd ft/.test(dlgText), 'the face-frame cabinet adds its hardwood frame and a board-foot total');
+  await sh.click('#dlg-ok');
+  const [cutDl] = await Promise.all([sh.waitForEvent('download'), sh.click('[data-cmd=cutCsv]')]);
+  const csvPath = OUT + '/' + cutDl.suggestedFilename(); await cutDl.saveAs(csvPath);
+  const cutCsv = fs.readFileSync(csvPath, 'utf8').split('\n');
+  ok(cutCsv[0] === 'qty,part,length_in,width_in,thickness_in,material,grain,cabinets' && cutCsv.length > 15 && cutCsv.some((l) => /^\d+,Side,34 1\/2,23 1\/4,3\/4,plywood,length,/.test(l)), 'the cut list downloads as CSV with fractional-inch sizes: ' + cutCsv.slice(0, 3).join(' / '));
+  await sh.click('[data-tab=items]'); await sh.click('[data-cmd=shopPrices]');
+  await sh.fill('#f-ply75', '55'); await sh.fill('#f-back', '24'); await sh.fill('#f-hinge', '3'); await sh.fill('#f-wood', '9'); await sh.fill('#f-sl', '120');
+  await sh.click('#dlg-ok');
+  await sh.waitForFunction(() => window.__app.shopSettings.prices.sheets['plywood:0.75'] === 5500);
+  const priced = await sh.evaluate(() => ({ cents: window.__app.view.cutList.totals.cents, sl: window.__app.shopSettings.sheet.length }));
+  ok(priced.cents > 0 && priced.sl === 120, 'the shop prices dialog prices the sheets, hardware and wood and changes the sheet size: ' + JSON.stringify(priced));
+  ok((await sh.textContent('#st-total')).includes('$'), 'the status bar shows the materials total: ' + await sh.textContent('#st-total'));
+  await sh.click('[data-tab=present]'); await sh.click('[data-cmd=quote]');
+  ok(/Sheet goods for shop-built cabinets/.test(await sh.textContent('#dlg-body')) && /Materials/.test(await sh.textContent('#dlg-body')), 'the quote lists the materials'); await sh.click('#dlg-ok');
+  await sh.evaluate(() => { const a = window.__app, r = a.view.runs[0]; a.place(r.id, 'SB-BASE', { width: 24, height: 34.5, depth: 24, options: { construction: 'face-frame', doors: '2', drawers: '4', shelves: '0' } }, 72); });
+  ok(await sh.evaluate(() => window.__app.view.warnings.some((w) => /^Cut list: .*no room for doors/.test(w))), 'a cabinet that cannot be built is a check, not a crash');
+  ok((await sh.textContent('#checks')).includes('Cut list'), 'the check appears in the Checks list');
+  await sh.selectOption('#view-b', '3d'); await sh.waitForSelector('#body-b canvas.three');
+  ok(await sh.evaluate(() => document.querySelectorAll('#body-b canvas.three').length) === 1, 'the 3D view renders the shop-built cabinets');
+  await sh.screenshot({ path: OUT + '/cutlist.png' });
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });
