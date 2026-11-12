@@ -449,6 +449,21 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(await sh.evaluate(() => document.querySelectorAll('#body-a svg .sink').length) >= 1, 'the plan draws a basin in the shop-built sink base');
   await sh.screenshot({ path: OUT + '/cutlist.png' });
 
+  // ======== one project with vendor and shop-built cabinets ========
+  const mx = await ctx3.newPage(); mx.on('console', (m) => { if (m.type() === 'error') errors.push('mx: ' + m.text()); }); mx.on('pageerror', (e) => errors.push('mx pageerror: ' + e.message));
+  await mx.goto(URL + '?catalog=mixed'); await mx.evaluate(() => localStorage.removeItem('designapp.autosave.v1.mixed')); await mx.reload(); await mx.waitForFunction(() => window.__app);
+  await mx.evaluate(() => window.__app.newRoom(14, 10));
+  const mxList = await mx.textContent('#catalog-list');
+  ok(mxList.includes('Base cabinet (shop-built)') && mxList.includes('CoreGuard Sink Base'), 'the mixed catalog lists KraftMaid and shop-built cabinets together');
+  await mx.click('.prod[data-sku=B1D]'); await mx.click('#props button:has-text("Add to wall")');
+  await mx.click('.prod[data-sku=SB-BASE]'); await mx.click('#props button:has-text("Add to wall")');
+  const mixed = await mx.evaluate(() => window.__app.view.runs[0].items.map((i) => [i.sku, i.snapshot.vendor]));
+  ok(mixed.length === 2 && mixed[0][1] !== mixed[1][1] && mixed[1][1] === 'shop-built', 'one wall holds a KraftMaid and a shop-built cabinet: ' + JSON.stringify(mixed));
+  ok(await mx.evaluate(() => window.__app.view.cutList.totals.cabinets) === 1, 'the cut list covers only the shop-built one');
+  ok(await mx.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'the mixed layout raises no checks');
+  await mx.reload(); await mx.waitForFunction(() => window.__app);
+  ok(await mx.evaluate(() => window.__app.view.runs[0].items.length) === 2, 'the mixed project is remembered across a reload');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

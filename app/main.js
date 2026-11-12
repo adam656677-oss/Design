@@ -13,6 +13,7 @@ import { elevationSvg, fmtIn } from '../src/cabinets/elevation.js';
 import { toCsv, CABINET_COLUMNS } from '../src/cabinets/schedule.js';
 import { cutListRows, CUT_LIST_COLUMNS, isShopItem, effectiveDesign, shopInput, frontLayout, describeDesign, DESIGN_LIMITS } from '../src/cabinets/shopCutList.js';
 import { frontSketch } from './frontView.js';
+import { composeCatalogs } from '../src/catalog/compose.js';
 import { nearestRun } from '../src/cabinets/link.js';
 import { parseLength, formatLength } from '../src/core/units.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
@@ -25,6 +26,7 @@ const CATALOGS = [
   { id: 'sample', file: 'sample-catalog.json', label: 'Sample (invented test data)' },
   { id: 'kraftmaid', file: 'kraftmaid-2022-23-slice.json', label: 'KraftMaid 2022-23 Spec Book (corner slice, no prices)' },
   { id: 'shop', file: 'shop-catalog.json', label: 'Shop-built cabinets (custom, with cut list)' },
+  { id: 'mixed', compose: ['kraftmaid', 'shop'], name: 'KraftMaid Spec Book + shop-built', label: 'KraftMaid + shop-built (one project)' },
 ];
 let catalogId = 'sample';
 const autosaveKey = () => `${AUTOSAVE}.${catalogId}`;
@@ -713,11 +715,19 @@ function start() {
   render();
 }
 
+// A catalog by id; a composed one ("mixed") is built from two others so one project can hold both.
+const fetchCatalog = async (entry) => importCatalog(await (await fetch(new URL(`../data/${entry.file}`, import.meta.url))).text());
+async function loadCatalog(id) {
+  const entry = CATALOGS.find((c) => c.id === id);
+  if (!entry.compose) return fetchCatalog(entry);
+  const [a, b] = await Promise.all(entry.compose.map((cid) => fetchCatalog(CATALOGS.find((c) => c.id === cid))));
+  return composeCatalogs(a, b, { id, name: entry.name });
+}
 async function boot() {
   const wanted = new URLSearchParams(location.search).get('catalog') ?? safe(() => localStorage.getItem('designapp.catalog'));
   catalogId = CATALOGS.some((c) => c.id === wanted) ? wanted : 'sample';
   safe(() => localStorage.setItem('designapp.catalog', catalogId));
-  catalog = importCatalog(await (await fetch(new URL(`../data/${CATALOGS.find((c) => c.id === catalogId).file}`, import.meta.url))).text());
+  catalog = await loadCatalog(catalogId);
   try { ({ createViewport } = await import('./viewport3d.js')); } catch (e) { console.warn('3D unavailable', e); }
   bind(); app = createApp({ catalog });
   const saved = safe(() => localStorage.getItem(autosaveKey()));
