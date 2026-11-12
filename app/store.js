@@ -6,7 +6,10 @@ import { detectRooms } from '../src/core/rooms.js';
 import { wallLength, openingFits } from '../src/core/geometry.js';
 import { OPENING_PRESETS } from '../src/core/openings.js';
 import { createRunsForRoom } from '../src/cabinets/link.js';
-import { createRun, placeCabinet, removeCabinet, moveCabinet, resizeCabinet, packLeft, analyzeGaps, quote } from '../src/cabinets/run.js';
+import { findProduct, configureProduct } from '../src/catalog/catalog.js';
+import { crossRunObstacles, blockedBy, freeStart, freeEnd, gapItems } from '../src/cabinets/crossrun.js';
+import { firstFit } from './dragMove.js';
+import { productBottom, createRun, placeCabinet, removeCabinet, moveCabinet, resizeCabinet, packLeft, analyzeGaps, quote } from '../src/cabinets/run.js';
 import { planConflicts, describeConflict } from '../src/cabinets/planConflicts.js';
 import { cabinetSchedule, openingSchedule } from '../src/cabinets/schedule.js';
 import { exportProjectGlb } from '../src/export/projectExport.js';
@@ -46,7 +49,7 @@ export function deriveView(doc, catalog) {
   return {
     project: doc.project, rooms, runs, conflicts, warnings, quote: q,
     schedule: cabinetSchedule(runs), openings: openingSchedule(doc.project.openings),
-    gaps: Object.fromEntries(runs.map((r) => [r.id, analyzeGaps(r)])),
+    gaps: Object.fromEntries(runs.map((r) => [r.id, analyzeGaps({ ...r, items: [...r.items, ...gapItems(r, runs)] })])),
   };
 }
 
@@ -68,6 +71,8 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     show(cursor + 1);
   }
   const runOf = (d, id) => { const r = deriveView(d, catalog).runs.find((x) => x.id === id); if (!r) throw new Error(`No run ${id}`); return r; };
+  const context = (d, runId) => { const v = deriveView(d, catalog), run = v.runs.find((r) => r.id === runId); if (!run) throw new Error(`No run ${runId}`); return { run, runs: v.runs, obstacles: crossRunObstacles(run, v.runs) }; };
+  const probeOf = (sku, selection) => { const prod = findProduct(catalog, sku); if (!prod) throw new Error(`unknown sku ${sku}`); const bottom = productBottom(prod); return { width: selection.width, depth: selection.depth, bottom, top: bottom + selection.height }; };
   const store = (d, run) => { d.placements[run.wallId] = { items: run.items, nextId: run.nextId }; };
 
   return {
@@ -185,9 +190,81 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     },
     removeOpening(id) { commit('Delete opening', (d) => { if (!d.project.openings[id]) throw new Error(`No opening ${id}`); delete d.project.openings[id]; }); },
 
+    // Without u the cabinet goes at the next free spot along the wall, stepping past cabinets that stand on a neighbouring wall.
     place(runId, sku, selection, u) {
-      commit(`Place ${sku}`, (d) => { const run = runOf(d, runId); store(d, placeCabinet(run, catalog, sku, selection, { u, openings: run.openings })); });
+      commit(`Place ${sku}`, (d) => {
+        const { run, obstacles } = context(d, runId);
+        let at = u;
+        if (at === undefined) {
+          at = firstFit(run, probeOf(sku, selection), obstacles);
+          if (at === null) {          // no room: the usual errors (too wide, overlaps) come from placeCabinet; otherwise a corner cabinet on the next wall is in the way
+            const fallback = placeCabinet(run, catalog, sku, selection, { openings: run.openings });
+            const it = fallback.items.find((i) => i.id === `${run.id}-${run.nextId}`), hit = blockedBy(obstacles, it);
+            throw new Error(hit ? `${sku} does not fit: ${hit.sku} on the next wall is in the way` : `${sku} does not fit on this wall`);
+          }
+        }
+        store(d, placeCabinet(run, catalog, sku, selection, { u: at, openings: run.openings }));
+      });
     },
+
+    // Flush against one end of the wall ('start' or 'end'), pulled back from any cabinet on a neighbouring wall that is in the way.
+    placeFlush(runId, sku, selection, end = 'start') {
+      commit(`Place ${sku}`, (d) => {
+        const { run, obstacles } = context(d, runId), probe = probeOf(sku, selection);
+        const at = end === 'end' ? freeEnd(obstacles, probe, run.lengthIn - selection.width) : freeStart(obstacles, probe, 0);
+        store(d, placeCabinet(run, catalog, sku, selection, { u: at, openings: run.openings }));
+      });
+    },
+
+    // A corner cabinet goes into an inside corner of this wall (either end, or the one named). Refused where there is no inside
+    // corner, or something already stands in that corner.
+    placeCorner(runId, sku, selection, end) {
+      commit(`Place ${sku}`, (d) => {
+        const prod = findProduct(catalog, sku);
+        if (!prod?.corner) throw new Error(`${sku} is not a corner cabinet`);
+        const { run, obstacles } = context(d, runId), reasons = [];
+        for (const e of end ? [end] : ['start', 'end']) {
+          if ((e === 'start' ? run.link.startKind : run.link.endKind) !== 'inside') { reasons.push({ none: true, text: `There is no inside corner at the ${e} of this wall` }); continue; }
+          const u = e === 'start' ? 0 : run.lengthIn - selection.width;
+          const hit = blockedBy(obstacles, { ...probeOf(sku, selection), u });
+          if (hit) { reasons.push({ text: `${hit.sku} already stands in that corner` }); continue; }
+          try { return store(d, placeCabinet(run, catalog, sku, selection, { u, openings: run.openings })); } catch (err) { reasons.push({ text: err.message }); }
+        }
+        if (reasons.every((r) => r.none)) throw new Error(end ? reasons[0].text : 'This wall has no inside corner for a corner cabinet');
+        throw new Error(reasons.find((r) => !r.none).text);
+      });
+    },
+
+    // Fill every gap of 3/4 in to 3 in along the wall with a filler from the catalog, matching the neighbouring cabinet.
+    addFillers(runId, { maxFiller = 3, minFiller = 0.75 } = {}) {
+      const result = { placed: 0, skipped: [] };
+      commit('Add fillers', (d) => {
+        const v = deriveView(d, catalog);
+        let run = v.runs.find((r) => r.id === runId);
+        if (!run) throw new Error(`No run ${runId}`);
+        const gaps = analyzeGaps({ ...run, items: [...run.items, ...gapItems(run, v.runs)] }, { maxFiller, minFiller }).filter((g) => g.status === 'filler');
+        const fillers = catalog.products.filter((p) => p.type === 'filler' && p.status === 'active');
+        for (const g of gaps) {
+          const floor = g.layer === 'floor', same = run.items.filter((i) => (i.bottom === 0) === floor);
+          const nb = same.find((i) => Math.abs(i.u + i.width - g.u) < 1e-6) ?? same.find((i) => Math.abs(i.u - (g.u + g.width)) < 1e-6);
+          if (!nb) { result.skipped.push(`No cabinet beside the ${g.width.toFixed(2)}" ${g.layer} gap at ${g.u.toFixed(1)}"`); continue; }
+          const width = Math.floor(g.width * 16 + 1e-9) / 16;
+          let done = false;
+          for (const f of fillers) {
+            const sel = { width, height: nb.top - nb.bottom, depth: nb.depth,
+              options: Object.fromEntries(Object.entries(f.options ?? {}).map(([k, vals]) => [k, vals.includes(nb.snapshot.options[k]) ? nb.snapshot.options[k] : vals[0]])) };
+            if (!configureProduct(catalog, f.sku, sel).valid) continue;
+            try { run = placeCabinet(run, catalog, f.sku, sel, { u: g.u, mount: floor ? 'floor' : 'wall', mountHeight: nb.bottom, openings: run.openings }); result.placed++; done = true; break; }
+            catch (err) { result.skipped.push(err.message); }
+          }
+          if (!done) result.skipped.push(`No filler in the catalog fits the ${g.width.toFixed(2)}" gap at ${g.u.toFixed(1)}"`);
+        }
+        if (!result.placed) throw new Error(result.skipped[0] ?? `No gaps between ${minFiller}" and ${maxFiller}" need fillers`);
+        store(d, run);
+      });
+      return result;
+    },
+
     remove(runId, itemId) { commit('Delete cabinet', (d) => store(d, removeCabinet(runOf(d, runId), itemId))); },
     move(runId, itemId, u) { commit('Move cabinet', (d) => { const run = runOf(d, runId); store(d, moveCabinet(run, itemId, u, run.openings)); }); },
     // Carry a cabinet to the same or another wall at position u (inches); returns its id there (it changes when the wall does).
@@ -200,7 +277,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         const dst = runOf(d, toRunId);
         const selection = { width: item.width, height: item.top - item.bottom, depth: item.depth, options: item.snapshot.options };
         placedId = `${dst.id}-${dst.nextId}`;
-        const placed = placeCabinet(dst, catalog, item.sku, selection, { u, mountHeight: item.bottom, openings: dst.openings });
+        const placed = placeCabinet(dst, catalog, item.sku, selection, { u, mountHeight: item.bottom, mount: item.bottom > 0 ? 'wall' : 'floor', openings: dst.openings });
         store(d, removeCabinet(src, itemId)); store(d, placed);
       });
       return placedId;

@@ -3,6 +3,8 @@ import { createApp } from './store.js';
 import { planView, PLAN_VIEWS, cabinetPolygon } from './planView.js';
 import { previewSegment, pointAlong, closesLoop, segmentsFromPoints, overlaySvg } from './wallTool.js';
 import { snapMove, chooseTarget } from './dragMove.js';
+import { crossRunObstacles } from '../src/cabinets/crossrun.js';
+import { productBottom } from '../src/cabinets/run.js';
 import { renderRibbon } from './ribbon.js';
 import { askForm, showInfo, toast } from './dialogs.js';
 import { dimValues, defaultConfig, groupProducts, formatMoney } from './catalogUi.js';
@@ -93,8 +95,14 @@ function cmdAddItem() {
   const run = targetRun();
   if (!ui.product) return toast('Pick an item in the catalog first.', true);
   if (!run) return toast('Draw a room first (Room > New room).', true);
-  app.place(run.id, ui.config.sku, ui.config);
-  toast(`Added ${ui.config.sku} to wall ${app.view.runs.indexOf(run) + 1}`);
+  const corner = !!findProduct(catalog, ui.config.sku)?.corner;
+  if (corner) app.placeCorner(run.id, ui.config.sku, ui.config); else app.place(run.id, ui.config.sku, ui.config);
+  toast(`Added ${ui.config.sku} ${corner ? 'in the corner of' : 'to'} wall ${app.view.runs.indexOf(run) + 1}`);
+}
+function cmdAddFillers() {
+  const run = runForSelection(); if (!run) return;
+  const r = app.addFillers(run.id);
+  toast(`Added ${r.placed} filler${r.placed > 1 ? 's' : ''}${r.skipped.length ? `; ${r.skipped.length} gap${r.skipped.length > 1 ? 's' : ''} skipped: ${r.skipped[0]}` : ''}`, r.skipped.length > 0);
 }
 function cmdGaps() {
   const run = runForSelection(); if (!run) return;
@@ -128,7 +136,7 @@ const commands = {
   newRoom: cmdNewRoom, wallLength: cmdWallLength, moveWall: cmdMoveWall,
   drawWalls() { toggleDraw(); },
   addDoor: () => cmdOpening('door'), addWindow: () => cmdOpening('window'),
-  addItem: cmdAddItem, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, print() { window.print(); },
+  addItem: cmdAddItem, addFillers: cmdAddFillers, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
   camPersp: () => cam('persp'), camIso: () => cam('iso'), camTop: () => cam('top'), camFront: () => cam('front'),
@@ -300,6 +308,7 @@ function renderProps() {
       box.append(h('h3', {}, `${it.sku} · ${it.snapshot.name}`),
         h('div', { class: 'kv' }, ...field('Size', h('span', {}, `${fmtIn(it.width)} x ${fmtIn(it.top - it.bottom)} x ${fmtIn(it.depth)}`)), ...field('Width', widthSel), ...field('From left', pos),
           ...field('Mount', h('span', {}, it.bottom > 0 ? `wall, ${fmtIn(it.bottom)} above floor` : 'floor')),
+          ...(it.corner ? field('Corner', h('span', {}, { blind: 'blind corner', lazySusan: 'lazy susan', diagonal: 'diagonal corner' }[it.corner.kind])) : []),
           ...Object.entries(it.snapshot.options).flatMap(([g, val]) => field(g, h('span', {}, optionName(g, val)))), ...field('Price', h('strong', {}, formatMoney(it.priceCents, catalog.currency)))),
         h('div', { class: 'btnrow' }, h('button', { class: 'danger', type: 'button', onclick: () => run('delete') }, 'Delete')));
     }
@@ -454,7 +463,7 @@ function bind() {
       }
       const src = runById(d.runId), item = src?.items.find((i) => i.id === d.itemId); if (!item) return;
       const tgt = chooseTarget(app.view.runs, d.runId, body._toWorld(e.clientX, e.clientY)), toRun = runById(tgt.runId);
-      const s = snapMove(toRun, item, tgt.runId === d.runId ? tgt.u - d.grab : tgt.u - item.width / 2);
+      const s = snapMove(toRun, item, tgt.runId === d.runId ? tgt.u - d.grab : tgt.u - item.width / 2, { obstacles: crossRunObstacles(toRun, app.view.runs) });
       d.state = { runId: tgt.runId, ...s };
       const el = body.querySelector(`[data-item="${d.itemId}"]`), label = body.querySelector(`[data-label-for="${d.itemId}"]`);
       if (el) {
@@ -493,9 +502,17 @@ function bind() {
       try {
         const n = nearestRun(app.view.runs, body._toWorld(e.clientX, e.clientY));
         if (!n || n.distance > 4) throw new Error('Drop the item next to a wall.');
-        const cfg = defaultConfig(catalog, sku), u = Math.max(0, Math.round(n.u - cfg.width / 2));
-        app.place(n.runId, sku, cfg, Math.min(u, runById(n.runId).lengthIn - cfg.width));
-        ui.selection = { type: 'item', runId: n.runId, itemId: runById(n.runId).items.at(-1)?.id }; render();
+        const prod = findProduct(catalog, sku), cfg = defaultConfig(catalog, sku), run0 = runById(n.runId);
+        if (prod.corner) {                       // corner cabinets go into the nearer end of the wall, if that end is an inside corner
+          app.placeCorner(n.runId, sku, cfg, n.u < run0.lengthIn / 2 ? 'start' : 'end');
+        } else {
+          const bottom = productBottom(prod), item = { id: '(new)', width: cfg.width, depth: cfg.depth, bottom, top: bottom + cfg.height };
+          const snap = snapMove(run0, item, n.u - cfg.width / 2, { obstacles: crossRunObstacles(run0, app.view.runs) });
+          if (!snap.valid) throw new Error(`Cannot drop there: ${snap.reason}`);
+          app.place(n.runId, sku, cfg, snap.u);
+        }
+        const placed = runById(n.runId).items.reduce((a, c) => (Number(c.id.split('-').pop()) > Number(a.id.split('-').pop()) ? c : a));
+        ui.selection = { type: 'item', runId: n.runId, itemId: placed.id }; render();
       } catch (err) { toast(err.message, true); }
     });
   }

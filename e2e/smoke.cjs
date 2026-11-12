@@ -232,6 +232,41 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await r2.waitForFunction(() => Object.values(window.__app.view.project.walls)[2].start.y === 8);
   ok(await axis() && await r2.evaluate(() => window.__app.view.rooms[0].area) < 14 * 10 - 20, 'Move wall slides the wall toward the room and the room shrinks');
 
+  // ======== corner cabinets and fillers ========
+  const r3 = await ctx3.newPage(); r3.on('console', (m) => { if (m.type() === 'error') errors.push('r3: ' + m.text()); }); r3.on('pageerror', (e) => errors.push('r3 pageerror: ' + e.message));
+  await r3.goto(URL); await r3.evaluate(() => localStorage.clear()); await r3.reload(); await r3.waitForFunction(() => window.__app);
+  await r3.evaluate(() => window.__app.newRoom(14, 10));
+  await r3.click('.prod[data-sku=LS-CORNER]'); await r3.click('#props button.primary');
+  const corner = await r3.evaluate(() => { const r = window.__app.view.runs[0], i = r.items[0]; return { n: r.items.length, u: i?.u, kind: i?.corner?.kind, w: i?.width, d: i?.depth }; });
+  ok(corner.n === 1 && corner.u === 0 && corner.kind === 'lazySusan', 'Add to wall puts a lazy susan into the corner: ' + JSON.stringify(corner));
+  ok(await r3.evaluate(() => document.querySelectorAll('#body-a svg .susan').length) === 1, 'the plan draws the lazy susan circle');
+  // drop a base cabinet onto the corner cabinet: refused with the reason
+  const dropAt = async (sku, x, y) => {
+    const c = await r3.evaluate(([x, y]) => { const body = document.getElementById('body-a'), svg = body.querySelector('svg').getBoundingClientRect(), t = body._plan.toScreen({ x, y }); return { x: svg.x + t.x, y: svg.y + t.y }; }, [x, y]);
+    const dt = await r3.evaluateHandle((k) => { const d = new DataTransfer(); d.setData('text/plain', k); return d; }, sku);
+    await r3.dispatchEvent('#body-a', 'dragover', { dataTransfer: dt, clientX: c.x, clientY: c.y });
+    await r3.dispatchEvent('#body-a', 'drop', { dataTransfer: dt, clientX: c.x, clientY: c.y });
+  };
+  await dropAt('B-STD', 1.4, 1.0);
+  await r3.waitForSelector('#toast.error');
+  ok((await r3.textContent('#toast')).includes('LS-CORNER'), 'dropping onto the corner cabinet is refused and names it: ' + (await r3.textContent('#toast')));
+  // a drop on the neighbouring wall next to the corner stops at the corner cabinet's edge (snaps), never overlapping
+  await dropAt('B-STD', 0.9, 4.2);
+  const near3 = await r3.evaluate(() => { const v = window.__app.view; return { items: v.schedule.totalQty, conflicts: v.conflicts.length }; });
+  ok(near3.items === 2 && near3.conflicts === 0, 'a drop beside the corner cabinet is accepted without overlap: ' + JSON.stringify(near3));
+  // the other corner takes a blind corner via the dialog-free Add to wall on a selected wall
+  await r3.click('#body-a svg .wall >> nth=2'); await r3.click('.prod[data-sku=BB-BLIND]'); await r3.click('#props button.primary');
+  ok(await r3.evaluate(() => window.__app.view.runs[2].items.some((i) => i.corner?.kind === 'blind')), 'Add to wall with a wall selected puts the blind corner on that wall');
+  ok(await r3.evaluate(() => document.querySelectorAll('#body-a svg .blind').length) === 1, 'the plan marks where the blind part ends');
+  // fillers
+  await r3.evaluate(() => { const a = window.__app, r = a.view.runs[1], c = (w) => ({ width: w, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } });
+    a.place(r.id, 'B-STD', c(24), 40); a.place(r.id, 'B-STD', c(24), 66.5); });
+  await r3.click('#body-a svg .wall >> nth=1'); await r3.click('[data-tab=items]'); await r3.click('[data-cmd=addFillers]');
+  await r3.waitForFunction(() => window.__app.view.runs[1].items.some((i) => i.sku === 'F-BASE'));
+  ok(await r3.evaluate(() => window.__app.history.labels.at(-1)) === 'Add fillers', 'Add fillers puts a filler in the gap as one history step');
+  ok(await r3.evaluate(() => window.__app.view.warnings.length) === 0, 'no checks are raised by the corner layout');
+  await r3.screenshot({ path: OUT + '/corners.png' });
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

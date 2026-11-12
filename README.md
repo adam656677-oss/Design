@@ -9,7 +9,7 @@ Planned stack: Electron + React + TypeScript + Three.js. Right now the core mode
 ```
 npm install      # Node 20 or newer; installs Three.js
 npm start        # serves http://localhost:5173/app/
-npm test         # node --test, 420 tests
+npm test         # node --test, 450 tests
 ```
 
 The interface has a ribbon, a catalog and browser panel, a work area that shows the floor plan, a wall elevation and a 3D view side by side, a properties panel with an item list and checks, a history timeline and a status bar. docs/UI-SPEC.md says where its layout ideas came from. It reads `data/sample-catalog.json` (invented test data). Walls are drawn by clicking or typing lengths, and cabinets can be dragged along or between walls. Projects save to and open from a `.design.json` file and are autosaved in the browser.

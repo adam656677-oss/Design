@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createApp } from '../app/store.js';
-import { planView, PLAN_VIEWS, cabinetPolygon } from '../app/planView.js';
+import { planView, PLAN_VIEWS, cabinetPolygon, cornerMarks } from '../app/planView.js';
 import { importCatalog } from '../src/catalog/catalog.js';
 
 const catalog = importCatalog(readFileSync(new URL('../data/sample-catalog.json', import.meta.url), 'utf8'));
@@ -140,4 +140,37 @@ test('zoom multiplies the fitted scale and the transform stays invertible', () =
   assert.ok(b.width > a.width);
   const w = b.toWorld(b.toScreen({ x: 5, y: 3 }).x, b.toScreen({ x: 5, y: 3 }).y);
   assert.ok(Math.abs(w.x - 5) < 1e-9 && Math.abs(w.y - 3) < 1e-9);
+});
+
+test('corner cabinets are drawn by kind: diagonal front, lazy susan circle, blind line', () => {
+  const app = createApp({ catalog }); app.newRoom(12, 10);
+  const [a] = app.view.runs;
+  app.placeCorner(a.id, 'BD-DIAG', { width: 36, height: 34.5, depth: 36, options: { doorStyle: 'shaker', finish: 'white' } }, 'start');
+  let run = app.view.runs[0], diag = run.items[0];
+  const poly = cabinetPolygon(run, diag);
+  assert.equal(poly.length, 5);
+  assert.equal(count(planView(app.view).svg, /class="cabinet corner/g), 1);
+  app.remove(run.id, diag.id);
+  app.placeCorner(a.id, 'LS-CORNER', { width: 33, height: 34.5, depth: 33, options: { doorStyle: 'shaker', finish: 'white' } }, 'end');
+  run = app.view.runs[0];
+  assert.equal(cornerMarks(run, run.items[0])[0].type, 'circle');
+  assert.equal(count(planView(app.view).svg, /class="susan"/g), 1);
+  app.remove(run.id, run.items[0].id);
+  app.placeCorner(a.id, 'BB-BLIND', { width: 42, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } }, 'start');
+  assert.equal(count(planView(app.view).svg, /class="blind"/g), 1);
+});
+
+test('a diagonal corner at the end of a wall is cut on the other side', () => {
+  const app = createApp({ catalog }); app.newRoom(12, 10);
+  const run = app.view.runs[0], sel = { width: 36, height: 34.5, depth: 36, options: { doorStyle: 'shaker', finish: 'white' } };
+  app.placeCorner(run.id, 'BD-DIAG', sel, 'start'); const first = cabinetPolygon(app.view.runs[0], app.view.runs[0].items[0]);
+  app.remove(run.id, app.view.runs[0].items[0].id);
+  app.placeCorner(run.id, 'BD-DIAG', sel, 'end'); const last = cabinetPolygon(app.view.runs[0], app.view.runs[0].items[0]);
+  const span = (p) => Math.max(...p.map((q) => q.x)) - Math.min(...p.map((q) => q.x));
+  assert.ok(Math.abs(span(first) - 3) < 1e-9 && Math.abs(span(last) - 3) < 1e-9);
+  // the diagonal edge is between points 2 and 3: near the run's far end for a start corner, and near its near end for an end corner
+  const mid = (p) => (p[2].x + p[3].x) / 2;
+  assert.ok(mid(first) < Math.min(...first.map((q) => q.x)) + 3 && mid(last) > Math.max(...last.map((q) => q.x)) - 3);
+  assert.ok(Math.abs(mid(first) - (Math.min(...first.map((q) => q.x)) + 2.5)) < 1e-9);
+  assert.ok(Math.abs(mid(last) - (Math.max(...last.map((q) => q.x)) - 2.5)) < 1e-9);
 });

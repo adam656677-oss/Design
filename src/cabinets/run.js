@@ -6,6 +6,9 @@ export const DEFAULT_WALL_MOUNT = 54;
 const EPS = 1e-9;
 const FLOOR_TYPES = ["base", "tall", "corner", "vanity", "filler", "panel"];
 
+// Whether a product stands on the floor or hangs on the wall: its own `mount` if the catalog says so, otherwise by type.
+export const productBottom = (prod, mountHeight = DEFAULT_WALL_MOUNT) => ((prod.mount ?? (FLOOR_TYPES.includes(prod.type) ? 'floor' : 'wall')) === 'floor' ? 0 : mountHeight);
+
 export const createRun = (id, wallId, lengthIn) => {
   if (!(lengthIn > 0)) throw new Error("Run length must be positive");
   return { id, wallId, lengthIn, items: [], nextId: 1 };
@@ -22,14 +25,15 @@ function checkFit(run, cand, openings, ignoreId) {
   for (const op of openings) if (overlap(cand, op)) throw new Error(`${cand.sku} collides with opening ${op.id ?? ""}`.trim());
 }
 
-export function placeCabinet(run, catalog, sku, selection, { u, mountHeight = DEFAULT_WALL_MOUNT, openings = [] } = {}) {
+export function placeCabinet(run, catalog, sku, selection, { u, mountHeight = DEFAULT_WALL_MOUNT, openings = [], mount } = {}) {
   const r = configureProduct(catalog, sku, selection);
   if (!r.valid) throw new Error(r.problems.join("; "));
   const prod = findProduct(catalog, sku);
-  const bottom = FLOOR_TYPES.includes(prod.type) ? 0 : mountHeight;
+  const bottom = mount ? (mount === 'floor' ? 0 : mountHeight) : productBottom(prod, mountHeight);
   const start = u ?? run.items.filter((i) => i.bottom === 0 === (bottom === 0)).reduce((m, i) => Math.max(m, i.u + i.width), 0);
   const item = { id: `${run.id}-${run.nextId}`, sku, type: prod.type, u: start, width: selection.width, bottom, top: bottom + selection.height,
-    depth: selection.depth, snapshot: r.snapshot, priceCents: r.priceCents, warnings: r.warnings };
+    depth: selection.depth, snapshot: r.snapshot, priceCents: r.priceCents, warnings: r.warnings,
+    ...(prod.corner ? { corner: { ...prod.corner } } : {}) };
   checkFit(run, item, openings);
   return { ...run, nextId: run.nextId + 1, items: [...run.items, item].sort((a, b) => a.u - b.u || a.bottom - b.bottom) };
 }

@@ -2,7 +2,7 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Test status (2026-11-11, Node 22): `npm test` runs every test file and shows 422 passing, 0 failing. That includes all the tests listed in earlier versions of this file as "never run". Earlier the script `node --test test/` failed outright on Node 22 (it treated the folder as a module); the script is now `node --test`, and CI runs Node 20 and 22. Node 20 was not available in the session where this was checked, so the 20 leg is unconfirmed until Actions runs. A browser check (e2e/smoke.cjs, 55 checks) passes against headless Chromium.
+Test status (2026-11-11, Node 22): `npm test` runs every test file and shows 451 passing, 0 failing. That includes all the tests listed in earlier versions of this file as "never run". Earlier the script `node --test test/` failed outright on Node 22 (it treated the folder as a module); the script is now `node --test`, and CI runs Node 20 and 22. Node 20 was not available in the session where this was checked, so the 20 leg is unconfirmed until Actions runs. A browser check (e2e/smoke.cjs, 63 checks) passes against headless Chromium.
 
 ## Phase 0 - Foundation
 - [ ] Confirm vendor targets; v1 = shop drawings/cut lists or design + quotes
@@ -41,7 +41,9 @@ Test status (2026-11-11, Node 22): `npm test` runs every test file and shows 422
 - [~] Draw walls by pointing and typing (app/wallTool.js, store.addWalls): click points or type a length and press Enter along the pointer direction; 45 degree ortho lock (Shift for free angle), 1 inch grid, snaps to existing wall ends and midpoints so loops close exactly; Backspace takes back a point, Enter or right-click finishes, Esc cancels; a chain is one history step; straight walls only, all with the default thickness (4.5 in) and height (8 ft); no angle entry, no arcs
 - [~] Drag cabinets in the plan (app/dragMove.js, store.moveTo): along the wall or onto another wall, snapping to wall ends and to neighbour and opening edges, red ghost and a reason when the drop is not allowed; one history step; the moved cabinet gets a new id; no door-swing check while dragging, no automatic fillers, no corner-cabinet handling, no snapping to other runs
 - [~] Wall editing: length keeps corners square by default (a perpendicular neighbour slides, the wall joined at its far end follows) with an option to move only the shared corner; Move wall slides a wall toward or away from its room; both refuse changes that would strand a cabinet or opening; only rectangle-style corners are handled (walls that meet at other angles just move their end); T-junctions and partitions do not follow
-- [ ] Corner cabinets; countertops, trim and surface assembly in the UI; custom cabinet designer; photo tracing; presentation sheets; PDF export; docking and a saved layout; keyboard shortcut list; localization
+- [~] Corner cabinets (src/cabinets/crossrun.js, store.placeCorner/placeFlush, catalog `corner` metadata): the catalog can mark a product as a blind, lazy susan or diagonal corner cabinet (lazy susan and diagonal must be square); runs know which wall ends are inside or outside corners (run.link.startKind/endKind); a corner cabinet goes into an inside corner and is refused at an outside or straight end or where something already stands; cabinets on a neighbouring wall are treated as obstacles, so default placement (now first fit), flush placement, catalog drop and dragging all stop at a corner cabinet, and gap analysis counts the space a corner cabinet fills; plan drawing shows the diagonal front, a lazy susan circle and the blind line; the corner shape is only the bounding square for checks and the 3D export, so the diagonal front is not modelled in 3D, and blind-panel and lazy susan hardware are not priced or cut; the sample corner products are invented
+- [~] Fillers (store.addFillers): fills each 3/4 in to 3 in gap along a wall (floor row and wall row) with a catalog filler matching the neighbouring cabinet's height, depth and finish; counts the space a corner cabinet on the next wall fills; a gap with no cabinet beside it, or no catalog filler that fits, is skipped and reported; no automatic filler when a cabinet is placed or moved
+- [ ] Door-swing check against corner cabinets and between runs while dragging (swing.js exists, same-wall only); countertops, trim and surface assembly in the UI; custom cabinet designer; photo tracing; presentation sheets; PDF export; docking and a saved layout; keyboard shortcut list; localization
 
 ## Phase 3 - Reference images
 - [~] Two-point scale calibration (math only)
@@ -52,7 +54,7 @@ Test status (2026-11-11, Node 22): `npm test` runs every test file and shows 422
 - [x] Package schema, importer/validator
 - [x] Compatibility rules
 - [x] Revision tracking, snapshots, update diff
-- [x] Sample catalog (invented test data)
+- [x] Sample catalog (invented test data; 10 products including blind, lazy susan and diagonal corner cabinets and base and wall fillers)
 - [ ] Catalog authoring tool and browser (need UI)
 - [ ] Vendor data feasibility
 
@@ -156,3 +158,4 @@ Not verified by any source found:
 - 2026-11-11 (session): npm test script fixed for Node 22; dead `?.width - 1 ?? boxW` fallback in custom.js fixed; gltf.js made browser-safe; browser interface added in app/ with tests; CI matrix Node 20 and 22; README rewritten.
 - 2026-11-12 (session): layout pass from the owner's references: labelled history timeline, browser tree, context menu, plan view tabs, grid and zoom; docs/UI-SPEC.md added; two click bugs fixed (dimension labels and wall cabinets intercepting clicks).
 - 2026-11-12 (session, later): wall drawing, cabinet dragging, square wall resize and Move wall added (app/wallTool.js, dragMove.js, store.js); empty sheet now has a real coordinate system; 33 new unit tests and 19 new browser checks.
+- 2026-11-12 (session, later): corner cabinets, cross-wall obstacles, first-fit placement and fillers added; sample catalog extended; 29 new unit tests and 8 new browser checks. The owner's real Spec Book (a manufacturer catalog PDF on their desktop) has not been read yet: it could not be reached from the cloud session.

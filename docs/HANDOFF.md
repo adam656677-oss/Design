@@ -88,7 +88,7 @@ Status 2026-11-12: partly built in app/ (draw walls by pointing and typing, link
 - Done when: a user can open an elevation, move a wall cabinet up, and see collisions flagged.
 
 ### WP7 Catalog browser and placement (L)
-Status 2026-11-12: catalog panel with search, configurator with live price, drag onto the plan, and drag-to-move with snapping are built against the sample catalog; no corner cabinets, automatic fillers or global attributes yet.
+Status 2026-11-12: catalog panel with search, configurator with live price, drag onto the plan, and drag-to-move with snapping are built against the sample catalog; corner cabinets (blind, lazy susan, diagonal) and a fillers command are built against the sample catalog; automatic fillers on placement, hinge and pull options, and global attributes are not.
 - Catalog panel with category tree, breadcrumb history, quick search by item code, and several lists open at once (proposal).
 - Panels for space left on a wall, item facts, 3D preview and typed placement coordinates (proposal).
 - Drag-to-place with visual cues at placement zones; corner cabinets position themselves; fillers trim to fit; replace item; attributes dialog (size, hinge, add-ons); global attributes (textures, door style, finish); styles and pricing (door, drawer and pull styles, cost and sell rates, discounts, surcharges, price levels) (proposal).

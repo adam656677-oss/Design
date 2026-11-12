@@ -4,6 +4,12 @@ export const CATALOG_FORMAT = "designapp-catalog";
 export const CATALOG_FORMAT_VERSION = 1;
 export const PRODUCT_TYPES = ["base", "wall", "tall", "corner", "vanity", "filler", "panel", "molding", "accessory"];
 export const PRODUCT_STATUS = ["active", "discontinued"];
+// Corner cabinets: blind (one arm hidden behind the neighbouring run), lazySusan (square, round shelves), diagonal (square with an angled front).
+export const CORNER_KINDS = ["blind", "lazySusan", "diagonal"];
+const CORNER_TYPES = ["base", "wall", "tall", "corner"];
+export const MOUNTS = ["floor", "wall"];
+// Lazy susan and diagonal units fill a square at the corner; a blind unit is a normal rectangle.
+export const isSquareCorner = (prod) => !!prod.corner && prod.corner.kind !== "blind";
 
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 const isDate = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
@@ -51,6 +57,16 @@ export function validateCatalog(cat) {
     if (!PRODUCT_TYPES.includes(prod.type)) p.push(`${tag}: unknown type "${prod.type}"`);
     if (!PRODUCT_STATUS.includes(prod.status)) p.push(`${tag}: status must be active or discontinued`);
     for (const d of ["width", "height", "depth"]) validateDimSpec(prod.dims?.[d], `${tag}: ${d}`, p);
+    if (prod.mount !== undefined && !MOUNTS.includes(prod.mount)) p.push(`${tag}: mount must be ${MOUNTS.join(" or ")}`);
+    if (prod.corner !== undefined) {
+      const k = prod.corner;
+      if (!isObj(k) || !CORNER_KINDS.includes(k.kind)) p.push(`${tag}: corner kind must be one of ${CORNER_KINDS.join(", ")}`);
+      else {
+        if (!CORNER_TYPES.includes(prod.type)) p.push(`${tag}: corner cabinets must have type ${CORNER_TYPES.join(", ")} (not "${prod.type}")`);
+        if (k.kind === "diagonal" && !(Number.isFinite(k.arm) && k.arm > 0)) p.push(`${tag}: a diagonal corner needs a positive arm length`);
+        if (k.blind !== undefined && !(Number.isFinite(k.blind) && k.blind > 0)) p.push(`${tag}: corner blind length must be a positive number`);
+      }
+    }
 
     const opts = prod.options ?? {};
     for (const [group, vals] of Object.entries(opts)) {
@@ -100,6 +116,7 @@ export function configureProduct(cat, sku, selection) {
     if (sel[g] === undefined) problems.push(`option "${g}" must be chosen`);
     else if (!vals.includes(sel[g])) problems.push(`${g} "${sel[g]}" is not offered for ${sku}`);
   }
+  if (isSquareCorner(prod) && selection.width !== selection.depth) problems.push(`width and depth must match for a ${prod.corner.kind} corner cabinet`);
   for (const g of Object.keys(sel)) if (!(g in (prod.options ?? {}))) problems.push(`option group "${g}" does not apply to ${sku}`);
   for (const r of prod.rules ?? []) {
     if (!Object.entries(r.when).every(([g, v]) => sel[g] === v)) continue;
