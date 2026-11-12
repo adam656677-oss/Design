@@ -127,12 +127,43 @@ function cmdGaps() {
     : h('p', {}, 'The run is completely filled.');
   showInfo(`Gaps along ${run.id}`, body);
 }
+// Countertop settings. Lengths are inches (type 1 1/4 or 1.25); money is dollars per square foot.
+const dollars = (cents) => (cents / 100).toFixed(2);
+const toCents = (text) => { const v = Number(String(text).replace(/[$,\s]/g, '')); if (!Number.isFinite(v) || v < 0) throw new Error(`"${text}" is not a price`); return Math.round(v * 100); };
+const toInches = (text) => feetToInches(parseLength(String(text).trim().replace(/^([\d\s./]+)$/, '$1"'), 'imperial'));    // 1.25, 1 1/4 or 1 1/4"
+async function cmdTopSettings() {
+  const s = app.surfaceSettings, b = s.backsplash, field = (name, label, value, hint) => ({ name, label, value, hint });
+  const r = await askForm('Countertop settings', [
+    field('material', 'Material', s.material), field('rate', 'Price per sq ft ($)', dollars(s.pricePerSqFtCents), 'Leave 0 to list areas only'),
+    field('front', 'Front overhang (in)', fmtIn(s.frontOverhang).replace('"', '')), field('free', 'Free-end overhang (in)', fmtIn(s.freeEndOverhang).replace('"', '')),
+    field('thick', 'Thickness (in)', fmtIn(s.thickness).replace('"', ''), 'Used for the 3D model'),
+    { name: 'seam', label: 'Corner seam', type: 'select', value: s.seam, options: [['miter', 'Mitre (diagonal)'], ['butt', 'Butt (one wall runs through)']] },
+    { name: 'style', label: 'Backsplash', type: 'select', value: b.style, options: [['none', 'None'], ['short', 'Short (above the counter)'], ['full', 'Full (up to the wall cabinets)']] },
+    field('bheight', 'Short backsplash height (in)', fmtIn(b.height).replace('"', '')), field('brate', 'Backsplash price per sq ft ($)', dollars(b.pricePerSqFtCents)),
+  ], { ok: 'Apply' });
+  if (!r) return;
+  app.setSurfaces({ material: r.material.trim() || 'Countertop', pricePerSqFtCents: toCents(r.rate), frontOverhang: toInches(r.front), freeEndOverhang: toInches(r.free), thickness: toInches(r.thick),
+    seam: r.seam, backsplash: { style: r.style, height: toInches(r.bheight), pricePerSqFtCents: toCents(r.brate) } });
+}
+function surfaceLines() {
+  const sf = app.view.surfaces; if (!sf) return [];
+  const s = sf.settings, rows = [];
+  if (sf.tops.length) rows.push({ label: `Countertop, ${s.material}`, qty: `${sf.totals.countertopAreaSqFt.toFixed(1)} sq ft`, rate: s.pricePerSqFtCents, cents: sf.totals.countertopCents });
+  if (sf.backsplashes.length) rows.push({ label: `Backsplash (${s.backsplash.style})`, qty: `${sf.totals.backsplashAreaSqFt.toFixed(1)} sq ft`, rate: s.backsplash.pricePerSqFtCents, cents: sf.totals.backsplashCents });
+  return rows;
+}
+// cabinets (when the catalog has prices) plus any priced surfaces
+function grandTotal() {
+  const cab = catalog.priced === false ? 0 : app.view.quote.totalCents, surf = surfaceLines().reduce((a, l) => a + (l.rate ? l.cents : 0), 0);
+  return catalog.priced === false && !surf ? '\u2014' : formatMoney(cab + surf, catalog.currency);
+}
 function cmdQuote() {
   const q = app.view.quote, cur = catalog.currency;
   const rows = q.lines.map((l) => h('tr', {}, h('td', {}, l.sku), h('td', {}, l.name), h('td', {}, `${fmtIn(l.width)} x ${fmtIn(l.height)} x ${fmtIn(l.depth)}`), h('td', { class: 'n' }, String(l.qty)), h('td', { class: 'n' }, money(l.unitCents)), h('td', { class: 'n' }, money(l.totalCents))));
   showInfo('Quote', h('div', {},
     h('table', { class: 'list' }, h('tr', {}, ...['Code', 'Item', 'Size', 'Qty', 'Each', 'Total'].map((t, i) => h('th', { class: i > 2 ? 'n' : '' }, t))), ...rows,
-      h('tr', {}, h('th', { colspan: 5 }, 'Total'), h('th', { class: 'n' }, money(q.totalCents)))),
+      ...surfaceLines().map((l) => h('tr', {}, h('td', {}, 'Surface'), h('td', { colspan: 2 }, l.label), h('td', { class: 'n' }, l.qty), h('td', { class: 'n' }, l.rate ? `${formatMoney(l.rate, 'USD')}/sq ft` : '\u2014'), h('td', { class: 'n' }, l.rate ? formatMoney(l.cents, 'USD') : '\u2014'))),
+      h('tr', {}, h('th', { colspan: 5 }, catalog.priced === false ? 'Total (surfaces only, the catalog has no cabinet prices)' : 'Total'), h('th', { class: 'n' }, grandTotal()))),
     h('p', { class: 'muted' }, catalog.priced === false ? `${catalog.vendor.name} ${catalog.revision} has no prices, so this is a list of items only.` : `Prices from ${catalog.vendor.name}, revision ${catalog.revision}, effective ${catalog.effective}.`)));
 }
 const commands = {
@@ -150,7 +181,7 @@ const commands = {
   newRoom: cmdNewRoom, wallLength: cmdWallLength, moveWall: cmdMoveWall,
   drawWalls() { toggleDraw(); },
   addDoor: () => cmdOpening('door'), addWindow: () => cmdOpening('window'),
-  addItem: cmdAddItem, addFillers: cmdAddFillers, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, print() { window.print(); },
+  addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
   camPersp: () => cam('persp'), camIso: () => cam('iso'), camTop: () => cam('top'), camFront: () => cam('front'),
@@ -219,7 +250,7 @@ function flags() {
   return {
     canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
     canDelete: s?.type === 'item' || s?.type === 'opening', wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
-    canAdd: !!ui.product && v.runs.length > 0, drawing: !!ui.draw, single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
+    canAdd: !!ui.product && v.runs.length > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
   };
 }
 function renderRibbonNow() {
@@ -287,7 +318,7 @@ function renderPane(key) {
       if (!createViewport) { body.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, '3D view is not available: Three.js did not load.')); return; }
       body.replaceChildren(); viewports[key] = createViewport(body);
     }
-    viewports[key].update(app.view.project, app.view.runs);
+    viewports[key].update(app.view.project, app.view.runs, app.view.surfaces);
     viewports[key].select(ui.selection?.type === 'item' ? ui.selection.itemId : null);
   }
 }
@@ -349,6 +380,14 @@ function renderLists() {
   $('itemlist').replaceChildren(v.schedule.rows.length ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Mark'), h('th', {}, 'Code'), h('th', {}, 'Size'), h('th', { class: 'n' }, 'Qty'), h('th', { class: 'n' }, 'Total')),
     ...v.schedule.rows.map((r) => { const [runId, itemId] = r.locations.split(' ')[0].split(':'); return h('tr', { tabindex: '0', style: 'cursor:pointer', onclick: () => select({ type: 'item', runId, itemId }) }, h('td', {}, r.mark), h('td', {}, r.sku), h('td', {}, r.size), h('td', { class: 'n' }, String(r.qty)), h('td', { class: 'n' }, money(r.totalCents))); }))
     : h('p', { class: 'muted' }, 'No items placed yet.'));
+  if (v.surfaces) {
+    const sf = v.surfaces, priced = (c) => (c ? formatMoney(c, 'USD') : '');
+    const note = (t) => [t.pieces > 1 ? `${t.pieces} pieces` : '', t.cutouts.length ? `${t.cutouts.length} cutout${t.cutouts.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
+    $('itemlist').append(h('table', { class: 'list', style: 'margin-top:10px' }, h('tr', {}, h('th', { colspan: 3 }, `Countertops \u00b7 ${sf.settings.material}`)),
+      ...sf.tops.map((t) => h('tr', {}, h('td', {}, `${t.kind === 'L' ? 'L-shaped, walls ' : 'Wall '}${t.walls.join(' + ')}`, note(t) ? h('div', { class: 'muted' }, note(t)) : null), h('td', { class: 'n' }, `${t.areaSqFt.toFixed(1)} sq ft`), h('td', { class: 'n' }, priced(t.priceCents)))),
+      ...(sf.backsplashes.length ? [h('tr', {}, h('td', {}, `Backsplash (${sf.settings.backsplash.style})`), h('td', { class: 'n' }, `${sf.totals.backsplashAreaSqFt.toFixed(1)} sq ft`), h('td', { class: 'n' }, priced(sf.totals.backsplashCents)))] : []),
+      ...(sf.tops.length ? [] : [h('tr', {}, h('td', { colspan: 3, class: 'muted' }, 'No base cabinets to put a top on yet.'))])));
+  }
   const warns = v.warnings;
   $('check-count').textContent = warns.length ? `${warns.length} to review` : '';
   $('checks').replaceChildren(...(warns.length ? warns.map((w) => h('li', { class: 'warn' }, w)) : [h('li', { class: 'ok' }, 'No problems found.')]));
@@ -399,7 +438,7 @@ function renderStatus() {
   const s = ui.selection, v = app.view;
   $('st-sel').textContent = ui.draw ? (ui.draw.points.length ? `Drawing walls: ${ui.draw.points.length} point(s) placed` : 'Drawing walls: click a start point') : !s ? 'Nothing selected' : s.type === 'item' ? `Cabinet ${itemOf(s)?.item?.code ?? itemOf(s)?.item?.sku ?? ''}` : s.type === 'wall' ? 'Wall' : 'Opening';
   $('st-units').textContent = ui.units === 'imperial' ? 'Feet and inches' : 'Metric display';
-  $('st-total').textContent = v.schedule.totalQty && catalog.priced !== false ? `Total ${money(v.quote.totalCents)}` : '';
+  $('st-total').textContent = v.schedule.totalQty && (catalog.priced !== false || surfaceLines().some((l) => l.rate)) ? `${catalog.priced === false ? 'Surfaces' : 'Total'} ${grandTotal()}` : '';
   $('docname').textContent = v.project.name;
 }
 

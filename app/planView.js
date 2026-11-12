@@ -7,10 +7,11 @@ import { cornerEndOf } from '../src/cabinets/crossrun.js';
 
 // What each plan tab shows. Tab names are this project's own.
 export const PLAN_VIEWS = {
-  all: { label: 'All', show: { dims: true, cabinets: true, openings: true } },
-  nodims: { label: 'No dimensions', show: { dims: false, cabinets: true, openings: true } },
-  cabinets: { label: 'Cabinets', show: { dims: false, cabinets: true, openings: false } },
-  architecture: { label: 'Architecture', show: { dims: true, cabinets: false, openings: true } },
+  all: { label: 'All', show: { dims: true, cabinets: true, openings: true, tops: true } },
+  nodims: { label: 'No dimensions', show: { dims: false, cabinets: true, openings: true, tops: true } },
+  cabinets: { label: 'Cabinets', show: { dims: false, cabinets: true, openings: false, tops: false } },
+  countertops: { label: 'Countertops', show: { dims: true, cabinets: true, openings: true, tops: true } },
+  architecture: { label: 'Architecture', show: { dims: true, cabinets: false, openings: true, tops: false } },
 };
 const SHOW_ALL = PLAN_VIEWS.all.show;
 
@@ -75,6 +76,7 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
   const toScreen = (p) => ({ x: mx + (p.x - minX) * scale, y: my + (maxY - p.y) * scale });
   const toWorld = (sx, sy) => ({ x: minX + (sx - mx) / scale, y: maxY - (sy - my) / scale });
   const S = (poly) => pts(poly.map(toScreen));
+  const showTops = !!(view.surfaces && show.tops);
   const o = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="sans-serif" font-size="11">`];
 
   if (grid) {
@@ -103,7 +105,7 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
       const poly = cabinetPolygon(run, it);
       const cls = ['cabinet', it.bottom > 0 ? 'wallhung' : it.type, selection?.type === 'item' && selection.itemId === it.id ? 'selected' : ''].filter(Boolean).join(' ');
       o.push(`<polygon class="${esc(cls)}" data-run="${esc(run.id)}" data-item="${esc(it.id)}" points="${S(poly)}"/>`);
-      for (const m of sinkMarks(run, it)) o.push(`<polygon class="sink" points="${S(m)}"/>`);
+      for (const m of (showTops ? [] : sinkMarks(run, it))) o.push(`<polygon class="sink" points="${S(m)}"/>`);
       for (const m of cornerMarks(run, it)) {
         if (m.type === 'circle') { const c = toScreen(m.c); o.push(`<circle class="susan" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${(m.r * scale).toFixed(1)}"/>`); }
         else { const p1 = toScreen(m.a), p2 = toScreen(m.b); o.push(`<line class="blind" x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}"/>`); }
@@ -111,6 +113,13 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
       const c = toScreen(centroid(poly));
       o.push(`<text class="label" data-label-for="${esc(it.id)}" x="${c.x.toFixed(1)}" y="${(c.y + 3).toFixed(1)}" text-anchor="middle">${esc(it.code ?? it.sku)}</text>`);
     }
+  }
+  if (showTops) {
+    for (const t of view.surfaces.tops) {
+      for (const poly of t.polygons) o.push(`<polygon class="top" data-top="${esc(t.id)}" points="${S(poly)}"/>`);
+      for (const c of t.cutouts) o.push(`<polygon class="top-cut" points="${S(c.polygon)}"/>`);
+    }
+    for (const b of view.surfaces.backsplashes) for (const st of b.strips) o.push(`<polygon class="splash" points="${S(st.polygon)}"/>`);
   }
   if (show.dims) for (const w of walls) {
     const L = wallLength(w), d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L };

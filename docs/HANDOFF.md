@@ -102,6 +102,7 @@ Status 2026-11-12: a first extractor exists (tools/extract-spec-slice.mjs) for c
 - Done when: one real manufacturer catalog loads, validates and prices correctly against that maker's own quote.
 
 ### WP9 Countertops, trims, appliances, lighting (L)
+Status 2026-11-12: countertops and backsplash are in the interface (src/cabinets/surfaces.js and the Items > Surfaces group): L-shaped tops at inside corners, corner patches, sink cutouts estimated from sink cabinets, material and pricing, plan, 3D, quote and GLB. Still open: trim in the interface, rounded and outside corners, real sink cutouts from a chosen sink, islands and peninsulas, edge profiles, slab layout, the worktop edit tools below, appliances, plumbing fixtures and lighting.
 - Countertop and trim tools with a guided flow (proposal).
 - Worktop edit tools such as those named in 2020 Fusion help: split a selected edge, single corner cut, move a corner point, and a fourth whose title begins with Merge.
 - L-tops with cutouts, rounded corners and outside corners; backsplash; moldings with corner miters and pricing; toe kicks and end panels; appliances and plumbing fixtures with cutouts; lighting themes and backgrounds for renderings (2020 Fusion help has articles on both).

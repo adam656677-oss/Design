@@ -12,6 +12,7 @@ import { buildSlabMesh } from './slabMesh.js';
 import { buildCabinetNodes } from './cabinetMesh.js';
 import { planConflicts, describeConflict } from '../cabinets/planConflicts.js';
 import { buildGlb } from './gltf.js';
+import { buildSurfaceNodes } from './surfaceMesh.js';
 import { createCodeRegistry, labelElement } from '../core/codeRefs.js';
 
 const FEET_TO_INCHES = INCHES_PER_FOOT, TOL = 1e-6;
@@ -54,7 +55,7 @@ export function cornerExtensions(walls) {
 }
 
 export function buildProjectNodes(project, { registry = createCodeRegistry(), corners = true, floors = true, ceilings = false,
-  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts', cornerCheck = 'warn' } = {}) {
+  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts', cornerCheck = 'warn', surfaces } = {}) {
   if (project.units && project.units !== 'imperial') throw new Error('Only imperial (feet) projects can be exported so far');
   if (!CORNER_CHECKS.includes(cornerCheck)) throw new Error(`cornerCheck must be one of ${CORNER_CHECKS.join(', ')}`);
   const warnings = [], nodes = [], unlabeled = new Set(), conflicts = [];
@@ -109,6 +110,8 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
       }
     });
   }
+  // countertop slabs and backsplash strips from buildRoomSurfaces (options.surfaces)
+  for (const n of buildSurfaceNodes(surfaces)) nodes.push({ name: n.name, mesh: n.mesh, color: n.color, extras: label(n.extras.kind, n.extras.id, n.extras) });
   if (!nodes.length) throw new Error('Project has nothing to export');
   return { nodes, warnings, unlabeled: [...unlabeled].sort(), conflicts };
 }
@@ -116,5 +119,5 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
 export function exportProjectGlb(project, opts = {}) {
   const { nodes, warnings, unlabeled, conflicts } = buildProjectNodes(project, opts);
   const count = (k) => new Set(nodes.filter((n) => n.extras.kind === k).map((n) => n.extras.id)).size;
-  return { glb: buildGlb(nodes, { generator: 'designapp' }), warnings, unlabeled, conflicts, counts: { walls: count('wall'), floors: count('floor'), ceilings: count('ceiling'), cabinets: count('cabinet') } };
+  return { glb: buildGlb(nodes, { generator: 'designapp' }), warnings, unlabeled, conflicts, counts: { walls: count('wall'), floors: count('floor'), ceilings: count('ceiling'), cabinets: count('cabinet'), ...(opts.surfaces ? { countertops: count('countertop'), backsplashes: count('backsplash') } : {}) } };
 }
