@@ -15,12 +15,21 @@ export function boxMesh(w, d, h) {
   return { positions, normals, indices };
 }
 const pad = (n) => (4 - (n % 4)) % 4;
+// Byte helpers on plain Uint8Array so the writer also runs in a browser or sandboxed renderer, where Buffer does not exist.
+const concat = (parts) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+};
+const filled = (n, byte) => new Uint8Array(n).fill(byte);
+const u32s = (...vals) => { const b = new Uint8Array(4 * vals.length), dv = new DataView(b.buffer); vals.forEach((v, i) => dv.setUint32(4 * i, v, true)); return b; };
 export function buildGlb(nodes, { generator = 'designapp' } = {}) {
   if (!Array.isArray(nodes) || !nodes.length) throw new Error('Nothing to export');
   const chunks = [], views = [], accessors = [], meshes = [], gltfNodes = [], materials = [], matKey = new Map();
   let offset = 0;
   const push = (arr, Type, target) => {
-    const buf = Buffer.from(new Type(arr).buffer);
+    const buf = new Uint8Array(new Type(arr).buffer);
     views.push({ buffer: 0, byteOffset: offset, byteLength: buf.length, target });
     chunks.push(buf); offset += buf.length;
     return views.length - 1;
@@ -48,14 +57,13 @@ export function buildGlb(nodes, { generator = 'designapp' } = {}) {
     meshes.push({ name: n.name, primitives: [{ attributes: attrs, indices: idx, material: matKey.get(key) }] });
     gltfNodes.push({ name: n.name, mesh: meshes.length - 1, ...(n.extras ? { extras: n.extras } : {}) });
   }
-  const bin = Buffer.concat(chunks);
+  const bin = concat(chunks);
   const json = { asset: { version: '2.0', generator }, scene: 0, scenes: [{ nodes: gltfNodes.map((_, i) => i) }], nodes: gltfNodes, meshes, materials, accessors, bufferViews: views, buffers: [{ byteLength: bin.length }] };
-  let jb = Buffer.from(JSON.stringify(json), 'utf8');
-  jb = Buffer.concat([jb, Buffer.alloc(pad(jb.length), 0x20)]);
-  const bb = Buffer.concat([bin, Buffer.alloc(pad(bin.length))]);
+  const jsonBytes = new TextEncoder().encode(JSON.stringify(json));
+  const jb = concat([jsonBytes, filled(pad(jsonBytes.length), 0x20)]);
+  const bb = concat([bin, filled(pad(bin.length), 0)]);
   const total = 12 + 8 + jb.length + 8 + bb.length;
-  const head = Buffer.alloc(12); head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(total, 8);
-  const h1 = Buffer.alloc(8); h1.writeUInt32LE(jb.length, 0); h1.writeUInt32LE(0x4e4f534a, 4);
-  const h2 = Buffer.alloc(8); h2.writeUInt32LE(bb.length, 0); h2.writeUInt32LE(0x004e4942, 4);
-  return Buffer.concat([head, h1, jb, h2, bb]);
+  const out = concat([u32s(0x46546c67, 2, total), u32s(jb.length, 0x4e4f534a), jb, u32s(bb.length, 0x004e4942), bb]);
+  // In Node, callers get a Buffer (a Uint8Array subclass) so existing code keeps working.
+  return globalThis.Buffer ? globalThis.Buffer.from(out.buffer, out.byteOffset, out.length) : out;
 }

@@ -1,0 +1,237 @@
+// Browser check of the app UI. Needs Playwright (npm i -g playwright, or any install on NODE_PATH) and Chromium.
+// Run: NODE_PATH=$(npm root -g) node e2e/smoke.cjs   (starts its own server on port 5199)
+const { chromium } = require('playwright');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const PORT = 5199, URL = `http://localhost:${PORT}/app/`, OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'design-e2e-'));
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
+(async () => {
+  const server = spawn(process.execPath, ['serve.mjs'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
+  await new Promise((r) => setTimeout(r, 700));
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  p.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  await p.goto(URL); await p.waitForFunction(() => window.__app);
+  const N = () => p.evaluate(() => window.__app.view.schedule.totalQty);
+
+  await p.click('[data-tab=room]'); await p.click('[data-cmd=newRoom]');
+  await p.fill('#f-Width', "14'"); await p.fill('#f-Depth', "12'"); await p.click('#dlg-ok');
+  await p.waitForSelector('svg .wall');
+
+  // drag & drop B-STD next to the bottom wall (inside the room, near its left end)
+  const svg = await p.locator('#body-a svg').boundingBox();
+  const target = await p.evaluate(() => { const w = [...document.querySelectorAll('#body-a svg .wall')][0].getBoundingClientRect(); return { x: w.x + 60, y: w.y - 14 }; });
+  const dt = await p.evaluateHandle(() => new DataTransfer());
+  await p.evaluate((d) => d.setData('text/plain', 'B-STD'), dt);
+  await p.dispatchEvent('#body-a', 'dragover', { dataTransfer: dt, clientX: target.x, clientY: target.y });
+  await p.dispatchEvent('#body-a', 'drop', { dataTransfer: dt, clientX: target.x, clientY: target.y });
+  ok(await N() === 1, 'drag and drop places a cabinet');
+
+  // select cabinet by clicking it; properties show; change width to 30
+  await p.click('#body-a svg .cabinet');
+  ok((await p.textContent('#props')).includes('B-STD'), 'clicking a cabinet shows its properties');
+  await p.selectOption('#props .kv select >> nth=0', '30');
+  ok(await p.evaluate(() => window.__app.view.runs.flatMap(r => r.items)[0].width) === 30, 'changing width in properties resizes the cabinet');
+
+  // error path: move far past wall end -> toast error, state unchanged
+  await p.fill('#props input[aria-label^=Position]', "40'"); await p.press('#props input[aria-label^=Position]', 'Enter');
+  await p.waitForSelector('#toast.error');
+  ok((await p.textContent('#toast')).length > 5, 'invalid move shows an error toast: ' + (await p.textContent('#toast')));
+  ok(await N() === 1, 'invalid move leaves the cabinet in place');
+
+  // keyboard undo/redo
+  await p.keyboard.press('Control+z'); ok(await p.evaluate(() => window.__app.view.runs.flatMap(r => r.items)[0].width) === 24, 'Ctrl+Z undoes the resize');
+  await p.keyboard.press('Control+y'); ok(await p.evaluate(() => window.__app.view.runs.flatMap(r => r.items)[0].width) === 30, 'Ctrl+Y redoes it');
+
+  // delete key
+  await p.click('#body-a svg .cabinet'); await p.keyboard.press('Delete'); ok(await N() === 0, 'Delete removes the selected cabinet');
+  await p.keyboard.press('Control+z'); ok(await N() === 1, 'undo brings it back');
+
+  // wall length via ribbon
+  await p.click('#body-a svg .wall >> nth=1'); await p.click('[data-cmd=wallLength]');
+  await p.fill('#f-Length', "15'"); await p.click('#dlg-ok');
+  ok(await p.evaluate(() => window.__app.view.rooms.length) === 1, 'resizing a wall keeps one closed room');
+
+  // door
+  await p.click('#body-a svg .wall >> nth=2'); await p.click('[data-cmd=addDoor]'); await p.click('#dlg-ok');
+  await p.waitForFunction(() => Object.keys(window.__app.view.project.openings).length === 1, null, { timeout: 3000 }).catch(() => {});
+  ok(await p.evaluate(() => Object.keys(window.__app.view.project.openings).length) === 1, 'door added through the dialog');
+
+  // quote dialog
+  await p.click('[data-tab=present]'); await p.click('[data-cmd=quote]');
+  ok((await p.textContent('#dlg-body')).includes('Total'), 'quote dialog lists a total'); await p.click('#dlg-ok');
+
+  // downloads: save, glb, csv
+  const dl = async (cmd, tab) => { await p.click(`[data-tab=${tab}]`); const [d] = await Promise.all([p.waitForEvent('download'), p.click(`[data-cmd=${cmd}]`)]); const path = OUT + '/' + d.suggestedFilename(); await d.saveAs(path); return path; };
+  const saved = await dl('save', 'file'); const glb = await dl('glb', 'file'); const csv = await dl('csv', 'file');
+  ok(fs.readFileSync(glb).readUInt32LE(0) === 0x46546c67, 'GLB export downloads a binary glTF (' + fs.statSync(glb).size + ' bytes) in the browser');
+  ok(fs.readFileSync(csv, 'utf8').startsWith('mark,sku'), 'CSV export has the header row');
+
+  // open the saved file in a fresh page
+  const q1 = await p.evaluate(() => window.__app.view.quote.totalCents);
+  await p.evaluate(() => localStorage.clear());
+  const p2 = await ctx.newPage(); await p2.goto(URL); await p2.waitForFunction(() => window.__app);
+  ok(await p2.evaluate(() => Object.keys(window.__app.view.project.walls).length) === 0, 'fresh page starts empty');
+  await p2.setInputFiles('#file-open', saved); await p2.waitForFunction(() => window.__app.view.runs.length === 4);
+  ok(await p2.evaluate(() => window.__app.view.quote.totalCents) === q1, 'Open restores walls, openings, cabinets and the same price');
+  ok(await p2.evaluate(() => Object.keys(window.__app.view.project.openings).length) === 1, 'opening survived save/open');
+
+  // autosave restore on reload
+  await p2.reload(); await p2.waitForFunction(() => window.__app);
+  ok(await p2.evaluate(() => window.__app.view.runs.length) === 4, 'autosave restores the project after reload');
+
+  // a wall cabinet drawn over a base cabinet must not block clicks on the base cabinet underneath
+  await p2.evaluate(() => { const a = window.__app, r = a.view.runs.find((x) => x.items.some((i) => i.bottom === 0));
+    a.place(r.id, 'W-GLS', { width: 36, height: 30, depth: 12, options: { doorStyle: 'glass', finish: 'white' } }, r.items[0].u); });
+  const hit = await p2.evaluate(() => { const b = [...document.querySelectorAll('#body-a svg .cabinet:not(.wallhung)')][0].getBoundingClientRect();
+    const el = document.elementFromPoint(b.x + b.width / 2, b.y + b.height * 0.2); return el.getAttribute('class'); });
+  ok(!hit.includes('wallhung'), 'clicking the middle of a base cabinet under a wall cabinet hits the base cabinet (' + hit + ')');
+  await p2.evaluate(() => window.__app.undo());
+  // ---- layout features: grid, plan tabs, zoom, browser tree, context menu, history timeline ----
+  const dims = () => p2.locator('#body-a svg .dim').count();
+  ok(await p2.locator('#body-a svg .grid').count() > 10, 'plan shows a grid');
+  ok(await dims() === 4, 'All view shows the four wall dimensions');
+  await p2.click('#foot-a button:has-text("Cabinets")');
+  ok(await dims() === 0 && await p2.locator('#body-a svg .cabinet').count() === 1, 'Cabinets tab hides dimensions and keeps cabinets');
+  await p2.click('#foot-a button:has-text("Architecture")');
+  ok(await p2.locator('#body-a svg .cabinet').count() === 0 && await p2.locator('#body-a svg .opening').count() === 1, 'Architecture tab hides cabinets and keeps openings');
+  await p2.click('#foot-a button:has-text("All")');
+  const roomW = () => p2.evaluate(() => document.querySelector('#body-a svg .room').getBoundingClientRect().width);
+  const wBefore = await roomW();
+  await p2.click('[aria-label="Zoom in"]'); await p2.click('[aria-label="Zoom in"]');
+  const wZoom = await roomW();
+  ok(wZoom > wBefore * 1.4, `zoom in enlarges the plan (${wBefore.toFixed(0)} -> ${wZoom.toFixed(0)} px)`);
+  await p2.click('[aria-label="Fit plan to view"]');
+  ok(Math.abs(await roomW() - wBefore) < 1, 'Fit restores the fitted size');
+  await p2.click('[aria-label="Grid"]'); ok(await p2.locator('#body-a svg .grid').count() === 0, 'Grid button hides the grid'); await p2.click('[aria-label="Grid"]');
+
+  await p2.click('[data-ltab=browser]');
+  ok((await p2.textContent('#browser')).includes('Wall 1') && (await p2.textContent('#browser')).includes('B-STD'), 'Browser tree lists walls and cabinets');
+  await p2.click('#browser .node:has-text("B-STD")');
+  ok(await p2.evaluate(() => window.__ui.selection?.type) === 'item', 'clicking a browser node selects the cabinet');
+  await p2.click('[data-ltab=catalog]');
+
+  await p2.click('#body-a svg .cabinet', { button: 'right' });
+  ok(await p2.isVisible('#ctx') && (await p2.textContent('#ctx')).includes('Delete'), 'right-click on a cabinet opens its menu');
+  await p2.keyboard.press('Escape'); ok(!(await p2.isVisible('#ctx')), 'Escape closes the context menu');
+  await p2.click('#body-a svg .wall >> nth=0', { button: 'right' });
+  ok((await p2.textContent('#ctx')).includes('Add door'), 'right-click on a wall offers openings');
+  await p2.keyboard.press('Escape');
+
+  // a freshly opened file starts a new history; make two edits and step through them
+  await p2.evaluate(() => { const a = window.__app, r = a.view.runs.find((x) => !x.items.length && !x.openings.length);
+    const cfg = { width: 18, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } };
+    a.place(r.id, 'B-STD', cfg, 0); a.place(r.id, 'B-STD', cfg, 18); });
+  ok(await p2.locator('#timeline button').count() === 3, 'history timeline shows Start plus two steps');
+  await p2.click('#timeline button:has-text("Start")');
+  ok(await p2.evaluate(() => window.__app.view.schedule.totalQty) === 1, 'clicking Start in the timeline rolls back to the opened file');
+  await p2.click('#timeline button.future >> nth=-1');
+  ok(await p2.evaluate(() => window.__app.view.schedule.totalQty) === 3, 'clicking the last step rolls forward again');
+  await p2.screenshot({ path: OUT + '/layout.png' });
+
+  // simplified ribbon
+  await p2.click('#ribbon-mode'); ok(await p2.evaluate(() => document.getElementById('ribbon').classList.contains('simple')), 'simplified ribbon toggles');
+  await p2.click('#ribbon-mode');
+  // 3D shows cabinets; screenshot final plan single view
+  await p2.click('[data-tab=view]'); await p2.click('[data-cmd=layoutSingle]'); await p2.screenshot({ path: OUT + '/final-plan.png' });
+  // ======== draw walls, drag cabinets, square resize, move wall (fresh browser profile) ========
+  const ctx3 = await b.newContext({ viewport: { width: 1440, height: 900 } });
+  const q = await ctx3.newPage();
+  q.on('console', (m) => { if (m.type() === 'error') errors.push('q: ' + m.text()); });
+  q.on('pageerror', (e) => errors.push('q pageerror: ' + e.message));
+  await q.goto(URL); await q.waitForFunction(() => window.__app);
+  // client coordinates of a world point (feet) on the plan, read fresh because the plan re-fits after each point
+  const at = (x, y) => q.evaluate(([x, y]) => { const body = document.getElementById('body-a'), svg = body.querySelector('svg').getBoundingClientRect(), t = body._plan.toScreen({ x, y }); return { x: svg.x + t.x, y: svg.y + t.y }; }, [x, y]);
+  const moveTo = async (x, y) => { const c = await at(x, y); await q.mouse.move(c.x, c.y); };
+  const clickAt = async (x, y) => { const c = await at(x, y); await q.mouse.click(c.x, c.y); };
+  const walls = () => q.evaluate(() => Object.keys(window.__app.view.project.walls).length);
+
+  await q.click('[data-tab=room]'); await q.click('[data-cmd=drawWalls]');
+  ok(await q.evaluate(() => document.getElementById('body-a').classList.contains('drawing')), 'Draw walls turns on drawing mode');
+  await clickAt(2, 2);                                   // first point of an L-shaped room (blank sheet)
+  await moveTo(10, 2.3); await q.keyboard.type("16'"); await q.keyboard.press('Enter');
+  const first = await q.evaluate(() => window.__ui.draw.points);
+  ok(first.length === 2 && Math.abs(first[1].x - first[0].x - 16) < 1e-6 && Math.abs(first[1].y - first[0].y) < 1e-9, 'typing 16\' places a horizontal wall exactly 16 ft long');
+  const [x0, y0] = [first[0].x, first[0].y];
+  await moveTo(x0 + 16, y0 + 3); await q.keyboard.type("8'"); await q.keyboard.press('Enter');
+  await moveTo(x0 + 12, y0 + 8.2); await q.keyboard.type("8'"); await q.keyboard.press('Enter');
+  await moveTo(x0 + 8, y0 + 11); await q.keyboard.type("6'"); await q.keyboard.press('Enter');
+  await moveTo(x0 + 4, y0 + 14.1); await q.keyboard.type("8'"); await q.keyboard.press('Enter');
+  ok(await q.evaluate(() => window.__ui.draw.points.length) === 6, 'six corner points placed with typed lengths');
+  await clickAt(x0 + 0.05, y0 + 0.1);                    // click near the first point: it snaps and closes the loop
+  await q.waitForFunction(() => Object.keys(window.__app.view.project.walls).length === 6);
+  ok(await q.evaluate(() => window.__app.view.rooms.length) === 1 && await q.evaluate(() => window.__app.view.runs.length) === 6, 'closing the loop makes six walls, one room, six runs');
+  ok(await q.evaluate(() => window.__app.history.labels.join()) === 'Draw walls', 'the whole chain is one history step');
+  await q.keyboard.press('Escape');
+  ok(await q.evaluate(() => window.__ui.draw) === null, 'Esc with nothing in progress leaves the tool');
+
+  // a refused chain: Esc cancels a chain in progress without drawing anything
+  await q.click('[data-cmd=drawWalls]'); await clickAt(x0 - 3, y0 - 3); await clickAt(x0 - 3, y0 - 1);
+  ok(await q.evaluate(() => window.__ui.draw.points.length) === 2, 'chain in progress shows two points');
+  await q.keyboard.press('Backspace');
+  ok(await q.evaluate(() => window.__ui.draw.points.length) === 1, 'Backspace takes back the last point');
+  await q.keyboard.press('Escape');
+  ok(await walls() === 6 && await q.evaluate(() => window.__ui.draw.points.length) === 0, 'Esc cancels the chain and draws nothing');
+  await q.click('[data-cmd=drawWalls]');
+
+  // ---- drag a cabinet: snap to the neighbour, move to another wall, refuse a bad drop
+  await q.evaluate(() => { const a = window.__app, r = a.view.runs[0], c = (w) => ({ width: w, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } });
+    a.place(r.id, 'B-STD', c(24), 0); a.place(r.id, 'B-STD', c(30), 60); });
+  const info = () => q.evaluate(() => window.__app.view.runs.map((r) => r.items.map((i) => [i.id, Math.round(i.u * 16) / 16, i.width])));
+  const drag = async (selector, dx, dy, mid) => {
+    const box = await q.locator(selector).boundingBox(); const sx = box.x + box.width / 2, sy = box.y + box.height * 0.3;
+    await q.mouse.move(sx, sy); await q.mouse.down(); await q.mouse.move(sx + dx / 2, sy + dy / 2, { steps: 4 });
+    if (mid) await mid();
+    await q.mouse.move(sx + dx, sy + dy, { steps: 6 }); return async () => { await q.mouse.up(); };
+  };
+  const pxPerIn = await q.evaluate(() => { const p = document.getElementById('body-a')._plan; return (p.toScreen({ x: 1, y: 0 }).x - p.toScreen({ x: 0, y: 0 }).x) / 12; });
+  const second = (await info())[0][1][0];
+  const up1 = await drag(`#body-a svg [data-item="${second}"]`, -(34 * pxPerIn) - 0.4 * pxPerIn, 0);   // want left edge near 26 in; neighbour ends at 24
+  const live = await q.textContent('#st-cursor');
+  await up1();
+  const afterSnap = (await info())[0].find((r) => r[0] === second);
+  ok(afterSnap[1] === 24, `dragging snaps to the neighbour's edge (left edge at ${afterSnap[1]} in; status said "${live}")`);
+  ok(await q.evaluate(() => window.__app.history.labels.at(-1)) === 'Move cabinet', 'a drag is one history step');
+
+  const sel = `#body-a svg [data-item="${second}"]`;
+  const upBad = await drag(sel, -(10 * pxPerIn), 0);            // left edge at ~14 in: half on top of the first cabinet (0..24)
+  const why = await q.textContent('#st-cursor');
+  ok(/Cannot drop.*overlaps B-STD/.test(why), 'status shows why a drop is not allowed: ' + why);
+  ok(await q.evaluate(() => document.querySelector('#body-a svg .cabinet.dragging.invalid') !== null), 'the dragged cabinet is drawn in the invalid style');
+  await upBad(); await q.waitForSelector('#toast.error');
+  ok((await info())[0].find((r) => r[0] === second)[1] === 24, 'a refused drop leaves the cabinet where it was');
+
+  // to another wall: pointer to just inside the right-hand wall of the lower bar (x = x0 + 16)
+  const dropPt = await at(x0 + 15, y0 + 3.5), srcBox = await q.locator(sel).boundingBox();
+  const sx = srcBox.x + srcBox.width / 2, sy = srcBox.y + srcBox.height * 0.3;
+  await q.mouse.move(sx, sy); await q.mouse.down(); await q.mouse.move((sx + dropPt.x) / 2, (sy + dropPt.y) / 2, { steps: 5 }); await q.mouse.move(dropPt.x, dropPt.y, { steps: 5 }); await q.mouse.up();
+  await q.waitForFunction(() => window.__app.view.runs.filter((r) => r.items.length).length === 2);
+  const per = await q.evaluate(() => window.__app.view.runs.map((r) => r.items.length));
+  ok(per.filter((n) => n > 0).length === 2 && per.reduce((a, c) => a + c, 0) === 2, 'dragging onto another wall moves the cabinet there: ' + JSON.stringify(per));
+  ok(await q.evaluate(() => window.__ui.selection?.type) === 'item', 'the moved cabinet stays selected');
+
+  // ---- square resize and move wall through the dialogs (fresh rectangle)
+  const r2 = await ctx3.newPage(); r2.on('pageerror', (e) => errors.push('r2 pageerror: ' + e.message));
+  await r2.goto(URL); await r2.evaluate(() => localStorage.clear()); await r2.reload(); await r2.waitForFunction(() => window.__app);
+  await r2.evaluate(() => window.__app.newRoom(14, 10));
+  const axis = () => r2.evaluate(() => Object.values(window.__app.view.project.walls).every((w) => Math.abs(w.start.x - w.end.x) < 1e-9 || Math.abs(w.start.y - w.end.y) < 1e-9));
+  await r2.click('[data-tab=room]'); await r2.click('#body-a svg .wall >> nth=0'); await r2.click('[data-cmd=wallLength]');
+  await r2.fill('#f-Length', "17'"); await r2.click('#dlg-ok');
+  await r2.waitForFunction(() => Object.values(window.__app.view.project.walls)[0].end.x === 17);
+  ok(await axis() && await r2.evaluate(() => window.__app.view.rooms.length) === 1, 'Wall length keeps corners square by default');
+  await r2.click('#body-a svg .wall >> nth=0'); await r2.click('[data-cmd=wallLength]');
+  await r2.selectOption('#f-Corners', 'corner'); await r2.fill('#f-Length', "18'"); await r2.click('#dlg-ok');
+  await r2.waitForFunction(() => Object.values(window.__app.view.project.walls)[0].end.x === 18);
+  ok(!(await axis()), 'choosing "only move the shared corner" skews the room as before');
+  await r2.evaluate(() => window.__app.goTo(1));      // back to the plain 14 x 10 room
+  await r2.click('#body-a svg .wall >> nth=2'); await r2.click('[data-cmd=moveWall]');
+  await r2.fill('#f-Distance', "2'"); await r2.click('#dlg-ok');
+  await r2.waitForFunction(() => Object.values(window.__app.view.project.walls)[2].start.y === 8);
+  ok(await axis() && await r2.evaluate(() => window.__app.view.rooms[0].area) < 14 * 10 - 20, 'Move wall slides the wall toward the room and the room shrinks');
+
+  ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
+  await b.close(); server.kill();
+})().catch((e) => { console.error(e); process.exit(1); });

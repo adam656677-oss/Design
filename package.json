@@ -1,1 +1,12 @@
-{"name":"designapp","version":"0.5.0","type":"module","scripts":{"test":"node --test test/"}}
+{
+  "name": "designapp",
+  "version": "0.6.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "node serve.mjs"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  }
+}

@@ -70,7 +70,8 @@ export function buildCabinet(input, overrides = {}) {
     drawerSizes = frame.drawerFronts;
     falseSizes = frame.falseFronts;
     hardware.pocketScrews = frame.pocketScrews;
-    boxW = frame.openings.find((o) => o.kind === 'drawer')?.width - 1 ?? boxW;
+    const drawerOpening = frame.openings.find((o) => o.kind === 'drawer');
+    if (drawerOpening) boxW = drawerOpening.width - 1;
   } else {
     const frontSum = drawers.reduce((a, b) => a + b, 0) + falseFronts.reduce((a, b) => a + b, 0);
     const nFronts = drawers.length + falseFronts.length;

@@ -2,16 +2,14 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Test status: a run uploaded on 2026-11-11 showed 298 passing and 0 failing (the commit was not recorded; it was probably 544dbad). Tests added after that run have never been run: manufacturing.test.js (5), joins-integration.test.js (5), run-manufacturing.test.js (3), junction-project-export.test.js (4), surface-assembly.test.js (5), dimensions.test.js (4), scale.test.js (5), scale-adoption.test.js (6, e7a6590), corners-vs-plan.test.js (4, aad3832), swing-gap.test.js (3) and fasteners.test.js (5, c9c2a0c), shared-dimensions.test.js (4, 6ed9eff), falsefront-mullion.test.js (8, 3d7fdf3), plus two changed expectations in cabinetParts.test.js (a706f71) and the edits to link.js (f13d329), run.js, countertops.js, lcounter.js, backsplash.js, schedule.js, planConflicts.js, cabinetMesh.js, projectExport.js, junctionProjectExport.js (e7a6590), custom.js, faceframe.js and dimensions.js (3d7fdf3). Run `npm test` on the latest main before relying on any [x] below.
-
-Last reviewed against commits through 3d7fdf3 (2026-11-11 18:04 UTC). The review read the file lists of the five newest commits, the patch of aad3832 and the new test files; the source changes inside the other commits were not read in full.
+Test status (2026-11-11, Node 22): `npm test` runs every test file and shows 422 passing, 0 failing. That includes all the tests listed in earlier versions of this file as "never run". Earlier the script `node --test test/` failed outright on Node 22 (it treated the folder as a module); the script is now `node --test`, and CI runs Node 20 and 22. Node 20 was not available in the session where this was checked, so the 20 leg is unconfirmed until Actions runs. A browser check (e2e/smoke.cjs, 55 checks) passes against headless Chromium.
 
 ## Phase 0 - Foundation
 - [ ] Confirm vendor targets; v1 = shop drawings/cut lists or design + quotes
 - [ ] TypeScript config, lint
 - [~] CI: .github/workflows/test.yml runs `npm test` on push and pull requests (Node 20); Actions results have not been read back by the assistant
-- [ ] Electron shell launches on Windows with React UI
-- [ ] Three.js viewport renders a test scene
+- [ ] Electron shell launches on Windows with React UI (the interface in app/ runs in a browser; see Phase 2b)
+- [x] Three.js viewport renders the project (app/viewport3d.js, three 0.170.0): walls, floors and cabinets from the same meshes the GLB export uses; checked in headless Chromium with a software renderer only; picking and materials not done
 - [x] Repo created
 - [x] Versioned project file format with migrations
 - [x] Automated test harness (node --test)
@@ -32,6 +30,18 @@ Last reviewed against commits through 3d7fdf3 (2026-11-11 18:04 UTC). The review
 - [ ] 2D plan editor synced with 3D (needs viewport)
 - [ ] Properties panel and object browser
 - [ ] Dimensioned plan PDF export
+
+## Phase 2b - Application interface (app/, browser-based, added 2026-11-11)
+- [~] Interface layout (app/index.html, styles.css, ribbon.js, main.js): ribbon with six tabs (File, Home, Room, Items, Presentation, View), standard and simplified ribbon modes, quick-access toolbar, left panel with Catalog and Browser (tree) tabs, work area with one or two views (floor plan, wall elevation, 3D), plan view tabs (All, No dimensions, Cabinets, Architecture), plan navigation (zoom, fit, grid), right-click context menu, properties panel, item list, checks list, history timeline, status bar. Tab and group names are this project's own. Ideas were taken from two owner-supplied references (a screenshot of an older 20-20 Design and the Autodesk Fusion 360 getting-started handout): see docs/UI-SPEC.md for what was taken and what was not. The Cyncly Quick Start guide and Fusion support site could not be read
+- [x] Application state (app/store.js): new room, linked wall resize, openings, place/move/resize/remove cabinets, pack, undo/redo, save/load with validation, GLB export; every edit is validated on a copy before it replaces the document; labelled history with jump-to-step (14 tests)
+- [x] Floor plan renderer (app/planView.js): walls, openings, cabinets (wall-hung dashed), room area, wall dimensions, selection, fit to pane, grid, view filters, zoom, centring, pointer-to-world transform (10 tests)
+- [x] Catalog panel: grouped list, search by code or name, configurator with live price and rule messages, drag onto the plan (app/catalogUi.js, 5 tests)
+- [~] Save/open to a .design.json file and browser autosave; no recent-files list, no crash-safe temp-file save (needs Electron)
+- [~] Elevation view of one wall (reuses elevation.js); cabinets are not clickable there and cannot be dragged
+- [~] Draw walls by pointing and typing (app/wallTool.js, store.addWalls): click points or type a length and press Enter along the pointer direction; 45 degree ortho lock (Shift for free angle), 1 inch grid, snaps to existing wall ends and midpoints so loops close exactly; Backspace takes back a point, Enter or right-click finishes, Esc cancels; a chain is one history step; straight walls only, all with the default thickness (4.5 in) and height (8 ft); no angle entry, no arcs
+- [~] Drag cabinets in the plan (app/dragMove.js, store.moveTo): along the wall or onto another wall, snapping to wall ends and to neighbour and opening edges, red ghost and a reason when the drop is not allowed; one history step; the moved cabinet gets a new id; no door-swing check while dragging, no automatic fillers, no corner-cabinet handling, no snapping to other runs
+- [~] Wall editing: length keeps corners square by default (a perpendicular neighbour slides, the wall joined at its far end follows) with an option to move only the shared corner; Move wall slides a wall toward or away from its room; both refuse changes that would strand a cabinet or opening; only rectangle-style corners are handled (walls that meet at other angles just move their end); T-junctions and partitions do not follow
+- [ ] Corner cabinets; countertops, trim and surface assembly in the UI; custom cabinet designer; photo tracing; presentation sheets; PDF export; docking and a saved layout; keyboard shortcut list; localization
 
 ## Phase 3 - Reference images
 - [~] Two-point scale calibration (math only)
@@ -76,7 +86,7 @@ Last reviewed against commits through 3d7fdf3 (2026-11-11 18:04 UTC). The review
 
 ## Phase 8 - Interop
 - [ ] PDF/image, DXF/DWG study, IFC study, CNC (separate)
-- [~] glTF/GLB writer (src/export/gltf.js): inches to meters, Y up, node names, colors and metadata, translucent materials; header, alignment, scaling and winding tested; not opened in Twinmotion; no live link to Twinmotion
+- [~] glTF/GLB writer (src/export/gltf.js; no longer needs Node's Buffer, returns a Buffer in Node and a Uint8Array elsewhere): inches to meters, Y up, node names, colors and metadata, translucent materials; header, alignment, scaling and winding tested; not opened in Twinmotion; no live link to Twinmotion
 - [~] Wall, floor and ceiling meshes (src/export/wallMesh.js, slabMesh.js): closed meshes with openings cut out and floors with island holes; volumes and shared edges tested; corners use a two-wall extension rule
 - [~] Whole-project GLB export (src/export/projectExport.js): walls with openings found through wallId, floors, optional ceilings, cabinets from runs (options.runs or project.runs), IRC labels in node data; warns or errors on cabinet overlaps between runs; imperial projects only; not opened in Twinmotion
 - [~] Junction project export (src/export/junctionProjectExport.js, c9718b0): opt-in exportJunctionProjectGlb; wall cells with internal contact faces, not unioned into one solid; 4 tests, unrun; not opened in Twinmotion
@@ -136,10 +146,13 @@ Not verified by any source found:
 
 ## Known issues
 - Project coordinates are feet; cabinet items and cabinet code are inches. Conversion goes through src/core/scale.js in the 15 files that scale-adoption.test.js scans; files outside that list have not been checked for hand-written 12s. Metric projects are stored in metres and the project export rejects them.
-- Tests written after the 2026-11-11 run (listed under Test status) have not been run.
+- Interface (app/): wall editing moves the far end and the walls joined there, so lengthening one wall of a rectangle skews the room instead of keeping it square; GLB export now works without Node's Buffer (browser); the interface has only been exercised in headless Chromium, not in Electron or on Windows.
 - corners.js and planConflicts.js overlap in purpose by design (corners.js is the 90 degree case); they agree on the tested layouts but are not merged.
 - custom.js and cabinetMesh.js now share the carcass dimensions and door gap in dimensions.js; other construction dimensions have not been compared, and the 3D parts do not model false fronts or mullions.
 - construct.js still exists beside custom.js and disagrees with it on several defaults; it is kept only for its test.
 - Rooms and cabinet generation do not use junction polygons; metric export is not handled; nothing has been opened in Twinmotion.
 - Door gap: decided to keep 1/16 in for frameless cabinets; face-frame pairs keep 1/8 in. Sources favor 1/8 in between doors, so check for rubbing doors on a built sample. See Default dimension review.
 - Hinge counts, the 36 in shelf span warning and the drawer slide length rule are less cautious than some sources; see Default dimension review.
+- 2026-11-11 (session): npm test script fixed for Node 22; dead `?.width - 1 ?? boxW` fallback in custom.js fixed; gltf.js made browser-safe; browser interface added in app/ with tests; CI matrix Node 20 and 22; README rewritten.
+- 2026-11-12 (session): layout pass from the owner's references: labelled history timeline, browser tree, context menu, plan view tabs, grid and zoom; docs/UI-SPEC.md added; two click bugs fixed (dimension labels and wall cabinets intercepting clicks).
+- 2026-11-12 (session, later): wall drawing, cabinet dragging, square wall resize and Move wall added (app/wallTool.js, dragMove.js, store.js); empty sheet now has a real coordinate system; 33 new unit tests and 19 new browser checks.
