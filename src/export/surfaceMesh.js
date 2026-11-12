@@ -37,3 +37,20 @@ export function buildSurfaceNodes(surfaces, { stone = [0.55, 0.55, 0.57, 1], spl
   }));
   return nodes;
 }
+
+// End panels and crown for buildRoomTrim output. Panels are plain slabs beside the cabinet side. Crown is drawn as the box it fits in (see roomTrim.js).
+// The toe kick is already part of the cabinet meshes, so it is not drawn again.
+export function buildTrimNodes(trim, { wood = [0.82, 0.7, 0.52, 1], molding = [0.9, 0.88, 0.82, 1] } = {}) {
+  if (!trim) return [];
+  const nodes = [];
+  trim.endPanels.forEach((p) => nodes.push({
+    name: `End panel ${p.itemId} ${p.side}`, mesh: prismMesh(toInches(p.polygon), p.z0, p.z1), color: wood,
+    extras: { kind: 'endpanel', id: `${p.itemId}-${p.side}`, cabinet: p.itemId, areaSqFt: p.areaSqFt },
+  }));
+  const { height } = trim.settings.crown;
+  trim.crown.boards.forEach((b, i) => nodes.push({
+    name: `Crown wall ${b.wall} board ${i + 1}`, mesh: prismMesh(toInches(b.polygon), b.top, b.top + height), color: molding,
+    extras: { kind: 'crown', id: `crown-${b.runId}-${i + 1}`, wall: b.wall, lengthIn: b.lengthIn },
+  }));
+  return nodes;
+}

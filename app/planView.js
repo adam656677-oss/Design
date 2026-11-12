@@ -7,11 +7,12 @@ import { cornerEndOf } from '../src/cabinets/crossrun.js';
 
 // What each plan tab shows. Tab names are this project's own.
 export const PLAN_VIEWS = {
-  all: { label: 'All', show: { dims: true, cabinets: true, openings: true, tops: true } },
-  nodims: { label: 'No dimensions', show: { dims: false, cabinets: true, openings: true, tops: true } },
-  cabinets: { label: 'Cabinets', show: { dims: false, cabinets: true, openings: false, tops: false } },
-  countertops: { label: 'Countertops', show: { dims: true, cabinets: true, openings: true, tops: true } },
-  architecture: { label: 'Architecture', show: { dims: true, cabinets: false, openings: true, tops: false } },
+  all: { label: 'All', show: { dims: true, cabinets: true, openings: true, tops: true, trim: true } },
+  nodims: { label: 'No dimensions', show: { dims: false, cabinets: true, openings: true, tops: true, trim: true } },
+  cabinets: { label: 'Cabinets', show: { dims: false, cabinets: true, openings: false, tops: false, trim: false } },
+  countertops: { label: 'Countertops', show: { dims: true, cabinets: true, openings: true, tops: true, trim: false } },
+  trim: { label: 'Trim', show: { dims: false, cabinets: true, openings: true, tops: false, trim: true } },
+  architecture: { label: 'Architecture', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false } },
 };
 const SHOW_ALL = PLAN_VIEWS.all.show;
 
@@ -76,7 +77,7 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
   const toScreen = (p) => ({ x: mx + (p.x - minX) * scale, y: my + (maxY - p.y) * scale });
   const toWorld = (sx, sy) => ({ x: minX + (sx - mx) / scale, y: maxY - (sy - my) / scale });
   const S = (poly) => pts(poly.map(toScreen));
-  const showTops = !!(view.surfaces && show.tops);
+  const showTops = !!(view.surfaces && show.tops), showTrim = !!(view.trim && show.trim);
   const o = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="sans-serif" font-size="11">`];
 
   if (grid) {
@@ -120,6 +121,11 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
       for (const c of t.cutouts) o.push(`<polygon class="top-cut" points="${S(c.polygon)}"/>`);
     }
     for (const b of view.surfaces.backsplashes) for (const st of b.strips) o.push(`<polygon class="splash" points="${S(st.polygon)}"/>`);
+  }
+  if (showTrim) {
+    for (const b of view.trim.toeKick.boards) o.push(`<polyline class="toe" points="${S(b.line)}"/>`);
+    for (const p of view.trim.endPanels) o.push(`<polygon class="endpanel" data-item="${esc(p.itemId)}" points="${S(p.polygon)}"/>`);
+    for (const c of view.trim.crown.boards) o.push(`<polygon class="crown" points="${S(c.polygon)}"/>`);
   }
   if (show.dims) for (const w of walls) {
     const L = wallLength(w), d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L };

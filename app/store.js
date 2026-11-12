@@ -14,6 +14,7 @@ import { planConflicts, describeConflict } from '../src/cabinets/planConflicts.j
 import { cabinetSchedule, openingSchedule } from '../src/cabinets/schedule.js';
 import { exportProjectGlb } from '../src/export/projectExport.js';
 import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.js';
+import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
 
 export const DOCUMENT_FORMAT = 'designapp-document';
 export const DOCUMENT_VERSION = 1;
@@ -55,9 +56,12 @@ export function deriveView(doc, catalog) {
   // countertops and backsplash, when switched on; their problems are checks like any other
   const surfaces = doc.surfaces?.on ? buildRoomSurfaces(runs, doc.surfaces) : null;
   if (surfaces) warnings.push(...surfaces.problems.map((p) => `Countertop: ${p}`));
+  // toe kick, end panels and crown, when switched on; the crown has to fit under each wall's ceiling
+  const trim = doc.trim?.on ? buildRoomTrim(runs, doc.trim, { ceilings: new Map(runs.map((r) => [r.id, (doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT) * 12])) }) : null;
+  if (trim) warnings.push(...trim.problems.map((p) => `Trim: ${p}`));
   const q = quote(runs);
   return {
-    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces,
+    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim,
     schedule: cabinetSchedule(runs), openings: openingSchedule(doc.project.openings),
     gaps: Object.fromEntries(runs.map((r) => [r.id, analyzeGaps({ ...r, items: [...r.items, ...gapItems(r, runs)] })])),
   };
@@ -65,7 +69,7 @@ export function deriveView(doc, catalog) {
 
 export function createApp({ catalog, name = 'Untitled' } = {}) {
   if (!catalog) throw new Error('createApp needs a catalog');
-  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces() };
+  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim() };
   let view = deriveView(doc, catalog);
   // One linear timeline of snapshots; snapshot 0 is the starting state, every later one carries the label of the edit that made it.
   let timeline = [{ doc, view, label: 'Start' }], cursor = 0;
@@ -90,6 +94,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     get canUndo() { return cursor > 0; },
     get canRedo() { return cursor < timeline.length - 1; },
     get surfaceSettings() { return doc.surfaces; },
+    get trimSettings() { return doc.trim; },
     get history() { return { labels: timeline.slice(1).map((t) => t.label), position: cursor }; },
     get catalog() { return catalog; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
@@ -310,21 +315,29 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       commit(only ? (merged.on ? 'Countertops on' : 'Countertops off') : 'Countertop settings', (d) => { d.surfaces = merged; });
     },
 
+    // Toe kick, end panel and crown settings (see TRIM_SETTINGS): partial changes are merged, nested parts included.
+    setTrim(change) {
+      const part = (k) => ({ ...doc.trim[k], ...(change[k] ?? {}) });
+      const merged = normalizeTrim({ ...doc.trim, ...change, toeKick: part('toeKick'), endPanels: part('endPanels'), crown: part('crown') });
+      const only = Object.keys(change).length === 1 && 'on' in change;
+      commit(only ? (merged.on ? 'Trim on' : 'Trim off') : 'Trim settings', (d) => { d.trim = merged; });
+    },
+
     undo() { if (cursor === 0) return false; show(cursor - 1); return true; },
     redo() { if (cursor === timeline.length - 1) return false; show(cursor + 1); return true; },
     // Jump to the state after `position` edits (0 = the starting state).
     goTo(position) { if (!Number.isInteger(position) || position < 0 || position > timeline.length - 1) throw new Error(`History position out of range: ${position}`); show(position); },
 
-    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces }, null, 2); },
+    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim }, null, 2); },
     load(text) {
       const raw = JSON.parse(text);
       if (raw.format !== DOCUMENT_FORMAT) throw new Error('Not a Design app file');
       if (raw.version > DOCUMENT_VERSION) throw new Error('File is from a newer version of the app');
-      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}) };
+      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}) };
       const nextView = deriveView(next, catalog);
       timeline = [{ doc: next, view: nextView, label: 'Start' }]; show(0);
     },
 
-    exportGlb() { return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces }); },
+    exportGlb() { return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim }); },
   };
 }
