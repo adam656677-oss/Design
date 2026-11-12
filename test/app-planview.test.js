@@ -249,3 +249,28 @@ test('trim is drawn over the cabinets only when switched on; the Trim tab shows 
   app.setTrim({ crown: { on: true } });
   assert.equal(count(planView(app.view).svg, /class="crown"/g), 1);
 });
+
+test('a visible photo is drawn under the rooms, turned and scaled; hidden, or on a view that turns photos off, it is not', () => {
+  const app = createApp({ catalog: sinkCatalog() }); app.newRoom(12, 10);
+  const id = app.addReference({ name: 'p', dataUrl: 'data:image/png;base64,iVBORw0KGgo=', widthPx: 1000, heightPx: 500 });
+  const at = (svg, re) => svg.search(re);
+  let svg = planView(app.view).svg;
+  assert.equal(count(svg, /<image class="photo"/g), 1);
+  assert.ok(at(svg, /<image class="photo"/) < at(svg, /<polygon class="room"/));                 // under the rooms
+  assert.match(svg, /opacity="0.5"/);
+  app.updateReference(id, { rotation: 10, opacity: 0.8 });
+  assert.match(planView(app.view).svg, /transform="rotate\(-10\.000 /);
+  assert.equal(count(planView(app.view, { show: { ...PLAN_VIEWS.all.show, photo: false } }).svg, /<image class="photo"/g), 0);
+  app.updateReference(id, { visible: false });
+  assert.equal(count(planView(app.view).svg, /<image class="photo"/g), 0);
+});
+
+test('the plan makes room for a photo that sticks out, and draws calibration points and the line between them', () => {
+  const app = createApp({ catalog: sinkCatalog() }); app.newRoom(4, 4);
+  const plain = planView(app.view).width;
+  app.addReference({ name: 'p', dataUrl: 'data:image/png;base64,iVBORw0KGgo=', widthPx: 1000, heightPx: 500 });
+  assert.ok(planView(app.view, { fit: null }).width >= plain);
+  const svg = planView(app.view, { marks: [{ x: 1, y: 1 }, { x: 3, y: 2 }] }).svg;
+  assert.equal(count(svg, /class="calib-pt"/g), 2); assert.equal(count(svg, /class="calib"/g), 1);
+  assert.equal(count(planView(app.view, { marks: [{ x: 1, y: 1 }] }).svg, /class="calib"/g), 0);
+});

@@ -291,7 +291,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok((await k.textContent('#dlg-body')).includes('has no prices'), 'the quote says the catalog has no prices'); await k.click('#dlg-ok');
   ok((await k.textContent('#st-total')) === '', 'no total is shown for an unpriced catalog');
   // switching catalogs: the choice is remembered and the other catalog has its own project
-  await k.evaluate(() => localStorage.removeItem('designapp.autosave.v1.sample'));
+  await k.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)));
   await k.selectOption('#catalog-select', 'sample'); await k.waitForFunction(() => document.getElementById('catalog-list').textContent.includes('Base Cabinet'));
   ok(await k.evaluate(() => Object.keys(window.__app.view.project.walls).length) === 0, 'switching to the sample catalog starts that catalog\'s own project');
   await k.reload(); await k.waitForFunction(() => window.__app);
@@ -299,7 +299,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
 
   // ======== sink bases from the Spec Book slice ========
   const sk = await ctx3.newPage(); sk.on('console', (m) => { if (m.type() === 'error') errors.push('sk: ' + m.text()); }); sk.on('pageerror', (e) => errors.push('sk pageerror: ' + e.message));
-  await sk.goto(URL + '?catalog=kraftmaid'); await sk.evaluate(() => localStorage.removeItem('designapp.autosave.v1.kraftmaid')); await sk.reload(); await sk.waitForFunction(() => window.__app);
+  await sk.goto(URL + '?catalog=kraftmaid'); await sk.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.kraftmaid')).forEach((k) => localStorage.removeItem(k))); await sk.reload(); await sk.waitForFunction(() => window.__app);
   await sk.evaluate(() => window.__app.newRoom(14, 10));
   ok((await sk.textContent('#catalog-list')).includes('CoreGuard Sink Base') && (await sk.textContent('#catalog-list')).includes('Sink Base Wastebasket'), 'the catalog lists the sink base families');
   await sk.fill('#catalog-search', 'sink'); ok(await sk.locator('#catalog-list .prod').count() >= 12, 'searching "sink" finds the sink bases');
@@ -375,7 +375,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
 
   // ======== shop-built cabinets and the cut list ========
   const sh = await ctx3.newPage(); sh.on('console', (m) => { if (m.type() === 'error') errors.push('sh: ' + m.text()); }); sh.on('pageerror', (e) => errors.push('sh pageerror: ' + e.message));
-  await sh.goto(URL + '?catalog=shop'); await sh.evaluate(() => localStorage.removeItem('designapp.autosave.v1.shop')); await sh.reload(); await sh.waitForFunction(() => window.__app);
+  await sh.goto(URL + '?catalog=shop'); await sh.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.shop')).forEach((k) => localStorage.removeItem(k))); await sh.reload(); await sh.waitForFunction(() => window.__app);
   await sh.evaluate(() => window.__app.newRoom(14, 10));
   ok((await sh.textContent('#catalog-list')).includes('Base cabinet (shop-built)'), 'the shop catalog lists the shop-built cabinets');
   await sh.click('[data-tab=present]');
@@ -448,6 +448,114 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(sink.code === 'CSB36' && sink.ff?.[0] === 5 && sink.width === 36, 'a shop-built sink base starts 36 wide with a 5 in false front: ' + JSON.stringify(sink));
   ok(await sh.evaluate(() => document.querySelectorAll('#body-a svg .sink').length) >= 1, 'the plan draws a basin in the shop-built sink base');
   await sh.screenshot({ path: OUT + '/cutlist.png' });
+
+  // ======== one project with vendor and shop-built cabinets ========
+  const mx = await ctx3.newPage(); mx.on('console', (m) => { if (m.type() === 'error') errors.push('mx: ' + m.text()); }); mx.on('pageerror', (e) => errors.push('mx pageerror: ' + e.message));
+  await mx.goto(URL + '?catalog=mixed'); await mx.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.mixed')).forEach((k) => localStorage.removeItem(k))); await mx.reload(); await mx.waitForFunction(() => window.__app);
+  await mx.evaluate(() => window.__app.newRoom(14, 10));
+  const mxList = await mx.textContent('#catalog-list');
+  ok(mxList.includes('Base cabinet (shop-built)') && mxList.includes('CoreGuard Sink Base'), 'the mixed catalog lists KraftMaid and shop-built cabinets together');
+  await mx.click('.prod[data-sku=B1D]'); await mx.click('#props button:has-text("Add to wall")');
+  await mx.click('.prod[data-sku=SB-BASE]'); await mx.click('#props button:has-text("Add to wall")');
+  const mixed = await mx.evaluate(() => window.__app.view.runs[0].items.map((i) => [i.sku, i.snapshot.vendor]));
+  ok(mixed.length === 2 && mixed[0][1] !== mixed[1][1] && mixed[1][1] === 'shop-built', 'one wall holds a KraftMaid and a shop-built cabinet: ' + JSON.stringify(mixed));
+  ok(await mx.evaluate(() => window.__app.view.cutList.totals.cabinets) === 1, 'the cut list covers only the shop-built one');
+  ok(await mx.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'the mixed layout raises no checks');
+  await mx.reload(); await mx.waitForFunction(() => window.__app);
+  ok(await mx.evaluate(() => window.__app.view.runs[0].items.length) === 2, 'the mixed project is remembered across a reload');
+  // a damaged autosave falls back to the last good copy
+  await mx.evaluate(() => { const k = 'designapp.autosave.v1.mixed'; localStorage.setItem(k, localStorage.getItem(k).slice(0, 60)); });
+  await mx.reload(); await mx.waitForFunction(() => window.__app);
+  ok(await mx.evaluate(() => window.__app.view.runs[0].items.length) >= 1, 'a cut-off autosave is skipped and the previous good copy is opened');
+  await mx.waitForSelector('#toast.show.error');
+  ok(/damaged/.test(await mx.textContent('#toast')), 'the app says it opened the earlier copy: ' + await mx.textContent('#toast'));
+
+  // ---- photo tracing: add a photo, set its scale, trace walls over it, measure them
+  const ph = await ctx3.newPage(); await ph.setViewportSize({ width: 1400, height: 950 }); ph.on('console', (m) => { if (m.type() === 'error') errors.push('photo: ' + m.text()); }); ph.on('pageerror', (e) => errors.push('photo pageerror: ' + e.message));
+  await ph.goto(URL + '?catalog=sample'); await ph.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k))); await ph.reload(); await ph.waitForFunction(() => window.__app);
+  const png = Buffer.from(await ph.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#d8cfc0'; g.fillRect(0, 0, 800, 400); g.strokeStyle = '#333'; g.lineWidth = 6; g.strokeRect(60, 40, 680, 320); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+  await ph.click('[data-tab=room]'); ok(await ph.locator('[data-cmd=calibratePhoto]').isDisabled(), 'Set scale is off until there is a photo');
+  await ph.setInputFiles('#photo-open', { name: 'kitchen.png', mimeType: 'image/png', buffer: png });
+  await ph.waitForFunction(() => window.__app.references.length === 1);
+  ok(await ph.evaluate(() => document.querySelectorAll('#body-a svg image.photo').length) === 1 && await ph.evaluate(() => window.__app.references[0].calibration) === null, 'a photo is added under the plan and starts uncalibrated');
+  const clickPlan = async (x, y) => { const pt = await ph.evaluate(([wx, wy]) => { const b = document.getElementById('body-a'), r = b.querySelector('svg').getBoundingClientRect(), s = b._plan.toScreen({ x: wx, y: wy }); return { x: r.left + s.x, y: r.top + s.y }; }, [x, y]); await ph.mouse.click(pt.x, pt.y); };
+  await ph.click('[data-tab=room]'); await ph.click('[data-cmd=calibratePhoto]');
+  await clickPlan(4, 6); ok(await ph.evaluate(() => document.querySelectorAll('#body-a svg .calib-pt').length) === 1, 'the first calibration point is marked');
+  await clickPlan(12, 6); await ph.waitForSelector('#f-dist');
+  await ph.fill('#f-dist', "12'"); await ph.click('#dlg-ok');
+  await ph.waitForFunction(() => window.__app.references[0].calibration?.distanceFt === 12);
+  const fpp = await ph.evaluate(() => window.__app.references[0].feetPerPixel);
+  ok(Math.abs(fpp - 0.03) < 5e-4, 'two points 8 ft apart on screen and 12 ft in life scale the photo by 1.5: ' + fpp);
+  await ph.click('[data-tab=room]'); await ph.click('[data-cmd=drawWalls]');
+  for (const [x, y] of [[3, 3], [15, 3], [15, 9], [3, 9], [3, 3]]) await clickPlan(x, y);
+  await ph.waitForFunction(() => Object.keys(window.__app.view.project.walls).length === 4);
+  const flagged = await ph.evaluate(() => [window.__app.view.unverified.length, window.__app.view.warnings.filter((w) => /traced from a photo/.test(w)).length, Object.values(window.__app.view.project.walls).map((w) => w.verified)]);
+  ok(flagged[0] === 4 && flagged[1] === 4, 'walls traced over the calibrated photo are flagged as not measured: ' + JSON.stringify(flagged));
+  await ph.keyboard.press('Escape');       // stop drawing walls
+  const wid = await ph.evaluate(() => Object.keys(window.__app.view.project.walls)[0]);
+  await ph.click(`#body-a svg polygon.wall[data-wall="${wid}"]`, { force: true });
+  ok(await ph.locator('#wall-unverified').count() === 1, 'a selected photo-traced wall says it has not been measured');
+  await ph.fill('#props input[aria-label="Wall length"]', "12' 3\""); await ph.keyboard.press('Tab');
+  await ph.waitForFunction(() => window.__app.view.unverified.length === 3);
+  ok(true, 'typing a measured length clears that wall\'s flag');
+  await ph.click('#props button:has-text("Confirm measurement")').catch(() => {});
+  await ph.click('[data-tab=room]'); await ph.click('[data-cmd=photoSettings]');
+  await ph.fill('#f-opacity', '30'); await ph.selectOption('#f-locked', 'yes'); await ph.click('#dlg-ok');
+  await ph.waitForFunction(() => window.__app.references[0].locked && window.__app.references[0].opacity === 0.3);
+  ok(await ph.evaluate(() => document.querySelector('#body-a svg image.photo').getAttribute('opacity')) === '0.3', 'photo settings change how faint the photo is and lock it');
+  await ph.click('[data-cmd=calibratePhoto]'); await ph.waitForSelector('#toast.show.error');
+  ok(/locked/.test(await ph.textContent('#toast')), 'a locked photo cannot be re-scaled');
+  await ph.reload(); await ph.waitForFunction(() => window.__app);
+  ok(await ph.evaluate(() => window.__app.references.length === 1 && window.__app.references[0].dataUrl.startsWith('data:image/jpeg') && document.querySelectorAll('#body-a svg image.photo').length === 1), 'the photo comes back after a reload (stored as a shrunk JPEG)');
+  await ph.click('[data-tab=present]'); await ph.click('[data-cmd=sheets]'); await ph.waitForSelector('#sheets:not([hidden]) .sheet');
+  ok(await ph.evaluate(() => document.querySelectorAll('#sheets image.photo').length) === 0, 'the photo does not print on the sheets'); await ph.click('#sheets-close');
+
+  // ---- the desktop shell's file bridge, with an in-memory stand-in for Electron
+  const hp = await ctx3.newPage(); hp.on('console', (m) => { if (m.type() === 'error') errors.push('host: ' + m.text()); }); hp.on('pageerror', (e) => errors.push('host pageerror: ' + e.message));
+  await hp.addInitScript(() => { const files = {}; window.__files = files; window.designHost = {
+    open: async () => (files['/work/a.design.json'] ? { path: '/work/a.design.json', name: 'a.design.json', text: files['/work/a.design.json'] } : null),
+    openRecent: async (p) => ({ path: p, name: p.split('/').pop(), text: files[p] }),
+    recent: async () => Object.keys(files).map((p) => ({ path: p, name: p.split('/').pop() })),
+    save: async ({ text, name, path }) => { const p = path ?? '/work/' + name; files[p] = text; return { path: p, name: p.split('/').pop() }; },
+    onCommand: (fn) => { window.__hostCommand = fn; } }; });
+  await hp.goto(URL + '?catalog=shop'); await hp.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.shop')).forEach((k) => localStorage.removeItem(k))); await hp.reload(); await hp.waitForFunction(() => window.__app);
+  await hp.evaluate(() => { window.__app.newRoom(12, 10); });
+  await hp.click('[data-tab=file]');
+  ok(await hp.locator('[data-cmd=saveAs]').isEnabled() && await hp.locator('[data-cmd=openRecent]').isEnabled(), 'with the desktop shell, Save as and Recent are available');
+  await hp.click('[data-cmd=save]'); await hp.waitForFunction(() => Object.keys(window.__files).length === 1);
+  ok(await hp.evaluate(() => Object.keys(window.__files)[0]) === '/work/Untitled.design.json', 'Save writes a real file through the shell');
+  await hp.evaluate(() => window.__app.place(window.__app.view.runs[0].id, 'SB-BASE', { width: 24, height: 34.5, depth: 24, options: { construction: 'frameless', doors: '2', drawers: '0', shelves: '1' } }));
+  await hp.click('[data-cmd=save]'); await hp.waitForFunction(() => JSON.parse(Object.values(window.__files)[0]).placements && Object.keys(JSON.parse(Object.values(window.__files)[0]).placements).length === 1);
+  ok(await hp.evaluate(() => Object.keys(window.__files).length) === 1, 'a second Save overwrites the same file');
+  await hp.click('[data-cmd=saveAs]'); await hp.waitForFunction(() => Object.keys(window.__files).length === 1);
+  await hp.evaluate(() => window.__hostCommand('save'));
+  ok(await hp.evaluate(() => window.__ui.file.path) === '/work/Untitled.design.json', 'the shell remembers which file the project is');
+  await hp.evaluate(() => { window.__app.remove(window.__app.view.runs[0].id, window.__app.view.runs[0].items[0].id); });
+  await hp.evaluate(() => window.__hostCommand('openRecent', '/work/Untitled.design.json'));
+  await hp.waitForFunction(() => window.__app.view.runs[0].items.length === 1);
+  ok(true, 'a menu command opens a recent file');
+  await hp.click('[data-tab=file]'); await hp.click('[data-cmd=openRecent]');
+  ok((await hp.textContent('#dlg-body')).includes('Untitled.design.json'), 'Recent lists the files the shell remembers'); await hp.click('#dlg-form button[value=cancel]');
+  const plain = await ctx3.newPage(); await plain.goto(URL); await plain.waitForFunction(() => window.__app); await plain.click('[data-tab=file]');
+  ok(await plain.locator('[data-cmd=saveAs]').isDisabled(), 'in a plain browser the desktop-only buttons are off');
+
+  // ---- presentation sheets, printed to a real PDF
+  await mx.evaluate(() => { const a = window.__app; a.setSurfaces({ on: true }); a.setTrim({ on: true }); });
+  await mx.click('[data-tab=present]'); await mx.click('[data-cmd=sheets]');
+  await mx.waitForSelector('#sheets:not([hidden]) .sheet');
+  const sheetTitles = await mx.evaluate(() => [...document.querySelectorAll('#sheets .sheet header h2')].map((h) => h.textContent));
+  ok(sheetTitles[0] === 'Cover' && sheetTitles.includes('Floor plan') && sheetTitles.includes('Item list') && sheetTitles.includes('Cut list summary') && sheetTitles.includes('Countertops and trim'), 'the sheets are a cover, plan, elevations, lists and cut list: ' + sheetTitles.join(', '));
+  ok(await mx.evaluate(() => document.querySelectorAll('#sheets .sheet svg').length) >= 2, 'the plan and elevations are drawn on their sheets');
+  ok(await mx.evaluate(() => { const r = document.querySelector('#sheets .sheet').getBoundingClientRect(); return Math.abs(r.width / r.height - 11 / 8.5) < 0.01; }), 'a sheet is letter landscape');
+  ok(await mx.evaluate(() => [...document.querySelectorAll('#sheets .sheet')].every((s) => s.scrollHeight <= s.clientHeight + 1)), 'nothing runs off the bottom of a sheet');
+  const pdf = await mx.pdf({ width: '11in', height: '8.5in', printBackground: true, preferCSSPageSize: true });
+  const pageCount = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+  ok(pageCount === sheetTitles.length && pdf.subarray(0, 5).toString() === '%PDF-', `printing gives a PDF with one page per sheet (${pageCount} of ${sheetTitles.length})`);
+  fs.writeFileSync(OUT + '/sheets.pdf', pdf);
+  await mx.click('#sheets-close');
+  ok(await mx.evaluate(() => document.getElementById('sheets').hidden && document.querySelectorAll('#sheets .sheet').length === 0), 'closing the sheets returns to the app');
+  await mx.click('[data-cmd=sheets]'); await mx.keyboard.press('Escape');
+  ok(await mx.evaluate(() => document.getElementById('sheets').hidden), 'Escape closes the sheets');
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();

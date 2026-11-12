@@ -17,6 +17,8 @@ import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.j
 import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
 import { buildProjectCutList, normalizeShop, isShopItem, normalizeDesign, shopInput } from '../src/cabinets/shopCutList.js';
 import { buildManufacturing } from '../src/cabinets/manufacturing.js';
+import { normalizeReference, placeReference, calibrateReference, REFERENCE_LIMITS } from '../src/core/references.js';
+import { formatLength } from '../src/core/units.js';
 
 export const DOCUMENT_FORMAT = 'designapp-document';
 export const DOCUMENT_VERSION = 1;
@@ -61,6 +63,9 @@ export function deriveView(doc, catalog) {
   // toe kick, end panels and crown, when switched on; the crown has to fit under each wall's ceiling
   const trim = doc.trim?.on ? buildRoomTrim(runs, doc.trim, { ceilings: new Map(runs.map((r) => [r.id, (doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT) * 12])) }) : null;
   if (trim) warnings.push(...trim.problems.map((p) => `Trim: ${p}`));
+  // walls traced over a photo stay flagged until their length is typed in from a measurement
+  const unverified = Object.values(doc.project.walls).filter((w) => w.verified === false).map((w) => ({ wallId: w.id, lengthFt: wallLength(w) }));
+  for (const u of unverified) warnings.push(`A wall ${formatLength(u.lengthFt, 'imperial')} long was traced from a photo and has not been measured: measure it and type its length to confirm`);
   const schedule = cabinetSchedule(runs);
   // cabinets made in the shop get a cut list; the marks tie its lines back to the item list
   let cutList = null;
@@ -71,7 +76,7 @@ export function deriveView(doc, catalog) {
   }
   const q = quote(runs);
   return {
-    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList,
+    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList, unverified, references: doc.references ?? [],
     schedule, openings: openingSchedule(doc.project.openings),
     gaps: Object.fromEntries(runs.map((r) => [r.id, analyzeGaps({ ...r, items: [...r.items, ...gapItems(r, runs)] })])),
   };
@@ -79,8 +84,11 @@ export function deriveView(doc, catalog) {
 
 export function createApp({ catalog, name = 'Untitled' } = {}) {
   if (!catalog) throw new Error('createApp needs a catalog');
-  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop() };
-  let view = deriveView(doc, catalog);
+  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop(), references: [] };
+  // photo data URLs live here, not in the document, so the many snapshots of the undo history do not each copy megabytes
+  const images = new Map();
+  const derive = (d) => { const v = deriveView(d, catalog); return { ...v, references: v.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }; };
+  let view = derive(doc);
   // One linear timeline of snapshots; snapshot 0 is the starting state, every later one carries the label of the edit that made it.
   let timeline = [{ doc, view, label: 'Start' }], cursor = 0;
   const listeners = new Set();
@@ -90,7 +98,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
   function commit(label, mutator) {
     const draft = structuredClone(doc);
     mutator(draft);
-    const next = deriveView(draft, catalog);
+    const next = derive(draft);
     timeline = [...timeline.slice(0, cursor + 1), { doc: draft, view: next, label }];
     show(cursor + 1);
   }
@@ -105,6 +113,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     get canRedo() { return cursor < timeline.length - 1; },
     get surfaceSettings() { return doc.surfaces; },
     get trimSettings() { return doc.trim; },
+    get references() { return view.references; },
     get shopSettings() { return doc.shop; },
     get history() { return { labels: timeline.slice(1).map((t) => t.label), position: cursor }; },
     get catalog() { return catalog; },
@@ -124,7 +133,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     },
 
     // Draw walls from a chain of segments ({ start, end } in feet) as one history step.
-    addWalls(segments) {
+    addWalls(segments, { fromPhoto = false } = {}) {
       commit('Draw walls', (d) => {
         if (!segments?.length) throw new Error('Nothing to draw');
         const existing = Object.values(d.project.walls);
@@ -134,7 +143,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
           if (Math.hypot(seg.end.x - seg.start.x, seg.end.y - seg.start.y) < EPS) throw new Error('A wall cannot have zero length');
           if ([...existing, ...added].some((w) => same(w, seg))) throw new Error('A wall already exists between those points');
           const id = newId('wall');
-          const wall = { id, level: d.project.levels[0].id, start: { ...seg.start }, end: { ...seg.end }, thickness: WALL_THICKNESS, height: WALL_HEIGHT };
+          const wall = { id, level: d.project.levels[0].id, start: { ...seg.start }, end: { ...seg.end }, thickness: WALL_THICKNESS, height: WALL_HEIGHT, ...(fromPhoto ? { source: 'photo', verified: false } : {}) };
           added.push(wall); d.project.walls[id] = wall;
         }
       });
@@ -167,6 +176,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
           }
         }
         w.end = end;
+        if (w.verified === false) w.verified = true;                      // a length typed in from a measurement confirms a photo-traced wall
         for (const o of walls) {
           if (wallLength(o) < EPS) throw new Error('A wall would shrink to zero length');
           for (const op of Object.values(d.project.openings)) if (op.wallId === o.id && !openingFits(o, op)) throw new Error(`Opening ${op.id} no longer fits wall ${o.id}`);
@@ -357,18 +367,62 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       commit('Shop prices', (d) => { d.shop = merged; });
     },
 
+    // ---- reference photos (see src/core/references.js)
+    addReference({ name, dataUrl, widthPx, heightPx }) {
+      if (doc.references.length >= REFERENCE_LIMITS.maxCount) throw new Error(`A project keeps at most ${REFERENCE_LIMITS.maxCount} photos`);
+      const id = newId('photo'), pts = Object.values(doc.project.walls).flatMap((w) => [w.start, w.end]);
+      const centre = pts.length ? { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: (Math.min(...pts.map((p) => p.y)) + Math.max(...pts.map((p) => p.y))) / 2 } : { x: 8, y: 6 };
+      const ref = placeReference({ id, name, dataUrl, widthPx, heightPx }, centre);
+      images.set(id, ref.dataUrl);
+      const { dataUrl: _d, ...meta } = ref;
+      try { commit('Add photo', (d) => { d.references.push(meta); }); } catch (e) { images.delete(id); throw e; }
+      return id;
+    },
+    updateReference(id, change) {
+      commit('Photo settings', (d) => {
+        const i = d.references.findIndex((r) => r.id === id);
+        if (i < 0) throw new Error(`No photo ${id}`);
+        const moving = ['cx', 'cy', 'rotation', 'feetPerPixel'].some((k) => k in change);
+        if (d.references[i].locked && moving) throw new Error('The photo is locked: unlock it to move, turn or scale it');
+        const { dataUrl: _d, ...meta } = normalizeReference({ ...d.references[i], ...change, dataUrl: images.get(id) });
+        d.references[i] = meta;
+      });
+    },
+    // Set the photo's scale: two points in the plan (feet) that are `distanceFt` apart on the real thing.
+    calibrateReference(id, a, b, distanceFt) {
+      commit('Calibrate photo', (d) => {
+        const i = d.references.findIndex((r) => r.id === id);
+        if (i < 0) throw new Error(`No photo ${id}`);
+        if (d.references[i].locked) throw new Error('The photo is locked: unlock it to calibrate it');
+        const { dataUrl: _d, ...meta } = normalizeReference(calibrateReference({ ...d.references[i], dataUrl: images.get(id) }, a, b, distanceFt));
+        d.references[i] = meta;
+      });
+    },
+    removeReference(id) {
+      commit('Remove photo', (d) => {
+        if (!d.references.some((r) => r.id === id)) throw new Error(`No photo ${id}`);
+        d.references = d.references.filter((r) => r.id !== id);
+      });
+    },
+    // Mark a photo-traced wall as checked against a tape measure without changing its length.
+    confirmWall(id) {
+      commit('Confirm wall measurement', (d) => { const w = d.project.walls[id]; if (!w) throw new Error(`No wall ${id}`); if (w.verified === false) w.verified = true; });
+    },
+
     undo() { if (cursor === 0) return false; show(cursor - 1); return true; },
     redo() { if (cursor === timeline.length - 1) return false; show(cursor + 1); return true; },
     // Jump to the state after `position` edits (0 = the starting state).
     goTo(position) { if (!Number.isInteger(position) || position < 0 || position > timeline.length - 1) throw new Error(`History position out of range: ${position}`); show(position); },
 
-    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop }, null, 2); },
+    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop, references: doc.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }, null, 2); },
     load(text) {
       const raw = JSON.parse(text);
       if (raw.format !== DOCUMENT_FORMAT) throw new Error('Not a Design app file');
       if (raw.version > DOCUMENT_VERSION) throw new Error('File is from a newer version of the app');
-      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}) };
-      const nextView = deriveView(next, catalog);
+      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}), references: [] };
+      images.clear();
+      for (const r of raw.references ?? []) { const { dataUrl, ...meta } = normalizeReference(r); images.set(meta.id, dataUrl); next.references.push(meta); }
+      const nextView = derive(next);
       timeline = [{ doc: next, view: nextView, label: 'Start' }]; show(0);
     },
 

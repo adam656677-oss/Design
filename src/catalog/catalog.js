@@ -126,6 +126,7 @@ export function validateCatalog(cat) {
       }
     }
     if (prod.design !== undefined && !isObj(prod.design)) p.push(`${tag}: design must be an object`);
+    if (prod.source !== undefined && !(isObj(prod.source) && typeof prod.source.vendor === "string" && prod.source.vendor)) p.push(`${tag}: source needs a vendor id`);
     const pr = prod.price;
     if (!isObj(pr)) p.push(`${tag}: price is required`);
     else {
@@ -183,7 +184,7 @@ export function configureProduct(cat, sku, selection) {
   if (pr.perInchCents) cents += Math.round((selection.width - pr.baseWidth) * pr.perInchCents);
   for (const [g, v] of Object.entries(sel)) cents += pr.optionCents?.[`${g}:${v}`] ?? 0;
   return { valid: true, problems: [], warnings, priceCents: cents,
-    snapshot: { vendor: cat.vendor.id, collection: cat.collection, revision: cat.revision, pricedOn: cat.effective, currency: cat.currency,
+    snapshot: { ...(prod.source ?? { vendor: cat.vendor.id, collection: cat.collection, revision: cat.revision, pricedOn: cat.effective }), currency: cat.currency,
       sku, name: prod.name, width: selection.width, height: selection.height, depth: selection.depth, options: { ...sel }, priceCents: cents,
       ...(prod.codePattern ? { code: orderCode(prod, selection) } : {}) } };
 }

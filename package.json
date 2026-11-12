@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "start": "node serve.mjs"
+    "start": "node serve.mjs",
+    "electron": "electron electron/main.cjs"
   },
   "dependencies": {
     "three": "0.170.0"
