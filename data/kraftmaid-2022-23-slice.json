@@ -5,7 +5,7 @@
   "id": "kraftmaid",
   "name": "KraftMaid"
  },
- "collection": "Specifications Guide 2022-2023 (corner, base, wall and filler slice)",
+ "collection": "Specifications Guide 2022-2023 (corner, sink, base, wall and filler slice)",
  "revision": "2022-2023",
  "effective": "2022-01-01",
  "currency": "USD",
@@ -22,6 +22,22 @@
    },
    "R": {
     "name": "Right"
+   }
+  },
+  "tray": {
+   "1U": {
+    "name": "One full-width tray and one U-shaped tray"
+   },
+   "2U": {
+    "name": "Two U-shaped trays"
+   }
+  },
+  "drawers": {
+   "1U": {
+    "name": "One full-width drawer and one U-shaped drawer"
+   },
+   "2U": {
+    "name": "Two U-shaped drawers"
    }
   }
  },
@@ -95,7 +111,15 @@
    "price": {
     "baseCents": 0
    },
-   "codePattern": "B{width}"
+   "codePattern": "B{width}{suffix}",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": "",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT",
+    "39": ""
+   }
   },
   {
    "sku": "W12",
@@ -1859,6 +1883,563 @@
     "style": "easyReach"
    },
    "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "SB1D",
+   "name": "Sink Base Single Door",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "sink": {},
+   "codePattern": "SB{width} {hand}.W"
+  },
+  {
+   "sku": "SB2D",
+   "name": "Sink Base Double Door",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36,
+      39
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "sink": {},
+   "codePattern": "SB{width}{suffix}.W",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": " ",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT",
+    "39": " "
+   }
+  },
+  {
+   "sku": "SBDF",
+   "name": "Sink Base Two Drawer Fronts",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      42,
+      45,
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "sink": {},
+   "codePattern": "SB{width} .W"
+  },
+  {
+   "sku": "SB1D27",
+   "name": "Sink Base Single Door 27\" Deep",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      27
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "sink": {},
+   "codePattern": "SB{width}27 {hand}.W"
+  },
+  {
+   "sku": "SB2D27",
+   "name": "Sink Base Double Door 27\" Deep",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36,
+      39
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      27
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "sink": {},
+   "codePattern": "SB{width}27{suffix}.W",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": " ",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT",
+    "39": " "
+   }
+  },
+  {
+   "sku": "SBDF27",
+   "name": "Sink Base Two Drawer Fronts 27\" Deep",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      42,
+      45,
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      27
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "sink": {},
+   "codePattern": "SB{width}27 .W"
+  },
+  {
+   "sku": "SBCG",
+   "name": "CoreGuard Sink Base",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "sink": {
+    "byWidth": {
+     "24": {
+      "opening": {
+       "width": 21.0625,
+       "depth": 22.375
+      }
+     },
+     "27": {
+      "opening": {
+       "width": 24.0625,
+       "depth": 22.375
+      }
+     },
+     "30": {
+      "opening": {
+       "width": 27.0625,
+       "depth": 22.375
+      }
+     },
+     "33": {
+      "opening": {
+       "width": 30.0625,
+       "depth": 22.375
+      }
+     },
+     "36": {
+      "opening": {
+       "width": 33.0625,
+       "depth": 22.375
+      }
+     }
+    }
+   },
+   "codePattern": "SB{width}{suffix}.CG",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": " ",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "SBCC",
+   "name": "Sink Base Clipped Corners",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      30,
+      33,
+      36,
+      42
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      27
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "sink": {},
+   "codePattern": "SBCC{width}27 BUTT"
+  },
+  {
+   "sku": "SBROT",
+   "name": "Sink Base with Roll-Out Trays",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36,
+      39,
+      42
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "tray": [
+     "1U",
+     "2U"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "sink": {
+    "byWidth": {
+     "36": {
+      "designedFor": 30,
+      "opening": {
+       "width": 33
+      }
+     },
+     "39": {
+      "designedFor": 33,
+      "opening": {
+       "width": 36
+      }
+     },
+     "42": {
+      "designedFor": 36,
+      "opening": {
+       "width": 39
+      }
+     }
+    }
+   },
+   "codePattern": "SB{width} .2SBROT.{tray}"
+  },
+  {
+   "sku": "SBD",
+   "name": "Sink Base Drawer",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36,
+      39,
+      42
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "drawers": [
+     "1U",
+     "2U"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "sink": {
+    "byWidth": {
+     "36": {
+      "designedFor": 30,
+      "opening": {
+       "width": 33
+      }
+     },
+     "39": {
+      "designedFor": 33,
+      "opening": {
+       "width": 36
+      }
+     },
+     "42": {
+      "designedFor": 36,
+      "opening": {
+       "width": 39
+      }
+     }
+    }
+   },
+   "codePattern": "SB{width} .2D{drawers}"
+  },
+  {
+   "sku": "SBWB",
+   "name": "Sink Base Wastebasket",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      30,
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "sink": {
+    "bowls": 1
+   },
+   "codePattern": "SBWB{hand}{width} BUTT.W"
+  },
+  {
+   "sku": "SBA36",
+   "name": "Sink Base Angle 36\"",
+   "type": "corner",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      36
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "sink": {
+    "bowls": 1
+   },
+   "corner": {
+    "kind": "diagonal",
+    "arm": 24,
+    "style": "sinkAngle"
+   },
+   "codePattern": "{sku} {hand}"
+  },
+  {
+   "sku": "SBA42",
+   "name": "Sink Base Angle 42\"",
+   "type": "corner",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      42
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      42
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "sink": {
+    "bowls": 1
+   },
+   "corner": {
+    "kind": "diagonal",
+    "arm": 18,
+    "style": "sinkAngle"
+   },
+   "codePattern": "{sku} {hand}"
   },
   {
    "sku": "BF3",

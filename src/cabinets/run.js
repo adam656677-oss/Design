@@ -1,5 +1,5 @@
 // Cabinet runs along one wall. All dimensions in inches; u = distance from the run's left end.
-import { configureProduct, findProduct } from "../catalog/catalog.js";
+import { configureProduct, findProduct, resolveSink } from "../catalog/catalog.js";
 import { feetToInches } from "../core/scale.js";
 
 export const DEFAULT_WALL_MOUNT = 54;
@@ -33,7 +33,7 @@ export function placeCabinet(run, catalog, sku, selection, { u, mountHeight = DE
   const start = u ?? run.items.filter((i) => i.bottom === 0 === (bottom === 0)).reduce((m, i) => Math.max(m, i.u + i.width), 0);
   const item = { id: `${run.id}-${run.nextId}`, sku, type: prod.type, u: start, width: selection.width, bottom, top: bottom + selection.height,
     depth: selection.depth, snapshot: r.snapshot, priceCents: r.priceCents, warnings: r.warnings,
-    ...(prod.corner ? { corner: { ...prod.corner } } : {}), ...(r.snapshot.code ? { code: r.snapshot.code } : {}) };
+    ...(prod.corner ? { corner: { ...prod.corner } } : {}), ...(prod.sink ? { sink: resolveSink(prod, selection.width) } : {}), ...(r.snapshot.code ? { code: r.snapshot.code } : {}) };
   checkFit(run, item, openings);
   return { ...run, nextId: run.nextId + 1, items: [...run.items, item].sort((a, b) => a.u - b.u || a.bottom - b.bottom) };
 }
@@ -54,7 +54,7 @@ export function resizeCabinet(run, catalog, id, newWidth, openings = []) {
   const s = it.snapshot;
   const r = configureProduct(catalog, it.sku, { width: newWidth, height: s.height, depth: s.depth, options: s.options });
   if (!r.valid) throw new Error(r.problems.join("; "));
-  const cand = { ...it, width: newWidth, snapshot: r.snapshot, priceCents: r.priceCents, warnings: r.warnings, ...(r.snapshot.code ? { code: r.snapshot.code } : {}) };
+  const cand = { ...it, ...(findProduct(catalog, it.sku)?.sink ? { sink: resolveSink(findProduct(catalog, it.sku), newWidth) } : {}), width: newWidth, snapshot: r.snapshot, priceCents: r.priceCents, warnings: r.warnings, ...(r.snapshot.code ? { code: r.snapshot.code } : {}) };
   checkFit(run, cand, openings, id);
   return { ...run, items: run.items.map((i) => (i.id === id ? cand : i)) };
 }

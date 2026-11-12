@@ -10,14 +10,21 @@ const CORNER_TYPES = ["base", "wall", "tall", "corner"];
 export const MOUNTS = ["floor", "wall"];
 // Order codes: a product may give a pattern such as "B{width}" or "BBC{width} {hand}" that turns a configured size into the code
 // a maker's price list uses (B24, WBC2436, BBC48 R). Tokens: sku, width, height, depth, hand. `heightCodes` maps a real height to the digits
-// the code uses where they differ (23.5 in high is ordered as 24).
-export const CODE_TOKENS = ["sku", "width", "height", "depth", "hand"];
+// the code uses where they differ (23.5 in high is ordered as 24). `codeSuffix` maps a width to extra nomenclature for {suffix}, such as
+// " BUTT" on a double door with no centre stile.
+export const CODE_TOKENS = ["sku", "width", "height", "depth", "hand", "suffix"];   // plus any option group the product offers, e.g. {tray}
 export function orderCode(prod, sel) {
   if (!prod.codePattern) return undefined;
   const num = (v) => String(Number(v));
-  return prod.codePattern.replace(/\{(\w+)\}/g, (_, k) => (k === "sku" ? prod.sku : k === "hand" ? (sel.options?.hand ?? "") : k === "height" ? (prod.heightCodes?.[num(sel.height)] ?? num(sel.height)) : num(sel[k]))).replace(/\s+/g, " ").trim();
+  return prod.codePattern.replace(/\{(\w+)\}/g, (_, k) => (k === "sku" ? prod.sku : k === "hand" ? (sel.options?.hand ?? "") : k === "height" ? (prod.heightCodes?.[num(sel.height)] ?? num(sel.height)) : k === "suffix" ? (prod.codeSuffix?.[num(sel.width)] ?? "") : k in (prod.options ?? {}) ? (sel.options?.[k] ?? "") : num(sel[k]))).replace(/\s+/g, " ").trim();
 }
 // Lazy susan and diagonal units fill a square at the corner; a blind unit is a normal rectangle.
+// Sink details for a chosen width: the product's sink object with its byWidth entry for that width merged in (undefined if not a sink cabinet).
+export function resolveSink(prod, width) {
+  if (!prod?.sink) return undefined;
+  const { byWidth, ...base } = prod.sink;
+  return { ...base, ...(byWidth?.[String(Number(width))] ?? {}) };
+}
 // A corner product with `square: false` (an asymmetrical easy-reach unit, say) has legs of different lengths.
 export const isSquareCorner = (prod) => !!prod.corner && prod.corner.kind !== "blind" && prod.corner.square !== false;
 
@@ -69,8 +76,22 @@ export function validateCatalog(cat) {
     if (!PRODUCT_STATUS.includes(prod.status)) p.push(`${tag}: status must be active or discontinued`);
     for (const d of ["width", "height", "depth"]) validateDimSpec(prod.dims?.[d], `${tag}: ${d}`, p);
     if (prod.codePattern !== undefined) {
-      const bad = typeof prod.codePattern !== "string" ? "must be text" : [...prod.codePattern.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((t) => !CODE_TOKENS.includes(t));
-      if (typeof bad === "string") p.push(`${tag}: codePattern ${bad}`); else if (bad.length) p.push(`${tag}: codePattern has unknown token {${bad[0]}} (use ${CODE_TOKENS.join(", ")})`);
+      const bad = typeof prod.codePattern !== "string" ? "must be text" : [...prod.codePattern.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((t) => !CODE_TOKENS.includes(t) && !(t in (prod.options ?? {})));
+      if (typeof bad === "string") p.push(`${tag}: codePattern ${bad}`); else if (bad.length) p.push(`${tag}: codePattern has unknown token {${bad[0]}} (use ${[...CODE_TOKENS, ...Object.keys(prod.options ?? {})].join(", ")})`);
+    }
+    if (prod.codeSuffix !== undefined && !(isObj(prod.codeSuffix) && Object.values(prod.codeSuffix).every((x) => typeof x === "string"))) p.push(`${tag}: codeSuffix must map widths to text`);
+    if (prod.sink !== undefined) {
+      const k = prod.sink, num = (v) => Number.isFinite(v) && v > 0;
+      if (!isObj(k)) p.push(`${tag}: sink must be an object`);
+      else {
+        const check = (o, where) => {
+          if (o.designedFor !== undefined && !num(o.designedFor)) p.push(`${tag}: ${where}designedFor must be a positive number`);
+          if (o.opening !== undefined && !(isObj(o.opening) && num(o.opening.width) && (o.opening.depth === undefined || num(o.opening.depth)))) p.push(`${tag}: ${where}opening needs a positive width (and a positive depth if given)`);
+          if (o.bowls !== undefined && ![1, 2].includes(o.bowls)) p.push(`${tag}: ${where}bowls must be 1 or 2`);
+        };
+        check(k, "sink ");
+        if (k.byWidth !== undefined) { if (!isObj(k.byWidth)) p.push(`${tag}: sink byWidth must map widths to details`); else for (const [w, o] of Object.entries(k.byWidth)) isObj(o) ? check(o, `sink byWidth ${w} `) : p.push(`${tag}: sink byWidth ${w} must be an object`); }
+      }
     }
     if (prod.heightCodes !== undefined && !(isObj(prod.heightCodes) && Object.values(prod.heightCodes).every((x) => typeof x === "string"))) p.push(`${tag}: heightCodes must map heights to text`);
     if (prod.mount !== undefined && !MOUNTS.includes(prod.mount)) p.push(`${tag}: mount must be ${MOUNTS.join(" or ")}`);
