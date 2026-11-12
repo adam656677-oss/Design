@@ -1,0 +1,1948 @@
+{
+ "format": "designapp-catalog",
+ "formatVersion": 1,
+ "vendor": {
+  "id": "kraftmaid",
+  "name": "KraftMaid"
+ },
+ "collection": "Specifications Guide 2022-2023 (corner, base, wall and filler slice)",
+ "revision": "2022-2023",
+ "effective": "2022-01-01",
+ "currency": "USD",
+ "priced": false,
+ "source": {
+  "document": "KraftMaid Specifications Guide 2022-2023",
+  "extractedBy": "tools/extract-spec-slice.mjs",
+  "note": "No prices: the Spec Book has none. Door styles, finishes and construction options are not included. Blind-corner width is the wall space A (cabinet plus the 3 in filler)."
+ },
+ "options": {
+  "hand": {
+   "L": {
+    "name": "Left"
+   },
+   "R": {
+    "name": "Right"
+   }
+  }
+ },
+ "products": [
+  {
+   "sku": "B1D",
+   "name": "Base Single Door",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      9,
+      12,
+      15,
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "B{width} {hand}"
+  },
+  {
+   "sku": "B2D",
+   "name": "Base Double Door",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36,
+      39
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "B{width}"
+  },
+  {
+   "sku": "W12",
+   "name": "Wall Single Door 12\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      12
+     ]
+    },
+    "height": {
+     "values": [
+      12,
+      15,
+      18,
+      23.5,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48,
+      54
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "W{width}{height} {hand}"
+  },
+  {
+   "sku": "W15",
+   "name": "Wall Single Door 15\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15
+     ]
+    },
+    "height": {
+     "values": [
+      12,
+      15,
+      18,
+      23.5,
+      27,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48,
+      54
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "W{width}{height} {hand}"
+  },
+  {
+   "sku": "W18",
+   "name": "Wall Single Door 18\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      18
+     ]
+    },
+    "height": {
+     "values": [
+      12,
+      15,
+      18,
+      23.5,
+      27,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48,
+      54
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "W{width}{height} {hand}"
+  },
+  {
+   "sku": "W21",
+   "name": "Wall Single Door 21\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      21
+     ]
+    },
+    "height": {
+     "values": [
+      12,
+      15,
+      18,
+      23.5,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48,
+      54
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "W{width}{height} {hand}"
+  },
+  {
+   "sku": "W24",
+   "name": "Wall Single Door 24\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      18,
+      23.5,
+      27,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48,
+      54
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "W{width}{height} {hand}"
+  },
+  {
+   "sku": "EZR33",
+   "name": "Easy Reach Corner 33\"",
+   "type": "corner",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      33
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      33
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "diagonal",
+    "arm": 24,
+    "style": "easyReach"
+   },
+   "codePattern": "{sku} {hand}"
+  },
+  {
+   "sku": "EZR36",
+   "name": "Easy Reach Corner 36\"",
+   "type": "corner",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      36
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "diagonal",
+    "arm": 24,
+    "style": "easyReach"
+   },
+   "codePattern": "{sku} {hand}"
+  },
+  {
+   "sku": "EZR3633",
+   "name": "Asymmetrical Easy Reach 36\" x 33\"",
+   "type": "corner",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      33
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "diagonal",
+    "arm": 24,
+    "square": false,
+    "style": "easyReach"
+   },
+   "codePattern": "{sku} {hand}"
+  },
+  {
+   "sku": "EZR3336",
+   "name": "Asymmetrical Easy Reach 33\" x 36\"",
+   "type": "corner",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      33
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      36
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "diagonal",
+    "arm": 24,
+    "square": false,
+    "style": "easyReach"
+   },
+   "codePattern": "{sku} {hand}"
+  },
+  {
+   "sku": "LS36",
+   "name": "Wood Lazy Susan",
+   "type": "corner",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      36
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "lazySusan"
+   },
+   "codePattern": "{sku} {hand}"
+  },
+  {
+   "sku": "LSA36",
+   "name": "Wood Lazy Susan Angle",
+   "type": "corner",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      36
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "diagonal",
+    "arm": 24,
+    "style": "lazySusanAngle"
+   },
+   "codePattern": "{sku} {hand}"
+  },
+  {
+   "sku": "BBC",
+   "name": "Base Blind Corner",
+   "type": "corner",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      39,
+      42,
+      45,
+      48,
+      51,
+      54,
+      57,
+      60,
+      63
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "blind",
+    "blind": 24,
+    "filler": 3,
+    "table": {
+     "39": {
+      "halfInch": {
+       "wallSpace": [
+        37.5,
+        40.75
+       ],
+       "exposedFront": [
+        13.5,
+        16.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        38.25,
+        41.75
+       ],
+       "exposedFront": [
+        14.25,
+        17.75
+       ]
+      },
+      "doorOpen": 9,
+      "cabWidth": 36
+     },
+     "42": {
+      "halfInch": {
+       "wallSpace": [
+        40.5,
+        43.75
+       ],
+       "exposedFront": [
+        16.5,
+        19.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        41.25,
+        44.75
+       ],
+       "exposedFront": [
+        17.25,
+        20.75
+       ]
+      },
+      "doorOpen": 12,
+      "cabWidth": 39
+     },
+     "45": {
+      "halfInch": {
+       "wallSpace": [
+        43.5,
+        46.75
+       ],
+       "exposedFront": [
+        19.5,
+        22.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        44.25,
+        47.75
+       ],
+       "exposedFront": [
+        20.25,
+        23.75
+       ]
+      },
+      "doorOpen": 15,
+      "cabWidth": 42
+     },
+     "48": {
+      "halfInch": {
+       "wallSpace": [
+        46.5,
+        49.75
+       ],
+       "exposedFront": [
+        22.5,
+        25.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        47.25,
+        50.75
+       ],
+       "exposedFront": [
+        23.25,
+        26.75
+       ]
+      },
+      "doorOpen": 18,
+      "cabWidth": 45
+     },
+     "51": {
+      "halfInch": {
+       "wallSpace": [
+        49.5,
+        52.75
+       ],
+       "exposedFront": [
+        25.5,
+        28.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        50.25,
+        53.75
+       ],
+       "exposedFront": [
+        26.25,
+        29.75
+       ]
+      },
+      "doorOpen": 21,
+      "cabWidth": 48
+     },
+     "54": {
+      "halfInch": {
+       "wallSpace": [
+        52.5,
+        55.75
+       ],
+       "exposedFront": [
+        28.5,
+        31.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        53.25,
+        56.75
+       ],
+       "exposedFront": [
+        29.25,
+        32.75
+       ]
+      },
+      "doorOpen": 24,
+      "cabWidth": 51
+     },
+     "57": {
+      "halfInch": {
+       "wallSpace": [
+        55.5,
+        58.75
+       ],
+       "exposedFront": [
+        31.5,
+        34.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        56.25,
+        59.75
+       ],
+       "exposedFront": [
+        32.25,
+        35.75
+       ]
+      },
+      "doorOpen": 27,
+      "cabWidth": 54
+     },
+     "60": {
+      "halfInch": {
+       "wallSpace": [
+        58.5,
+        61.75
+       ],
+       "exposedFront": [
+        34.5,
+        37.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        59.25,
+        62.75
+       ],
+       "exposedFront": [
+        35.25,
+        38.75
+       ]
+      },
+      "doorOpen": 30,
+      "cabWidth": 57
+     },
+     "63": {
+      "halfInch": {
+       "wallSpace": [
+        61.5,
+        64.75
+       ],
+       "exposedFront": [
+        37.5,
+        40.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        62.25,
+        65.75
+       ],
+       "exposedFront": [
+        38.25,
+        41.75
+       ]
+      },
+      "doorOpen": 33,
+      "cabWidth": 60
+     }
+    }
+   },
+   "codePattern": "BBC{width} {hand}"
+  },
+  {
+   "sku": "BBCU",
+   "name": "Base Blind Corner Universal",
+   "type": "corner",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36,
+      39,
+      42,
+      45,
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "blind",
+    "blind": 24,
+    "filler": 3,
+    "table": {
+     "36": {
+      "halfInch": {
+       "wallSpace": [
+        36,
+        40
+       ],
+       "exposedFront": [
+        12,
+        16
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        36,
+        40
+       ],
+       "exposedFront": [
+        12,
+        16
+       ]
+      },
+      "doorOpen": 6,
+      "cabWidth": 24
+     },
+     "39": {
+      "halfInch": {
+       "wallSpace": [
+        37.5,
+        40.625
+       ],
+       "exposedFront": [
+        13.75,
+        16.375
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        38.25,
+        39.875
+       ],
+       "exposedFront": [
+        13,
+        15.875
+       ]
+      },
+      "doorOpen": 9,
+      "cabWidth": 27
+     },
+     "42": {
+      "halfInch": {
+       "wallSpace": [
+        40.5,
+        43.625
+       ],
+       "exposedFront": [
+        16.75,
+        19.375
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        41.25,
+        42.875
+       ],
+       "exposedFront": [
+        16,
+        18.875
+       ]
+      },
+      "doorOpen": 12,
+      "cabWidth": 33
+     },
+     "45": {
+      "halfInch": {
+       "wallSpace": [
+        43.5,
+        46.625
+       ],
+       "exposedFront": [
+        19.75,
+        22.375
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        44.25,
+        45.875
+       ],
+       "exposedFront": [
+        19,
+        21.875
+       ]
+      },
+      "doorOpen": 15,
+      "cabWidth": 39
+     },
+     "48": {
+      "halfInch": {
+       "wallSpace": [
+        46.5,
+        49.625
+       ],
+       "exposedFront": [
+        22.75,
+        25.375
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        47.25,
+        48.875
+       ],
+       "exposedFront": [
+        22,
+        24.875
+       ]
+      },
+      "doorOpen": 18,
+      "cabWidth": 45
+     }
+    }
+   },
+   "codePattern": "BBCU{width}"
+  },
+  {
+   "sku": "WBC24",
+   "name": "Wall Blind Corner 24\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      30,
+      33,
+      36,
+      39,
+      42,
+      48,
+      54
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "blind",
+    "blind": 12,
+    "filler": 3,
+    "table": {
+     "24": {
+      "halfInch": {
+       "wallSpace": [
+        21.25,
+        24.75
+       ],
+       "exposedFront": [
+        9.25,
+        12.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        22,
+        24.75
+       ],
+       "exposedFront": [
+        10,
+        12.75
+       ]
+      },
+      "doorOpen": 6,
+      "cabWidth": 21
+     }
+    }
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "WBC27",
+   "name": "Wall Blind Corner 27\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      27
+     ]
+    },
+    "height": {
+     "values": [
+      23.5,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48,
+      54
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "blind",
+    "blind": 12,
+    "filler": 3,
+    "table": {
+     "27": {
+      "halfInch": {
+       "wallSpace": [
+        24.25,
+        27.75
+       ],
+       "exposedFront": [
+        12.25,
+        15.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        25,
+        27.75
+       ],
+       "exposedFront": [
+        13,
+        15.75
+       ]
+      },
+      "doorOpen": 9,
+      "cabWidth": 24
+     }
+    }
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "WBC30",
+   "name": "Wall Blind Corner 30\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      30
+     ]
+    },
+    "height": {
+     "values": [
+      23.5,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48,
+      54
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "blind",
+    "blind": 12,
+    "filler": 3,
+    "table": {
+     "30": {
+      "halfInch": {
+       "wallSpace": [
+        27.25,
+        30.75
+       ],
+       "exposedFront": [
+        15.25,
+        18.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        28,
+        30.75
+       ],
+       "exposedFront": [
+        16,
+        18.75
+       ]
+      },
+      "doorOpen": 12,
+      "cabWidth": 27
+     }
+    }
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "WBC33",
+   "name": "Wall Blind Corner 33\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      33
+     ]
+    },
+    "height": {
+     "values": [
+      23.5,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48,
+      54
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "blind",
+    "blind": 12,
+    "filler": 3,
+    "table": {
+     "33": {
+      "halfInch": {
+       "wallSpace": [
+        30.25,
+        33.75
+       ],
+       "exposedFront": [
+        18.25,
+        21.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        31,
+        33.75
+       ],
+       "exposedFront": [
+        19,
+        21.75
+       ]
+      },
+      "doorOpen": 15,
+      "cabWidth": 30
+     }
+    }
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "WBC36",
+   "name": "Wall Blind Corner 36\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      23.5,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48,
+      54
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "blind",
+    "blind": 12,
+    "filler": 3,
+    "table": {
+     "36": {
+      "halfInch": {
+       "wallSpace": [
+        33.25,
+        36.75
+       ],
+       "exposedFront": [
+        21.25,
+        24.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        34,
+        36.75
+       ],
+       "exposedFront": [
+        22,
+        24.75
+       ]
+      },
+      "doorOpen": 18,
+      "cabWidth": 33
+     }
+    }
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "WBC39",
+   "name": "Wall Blind Corner 39\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      39
+     ]
+    },
+    "height": {
+     "values": [
+      23.5,
+      30,
+      33,
+      39,
+      42,
+      48,
+      54
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "blind",
+    "blind": 12,
+    "filler": 3,
+    "table": {
+     "39": {
+      "halfInch": {
+       "wallSpace": [
+        36.25,
+        39.75
+       ],
+       "exposedFront": [
+        24.25,
+        27.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        37,
+        39.75
+       ],
+       "exposedFront": [
+        25,
+        27.75
+       ]
+      },
+      "doorOpen": 21,
+      "cabWidth": 36
+     }
+    }
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "WBC42",
+   "name": "Wall Blind Corner 42\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      42
+     ]
+    },
+    "height": {
+     "values": [
+      23.5,
+      30
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "blind",
+    "blind": 12,
+    "filler": 3,
+    "table": {
+     "42": {
+      "halfInch": {
+       "wallSpace": [
+        39.25,
+        42.75
+       ],
+       "exposedFront": [
+        27.25,
+        30.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        40,
+        42.75
+       ],
+       "exposedFront": [
+        28,
+        30.75
+       ]
+      },
+      "doorOpen": 24,
+      "cabWidth": 39
+     }
+    }
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "WBC45",
+   "name": "Wall Blind Corner 45\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      45
+     ]
+    },
+    "height": {
+     "values": [
+      23.5,
+      30
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "blind",
+    "blind": 12,
+    "filler": 3,
+    "table": {
+     "45": {
+      "halfInch": {
+       "wallSpace": [
+        42.25,
+        45.75
+       ],
+       "exposedFront": [
+        30.25,
+        33.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        43,
+        45.75
+       ],
+       "exposedFront": [
+        31,
+        33.75
+       ]
+      },
+      "doorOpen": {
+       "doors": 2,
+       "width": 12
+      },
+      "cabWidth": 42
+     }
+    }
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "WBC48",
+   "name": "Wall Blind Corner 48\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      23.5,
+      30
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "blind",
+    "blind": 12,
+    "filler": 3,
+    "table": {
+     "48": {
+      "halfInch": {
+       "wallSpace": [
+        45.25,
+        48.75
+       ],
+       "exposedFront": [
+        33.25,
+        36.75
+       ]
+      },
+      "full": {
+       "wallSpace": [
+        46,
+        48.75
+       ],
+       "exposedFront": [
+        34,
+        36.75
+       ]
+      },
+      "doorOpen": {
+       "doors": 2,
+       "width": 13.5
+      },
+      "cabWidth": 45
+     }
+    }
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "WA21",
+   "name": "Wall Angle 21\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      21
+     ]
+    },
+    "height": {
+     "values": [
+      12,
+      15,
+      18,
+      23.5,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48,
+      54
+     ]
+    },
+    "depth": {
+     "values": [
+      21
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "diagonal",
+    "arm": 12
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "WA24",
+   "name": "Wall Angle 24\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      12,
+      15,
+      18,
+      23.5,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48,
+      54
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "diagonal",
+    "arm": 12
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "WA27",
+   "name": "Wall Angle 27\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      27
+     ]
+    },
+    "height": {
+     "values": [
+      12,
+      15,
+      18,
+      23.5,
+      30,
+      33,
+      36,
+      39,
+      42
+     ]
+    },
+    "depth": {
+     "values": [
+      27
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "diagonal",
+    "arm": 15
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "WEZR21",
+   "name": "Wall Easy Reach 21\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      21
+     ]
+    },
+    "height": {
+     "values": [
+      30,
+      33,
+      36,
+      39,
+      42
+     ]
+    },
+    "depth": {
+     "values": [
+      21
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "diagonal",
+    "arm": 12,
+    "style": "easyReach"
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "WEZR24",
+   "name": "Wall Easy Reach 24\"",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      30,
+      33,
+      36,
+      39,
+      42
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "corner": {
+    "kind": "diagonal",
+    "arm": 12,
+    "style": "easyReach"
+   },
+   "codePattern": "{sku}{height} {hand}"
+  },
+  {
+   "sku": "BF3",
+   "name": "Base Filler 3\"",
+   "type": "filler",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      3
+     ]
+    },
+    "height": {
+     "values": [
+      30
+     ]
+    },
+    "depth": {
+     "values": [
+      0.75
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "BF3"
+  },
+  {
+   "sku": "BF6",
+   "name": "Base Filler 6\"",
+   "type": "filler",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      6
+     ]
+    },
+    "height": {
+     "values": [
+      30
+     ]
+    },
+    "depth": {
+     "values": [
+      0.75
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "BF6"
+  },
+  {
+   "sku": "BF3X3",
+   "name": "Base Filler 3\" x 3\" (90 degrees)",
+   "type": "filler",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      3
+     ]
+    },
+    "height": {
+     "values": [
+      30
+     ]
+    },
+    "depth": {
+     "values": [
+      3
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "BF3X3"
+  }
+ ]
+}

@@ -52,6 +52,7 @@ aside { background: var(--panel); border-color: var(--line); border-style: solid
 #catalog-panel { border-left: 0; } #side-panel { border-right: 0; }
 .panel-head { position: sticky; top: 0; z-index: 1; padding: 6px 10px; font-weight: 600; background: var(--ribbon); border-bottom: 1px solid var(--line); border-top: 1px solid var(--line); }
 .panel-head small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+#catalog-select { width: calc(100% - 16px); margin: 8px 8px 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 #catalog-search { width: calc(100% - 16px); margin: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 #catalog-list details > summary { padding: 5px 10px; cursor: pointer; font-weight: 600; text-transform: capitalize; border-bottom: 1px solid var(--line); }
 .prod { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; width: 100%; text-align: left; padding: 6px 10px 6px 18px; border: 0; border-bottom: 1px solid var(--line); background: none; }
@@ -128,6 +129,8 @@ svg .draw-rubber { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4
 svg .draw-len { fill: var(--accent); font-weight: 700; font-size: 12px; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; }
 svg .draw-snap { fill: none; stroke: var(--accent); stroke-width: 2; } svg .draw-snap.endpoint { stroke-width: 3; fill: var(--sel); }
 .pane-body.drawing, .pane-body.drawing svg, .pane-body.drawing svg * { cursor: crosshair; }
+svg .susan { fill: none; stroke: var(--cab-line); stroke-width: 1; pointer-events: none; } svg .blind { stroke: var(--cab-line); stroke-width: 1.2; stroke-dasharray: 3 3; pointer-events: none; }
+svg .cabinet.corner { fill: color-mix(in srgb, var(--cab) 80%, var(--accent)); }
 svg .cabinet.dragging { stroke: var(--accent); stroke-width: 3; fill-opacity: .85; cursor: grabbing; } svg .cabinet.dragging.invalid { stroke: var(--bad); fill: var(--bad); fill-opacity: .35; }
 .drawhud { display: inline-flex; align-items: center; gap: 8px; margin-left: 8px; }
 .drawhud input { width: 170px; padding: 2px 6px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); }

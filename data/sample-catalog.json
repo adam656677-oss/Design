@@ -1,28 +1,523 @@
 {
   "format": "designapp-catalog",
   "formatVersion": 1,
-  "vendor": {"id": "sample-cabinetry", "name": "Sample Cabinetry (TEST DATA - not a real vendor)"},
+  "vendor": {
+    "id": "sample-cabinetry",
+    "name": "Sample Cabinetry (TEST DATA - not a real vendor)"
+  },
   "collection": "Demo Line",
   "revision": "2026.1",
   "effective": "2026-01-01",
   "currency": "USD",
   "options": {
-    "doorStyle": {"shaker": {"name": "Shaker"}, "slab": {"name": "Slab"}, "glass": {"name": "Glass Frame"}},
-    "finish": {"white": {"name": "White Paint"}, "gray": {"name": "Gray Paint"}, "oak": {"name": "Natural Oak"}},
-    "hardware": {"none": {"name": "No hardware"}, "bar": {"name": "Bar pull"}}
+    "doorStyle": {
+      "shaker": {
+        "name": "Shaker"
+      },
+      "slab": {
+        "name": "Slab"
+      },
+      "glass": {
+        "name": "Glass Frame"
+      }
+    },
+    "finish": {
+      "white": {
+        "name": "White Paint"
+      },
+      "gray": {
+        "name": "Gray Paint"
+      },
+      "oak": {
+        "name": "Natural Oak"
+      }
+    },
+    "hardware": {
+      "none": {
+        "name": "No hardware"
+      },
+      "bar": {
+        "name": "Bar pull"
+      }
+    }
   },
   "products": [
-    {"sku": "B-STD", "name": "Base Cabinet", "type": "base", "status": "active",
-     "dims": {"width": {"min": 9, "max": 36, "step": 3}, "height": {"values": [34.5]}, "depth": {"values": [24]}},
-     "options": {"doorStyle": ["shaker", "slab"], "finish": ["white", "gray", "oak"], "hardware": ["none", "bar"]},
-     "price": {"baseCents": 30000, "baseWidth": 24, "perInchCents": 1200, "optionCents": {"finish:oak": 4500, "hardware:bar": 1800}},
-     "rules": [{"when": {"doorStyle": "slab"}, "restrict": {"finish": ["white", "oak"]}, "message": "Slab doors are not offered in gray"}]},
-    {"sku": "W-GLS", "name": "Wall Cabinet, Glass Door", "type": "wall", "status": "active",
-     "dims": {"width": {"values": [15, 18, 24, 30, 36]}, "height": {"values": [30, 36, 42]}, "depth": {"values": [12]}},
-     "options": {"doorStyle": ["glass"], "finish": ["white", "oak"]},
-     "price": {"baseCents": 28000, "optionCents": {"finish:oak": 3500}}},
-    {"sku": "T-OLD", "name": "Tall Pantry (legacy)", "type": "tall", "status": "discontinued",
-     "dims": {"width": {"values": [18, 24]}, "height": {"values": [84, 90]}, "depth": {"values": [24]}},
-     "options": {"finish": ["white"]}, "price": {"baseCents": 62000}}
+    {
+      "sku": "B-STD",
+      "name": "Base Cabinet",
+      "type": "base",
+      "status": "active",
+      "dims": {
+        "width": {
+          "min": 9,
+          "max": 36,
+          "step": 3
+        },
+        "height": {
+          "values": [
+            34.5
+          ]
+        },
+        "depth": {
+          "values": [
+            24
+          ]
+        }
+      },
+      "options": {
+        "doorStyle": [
+          "shaker",
+          "slab"
+        ],
+        "finish": [
+          "white",
+          "gray",
+          "oak"
+        ],
+        "hardware": [
+          "none",
+          "bar"
+        ]
+      },
+      "price": {
+        "baseCents": 30000,
+        "baseWidth": 24,
+        "perInchCents": 1200,
+        "optionCents": {
+          "finish:oak": 4500,
+          "hardware:bar": 1800
+        }
+      },
+      "rules": [
+        {
+          "when": {
+            "doorStyle": "slab"
+          },
+          "restrict": {
+            "finish": [
+              "white",
+              "oak"
+            ]
+          },
+          "message": "Slab doors are not offered in gray"
+        }
+      ]
+    },
+    {
+      "sku": "W-GLS",
+      "name": "Wall Cabinet, Glass Door",
+      "type": "wall",
+      "status": "active",
+      "dims": {
+        "width": {
+          "values": [
+            15,
+            18,
+            24,
+            30,
+            36
+          ]
+        },
+        "height": {
+          "values": [
+            30,
+            36,
+            42
+          ]
+        },
+        "depth": {
+          "values": [
+            12
+          ]
+        }
+      },
+      "options": {
+        "doorStyle": [
+          "glass"
+        ],
+        "finish": [
+          "white",
+          "oak"
+        ]
+      },
+      "price": {
+        "baseCents": 28000,
+        "optionCents": {
+          "finish:oak": 3500
+        }
+      }
+    },
+    {
+      "sku": "T-OLD",
+      "name": "Tall Pantry (legacy)",
+      "type": "tall",
+      "status": "discontinued",
+      "dims": {
+        "width": {
+          "values": [
+            18,
+            24
+          ]
+        },
+        "height": {
+          "values": [
+            84,
+            90
+          ]
+        },
+        "depth": {
+          "values": [
+            24
+          ]
+        }
+      },
+      "options": {
+        "finish": [
+          "white"
+        ]
+      },
+      "price": {
+        "baseCents": 62000
+      }
+    },
+    {
+      "sku": "BB-BLIND",
+      "name": "Blind Corner Base",
+      "type": "corner",
+      "status": "active",
+      "corner": {
+        "kind": "blind",
+        "blind": 24
+      },
+      "dims": {
+        "width": {
+          "values": [
+            36,
+            39,
+            42,
+            45,
+            48
+          ]
+        },
+        "height": {
+          "values": [
+            34.5
+          ]
+        },
+        "depth": {
+          "values": [
+            24
+          ]
+        }
+      },
+      "options": {
+        "doorStyle": [
+          "shaker",
+          "slab"
+        ],
+        "finish": [
+          "white",
+          "gray",
+          "oak"
+        ],
+        "hardware": [
+          "none",
+          "bar"
+        ]
+      },
+      "price": {
+        "baseCents": 38000,
+        "baseWidth": 36,
+        "perInchCents": 1100,
+        "optionCents": {
+          "finish:oak": 4500,
+          "hardware:bar": 1800
+        }
+      },
+      "rules": [
+        {
+          "when": {
+            "doorStyle": "slab"
+          },
+          "restrict": {
+            "finish": [
+              "white",
+              "oak"
+            ]
+          },
+          "message": "Slab doors are not offered in gray"
+        }
+      ]
+    },
+    {
+      "sku": "LS-CORNER",
+      "name": "Lazy Susan Corner Base",
+      "type": "corner",
+      "status": "active",
+      "corner": {
+        "kind": "lazySusan"
+      },
+      "dims": {
+        "width": {
+          "values": [
+            33,
+            36
+          ]
+        },
+        "height": {
+          "values": [
+            34.5
+          ]
+        },
+        "depth": {
+          "values": [
+            33,
+            36
+          ]
+        }
+      },
+      "options": {
+        "doorStyle": [
+          "shaker"
+        ],
+        "finish": [
+          "white",
+          "gray",
+          "oak"
+        ]
+      },
+      "price": {
+        "baseCents": 52000,
+        "optionCents": {
+          "finish:oak": 4500
+        }
+      }
+    },
+    {
+      "sku": "BD-DIAG",
+      "name": "Diagonal Corner Base",
+      "type": "corner",
+      "status": "active",
+      "corner": {
+        "kind": "diagonal",
+        "arm": 24
+      },
+      "dims": {
+        "width": {
+          "values": [
+            36
+          ]
+        },
+        "height": {
+          "values": [
+            34.5
+          ]
+        },
+        "depth": {
+          "values": [
+            36
+          ]
+        }
+      },
+      "options": {
+        "doorStyle": [
+          "shaker",
+          "slab"
+        ],
+        "finish": [
+          "white",
+          "gray",
+          "oak"
+        ]
+      },
+      "price": {
+        "baseCents": 46000,
+        "optionCents": {
+          "finish:oak": 4500
+        }
+      },
+      "rules": [
+        {
+          "when": {
+            "doorStyle": "slab"
+          },
+          "restrict": {
+            "finish": [
+              "white",
+              "oak"
+            ]
+          },
+          "message": "Slab doors are not offered in gray"
+        }
+      ]
+    },
+    {
+      "sku": "WB-BLIND",
+      "name": "Wall Blind Corner",
+      "type": "wall",
+      "status": "active",
+      "corner": {
+        "kind": "blind",
+        "blind": 12
+      },
+      "dims": {
+        "width": {
+          "values": [
+            24,
+            27,
+            30
+          ]
+        },
+        "height": {
+          "values": [
+            30,
+            36,
+            42
+          ]
+        },
+        "depth": {
+          "values": [
+            12
+          ]
+        }
+      },
+      "options": {
+        "doorStyle": [
+          "shaker"
+        ],
+        "finish": [
+          "white",
+          "oak"
+        ]
+      },
+      "price": {
+        "baseCents": 26000,
+        "optionCents": {
+          "finish:oak": 3500
+        }
+      }
+    },
+    {
+      "sku": "WD-DIAG",
+      "name": "Wall Diagonal Corner",
+      "type": "wall",
+      "status": "active",
+      "corner": {
+        "kind": "diagonal",
+        "arm": 12
+      },
+      "dims": {
+        "width": {
+          "values": [
+            24
+          ]
+        },
+        "height": {
+          "values": [
+            30,
+            36,
+            42
+          ]
+        },
+        "depth": {
+          "values": [
+            24
+          ]
+        }
+      },
+      "options": {
+        "doorStyle": [
+          "shaker"
+        ],
+        "finish": [
+          "white",
+          "oak"
+        ]
+      },
+      "price": {
+        "baseCents": 30000,
+        "optionCents": {
+          "finish:oak": 3500
+        }
+      }
+    },
+    {
+      "sku": "F-BASE",
+      "name": "Base Filler",
+      "type": "filler",
+      "status": "active",
+      "dims": {
+        "width": {
+          "min": 0.75,
+          "max": 6,
+          "step": 0.0625
+        },
+        "height": {
+          "values": [
+            34.5
+          ]
+        },
+        "depth": {
+          "values": [
+            24
+          ]
+        }
+      },
+      "options": {
+        "finish": [
+          "white",
+          "gray",
+          "oak"
+        ]
+      },
+      "price": {
+        "baseCents": 1500,
+        "baseWidth": 3,
+        "perInchCents": 400,
+        "optionCents": {
+          "finish:oak": 300
+        }
+      }
+    },
+    {
+      "sku": "F-WALL",
+      "name": "Wall Filler",
+      "type": "filler",
+      "status": "active",
+      "mount": "wall",
+      "dims": {
+        "width": {
+          "min": 0.75,
+          "max": 6,
+          "step": 0.0625
+        },
+        "height": {
+          "values": [
+            30,
+            36,
+            42
+          ]
+        },
+        "depth": {
+          "values": [
+            12
+          ]
+        }
+      },
+      "options": {
+        "finish": [
+          "white",
+          "oak"
+        ]
+      },
+      "price": {
+        "baseCents": 1200,
+        "baseWidth": 3,
+        "perInchCents": 300,
+        "optionCents": {
+          "finish:oak": 300
+        }
+      }
+    }
   ]
 }

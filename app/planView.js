@@ -3,6 +3,7 @@
 import { wallFootprint, wallLength } from '../src/core/geometry.js';
 import { formatLength } from '../src/core/units.js';
 import { inchesToFeet } from '../src/core/scale.js';
+import { cornerEndOf } from '../src/cabinets/crossrun.js';
 
 // What each plan tab shows. Tab names are this project's own.
 export const PLAN_VIEWS = {
@@ -19,11 +20,31 @@ const centroid = (poly) => ({ x: poly.reduce((s, p) => s + p.x, 0) / poly.length
 
 // include: extra points (feet) the canvas must cover, e.g. while drawing walls. fit: { width, height } in px picks the scale so the plan fills that area; zoom multiplies it. show: what to draw (see PLAN_VIEWS); grid: 1 ft lines, 5 ft major.
 // Plan outline (feet) of cabinet `it` of `run` if its left edge were at u inches; used for drawing and for the drag ghost.
+// Diagonal corner cabinets have a cut front corner (five points); everything else is a rectangle (four points).
 export function cabinetPolygon(run, it, u = it.u) {
   const { origin, dir } = run.link, n = { x: -dir.y, y: dir.x };
-  const a = { x: origin.x + dir.x * inchesToFeet(u), y: origin.y + dir.y * inchesToFeet(u) };
-  const wd = inchesToFeet(it.width), dp = inchesToFeet(it.depth);
-  return [a, { x: a.x + dir.x * wd, y: a.y + dir.y * wd }, { x: a.x + dir.x * wd + n.x * dp, y: a.y + dir.y * wd + n.y * dp }, { x: a.x + n.x * dp, y: a.y + n.y * dp }];
+  const at = (lu, lv) => ({ x: origin.x + dir.x * inchesToFeet(u + lu) + n.x * inchesToFeet(lv), y: origin.y + dir.y * inchesToFeet(u + lu) + n.y * inchesToFeet(lv) });
+  const W = it.width, D = it.depth;
+  if (it.corner?.kind === 'diagonal') {
+    const arm = Math.min(it.corner.arm ?? 24, W, D);
+    const local = cornerEndOf(run, { ...it, u }) === 'end' ? [[W, 0], [0, 0], [0, arm], [W - arm, D], [W, D]] : [[0, 0], [W, 0], [W, arm], [arm, D], [0, D]];
+    return local.map(([lu, lv]) => at(lu, lv));
+  }
+  return [at(0, 0), at(W, 0), at(W, D), at(0, D)];
+}
+
+// Extra marks inside a corner cabinet: a circle for a lazy susan, a dashed line where the blind part ends. Returned in feet.
+export function cornerMarks(run, it, u = it.u) {
+  if (!it.corner) return [];
+  const { origin, dir } = run.link, n = { x: -dir.y, y: dir.x };
+  const at = (lu, lv) => ({ x: origin.x + dir.x * inchesToFeet(u + lu) + n.x * inchesToFeet(lv), y: origin.y + dir.y * inchesToFeet(u + lu) + n.y * inchesToFeet(lv) });
+  const W = it.width, D = it.depth, end = cornerEndOf(run, { ...it, u }) === 'end' ? 'end' : 'start';
+  if (it.corner.kind === 'lazySusan') return [{ type: 'circle', c: at(end === 'start' ? W * 0.45 : W * 0.55, D * 0.5), r: inchesToFeet(Math.min(W, D) * 0.32) }];
+  if (it.corner.kind === 'blind') {
+    const b = Math.min(it.corner.blind ?? 24, W), x = end === 'start' ? b : W - b;
+    return [{ type: 'line', a: at(x, 0), b: at(x, D) }];
+  }
+  return [];
 }
 
 export function planView(view, { scale = 40, margin = 70, selection = null, units = 'imperial', minWidth = 480, minHeight = 320, fit = null, show = SHOW_ALL, grid = false, zoom = 1, include = [], hint = true } = {}) {
@@ -71,8 +92,12 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
       const poly = cabinetPolygon(run, it);
       const cls = ['cabinet', it.bottom > 0 ? 'wallhung' : it.type, selection?.type === 'item' && selection.itemId === it.id ? 'selected' : ''].filter(Boolean).join(' ');
       o.push(`<polygon class="${esc(cls)}" data-run="${esc(run.id)}" data-item="${esc(it.id)}" points="${S(poly)}"/>`);
+      for (const m of cornerMarks(run, it)) {
+        if (m.type === 'circle') { const c = toScreen(m.c); o.push(`<circle class="susan" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${(m.r * scale).toFixed(1)}"/>`); }
+        else { const p1 = toScreen(m.a), p2 = toScreen(m.b); o.push(`<line class="blind" x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}"/>`); }
+      }
       const c = toScreen(centroid(poly));
-      o.push(`<text class="label" data-label-for="${esc(it.id)}" x="${c.x.toFixed(1)}" y="${(c.y + 3).toFixed(1)}" text-anchor="middle">${esc(it.sku)}</text>`);
+      o.push(`<text class="label" data-label-for="${esc(it.id)}" x="${c.x.toFixed(1)}" y="${(c.y + 3).toFixed(1)}" text-anchor="middle">${esc(it.code ?? it.sku)}</text>`);
     }
   }
   if (show.dims) for (const w of walls) {

@@ -41,6 +41,8 @@ export function roomWallSegments(room, walls, openings = []) {
       mapped.push({ id: o.id, u: feetToInches(u), width: feetToInches(o.width), bottom: feetToInches(o.sill), top: feetToInches(o.sill + o.height) });
     }
     const prev = poly[(i - 1 + n) % n], next = poly[(i + 2) % n];
+    // room polygons run counter-clockwise: a left turn is a corner of the room seen from inside (inside), a right turn juts into it (outside)
+    const kindAt = (p, q, r) => { const c1 = { x: q.x - p.x, y: q.y - p.y }, c2 = { x: r.x - q.x, y: r.y - q.y }; const cross = c1.x * c2.y - c1.y * c2.x; return Math.abs(cross) < 1e-6 * Math.hypot(c1.x, c1.y) * Math.hypot(c2.x, c2.y) && c1.x * c2.x + c1.y * c2.y > 0 ? undefined : cross > 0 ? 'inside' : 'outside'; };
     const cornerAt = (p, q, r) => {
       const c1 = { x: q.x - p.x, y: q.y - p.y }, c2 = { x: r.x - q.x, y: r.y - q.y };
       const cross = c1.x * c2.y - c1.y * c2.x;
@@ -50,7 +52,7 @@ export function roomWallSegments(room, walls, openings = []) {
     segs.push({
       wallId: wall.id, edgeIndex: i, lengthIn: feetToInches(len), origin: { x: p0.x, y: p0.y }, dir,
       openings: mapped.sort((x, y) => x.u - y.u),
-      startsAtCorner: cornerAt(prev, a, b), endsAtCorner: cornerAt(a, b, next),
+      startsAtCorner: cornerAt(prev, a, b), endsAtCorner: cornerAt(a, b, next), startKind: kindAt(prev, a, b), endKind: kindAt(a, b, next),
     });
   }
   return segs;
@@ -64,7 +66,7 @@ export function createRunsForRoom(room, walls, openings = [], { idPrefix = 'run'
     return {
       ...run,
       link: { edgeIndex: s.edgeIndex, origin: s.origin, dir: s.dir,
-        startWall: s.startsAtCorner ? 0 : undefined, endWall: s.endsAtCorner ? s.lengthIn : undefined },
+        startWall: s.startsAtCorner ? 0 : undefined, endWall: s.endsAtCorner ? s.lengthIn : undefined, startKind: s.startKind, endKind: s.endKind },
       openings: s.openings,
     };
   });

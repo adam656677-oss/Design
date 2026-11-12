@@ -11,8 +11,8 @@ export function cabinetSchedule(runs) {
   for (const run of runs) for (const it of run.items) {
     const w = it.width, h = it.top - it.bottom, d = it.depth;
     const kind = it.bottom > 0 ? 'wall' : it.type;
-    const key = JSON.stringify([kind, it.sku, w, h, d, it.snapshot?.options ?? null]);
-    const row = map.get(key) ?? { kind, sku: it.sku ?? '', name: it.snapshot?.name ?? '', width: w, height: h, depth: d,
+    const key = JSON.stringify([kind, it.sku, it.code ?? null, w, h, d, it.snapshot?.options ?? null]);
+    const row = map.get(key) ?? { kind, sku: it.code ?? it.sku ?? '', name: it.snapshot?.name ?? '', width: w, height: h, depth: d,
       size: `${fmtIn(w)} x ${fmtIn(h)} x ${fmtIn(d)}`, qty: 0, unitCents: it.priceCents ?? 0, totalCents: 0, locations: [] };
     row.qty += 1; row.totalCents += it.priceCents ?? 0; row.locations.push(`${run.id}:${it.id}`);
     map.set(key, row);

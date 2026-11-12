@@ -5,7 +5,7 @@ const text = readFileSync(new URL("../data/sample-catalog.json", import.meta.url
 const load = () => JSON.parse(text);
 const sel = (o = {}) => ({ width: 24, height: 34.5, depth: 24, options: { doorStyle: "shaker", finish: "white", hardware: "none" }, ...o });
 
-test("sample catalog is valid and imports", () => { assert.deepEqual(validateCatalog(load()), []); assert.equal(importCatalog(text).products.length, 3); });
+test("sample catalog is valid and imports", () => { assert.deepEqual(validateCatalog(load()), []); assert.equal(importCatalog(text).products.length, 10); });
 test("validation catches structural problems", () => {
   const c = load(); c.products[1].sku = "B-STD"; c.products[0].price.baseCents = -5; c.products[0].options.finish.push("purple");
   c.products[0].dims.width = { min: 9, max: 3, step: 3 }; c.products[0].price.optionCents["finish:red"] = 100; c.effective = "Jan 1";
@@ -44,7 +44,7 @@ test("snapshot stores catalog revision and price", () => {
   assert.equal(s.revision, "2026.1"); assert.equal(s.pricedOn, "2026-01-01"); assert.equal(s.priceCents, 31500); });
 test("diff and snapshot check against a new revision", () => {
   const old = load(), nu = load(); nu.revision = "2026.2";
-  nu.products[0].price.baseCents = 31000; nu.products[2].status = "active"; nu.products.pop();
+  nu.products[0].price.baseCents = 31000; nu.products[2].status = "active"; nu.products = nu.products.filter((x) => x.sku !== "T-OLD");
   nu.products.push({ ...old.products[1], sku: "W-NEW" }); nu.products[1].options.finish = ["white"]; delete nu.products[1].price.optionCents;
   const d = diffCatalogs(old, nu);
   assert.deepEqual(d.added, ["W-NEW"]); assert.deepEqual(d.removed, ["T-OLD"]); assert.deepEqual(d.priceChanged, ["B-STD", "W-GLS"]);

@@ -16,6 +16,7 @@ export const ICONS = {
   ruler: I('<path d="M3 15 15 3l6 6L9 21z"/><path d="m7 11 2 2M10 8l2 2M13 5l2 2"/>'),
   add: I('<path d="M4 8h16v12H4z"/><path d="M12 2v6M9 5h6"/>'),
   pack: I('<path d="M3 5v14"/><path d="M7 8h6v8H7zM15 8h4v8h-4z"/>'),
+  filler: I('<path d="M4 8h6v8H4zM14 8h6v8h-6z"/><path d="M11 8h2v8h-2z"/>'),
   gap: I('<path d="M4 8h5v8H4zM15 8h5v8h-5z"/><path d="M10 12h4M10 10l-1 2 1 2M14 10l1 2-1 2"/>'),
   csv: I('<path d="M5 3h10l4 4v14H5z"/><path d="M8 12h8M8 16h8M8 8h4"/>'),
   quote: I('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
@@ -55,7 +56,7 @@ export const TABS = [
   ] },
   { id: 'items', label: 'Items', groups: [
     { label: 'Place', items: [{ id: 'addItem', label: 'Add to run', icon: 'add', when: 'canAdd' }] },
-    { label: 'Arrange', items: [{ id: 'pack', label: 'Pack left', icon: 'pack', when: 'runSelected' }, { id: 'gaps', label: 'Show gaps', icon: 'gap', when: 'runSelected' }] },
+    { label: 'Arrange', items: [{ id: 'pack', label: 'Pack left', icon: 'pack', when: 'runSelected' }, { id: 'gaps', label: 'Show gaps', icon: 'gap', when: 'runSelected' }, { id: 'addFillers', label: 'Add fillers', icon: 'filler', when: 'runSelected' }] },
   ] },
   { id: 'present', label: 'Presentation', groups: [
     { label: 'Documents', items: [{ id: 'quote', label: 'Quote', icon: 'quote', when: 'hasItems' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'print', label: 'Print', icon: 'print' }] },

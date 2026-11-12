@@ -232,6 +232,71 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await r2.waitForFunction(() => Object.values(window.__app.view.project.walls)[2].start.y === 8);
   ok(await axis() && await r2.evaluate(() => window.__app.view.rooms[0].area) < 14 * 10 - 20, 'Move wall slides the wall toward the room and the room shrinks');
 
+  // ======== corner cabinets and fillers ========
+  const r3 = await ctx3.newPage(); r3.on('console', (m) => { if (m.type() === 'error') errors.push('r3: ' + m.text()); }); r3.on('pageerror', (e) => errors.push('r3 pageerror: ' + e.message));
+  await r3.goto(URL); await r3.evaluate(() => localStorage.clear()); await r3.reload(); await r3.waitForFunction(() => window.__app);
+  await r3.evaluate(() => window.__app.newRoom(14, 10));
+  await r3.click('.prod[data-sku=LS-CORNER]'); await r3.click('#props button.primary');
+  const corner = await r3.evaluate(() => { const r = window.__app.view.runs[0], i = r.items[0]; return { n: r.items.length, u: i?.u, kind: i?.corner?.kind, w: i?.width, d: i?.depth }; });
+  ok(corner.n === 1 && corner.u === 0 && corner.kind === 'lazySusan', 'Add to wall puts a lazy susan into the corner: ' + JSON.stringify(corner));
+  ok(await r3.evaluate(() => document.querySelectorAll('#body-a svg .susan').length) === 1, 'the plan draws the lazy susan circle');
+  // drop a base cabinet onto the corner cabinet: refused with the reason
+  const dropAt = async (sku, x, y) => {
+    const c = await r3.evaluate(([x, y]) => { const body = document.getElementById('body-a'), svg = body.querySelector('svg').getBoundingClientRect(), t = body._plan.toScreen({ x, y }); return { x: svg.x + t.x, y: svg.y + t.y }; }, [x, y]);
+    const dt = await r3.evaluateHandle((k) => { const d = new DataTransfer(); d.setData('text/plain', k); return d; }, sku);
+    await r3.dispatchEvent('#body-a', 'dragover', { dataTransfer: dt, clientX: c.x, clientY: c.y });
+    await r3.dispatchEvent('#body-a', 'drop', { dataTransfer: dt, clientX: c.x, clientY: c.y });
+  };
+  await dropAt('B-STD', 1.4, 1.0);
+  await r3.waitForSelector('#toast.error');
+  ok((await r3.textContent('#toast')).includes('LS-CORNER'), 'dropping onto the corner cabinet is refused and names it: ' + (await r3.textContent('#toast')));
+  // a drop on the neighbouring wall next to the corner stops at the corner cabinet's edge (snaps), never overlapping
+  await dropAt('B-STD', 0.9, 4.2);
+  const near3 = await r3.evaluate(() => { const v = window.__app.view; return { items: v.schedule.totalQty, conflicts: v.conflicts.length }; });
+  ok(near3.items === 2 && near3.conflicts === 0, 'a drop beside the corner cabinet is accepted without overlap: ' + JSON.stringify(near3));
+  // the other corner takes a blind corner via the dialog-free Add to wall on a selected wall
+  await r3.click('#body-a svg .wall >> nth=2'); await r3.click('.prod[data-sku=BB-BLIND]'); await r3.click('#props button.primary');
+  ok(await r3.evaluate(() => window.__app.view.runs[2].items.some((i) => i.corner?.kind === 'blind')), 'Add to wall with a wall selected puts the blind corner on that wall');
+  ok(await r3.evaluate(() => document.querySelectorAll('#body-a svg .blind').length) === 1, 'the plan marks where the blind part ends');
+  // fillers
+  await r3.evaluate(() => { const a = window.__app, r = a.view.runs[1], c = (w) => ({ width: w, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } });
+    a.place(r.id, 'B-STD', c(24), 40); a.place(r.id, 'B-STD', c(24), 66.5); });
+  await r3.click('#body-a svg .wall >> nth=1'); await r3.click('[data-tab=items]'); await r3.click('[data-cmd=addFillers]');
+  await r3.waitForFunction(() => window.__app.view.runs[1].items.some((i) => i.sku === 'F-BASE'));
+  ok(await r3.evaluate(() => window.__app.history.labels.at(-1)) === 'Add fillers', 'Add fillers puts a filler in the gap as one history step');
+  ok(await r3.evaluate(() => window.__app.view.warnings.length) === 0, 'no checks are raised by the corner layout');
+  await r3.screenshot({ path: OUT + '/corners.png' });
+
+  // ======== the Spec Book catalog slice ========
+  const k = await ctx3.newPage(); k.on('console', (m) => { if (m.type() === 'error') errors.push('k: ' + m.text()); }); k.on('pageerror', (e) => errors.push('k pageerror: ' + e.message));
+  await k.goto(URL + '?catalog=kraftmaid'); await k.waitForFunction(() => window.__app);
+  ok((await k.textContent('#catalog-list')).includes('Base Blind Corner') && (await k.textContent('#catalog-list')).includes('Wall Blind Corner 24"'), 'the Spec Book catalog lists the corner cabinets');
+  ok(!(await k.textContent('#catalog-list')).includes('from $'), 'an unpriced catalog shows no prices');
+  await k.evaluate(() => window.__app.newRoom(14, 10));
+  await k.click('.prod[data-sku=BBC]');
+  ok((await k.textContent('#props')).includes('blind side is set by the corner') && !(await k.locator('#props select').allTextContents()).join('|').includes('Right'), 'a blind corner has no hand choice, it comes from the corner');
+  await k.click('#props button.primary');
+  const blind = await k.evaluate(() => { const i = window.__app.view.runs[0].items[0]; return { code: i?.code, u: i?.u, hand: i?.snapshot.options.hand }; });
+  ok(blind.code === 'BBC39 R' && blind.u === 0 && blind.hand === 'R', 'Add to wall puts BBC39 in the start corner with its blind side facing it: ' + JSON.stringify(blind));
+  ok((await k.textContent('#body-a')).includes('BBC39 R'), 'the plan labels it with the order code');
+  await k.click('#body-a svg .wall >> nth=2'); await k.click('.prod[data-sku=WBC30]');
+  await k.selectOption('#props .kv select >> nth=1', '23.5').catch(() => {});
+  await k.click('#props button.primary');
+  const wall = await k.evaluate(() => { const r = window.__app.view.runs[2], i = r.items[0]; return { code: i?.code, bottom: i?.bottom, h: i && i.top - i.bottom }; });
+  ok(wall.bottom === 54 && /^WBC30\d+ [LR]$/.test(wall.code), 'a wall blind corner goes on the selected wall with its code: ' + JSON.stringify(wall));
+  await k.click('#body-a svg .wall >> nth=0'); await k.click('.prod[data-sku=EZR36]'); await k.click('#props button.primary');
+  ok(await k.evaluate(() => window.__app.view.runs[0].items.some((i) => i.code === 'EZR36 L')), 'an easy reach corner takes the free corner on that wall: ' + await k.evaluate(() => window.__app.view.runs[0].items.map((i) => i.code).join(',')));
+  ok(await k.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'the real corner cabinets raise no checks');
+  await k.click('[data-tab=present]'); await k.click('[data-cmd=quote]');
+  ok((await k.textContent('#dlg-body')).includes('has no prices'), 'the quote says the catalog has no prices'); await k.click('#dlg-ok');
+  ok((await k.textContent('#st-total')) === '', 'no total is shown for an unpriced catalog');
+  // switching catalogs: the choice is remembered and the other catalog has its own project
+  await k.evaluate(() => localStorage.removeItem('designapp.autosave.v1.sample'));
+  await k.selectOption('#catalog-select', 'sample'); await k.waitForFunction(() => document.getElementById('catalog-list').textContent.includes('Base Cabinet'));
+  ok(await k.evaluate(() => Object.keys(window.__app.view.project.walls).length) === 0, 'switching to the sample catalog starts that catalog\'s own project');
+  await k.reload(); await k.waitForFunction(() => window.__app);
+  ok((await k.textContent('#catalog-list')).includes('Base Cabinet'), 'the catalog choice is remembered');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });
