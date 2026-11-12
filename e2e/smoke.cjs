@@ -461,6 +461,10 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(mixed.length === 2 && mixed[0][1] !== mixed[1][1] && mixed[1][1] === 'shop-built', 'one wall holds a KraftMaid and a shop-built cabinet: ' + JSON.stringify(mixed));
   ok(await mx.evaluate(() => window.__app.view.cutList.totals.cabinets) === 1, 'the cut list covers only the shop-built one');
   ok(await mx.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'the mixed layout raises no checks');
+  await mx.evaluate(() => { const r = window.__app.view.runs[0]; window.__ui.selection = { type: 'item', runId: r.id, itemId: r.items[0].id }; window.__app.setSurfaces({ on: false }); });
+  await mx.click('#itemlist tr >> nth=1');
+  ok(await mx.evaluate(() => document.querySelectorAll('#body-a svg .swing').length) >= 1, 'selecting a single-door cabinet draws its door swing in the plan');
+  await mx.evaluate(() => { window.__ui.selection = null; });
   await mx.fill('#catalog-search', 'oven'); ok(await mx.locator('#catalog-list .prod[data-sku=OC3D]').count() === 1 && await mx.locator('#catalog-list .prod[data-sku=OC3S]').count() === 1, 'searching "oven" finds the oven cabinets');
   await mx.click('.prod[data-sku=OC3D]'); await mx.click('#props button:has-text("Add to wall")');
   await mx.fill('#catalog-search', 'vanity sink'); await mx.click('.prod[data-sku=VSB-21-34]'); await mx.click('#props button:has-text("Add to wall")');
