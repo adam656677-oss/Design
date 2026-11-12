@@ -117,6 +117,15 @@ export function validateCatalog(cat) {
       if (!Array.isArray(vals) || !vals.length) p.push(`${tag}: option "${group}" needs at least one value`);
       else for (const v of vals) if (!(v in cat.options[group])) p.push(`${tag}: option "${group}" references unknown value "${v}"`);
     }
+    // defaults: the size a new cabinet starts at, for products whose sizes are ranges; design: the designer's starting choices (shop-built cabinets)
+    if (prod.defaults !== undefined) {
+      if (!isObj(prod.defaults)) p.push(`${tag}: defaults must be an object`);
+      else for (const [d, v] of Object.entries(prod.defaults)) {
+        if (!["width", "height", "depth"].includes(d)) p.push(`${tag}: defaults has unknown size "${d}"`);
+        else if (isObj(prod.dims?.[d]) && !dimensionAllowed(prod.dims[d], v)) p.push(`${tag}: default ${d} ${v} is not an offered size`);
+      }
+    }
+    if (prod.design !== undefined && !isObj(prod.design)) p.push(`${tag}: design must be an object`);
     const pr = prod.price;
     if (!isObj(pr)) p.push(`${tag}: price is required`);
     else {

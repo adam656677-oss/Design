@@ -9,7 +9,7 @@ import { createRunsForRoom } from '../src/cabinets/link.js';
 import { findProduct, configureProduct } from '../src/catalog/catalog.js';
 import { crossRunObstacles, blockedBy, freeStart, freeEnd, gapItems, cornerEndOf } from '../src/cabinets/crossrun.js';
 import { firstFit } from './dragMove.js';
-import { productBottom, createRun, placeCabinet, removeCabinet, moveCabinet, resizeCabinet, packLeft, analyzeGaps, quote } from '../src/cabinets/run.js';
+import { productBottom, createRun, placeCabinet, removeCabinet, moveCabinet, resizeCabinet, reshapeCabinet, packLeft, analyzeGaps, quote } from '../src/cabinets/run.js';
 import { planConflicts, describeConflict } from '../src/cabinets/planConflicts.js';
 import { cabinetSchedule, openingSchedule } from '../src/cabinets/schedule.js';
 import { exportProjectGlb } from '../src/export/projectExport.js';
@@ -324,11 +324,14 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         const run = runOf(d, runId), item = run.items.find((i) => i.id === itemId);
         if (!item) throw new Error(`No cabinet ${itemId}`);
         if (!isShopItem(item)) throw new Error('Only shop-built cabinets can be designed');
-        const next = design ? { ...item, design: normalizeDesign(design, { type: item.type }) } : (({ design: _drop, ...rest }) => rest)(item);
+        const start = findProduct(catalog, item.sku)?.design;              // going back means the product's own starting design, if it has one
+        const next = design ? { ...item, design: normalizeDesign(design, { type: item.type }) } : start ? { ...item, design: structuredClone(start) } : (({ design: _drop, ...rest }) => rest)(item);
         buildManufacturing(shopInput(next, d.shop));
         store(d, { ...run, items: run.items.map((i) => (i.id === itemId ? next : i)) });
       });
     },
+    // Change a cabinet's width, height and/or depth in one step (sizes the catalog offers).
+    reshape(runId, itemId, dims) { commit('Resize cabinet', (d) => { const run = runOf(d, runId); store(d, reshapeCabinet(run, catalog, itemId, dims, run.openings)); }); },
     resize(runId, itemId, width) { commit('Resize cabinet', (d) => { const run = runOf(d, runId); store(d, resizeCabinet(run, catalog, itemId, width, run.openings)); }); },
     pack(runId) { commit('Pack left', (d) => store(d, packLeft(runOf(d, runId)))); },
 

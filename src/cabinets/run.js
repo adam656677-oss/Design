@@ -33,7 +33,7 @@ export function placeCabinet(run, catalog, sku, selection, { u, mountHeight = DE
   const start = u ?? run.items.filter((i) => i.bottom === 0 === (bottom === 0)).reduce((m, i) => Math.max(m, i.u + i.width), 0);
   const item = { id: `${run.id}-${run.nextId}`, sku, type: prod.type, u: start, width: selection.width, bottom, top: bottom + selection.height,
     depth: selection.depth, snapshot: r.snapshot, priceCents: r.priceCents, warnings: r.warnings,
-    ...(prod.corner ? { corner: { ...prod.corner } } : {}), ...(prod.sink ? { sink: resolveSink(prod, selection.width) } : {}), ...(r.snapshot.code ? { code: r.snapshot.code } : {}) };
+    ...(prod.corner ? { corner: { ...prod.corner } } : {}), ...(prod.sink ? { sink: resolveSink(prod, selection.width) } : {}), ...(prod.design ? { design: structuredClone(prod.design) } : {}), ...(r.snapshot.code ? { code: r.snapshot.code } : {}) };
   checkFit(run, item, openings);
   return { ...run, nextId: run.nextId + 1, items: [...run.items, item].sort((a, b) => a.u - b.u || a.bottom - b.bottom) };
 }
@@ -49,15 +49,18 @@ export function moveCabinet(run, id, newU, openings = []) {
   return { ...run, items: run.items.map((i) => (i.id === id ? cand : i)).sort((a, b) => a.u - b.u || a.bottom - b.bottom) };
 }
 
-export function resizeCabinet(run, catalog, id, newWidth, openings = []) {
+// Change a cabinet's width, height and/or depth (those not given stay). A wall cabinet keeps its bottom and moves its top.
+export function reshapeCabinet(run, catalog, id, dims, openings = []) {
   const it = run.items.find((i) => i.id === id); if (!it) throw new Error(`No cabinet ${id}`);
-  const s = it.snapshot;
-  const r = configureProduct(catalog, it.sku, { width: newWidth, height: s.height, depth: s.depth, options: s.options });
+  const s = it.snapshot, width = dims.width ?? it.width, height = dims.height ?? s.height, depth = dims.depth ?? s.depth;
+  const r = configureProduct(catalog, it.sku, { width, height, depth, options: s.options });
   if (!r.valid) throw new Error(r.problems.join("; "));
-  const cand = { ...it, ...(findProduct(catalog, it.sku)?.sink ? { sink: resolveSink(findProduct(catalog, it.sku), newWidth) } : {}), width: newWidth, snapshot: r.snapshot, priceCents: r.priceCents, warnings: r.warnings, ...(r.snapshot.code ? { code: r.snapshot.code } : {}) };
+  const prod = findProduct(catalog, it.sku);
+  const cand = { ...it, ...(prod?.sink ? { sink: resolveSink(prod, width) } : {}), width, top: it.bottom + height, depth, snapshot: r.snapshot, priceCents: r.priceCents, warnings: r.warnings, ...(r.snapshot.code ? { code: r.snapshot.code } : {}) };
   checkFit(run, cand, openings, id);
   return { ...run, items: run.items.map((i) => (i.id === id ? cand : i)) };
 }
+export const resizeCabinet = (run, catalog, id, newWidth, openings = []) => reshapeCabinet(run, catalog, id, { width: newWidth }, openings);
 
 export function packLeft(run) {
   const next = [];

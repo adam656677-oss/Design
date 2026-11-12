@@ -104,3 +104,73 @@ test('design values are rounded to sixteenths and limits are checked', () => {
   assert.throws(() => normalizeDesign({ ...full(), construction: 'x' }), /Construction/);
   assert.throws(() => normalizeDesign(full({ doorStyle: 'x' })), /Door style/);
 });
+
+// ---- odd sizes and the sink base
+import { dimValues } from '../app/catalogUi.js';
+import { validateCatalog } from '../src/catalog/catalog.js';
+import { reshapeCabinet } from '../src/cabinets/run.js';
+
+test('the shop catalog offers half-inch heights and depths and starts at the usual size', () => {
+  assert.ok(dimValues(shop.products.find((p) => p.sku === 'SB-BASE').dims.height).includes(33));
+  for (const [sku, h, d] of [['SB-BASE', 34.5, 24], ['SB-SINK', 34.5, 24], ['SB-WALL', 30, 12], ['SB-TALL', 84, 24]]) {
+    const cfg = defaultConfig(shop, sku); assert.deepEqual([cfg.height, cfg.depth], [h, d], sku);
+  }
+  assert.equal(defaultConfig(shop, 'SB-SINK').width, 36);
+});
+
+test('catalog defaults and design are checked', () => {
+  const bad = JSON.parse(JSON.stringify(shop));
+  bad.products[0].defaults = { height: 50 }; bad.products[1].defaults = { colour: 1 }; bad.products[2].design = 'x';
+  const problems = validateCatalog(bad);
+  assert.ok(problems.some((p) => /default height 50 is not an offered size/.test(p)));
+  assert.ok(problems.some((p) => /unknown size "colour"/.test(p)));
+  assert.ok(problems.some((p) => /design must be an object/.test(p)));
+  assert.deepEqual(validateCatalog(shop), []);
+});
+
+test('a placed cabinet can change height and depth; a wall cabinet keeps its bottom', () => {
+  const app = room(); const b = put(app, 'SB-BASE', 24); const w = put(app, 'SB-WALL', 30, {}, 0); const run = app.view.runs[0].id;
+  app.reshape(run, b, { height: 36, depth: 21 });
+  const it = app.view.runs[0].items.find((i) => i.id === b);
+  assert.deepEqual([it.top - it.bottom, it.depth, it.width], [36, 21, 24]);
+  assert.equal(app.history.labels.at(-1), 'Resize cabinet');
+  assert.equal(part(app, 'Side').find((r) => r.length === 36).width, 20.25);           // carcass depth 21 less the 3/4 in front
+  app.reshape(run, w, { height: 36 });
+  const wall = app.view.runs[0].items.find((i) => i.id === w);
+  assert.deepEqual([wall.bottom, wall.top], [54, 90]);
+  assert.throws(() => app.reshape(run, b, { height: 50 }), /not offered|height/i);
+  assert.equal(app.view.runs[0].items.find((i) => i.id === b).top, 36);
+});
+
+test('reshaping keeps the design, and the cut list follows the new size', () => {
+  const app = room(); const b = put(app, 'SB-BASE', 24); const run = app.view.runs[0].id;
+  app.setDesign(run, b, full({ drawers: [6, 6], doors: 0 }));
+  const before = part(app, 'Drawer front 1')[0].length;
+  app.reshape(run, b, { width: 30 });
+  assert.equal(app.view.runs[0].items[0].design.drawers.length, 2);
+  assert.ok(part(app, 'Drawer front 1')[0].length > before);
+});
+
+test('a shop sink base starts with a false front, has a sink cutout, and "start again" keeps the false front', () => {
+  const app = room(); const s = put(app, 'SB-SINK', 36); const run = app.view.runs[0].id;
+  const it = app.view.runs[0].items[0];
+  assert.deepEqual(it.design, { falseFronts: [5] }); assert.deepEqual(it.sink, { bowls: 1 });
+  assert.equal(it.code, 'CSB36');
+  assert.deepEqual(part(app, 'False front 1').map((r) => r.qty), [1]);
+  assert.equal(part(app, 'Door')[0].qty, 2);
+  app.setSurfaces({ on: true });
+  assert.equal(app.view.surfaces.tops[0].cutouts.length, 1);
+  app.setDesign(run, s, full({ falseFronts: [], doors: 2, shelves: 1 }));
+  assert.equal(part(app, 'False front 1').length, 0);
+  app.setDesign(run, s, null);
+  assert.deepEqual(app.view.runs[0].items[0].design, { falseFronts: [5] });
+  assert.equal(part(app, 'False front 1').length, 1);
+});
+
+test('reshapeCabinet on a catalog of fixed sizes still refuses sizes it does not offer', () => {
+  const sample = importCatalog(readFileSync(new URL('../data/sample-catalog.json', import.meta.url), 'utf8'));
+  const a = createApp({ catalog: sample }); a.newRoom(14, 10);
+  a.place(a.view.runs[0].id, 'B-STD', { width: 24, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } });
+  assert.throws(() => a.reshape(a.view.runs[0].id, a.view.runs[0].items[0].id, { height: 36 }), /height/i);
+  void reshapeCabinet;
+});

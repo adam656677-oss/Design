@@ -445,9 +445,12 @@ function renderProps() {
     const f = itemOf(s), it = f?.item, prod = it && findProduct(catalog, it.sku);
     if (it) {
       const widthSel = h('select', { onchange: (e) => run2(() => app.resize(s.runId, s.itemId, Number(e.target.value))) }, ...dimValues(prod.dims.width).map((w) => h('option', { value: w, selected: w === it.width }, fmtIn(w))));
+      // height and depth can be changed where the catalog offers more than one size (the shop-built cabinets)
+      const sizeSel = (key, now) => { const vals = dimValues(prod.dims[key]); return vals.length > 1 ? h('select', { 'aria-label': key === 'height' ? 'Height' : 'Depth', onchange: (e) => run2(() => app.reshape(s.runId, s.itemId, { [key]: Number(e.target.value) })) }, ...vals.map((x) => h('option', { value: x, selected: x === now }, fmtIn(x)))) : null; };
+      const heightSel = sizeSel('height', it.top - it.bottom), depthSel = sizeSel('depth', it.depth);
       const pos = h('input', { type: 'text', value: formatLength(inchesToFeet(it.u)), 'aria-label': 'Position from the left end of the wall', onchange: (e) => run2(() => app.move(s.runId, s.itemId, feetToInches(parseLength(e.target.value)))) });
       box.append(h('h3', {}, `${it.code ?? it.sku} · ${it.snapshot.name}`),
-        h('div', { class: 'kv' }, ...field('Size', h('span', {}, `${fmtIn(it.width)} x ${fmtIn(it.top - it.bottom)} x ${fmtIn(it.depth)}`)), ...field('Width', widthSel), ...field('From left', pos),
+        h('div', { class: 'kv' }, ...field('Size', h('span', {}, `${fmtIn(it.width)} x ${fmtIn(it.top - it.bottom)} x ${fmtIn(it.depth)}`)), ...field('Width', widthSel), ...(heightSel ? field('Height', heightSel) : []), ...(depthSel ? field('Depth', depthSel) : []), ...field('From left', pos),
           ...field('Mount', h('span', {}, it.bottom > 0 ? `wall, ${fmtIn(it.bottom)} above floor` : 'floor')),
           ...(it.corner ? field('Corner', h('span', {}, { blind: 'blind corner', lazySusan: 'lazy susan', diagonal: 'diagonal corner' }[it.corner.kind])) : []),
           ...(isShopItem(it) ? [] : Object.entries(it.snapshot.options).flatMap(([g, val]) => field(g, h('span', {}, optionName(g, val))))), ...field('Price', h('strong', {}, money(it.priceCents)))),
