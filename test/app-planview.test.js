@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createApp } from '../app/store.js';
-import { planView } from '../app/planView.js';
+import { planView, PLAN_VIEWS } from '../app/planView.js';
 import { importCatalog } from '../src/catalog/catalog.js';
 
 const catalog = importCatalog(readFileSync(new URL('../data/sample-catalog.json', import.meta.url), 'utf8'));
@@ -69,4 +69,46 @@ test('text from catalog names is escaped', () => {
   const v = app.view; v.runs[0].items[0].sku = '<b>&';
   const p = planView(v);
   assert.ok(!p.svg.includes('<b>'));
+});
+
+const furnished = () => {
+  const app = createApp({ catalog }); app.newRoom(12, 10);
+  const run = app.view.runs[0];
+  app.addOpening(run.wallId, 'door', 8, 3);
+  app.place(run.id, 'B-STD', sel(24), 0);
+  return app;
+};
+
+test('grid lines are drawn only when asked for, and major lines are marked', () => {
+  const app = furnished();
+  assert.equal(count(planView(app.view).svg, /class="grid/g), 0);
+  const g = planView(app.view, { grid: true, fit: { width: 900, height: 600 } }).svg;
+  assert.ok(count(g, /class="grid/g) > 20);
+  assert.ok(count(g, /class="grid major"/g) >= 2);
+});
+
+test('plan views filter what is drawn: All, No dimensions, Cabinets, Architecture', () => {
+  assert.deepEqual(Object.keys(PLAN_VIEWS), ['all', 'nodims', 'cabinets', 'architecture']);
+  const app = furnished();
+  const draw = (k) => planView(app.view, { show: PLAN_VIEWS[k].show }).svg;
+  const all = draw('all');
+  assert.equal(count(all, /class="dim"/g), 4); assert.equal(count(all, /class="cabinet/g), 1); assert.equal(count(all, /class="opening/g), 1);
+  const nodims = draw('nodims');
+  assert.equal(count(nodims, /class="dim"/g), 0); assert.equal(count(nodims, /class="cabinet/g), 1);
+  const cabs = draw('cabinets');
+  assert.equal(count(cabs, /class="cabinet/g), 1); assert.equal(count(cabs, /class="dim"/g), 0); assert.equal(count(cabs, /class="opening/g), 0);
+  const arch = draw('architecture');
+  assert.equal(count(arch, /class="cabinet/g), 0); assert.equal(count(arch, /class="opening/g), 1); assert.equal(count(arch, /class="dim"/g), 4);
+  assert.equal(count(arch, /class="wall[ "]/g), 4);
+});
+
+test('zoom multiplies the fitted scale and the transform stays invertible', () => {
+  const app = furnished();
+  const a = planView(app.view, { fit: { width: 1000, height: 600 } });
+  const b = planView(app.view, { fit: { width: 1000, height: 600 }, zoom: 2 });
+  const span = (p) => p.toScreen({ x: 12, y: 0 }).x - p.toScreen({ x: 0, y: 0 }).x;
+  assert.ok(Math.abs(span(b) - 2 * span(a)) < 1e-6);
+  assert.ok(b.width > a.width);
+  const w = b.toWorld(b.toScreen({ x: 5, y: 3 }).x, b.toScreen({ x: 5, y: 3 }).y);
+  assert.ok(Math.abs(w.x - 5) < 1e-9 && Math.abs(w.y - 3) < 1e-9);
 });

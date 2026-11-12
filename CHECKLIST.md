@@ -2,7 +2,7 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Test status (2026-11-11, Node 22): `npm test` runs every test file and shows 383 passing, 0 failing. That includes all the tests listed in earlier versions of this file as "never run". Earlier the script `node --test test/` failed outright on Node 22 (it treated the folder as a module); the script is now `node --test`, and CI runs Node 20 and 22. Node 20 was not available in the session where this was checked, so the 20 leg is unconfirmed until Actions runs. A browser check (e2e/smoke.cjs, 20 checks) passes against headless Chromium.
+Test status (2026-11-11, Node 22): `npm test` runs every test file and shows 389 passing, 0 failing. That includes all the tests listed in earlier versions of this file as "never run". Earlier the script `node --test test/` failed outright on Node 22 (it treated the folder as a module); the script is now `node --test`, and CI runs Node 20 and 22. Node 20 was not available in the session where this was checked, so the 20 leg is unconfirmed until Actions runs. A browser check (e2e/smoke.cjs, 36 checks) passes against headless Chromium.
 
 ## Phase 0 - Foundation
 - [ ] Confirm vendor targets; v1 = shop drawings/cut lists or design + quotes
@@ -32,9 +32,9 @@ Test status (2026-11-11, Node 22): `npm test` runs every test file and shows 383
 - [ ] Dimensioned plan PDF export
 
 ## Phase 2b - Application interface (app/, browser-based, added 2026-11-11)
-- [~] Interface layout (app/index.html, styles.css, ribbon.js, main.js): ribbon with six tabs (File, Home, Room, Items, Presentation, View), a standard and a simplified ribbon mode, quick-access toolbar, catalog panel, work area with one or two views (floor plan, wall elevation, 3D), properties panel, item list, checks list, status bar. Tab and group names are this project's own proposal. They were NOT taken from 20-20: the Quick Start guide and Cyncly support site could not be fetched in the build session (hosts not allowed), so nothing beyond the public facts in HANDOFF section 9 was used
-- [x] Application state (app/store.js): new room, linked wall resize, openings, place/move/resize/remove cabinets, pack, undo/redo, save/load with validation, GLB export; every edit is validated on a copy before it replaces the document (11 tests)
-- [x] Floor plan renderer (app/planView.js): walls, openings, cabinets (wall-hung dashed), room area, wall dimensions, selection, fit to pane, pointer-to-world transform (7 tests)
+- [~] Interface layout (app/index.html, styles.css, ribbon.js, main.js): ribbon with six tabs (File, Home, Room, Items, Presentation, View), standard and simplified ribbon modes, quick-access toolbar, left panel with Catalog and Browser (tree) tabs, work area with one or two views (floor plan, wall elevation, 3D), plan view tabs (All, No dimensions, Cabinets, Architecture), plan navigation (zoom, fit, grid), right-click context menu, properties panel, item list, checks list, history timeline, status bar. Tab and group names are this project's own. Ideas were taken from two owner-supplied references (a screenshot of an older 20-20 Design and the Autodesk Fusion 360 getting-started handout): see docs/UI-SPEC.md for what was taken and what was not. The Cyncly Quick Start guide and Fusion support site could not be read
+- [x] Application state (app/store.js): new room, linked wall resize, openings, place/move/resize/remove cabinets, pack, undo/redo, save/load with validation, GLB export; every edit is validated on a copy before it replaces the document; labelled history with jump-to-step (14 tests)
+- [x] Floor plan renderer (app/planView.js): walls, openings, cabinets (wall-hung dashed), room area, wall dimensions, selection, fit to pane, grid, view filters, zoom, centring, pointer-to-world transform (10 tests)
 - [x] Catalog panel: grouped list, search by code or name, configurator with live price and rule messages, drag onto the plan (app/catalogUi.js, 5 tests)
 - [~] Save/open to a .design.json file and browser autosave; no recent-files list, no crash-safe temp-file save (needs Electron)
 - [~] Elevation view of one wall (reuses elevation.js); cabinets are not clickable there and cannot be dragged
@@ -151,3 +151,4 @@ Not verified by any source found:
 - Door gap: decided to keep 1/16 in for frameless cabinets; face-frame pairs keep 1/8 in. Sources favor 1/8 in between doors, so check for rubbing doors on a built sample. See Default dimension review.
 - Hinge counts, the 36 in shelf span warning and the drawer slide length rule are less cautious than some sources; see Default dimension review.
 - 2026-11-11 (session): npm test script fixed for Node 22; dead `?.width - 1 ?? boxW` fallback in custom.js fixed; gltf.js made browser-safe; browser interface added in app/ with tests; CI matrix Node 20 and 22; README rewritten.
+- 2026-11-12 (session): layout pass from the owner's references: labelled history timeline, browser tree, context menu, plan view tabs, grid and zoom; docs/UI-SPEC.md added; two click bugs fixed (dimension labels and wall cabinets intercepting clicks).

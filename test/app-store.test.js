@@ -120,3 +120,38 @@ test('subscribers are told about every change', () => {
   app.newRoom(10, 10); app.undo(); app.redo();
   assert.equal(n, 3);
 });
+
+test('history lists labelled steps and goTo steps back and forward through them', () => {
+  const app = createApp({ catalog });
+  assert.deepEqual(app.history, { labels: [], position: 0 });
+  app.newRoom(12, 10);
+  const run = app.view.runs[0];
+  app.place(run.id, 'B-STD', base(24), 0);
+  app.place(run.id, 'B-STD', base(24), 24);
+  assert.deepEqual(app.history.labels, ['New room', 'Place B-STD', 'Place B-STD']);
+  assert.equal(app.history.position, 3);
+  app.goTo(1);
+  assert.equal(app.view.runs[0].items.length, 0);
+  assert.equal(app.history.position, 1);
+  assert.equal(app.canRedo, true);
+  app.goTo(3);
+  assert.equal(app.view.runs[0].items.length, 2);
+  assert.throws(() => app.goTo(9), /range/);
+});
+
+test('a new edit after stepping back drops the abandoned future', () => {
+  const app = createApp({ catalog });
+  app.newRoom(12, 10);
+  const run = app.view.runs[0];
+  app.place(run.id, 'B-STD', base(24), 0);
+  app.goTo(1);
+  app.addOpening(app.view.runs[0].wallId, 'window', 2, 3);
+  assert.deepEqual(app.history.labels, ['New room', 'Add window']);
+  assert.equal(app.canRedo, false);
+});
+
+test('a refused edit adds no history step', () => {
+  const app = room();
+  assert.throws(() => app.place(app.view.runs[0].id, 'B-STD', base(34), 0));
+  assert.deepEqual(app.history.labels, ['New room']);
+});

@@ -1,6 +1,6 @@
 // UI wiring: ribbon, catalog panel, work area panes, properties and lists. All design logic lives in store.js and src/.
 import { createApp } from './store.js';
-import { planView } from './planView.js';
+import { planView, PLAN_VIEWS } from './planView.js';
 import { renderRibbon } from './ribbon.js';
 import { askForm, showInfo, toast } from './dialogs.js';
 import { dimValues, defaultConfig, groupProducts, formatMoney } from './catalogUi.js';
@@ -28,7 +28,8 @@ function h(tag, attrs = {}, ...kids) {
 }
 
 const ui = { tab: 'home', simple: false, layout: 'split', panes: { a: 'plan', b: 'elevation' }, active: 'a', units: 'imperial',
-  catalogOpen: true, sideOpen: true, selection: null, product: null, config: null, search: '', elevationRun: null };
+  catalogOpen: true, sideOpen: true, selection: null, product: null, config: null, search: '', elevationRun: null,
+  ltab: 'catalog', planView: 'all', grid: true, zoom: 1 };
 let app, catalog;
 const viewports = {}; // pane key -> viewport
 let createViewport = null;
@@ -120,6 +121,8 @@ const commands = {
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
   camPersp: () => cam('persp'), camIso: () => cam('iso'), camTop: () => cam('top'), camFront: () => cam('front'),
+  zoomIn() { ui.zoom = Math.min(8, ui.zoom * 1.25); render(); }, zoomOut() { ui.zoom = Math.max(0.25, ui.zoom / 1.25); render(); },
+  zoomFit() { ui.zoom = 1; render(); }, toggleGrid() { ui.grid = !ui.grid; render(); },
   toggleCatalog() { ui.catalogOpen = !ui.catalogOpen; render(); }, toggleSide() { ui.sideOpen = !ui.sideOpen; render(); },
   units() { ui.units = ui.units === 'imperial' ? 'metric' : 'imperial'; toast(`Showing ${ui.units} lengths. The project is stored in feet.`); render(); },
 };
@@ -155,14 +158,23 @@ function renderCatalog() {
 
 function renderPane(key) {
   const kind = ui.panes[key], body = $(`body-${key}`), sel = $(`view-${key}`), extra = $(`extra-${key}`);
-  sel.value = kind; extra.replaceChildren();
+  const foot = $(`foot-${key}`);
+  sel.value = kind; extra.replaceChildren(); foot.replaceChildren();
   $(`pane-${key}`).style.outline = ui.layout === 'split' && ui.active === key ? '2px solid var(--accent)' : '';
   if (kind !== '3d' && viewports[key]) { viewports[key].dispose(); delete viewports[key]; body.replaceChildren(); }
   if (kind === 'plan') {
     const fit = { width: Math.max(300, body.clientWidth - 2), height: Math.max(200, body.clientHeight - 2) };
-    const p = planView(app.view, { selection: ui.selection, units: ui.units, fit });
+    const keep = { x: body.scrollLeft, y: body.scrollTop };
+    const p = planView(app.view, { selection: ui.selection, units: ui.units, fit, show: PLAN_VIEWS[ui.planView].show, grid: ui.grid, zoom: ui.zoom });
     body.innerHTML = p.svg;
+    body.scrollLeft = keep.x; body.scrollTop = keep.y;
     const svg = body.querySelector('svg');
+    extra.append(h('span', { class: 'navbar', role: 'group', 'aria-label': 'Plan navigation' },
+      h('button', { type: 'button', 'aria-label': 'Zoom out', title: 'Zoom out (Ctrl + mouse wheel)', onclick: () => run('zoomOut') }, '\u2212'),
+      h('button', { type: 'button', 'aria-label': 'Zoom in', title: 'Zoom in (Ctrl + mouse wheel)', onclick: () => run('zoomIn') }, '+'),
+      h('button', { type: 'button', 'aria-label': 'Fit plan to view', title: 'Fit to view', onclick: () => run('zoomFit') }, 'Fit'),
+      h('button', { type: 'button', 'aria-label': 'Grid', 'aria-pressed': String(ui.grid), title: 'Show or hide the grid', onclick: () => run('toggleGrid') }, 'Grid')));
+    foot.append(...Object.entries(PLAN_VIEWS).map(([id, v]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(ui.planView === id), onclick: () => { ui.planView = id; render(); } }, v.label)));
     body._toWorld = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return p.toWorld(q.x, q.y); };
   } else if (kind === 'elevation') {
     const runs = app.view.runs, cur = runForSelection() ?? runById(ui.elevationRun) ?? runs.find((r) => r.items.length) ?? runs[0];
@@ -240,6 +252,47 @@ function renderLists() {
   $('checks').replaceChildren(...(warns.length ? warns.map((w) => h('li', { class: 'warn' }, w)) : [h('li', { class: 'ok' }, 'No problems found.')]));
 }
 
+function renderBrowser() {
+  const v = app.view, cur = catalog.currency;
+  const sel = ui.selection, isSel = (t, id) => sel?.type === t && (t === 'item' ? sel.itemId === id : sel.id === id);
+  const node = (label, note, t, id, onclick) => h('button', { type: 'button', class: 'node', 'aria-current': String(isSel(t, id)), onclick }, label, note ? h('small', {}, note) : null);
+  const walls = Object.values(v.project.walls);
+  $('browser').replaceChildren(walls.length ? h('div', {},
+    h('details', { open: true }, h('summary', {}, `Rooms (${v.rooms.length})`),
+      ...v.rooms.map((r, i) => h('div', { class: 'node', style: 'cursor:default' }, `Room ${i + 1}`, h('small', {}, `${Math.round(r.area)} sq ft`)))),
+    h('details', { open: true }, h('summary', {}, `Walls (${walls.length})`),
+      ...walls.map((w, i) => {
+        const L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y), ops = Object.values(v.project.openings).filter((o) => o.wallId === w.id), run = v.runs.find((r) => r.wallId === w.id);
+        return h('details', { open: !!(ops.length || run?.items.length) }, h('summary', { onclick: () => select({ type: 'wall', id: w.id }) }, `Wall ${i + 1}`, h('small', { class: 'muted', style: 'margin-left:6px' }, formatLength(L, ui.units))),
+          ...ops.map((o) => node(o.kind === 'door' ? 'Door' : 'Window', formatLength(o.width, ui.units), 'opening', o.id, () => select({ type: 'opening', id: o.id }))),
+          ...(run?.items ?? []).map((it) => node(it.sku, `${fmtIn(it.width)} \u00b7 ${formatMoney(it.priceCents, cur)}`, 'item', it.id, () => select({ type: 'item', runId: run.id, itemId: it.id }))));
+      }))) : h('p', { class: 'muted', style: 'padding:8px 10px' }, 'Nothing in the design yet.'));
+}
+
+function renderTimeline() {
+  const { labels, position } = app.history, box = $('timeline');
+  box.replaceChildren(h('span', { class: 'tl-label' }, 'History'),
+    h('button', { type: 'button', 'aria-current': position === 0 ? 'step' : null, title: 'Go back to the start', onclick: () => run2(() => app.goTo(0)) }, 'Start'),
+    ...labels.map((l, i) => h('button', { type: 'button', class: i + 1 > position ? 'future' : '', 'aria-current': i + 1 === position ? 'step' : null, title: `Go to the state after: ${l}`, onclick: () => run2(() => app.goTo(i + 1)) }, l)));
+  const cur = box.querySelector('[aria-current]'); cur?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
+// Right-click menu on the plan: what you can do with whatever is under the pointer.
+function showContextMenu(e, hit) {
+  const m = $('ctx'), items = [];
+  const add = (label, fn, cls = '') => items.push(h('button', { type: 'button', role: 'menuitem', class: cls, onclick: () => { hideContextMenu(); fn(); } }, label));
+  const head = (t) => items.push(h('div', { class: 'ctx-head' }, t));
+  if (hit?.type === 'item') { const it = itemOf(hit)?.item; head(it?.sku ?? 'Cabinet'); add('Properties', () => select(hit)); add('Pack wall left', () => { select(hit); run('pack'); }); add('Delete', () => { select(hit); run('delete'); }, 'danger'); }
+  else if (hit?.type === 'opening') { head('Opening'); add('Properties', () => select(hit)); add('Delete', () => { select(hit); run('delete'); }, 'danger'); }
+  else if (hit?.type === 'wall') { head('Wall'); add('Wall length\u2026', () => { select(hit); run('wallLength'); }); add('Add door\u2026', () => { select(hit); run('addDoor'); }); add('Add window\u2026', () => { select(hit); run('addWindow'); }); }
+  else { head('Plan'); add('New room\u2026', () => run('newRoom')); add(ui.grid ? 'Hide grid' : 'Show grid', () => run('toggleGrid')); add('Fit to view', () => run('zoomFit')); }
+  if (hit) select(hit);
+  m.replaceChildren(...items); m.hidden = false;
+  m.style.left = `${Math.min(e.clientX, innerWidth - 210)}px`; m.style.top = `${Math.min(e.clientY, innerHeight - 40 - items.length * 30)}px`;
+  m.querySelector('button')?.focus();
+}
+const hideContextMenu = () => { $('ctx').hidden = true; };
+
 function renderStatus() {
   const s = ui.selection, v = app.view;
   $('st-sel').textContent = !s ? 'Nothing selected' : s.type === 'item' ? `Cabinet ${itemOf(s)?.item?.sku ?? ''}` : s.type === 'wall' ? 'Wall' : 'Opening';
@@ -252,7 +305,7 @@ function render() {
   validSelection();
   $('workspace').classList.toggle('no-catalog', !ui.catalogOpen); $('workspace').classList.toggle('no-side', !ui.sideOpen);
   $('work').classList.toggle('single', ui.layout === 'single');
-  renderRibbonNow(); renderCatalog(); renderPane('a'); if (ui.layout === 'split') renderPane('b'); else if (viewports.b) { viewports.b.dispose(); delete viewports.b; $('body-b').replaceChildren(); }
+  renderRibbonNow(); renderCatalog(); renderBrowser(); renderTimeline(); renderPane('a'); if (ui.layout === 'split') renderPane('b'); else if (viewports.b) { viewports.b.dispose(); delete viewports.b; $('body-b').replaceChildren(); }
   renderProps(); renderLists(); renderStatus();
   safe(() => localStorage.setItem(AUTOSAVE, app.save()));
 }
@@ -268,6 +321,13 @@ function bind() {
     const rb = e.target.closest('.rb'); if (rb && !rb.disabled) return void run(rb.dataset.cmd);
     const tab = e.target.closest('[data-tab]'); if (tab) { ui.tab = tab.dataset.tab; return renderRibbonNow(); }
   });
+  document.querySelectorAll('[data-ltab]').forEach((b) => b.addEventListener('click', () => {
+    ui.ltab = b.dataset.ltab;
+    document.querySelectorAll('[data-ltab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    $('ltab-catalog').hidden = ui.ltab !== 'catalog'; $('ltab-browser').hidden = ui.ltab !== 'browser';
+  }));
+  document.addEventListener('click', (e) => { if (!e.target.closest('#ctx')) hideContextMenu(); });
+  document.addEventListener('scroll', hideContextMenu, true);
   $('ribbon-mode').addEventListener('click', () => { ui.simple = !ui.simple; renderRibbonNow(); });
   $('catalog-search').addEventListener('input', (e) => { ui.search = e.target.value; renderCatalog(); });
   $('catalog-list').addEventListener('click', (e) => {
@@ -288,6 +348,13 @@ function bind() {
       else if (wall) select({ type: 'wall', id: wall.dataset.wall });
       else select(null);
     });
+    body.addEventListener('contextmenu', (e) => {
+      if (ui.panes[key] !== 'plan') return;
+      e.preventDefault();
+      const it = e.target.closest('[data-item]'), op = e.target.closest('[data-opening]'), w = e.target.closest('[data-wall]');
+      showContextMenu(e, it ? { type: 'item', runId: it.dataset.run, itemId: it.dataset.item } : op ? { type: 'opening', id: op.dataset.opening } : w ? { type: 'wall', id: w.dataset.wall } : null);
+    });
+    body.addEventListener('wheel', (e) => { if (ui.panes[key] === 'plan' && e.ctrlKey) { e.preventDefault(); run(e.deltaY < 0 ? 'zoomIn' : 'zoomOut'); } }, { passive: false });
     body.addEventListener('pointermove', (e) => { if (ui.panes[key] === 'plan' && body._toWorld) { const p = body._toWorld(e.clientX, e.clientY); $('st-cursor').textContent = `${fmt(p.x)}, ${fmt(p.y)}`; } });
     body.addEventListener('dragover', (e) => { if (ui.panes[key] === 'plan') { e.preventDefault(); body.classList.add('drop'); } });
     body.addEventListener('dragleave', () => body.classList.remove('drop'));
@@ -313,7 +380,7 @@ function bind() {
     else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); run('redo'); }
     else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); run('save'); }
     else if (!typing && (e.key === 'Delete' || e.key === 'Backspace') && flags().canDelete) { e.preventDefault(); run('delete'); }
-    else if (e.key === 'Escape' && !typing) select(null);
+    else if (e.key === 'Escape') { if (!$('ctx').hidden) hideContextMenu(); else if (!typing) select(null); }
   });
 }
 

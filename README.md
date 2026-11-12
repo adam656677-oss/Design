@@ -9,10 +9,10 @@ Planned stack: Electron + React + TypeScript + Three.js. Right now the core mode
 ```
 npm install      # Node 20 or newer; installs Three.js
 npm start        # serves http://localhost:5173/app/
-npm test         # node --test, 380+ tests
+npm test         # node --test, 390 tests
 ```
 
-The interface has a ribbon, a catalog panel, a work area that shows the floor plan, a wall elevation and a 3D view side by side, a properties panel with an item list and checks, and a status bar. It reads `data/sample-catalog.json` (invented test data). Projects save to and open from a `.design.json` file and are autosaved in the browser.
+The interface has a ribbon, a catalog and browser panel, a work area that shows the floor plan, a wall elevation and a 3D view side by side, a properties panel with an item list and checks, a history timeline and a status bar. docs/UI-SPEC.md says where its layout ideas came from. It reads `data/sample-catalog.json` (invented test data). Projects save to and open from a `.design.json` file and are autosaved in the browser.
 
 Browser check (needs Playwright and Chromium): `NODE_PATH=$(npm root -g) node e2e/smoke.cjs`
 

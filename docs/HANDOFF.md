@@ -4,7 +4,9 @@ Prepared 2026-11-11 for the owner to give to a developer or team. It lists what 
 
 Update (same day, later session): a browser-based interface now exists in app/ (see CHECKLIST Phase 2b), all tests were run (383 passing) and the dead fallback in custom.js was fixed. The 2020 Design Quick Start guide and Cyncly's Fusion support site could not be fetched from that session (network allowlist), so the interface is NOT built from them; its layout follows only the publicly verified points in section 9 (work area with floor plan and elevation, split screen, ribbon with standard and simplified modes, catalog browser) and generic CAD conventions, with its own tab names.
 
-Important limit: what 20-20's interface actually looks like and does has NOT been verified. Only a few public facts were confirmed (section 9). Where this file describes a 20-20-style feature, treat it as a proposal until the owner supplies the 2020 Design Quick Start guide or screenshots from a licensed copy. A separate interface spec (docs/UI-SPEC-2020-STYLE.md) will be written from those and is not in the repo yet.
+Later update (2026-11-12): the owner supplied a screenshot of an older 20-20 Design and the Autodesk "Getting Started with Fusion 360" handout (Autodesk's product, not Cyncly's 2020 Fusion). The app's layout was revised from them; see docs/UI-SPEC.md, which lists what was taken, what was not and what remains unread. The current 20-20 ribbon interface is still unverified beyond section 9.
+
+Important limit: what 20-20's interface actually looks like and does has NOT been verified. Only a few public facts were confirmed (section 9). Where this file describes a 20-20-style feature, treat it as a proposal until the owner supplies the 2020 Design Quick Start guide or screenshots from a licensed copy. An interface spec, docs/UI-SPEC.md, was written from the two references supplied later; it is not a substitute for the current guide.
 
 Related files: CHECKLIST.md (status).
 

@@ -21,13 +21,17 @@
 <section id="ribbon" aria-label="Ribbon"></section>
 <main id="workspace">
   <aside id="catalog-panel" aria-label="Catalog">
-    <div class="panel-head">Catalog <small id="catalog-name"></small></div>
-    <input id="catalog-search" type="search" placeholder="Search by code or name" aria-label="Search catalog">
-    <div id="catalog-list"></div>
+    <div class="side-tabs" role="tablist" aria-label="Left panel"><button type="button" role="tab" data-ltab="catalog" aria-selected="true">Catalog</button><button type="button" role="tab" data-ltab="browser" aria-selected="false">Browser</button></div>
+    <div id="ltab-catalog">
+      <div class="panel-head"><span id="catalog-name">Catalog</span></div>
+      <input id="catalog-search" type="search" placeholder="Search by code or name" aria-label="Search catalog">
+      <div id="catalog-list"></div>
+    </div>
+    <div id="ltab-browser" hidden><div id="browser"></div></div>
   </aside>
   <section id="work" aria-label="Work area">
-    <div class="pane" id="pane-a"><div class="pane-head"><select id="view-a" aria-label="View in first pane"></select><span class="pane-extra" id="extra-a"></span></div><div class="pane-body" id="body-a"></div></div>
-    <div class="pane" id="pane-b"><div class="pane-head"><select id="view-b" aria-label="View in second pane"></select><span class="pane-extra" id="extra-b"></span></div><div class="pane-body" id="body-b"></div></div>
+    <div class="pane" id="pane-a"><div class="pane-head"><select id="view-a" aria-label="View in first pane"></select><span class="pane-extra" id="extra-a"></span></div><div class="pane-body" id="body-a"></div><div class="pane-foot" id="foot-a"></div></div>
+    <div class="pane" id="pane-b"><div class="pane-head"><select id="view-b" aria-label="View in second pane"></select><span class="pane-extra" id="extra-b"></span></div><div class="pane-body" id="body-b"></div><div class="pane-foot" id="foot-b"></div></div>
   </section>
   <aside id="side-panel" aria-label="Properties">
     <div class="panel-head">Properties</div>
@@ -38,7 +42,9 @@
     <ul id="checks"></ul>
   </aside>
 </main>
+<div id="timeline" role="group" aria-label="History"></div>
 <footer id="status"><span id="st-sel">Nothing selected</span><span class="spacer"></span><span id="st-cursor"></span><span id="st-units"></span><span id="st-total"></span></footer>
+<div id="ctx" role="menu" hidden></div>
 <dialog id="dlg"><form method="dialog" id="dlg-form"><h2 id="dlg-title"></h2><div id="dlg-body"></div><menu><button value="cancel" class="ghost">Cancel</button><button value="ok" class="primary" id="dlg-ok">OK</button></menu></form></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="file-open" accept=".json,application/json" hidden>

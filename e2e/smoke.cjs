@@ -83,6 +83,55 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await p2.reload(); await p2.waitForFunction(() => window.__app);
   ok(await p2.evaluate(() => window.__app.view.runs.length) === 4, 'autosave restores the project after reload');
 
+  // a wall cabinet drawn over a base cabinet must not block clicks on the base cabinet underneath
+  await p2.evaluate(() => { const a = window.__app, r = a.view.runs.find((x) => x.items.some((i) => i.bottom === 0));
+    a.place(r.id, 'W-GLS', { width: 36, height: 30, depth: 12, options: { doorStyle: 'glass', finish: 'white' } }, r.items[0].u); });
+  const hit = await p2.evaluate(() => { const b = [...document.querySelectorAll('#body-a svg .cabinet:not(.wallhung)')][0].getBoundingClientRect();
+    const el = document.elementFromPoint(b.x + b.width / 2, b.y + b.height * 0.2); return el.getAttribute('class'); });
+  ok(!hit.includes('wallhung'), 'clicking the middle of a base cabinet under a wall cabinet hits the base cabinet (' + hit + ')');
+  await p2.evaluate(() => window.__app.undo());
+  // ---- layout features: grid, plan tabs, zoom, browser tree, context menu, history timeline ----
+  const dims = () => p2.locator('#body-a svg .dim').count();
+  ok(await p2.locator('#body-a svg .grid').count() > 10, 'plan shows a grid');
+  ok(await dims() === 4, 'All view shows the four wall dimensions');
+  await p2.click('#foot-a button:has-text("Cabinets")');
+  ok(await dims() === 0 && await p2.locator('#body-a svg .cabinet').count() === 1, 'Cabinets tab hides dimensions and keeps cabinets');
+  await p2.click('#foot-a button:has-text("Architecture")');
+  ok(await p2.locator('#body-a svg .cabinet').count() === 0 && await p2.locator('#body-a svg .opening').count() === 1, 'Architecture tab hides cabinets and keeps openings');
+  await p2.click('#foot-a button:has-text("All")');
+  const roomW = () => p2.evaluate(() => document.querySelector('#body-a svg .room').getBoundingClientRect().width);
+  const wBefore = await roomW();
+  await p2.click('[aria-label="Zoom in"]'); await p2.click('[aria-label="Zoom in"]');
+  const wZoom = await roomW();
+  ok(wZoom > wBefore * 1.4, `zoom in enlarges the plan (${wBefore.toFixed(0)} -> ${wZoom.toFixed(0)} px)`);
+  await p2.click('[aria-label="Fit plan to view"]');
+  ok(Math.abs(await roomW() - wBefore) < 1, 'Fit restores the fitted size');
+  await p2.click('[aria-label="Grid"]'); ok(await p2.locator('#body-a svg .grid').count() === 0, 'Grid button hides the grid'); await p2.click('[aria-label="Grid"]');
+
+  await p2.click('[data-ltab=browser]');
+  ok((await p2.textContent('#browser')).includes('Wall 1') && (await p2.textContent('#browser')).includes('B-STD'), 'Browser tree lists walls and cabinets');
+  await p2.click('#browser .node:has-text("B-STD")');
+  ok(await p2.evaluate(() => window.__ui.selection?.type) === 'item', 'clicking a browser node selects the cabinet');
+  await p2.click('[data-ltab=catalog]');
+
+  await p2.click('#body-a svg .cabinet', { button: 'right' });
+  ok(await p2.isVisible('#ctx') && (await p2.textContent('#ctx')).includes('Delete'), 'right-click on a cabinet opens its menu');
+  await p2.keyboard.press('Escape'); ok(!(await p2.isVisible('#ctx')), 'Escape closes the context menu');
+  await p2.click('#body-a svg .wall >> nth=0', { button: 'right' });
+  ok((await p2.textContent('#ctx')).includes('Add door'), 'right-click on a wall offers openings');
+  await p2.keyboard.press('Escape');
+
+  // a freshly opened file starts a new history; make two edits and step through them
+  await p2.evaluate(() => { const a = window.__app, r = a.view.runs.find((x) => !x.items.length && !x.openings.length);
+    const cfg = { width: 18, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } };
+    a.place(r.id, 'B-STD', cfg, 0); a.place(r.id, 'B-STD', cfg, 18); });
+  ok(await p2.locator('#timeline button').count() === 3, 'history timeline shows Start plus two steps');
+  await p2.click('#timeline button:has-text("Start")');
+  ok(await p2.evaluate(() => window.__app.view.schedule.totalQty) === 1, 'clicking Start in the timeline rolls back to the opened file');
+  await p2.click('#timeline button.future >> nth=-1');
+  ok(await p2.evaluate(() => window.__app.view.schedule.totalQty) === 3, 'clicking the last step rolls forward again');
+  await p2.screenshot({ path: OUT + '/layout.png' });
+
   // simplified ribbon
   await p2.click('#ribbon-mode'); ok(await p2.evaluate(() => document.getElementById('ribbon').classList.contains('simple')), 'simplified ribbon toggles');
   await p2.click('#ribbon-mode');

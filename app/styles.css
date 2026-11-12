@@ -13,7 +13,7 @@
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { display: grid; grid-template-rows: auto auto auto 1fr auto; background: var(--bg); color: var(--text); font: 13px/1.4 var(--font); }
+body { display: grid; grid-template-rows: auto auto auto 1fr auto auto; background: var(--bg); color: var(--text); font: 13px/1.4 var(--font); }
 button, select, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 .spacer { flex: 1; }
@@ -70,10 +70,10 @@ aside { background: var(--panel); border-color: var(--line); border-style: solid
 canvas.three { width: 100%; height: 100%; display: block; }
 .empty { fill: var(--muted); font-size: 14px; }
 svg .room { fill: var(--room); } svg .area { fill: var(--muted); font-size: 12px; }
-svg .wall { fill: var(--wall); cursor: pointer; } svg .wall:hover { opacity: .8; } svg .wall.selected { fill: var(--accent); }
+svg .wall { fill: var(--wall); cursor: pointer; stroke: transparent; stroke-width: 9px; paint-order: stroke; } svg .wall:hover { opacity: .8; } svg .wall.selected { fill: var(--accent); }
 svg .opening { stroke: var(--wall); stroke-width: 1; cursor: pointer; } svg .opening.door { fill: var(--door); } svg .opening.window { fill: var(--window); }
 svg .cabinet { fill: var(--cab); stroke: var(--cab-line); stroke-width: 1.2; cursor: pointer; }
-svg .cabinet.wallhung { fill: var(--wallhung); stroke-dasharray: 5 3; fill-opacity: .75; }
+svg .cabinet.wallhung { fill: var(--wallhung); stroke-dasharray: 5 3; fill-opacity: .4; pointer-events: stroke; } /* only the dashed outline is clickable, so the base cabinet underneath stays selectable */
 svg .cabinet.selected { stroke: var(--accent); stroke-width: 3; }
 svg .label { fill: var(--text); font-size: 10px; pointer-events: none; } svg .dim { fill: var(--muted); font-size: 11px; cursor: pointer; }
 svg .counter { stroke: var(--bad); } svg text { fill: var(--text); }
@@ -100,5 +100,27 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 dialog h2 { margin: 0 0 10px; font-size: 16px; } dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 14px 0 0; }
 #toast { position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 80vw; }
 #toast.show { opacity: .95; } #toast.error { background: var(--bad); color: #fff; }
+
+.side-tabs { display: flex; position: sticky; top: 0; z-index: 2; background: var(--ribbon); border-bottom: 1px solid var(--line); }
+.side-tabs button { flex: 1; padding: 6px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); }
+.side-tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.pane-foot { display: flex; gap: 0; background: var(--ribbon); border-top: 1px solid var(--line); overflow-x: auto; }
+.pane-foot:empty { display: none; }
+.pane-foot button { border: 0; border-right: 1px solid var(--line); background: none; padding: 3px 12px; color: var(--muted); white-space: nowrap; }
+.pane-foot button[aria-selected="true"] { background: var(--canvas); color: var(--text); font-weight: 600; box-shadow: inset 0 2px 0 var(--accent); }
+.navbar { display: inline-flex; gap: 2px; margin-left: auto; }
+.navbar button { min-width: 28px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+.navbar button[aria-pressed="true"] { background: var(--sel); border-color: var(--accent); }
+svg .grid { stroke: var(--line); stroke-width: .6; opacity: .7; } svg .grid.major { stroke-width: 1.1; opacity: 1; }
+#browser { padding: 4px 0; } #browser details > summary { padding: 4px 10px; cursor: pointer; } #browser details details > summary { padding-left: 24px; } #browser details details details > summary { padding-left: 38px; }
+.node { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 10px 3px 52px; } .node:hover { background: var(--hover); } .node[aria-current="true"] { background: var(--sel); font-weight: 600; }
+.node small { color: var(--muted); margin-left: 6px; }
+#timeline { display: flex; align-items: center; gap: 4px; padding: 3px 12px; background: var(--ribbon); border-top: 1px solid var(--line); overflow-x: auto; min-height: 30px; }
+#timeline .tl-label { color: var(--muted); font-size: 11px; margin-right: 4px; }
+#timeline button { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 1px 10px; white-space: nowrap; font-size: 12px; }
+#timeline button[aria-current="step"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+#timeline button.future { opacity: .55; border-style: dashed; }
+#ctx { position: fixed; z-index: 20; min-width: 190px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+#ctx[hidden] { display: none; } #ctx button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 5px 10px; border-radius: 5px; } #ctx button:hover:not(:disabled), #ctx button:focus-visible { background: var(--hover); } #ctx button.danger { color: var(--bad); } #ctx hr { border: 0; border-top: 1px solid var(--line); margin: 3px 0; } #ctx .ctx-head { padding: 3px 10px; color: var(--muted); font-size: 11px; }
 @media (max-width: 900px) { #workspace { grid-template-columns: 1fr; } #catalog-panel, #side-panel { display: none; } }
-@media print { body { display: block; } #titlebar, #tabs, #ribbon, #catalog-panel, #side-panel, #status, .pane-head, #pane-b { display: none !important; } }
+@media print { body { display: block; } #titlebar, #tabs, #ribbon, #catalog-panel, #side-panel, #status, #timeline, .pane-head, .pane-foot, #pane-b { display: none !important; } }

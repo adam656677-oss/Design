@@ -54,30 +54,34 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
   if (!catalog) throw new Error('createApp needs a catalog');
   let doc = { project: createProject(name), placements: {} };
   let view = deriveView(doc, catalog);
-  const past = [], future = [], listeners = new Set();
+  // One linear timeline of snapshots; snapshot 0 is the starting state, every later one carries the label of the edit that made it.
+  let timeline = [{ doc, view, label: 'Start' }], cursor = 0;
+  const listeners = new Set();
   const emit = () => listeners.forEach((f) => f(view));
+  const show = (i) => { cursor = i; ({ doc, view } = timeline[i]); emit(); };
 
-  function commit(mutator) {
+  function commit(label, mutator) {
     const draft = structuredClone(doc);
     mutator(draft);
     const next = deriveView(draft, catalog);
-    past.push({ doc, view }); future.length = 0;
-    doc = draft; view = next; emit();
+    timeline = [...timeline.slice(0, cursor + 1), { doc: draft, view: next, label }];
+    show(cursor + 1);
   }
   const runOf = (d, id) => { const r = deriveView(d, catalog).runs.find((x) => x.id === id); if (!r) throw new Error(`No run ${id}`); return r; };
   const store = (d, run) => { d.placements[run.wallId] = { items: run.items, nextId: run.nextId }; };
 
   return {
     get view() { return view; },
-    get canUndo() { return past.length > 0; },
-    get canRedo() { return future.length > 0; },
+    get canUndo() { return cursor > 0; },
+    get canRedo() { return cursor < timeline.length - 1; },
+    get history() { return { labels: timeline.slice(1).map((t) => t.label), position: cursor }; },
     get catalog() { return catalog; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
     // Rectangular room, walls drawn counter-clockwise from the origin so the room is on each wall's left.
     newRoom(width, depth, origin = { x: 0, y: 0 }) {
       if (!(width > 0 && depth > 0)) throw new Error('Room width and depth must be positive');
-      commit((d) => {
+      commit('New room', (d) => {
         const { x, y } = origin;
         const pts = [{ x, y }, { x: x + width, y }, { x: x + width, y: y + depth }, { x, y: y + depth }];
         pts.forEach((start, i) => {
@@ -89,7 +93,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
 
     // Linked edit: moving a wall end also moves any wall that shares that corner, so rooms stay closed.
     resizeWall(id, length) {
-      commit((d) => {
+      commit('Wall length', (d) => {
         const w = d.project.walls[id];
         if (!w) throw new Error(`No wall ${id}`);
         if (!(length > 0)) throw new Error('Wall length must be positive');
@@ -109,7 +113,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     },
 
     addOpening(wallId, kind, offset, width, height, sill) {
-      commit((d) => {
+      commit(`Add ${kind}`, (d) => {
         const wall = d.project.walls[wallId];
         if (!wall) throw new Error(`No wall ${wallId}`);
         const p = OPENING_PRESETS[kind];
@@ -120,18 +124,20 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         d.project.openings[op.id] = op;
       });
     },
-    removeOpening(id) { commit((d) => { if (!d.project.openings[id]) throw new Error(`No opening ${id}`); delete d.project.openings[id]; }); },
+    removeOpening(id) { commit('Delete opening', (d) => { if (!d.project.openings[id]) throw new Error(`No opening ${id}`); delete d.project.openings[id]; }); },
 
     place(runId, sku, selection, u) {
-      commit((d) => { const run = runOf(d, runId); store(d, placeCabinet(run, catalog, sku, selection, { u, openings: run.openings })); });
+      commit(`Place ${sku}`, (d) => { const run = runOf(d, runId); store(d, placeCabinet(run, catalog, sku, selection, { u, openings: run.openings })); });
     },
-    remove(runId, itemId) { commit((d) => store(d, removeCabinet(runOf(d, runId), itemId))); },
-    move(runId, itemId, u) { commit((d) => { const run = runOf(d, runId); store(d, moveCabinet(run, itemId, u, run.openings)); }); },
-    resize(runId, itemId, width) { commit((d) => { const run = runOf(d, runId); store(d, resizeCabinet(run, catalog, itemId, width, run.openings)); }); },
-    pack(runId) { commit((d) => store(d, packLeft(runOf(d, runId)))); },
+    remove(runId, itemId) { commit('Delete cabinet', (d) => store(d, removeCabinet(runOf(d, runId), itemId))); },
+    move(runId, itemId, u) { commit('Move cabinet', (d) => { const run = runOf(d, runId); store(d, moveCabinet(run, itemId, u, run.openings)); }); },
+    resize(runId, itemId, width) { commit('Resize cabinet', (d) => { const run = runOf(d, runId); store(d, resizeCabinet(run, catalog, itemId, width, run.openings)); }); },
+    pack(runId) { commit('Pack left', (d) => store(d, packLeft(runOf(d, runId)))); },
 
-    undo() { const s = past.pop(); if (!s) return false; future.push({ doc, view }); ({ doc, view } = s); emit(); return true; },
-    redo() { const s = future.pop(); if (!s) return false; past.push({ doc, view }); ({ doc, view } = s); emit(); return true; },
+    undo() { if (cursor === 0) return false; show(cursor - 1); return true; },
+    redo() { if (cursor === timeline.length - 1) return false; show(cursor + 1); return true; },
+    // Jump to the state after `position` edits (0 = the starting state).
+    goTo(position) { if (!Number.isInteger(position) || position < 0 || position > timeline.length - 1) throw new Error(`History position out of range: ${position}`); show(position); },
 
     save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements }, null, 2); },
     load(text) {
@@ -140,7 +146,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       if (raw.version > DOCUMENT_VERSION) throw new Error('File is from a newer version of the app');
       const next = { project: migrate(raw.project), placements: raw.placements ?? {} };
       const nextView = deriveView(next, catalog);
-      doc = next; view = nextView; past.length = 0; future.length = 0; emit();
+      timeline = [{ doc: next, view: nextView, label: 'Start' }]; show(0);
     },
 
     exportGlb() { return exportProjectGlb(doc.project, { runs: view.runs }); },
