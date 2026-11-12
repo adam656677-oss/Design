@@ -313,6 +313,34 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await sk.click('.prod[data-sku=SBCG]'); await sk.click('#props button.primary');
   ok(await sk.evaluate(() => window.__app.view.runs[0].items.some((i) => i.code === 'SB24 BUTT.CG' && i.sink.opening.width === 21 + 1 / 16)), 'a CoreGuard sink base carries its printed opening');
   ok(await sk.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'the sink layout raises no checks');
+  // ---- countertops on the same layout
+  await sk.evaluate(() => { const a = window.__app, r1 = a.view.runs[1]; a.placeFlush(r1.id, 'B1D', { width: 24, height: 34.5, depth: 24, options: { hand: 'R' } }, 'start'); });
+  ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .top').length) === 0, 'countertops are off until switched on');
+  await sk.click('[data-tab=items]'); await sk.click('[data-cmd=toggleTops]');
+  ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .top').length) >= 1, 'switching countertops on draws them over the cabinets');
+  ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .top-cut').length) >= 2, 'each sink base gets a cutout in the top');
+  ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .splash').length) >= 1, 'a short backsplash is drawn behind it');
+  ok((await sk.textContent('#itemlist')).includes('Countertops') && /sq ft/.test(await sk.textContent('#itemlist')), 'the item list summarises the countertops');
+  ok(await sk.locator('#foot-a button:has-text("Countertops")').count() === 1, 'there is a Countertops plan tab');
+  await sk.click('[data-cmd=topSettings]');
+  await sk.fill('#f-material', 'Quartz'); await sk.fill('#f-rate', '72'); await sk.fill('#f-front', '1 1/4'); await sk.selectOption('#f-style', 'full'); await sk.selectOption('#f-seam', 'butt');
+  await sk.click('#dlg-ok');
+  await sk.waitForFunction(() => window.__app.surfaceSettings.pricePerSqFtCents === 7200);
+  const st = await sk.evaluate(() => window.__app.surfaceSettings);
+  ok(st.material === 'Quartz' && st.frontOverhang === 1.25 && st.backsplash.style === 'full' && st.seam === 'butt', 'the settings dialog applies material, price, 1 1/4 in overhang, backsplash and seam: ' + JSON.stringify(st));
+  ok((await sk.textContent('#st-total')).includes('$'), 'the status bar total now includes the priced countertop: ' + await sk.textContent('#st-total'));
+  await sk.click('[data-tab=present]'); await sk.click('[data-cmd=quote]');
+  ok(/Countertop, Quartz/.test(await sk.textContent('#dlg-body')) && /\$72\.00\/sq ft/.test(await sk.textContent('#dlg-body')), 'the quote lists the countertop with its area and rate'); await sk.click('#dlg-ok');
+  await sk.keyboard.press('Control+z');
+  ok(await sk.evaluate(() => window.__app.surfaceSettings.pricePerSqFtCents) === 0, 'undo takes the settings back');
+  const glbCounts = await sk.evaluate(() => window.__app.exportGlb().counts);
+  ok(glbCounts.countertops >= 1 && glbCounts.backsplashes >= 1, 'the GLB export includes the countertops: ' + JSON.stringify(glbCounts));
+  await sk.selectOption('#view-b', '3d'); await sk.waitForSelector('#body-b canvas.three');
+  ok(await sk.evaluate(() => document.querySelectorAll('#body-b canvas.three').length) === 1, 'the 3D view renders with countertops on');
+  await sk.selectOption('#view-b', 'elevation');
+  await sk.click('[data-tab=items]'); await sk.click('[data-cmd=toggleTops]');
+  ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .top').length) === 0, 'switching them off removes them');
+  await sk.click('[data-cmd=toggleTops]');
   await sk.screenshot({ path: OUT + '/sinks.png' });
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));

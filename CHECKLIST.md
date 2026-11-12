@@ -2,45 +2,46 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Last updated 2026-11-12. Everything below is on `main` except sink bases, which are in an open pull request.
+Last updated 2026-11-12. Everything below is on `main` except countertops, which are in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 489 passing, 0 failing; CI is green on Node 20 and 22. `e2e/smoke.cjs` runs 82 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 521 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 95 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** Electron, Windows, Twinmotion, a printer, a real manufacturing run.
-- **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no prices, no countertops or trim in the interface, no custom-cabinet screens, no sheets or PDF, no photo tools, and no installer.
+- **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no prices, no trim in the interface, no custom-cabinet screens, no sheets or PDF, no photo tools, and no installer.
 
 | Phase | Done | Partly | Not started |
 |---|---|---|---|
 | Phase 0 - Foundation | 3 | 0 | 3 |
 | Phase 1 - Editor core | 3 | 1 | 0 |
 | Phase 2 - Plan and 3D views | 3 | 1 | 1 |
-| Phase 2b - Application interface (`app/`, runs in a browser) | 3 | 10 | 5 |
+| Phase 2b - Application interface (`app/`, runs in a browser) | 3 | 11 | 5 |
 | Phase 3 - Reference images | 0 | 1 | 2 |
 | Phase 4 - Vendor catalogs | 3 | 1 | 3 |
-| Phase 5 - Cabinets (engine, `src/cabinets/`) | 3 | 12 | 0 |
+| Phase 5 - Cabinets (engine, `src/cabinets/`) | 4 | 12 | 0 |
 | Phase 6 - Furniture | 0 | 0 | 2 |
 | Phase 7 - Architecture expansion | 0 | 0 | 1 |
 | Phase 8 - Interop | 0 | 2 | 1 |
 | Phase 9 - Release | 0 | 0 | 1 |
 | Cross-cutting | 0 | 3 | 0 |
-| **Total** | **18** | **31** | **19** |
+| **Total** | **19** | **32** | **19** |
 
 ### What works in the app today (`npm install && npm start`)
 - Draw walls by clicking or typing lengths, or make a rectangular room; change wall length (corners stay square); move walls; add doors and windows.
 - Pick a catalog (the invented sample, or the KraftMaid Spec Book slice), search, configure, then drag onto the plan or "Add to wall".
 - Corner cabinets (blind, lazy susan, diagonal, easy reach, corner sink) go into inside corners; neighbours stop at them. Sink bases show a basin symbol.
 - Drag cabinets along or between walls with snapping; fillers; order codes; checks for overlaps and blind-corner hand.
+- Countertops and backsplash over the base cabinets (L-shaped at corners, sink cutouts, material and price) in plan, 3D, quote and GLB.
 - Floor plan, wall elevation and 3D views; item list, quote, CSV and GLB export; undo/redo with a history timeline; save, open and autosave.
 
 ### Needs you
 1. **v1 scope (D1):** shop drawings and cut lists, or design and quotes only. This decides what to build after the interface.
 2. **Prices:** the Spec Book has none. Do you have the matching price book?
 3. **More of the Spec Book:** which sections next (door styles and finishes, appliance cabinets, tall and vanity, peninsula and island)?
-4. **A cabinetmaker** to confirm the default dimensions listed under "Default dimension review" before any cut list is trusted.
+4. **A cabinetmaker or countertop fabricator** to confirm the default dimensions listed under "Default dimension review" before any cut list is trusted, and the countertop assumptions: 1.5 in thickness, 1 in front and 1.5 in free-end overhang, 120 in longest piece, 3 in filler gap.
 5. **Platform (D4, D5):** go ahead with Electron, and move to TypeScript now or later? A Windows test machine and a code-signing certificate are needed for the installer.
 
 ### Recommended next
-1. Countertops, backsplash and trim in the interface (the engine exists).
+1. Trim (molding, toe kick, end panels) in the interface (the engine exists).
 2. Cut-list and custom-cabinet screens, once D1 is settled.
 3. Electron shell with crash-safe save and a recent-files list.
 4. Presentation sheets and PDF export.
@@ -99,7 +100,14 @@ Cabinets
 - [~] Fillers: "Add fillers" fills each 3/4 to 3 in gap along a wall with a matching catalog filler
   - the Spec Book's fillers are fixed 3 and 6 in, so only exact 3 in gaps are filled with the real catalog; no filler is added automatically when a cabinet is placed
 - [x] Order codes (B24 BUTT, BBC48 L, WBC2724 R, SB24 BUTT.W) shown in plan, lists and quote; height code 24 is a 23 1/2 in cabinet
-- [ ] Countertops, backsplash, trim and surface assembly in the interface (the code exists, see Phase 5)
+- [~] Countertops and backsplash (Items > Surfaces): `src/cabinets/surfaces.js` runs the per-wall engine over the whole room
+  - a top over each stretch of base cabinets; wall end runs to the wall, free ends overhang; a gap over 3 in starts a new top; split into pieces at cabinet boundaries when over the longest piece
+  - L-shaped tops at inside corners (mitre or butt seam); a wall joined at both ends works; a corner cabinet deeper than its neighbours adds a patch of its bounding square
+  - sink cutouts from sink cabinets (the printed opening where the book gives one, otherwise the cabinet less 3 in each side and 4 in front and back); short or full backsplash
+  - material, price per sq ft (top and backsplash), overhangs, thickness and seam in a settings dialog; saved with the project; undoable
+  - drawn in the plan (Countertops tab) and in 3D, listed in the item list and quote, included in the GLB; problems appear in Checks
+  - assumptions: thickness 1.5 in and the overhangs are defaults; cutouts are estimates, not taken from a real sink; no holes in the 3D slab; a diagonal-fronted corner gets a square top; no stepped tops other than the corner patch; no islands or peninsulas, edge profiles or slab layout
+- [ ] Trim in the interface (moldings, toe kicks, end panels)
 - [ ] Custom cabinet designer and cut-list screen
 - [ ] Presentation sheets, reports and PDF export
 - [ ] Photo tracing (see Phase 3)
@@ -126,7 +134,8 @@ Cabinets
 - [x] Cabinets on neighbouring walls as obstacles (`crossrun.js`); cabinet overlap between runs (`planConflicts.js`)
 - [~] Inside-corner conflicts (`corners.js`): the 90 degree case of `planConflicts.js`; the two are not merged
 - [~] Countertops: segments, overhangs, seams, cutouts, pricing (first cut)
-- [~] L-shaped tops (`lcounter.js`): no cutouts, radiused or outside corners
+- [x] Room-level countertop builder (`surfaces.js`): joins tops at inside corners and matches `lcounter.js` for a plain L; see Phase 2b
+- [~] L-shaped tops (`lcounter.js`): no cutouts, radiused or outside corners; still used by its own tests
 - [~] Backsplash (`backsplash.js`) and surface assembly (`surfaceAssembly.js`): defaults are assumptions
 - [~] Door swing (`swing.js`): same wall only; door layouts inferred unless supplied
 - [~] Moldings, toe kicks, end panels (`trim.js`): straight runs only; no corner miters or pricing
@@ -206,4 +215,4 @@ Not verified by any source found:
 ## History
 - 2026-11-10: joinery, IRC labels, GLB writer, custom elements, wall and slab meshes, project export, schema v3, cabinet export and overlap detection.
 - 2026-11-11: junction solver wired in; manufacturing output; surface assembly; shared door gap and carcass dimensions; false fronts and mullions; default dimensions compared with published sources; DOOR_GAP kept at 1/16 in; `npm test` fixed for Node 22; GLB writer made browser-safe; browser interface added (PR #1).
-- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (this change).
+- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (this change).

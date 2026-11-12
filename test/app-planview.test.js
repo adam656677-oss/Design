@@ -117,7 +117,7 @@ test('grid lines are drawn only when asked for, and major lines are marked', () 
 });
 
 test('plan views filter what is drawn: All, No dimensions, Cabinets, Architecture', () => {
-  assert.deepEqual(Object.keys(PLAN_VIEWS), ['all', 'nodims', 'cabinets', 'architecture']);
+  assert.deepEqual(Object.keys(PLAN_VIEWS), ['all', 'nodims', 'cabinets', 'countertops', 'architecture']);
   const app = furnished();
   const draw = (k) => planView(app.view, { show: PLAN_VIEWS[k].show }).svg;
   const all = draw('all');
@@ -206,4 +206,29 @@ test('without a printed opening the basin is the cabinet less 3 in each side and
   const m = sinkMarks(app.view.runs[0], it)[0];
   const w = Math.hypot(m[1].x - m[0].x, m[1].y - m[0].y), d = Math.hypot(m[3].x - m[0].x, m[3].y - m[0].y);
   assert.ok(Math.abs(w * 12 - 18) < 1e-9 && Math.abs(d * 12 - 16) < 1e-9, `${w * 12} x ${d * 12}`);
+});
+
+test('countertops are drawn over the cabinets only when switched on; sinks get a cutout; the Countertops tab exists', () => {
+  const app = createApp({ catalog: sinkCatalog() }); app.newRoom(14, 10);
+  const run = app.view.runs[0];
+  app.place(run.id, 'B-STD', sel(36), 0); app.place(run.id, 'B-STD', sel(24), 36);
+  assert.equal(count(planView(app.view).svg, /class="top"/g), 0);
+  app.setSurfaces({ on: true });
+  const svg = planView(app.view).svg;
+  assert.equal(count(svg, /class="top"/g), 1);                     // one top over the two cabinets
+  assert.equal(count(svg, /class="top-cut"/g), 2);                 // both are sink bases in this catalog
+  assert.equal(count(svg, /class="splash"/g), 1);
+  assert.equal(count(svg, /class="sink"/g), 0);                    // the cutout replaces the cabinet's basin symbol
+  assert.ok(PLAN_VIEWS.countertops);
+  assert.equal(count(planView(app.view, { show: PLAN_VIEWS.cabinets.show }).svg, /class="top"/g), 0);   // the Cabinets tab hides them
+  assert.equal(count(planView(app.view, { show: PLAN_VIEWS.countertops.show }).svg, /class="top"/g), 1);
+});
+
+test('an L-shaped top is drawn as its pieces', () => {
+  const app = createApp({ catalog: sinkCatalog() }); app.newRoom(12, 10);
+  const [a, , , d] = app.view.runs;
+  app.placeCorner(a.id, 'LS-CORNER', { width: 33, height: 34.5, depth: 33, options: { doorStyle: 'shaker', finish: 'white' } }, 'start');
+  app.place(a.id, 'B-STD', sel(24)); app.place(d.id, 'B-STD', sel(24), app.view.runs[3].lengthIn - 33 - 24);
+  app.setSurfaces({ on: true });
+  assert.equal(count(planView(app.view).svg, /class="top"/g), 3);   // two mitred pieces of one L, plus the patch where the 33 in lazy susan sticks out
 });
