@@ -470,6 +470,46 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await mx.waitForSelector('#toast.show.error');
   ok(/damaged/.test(await mx.textContent('#toast')), 'the app says it opened the earlier copy: ' + await mx.textContent('#toast'));
 
+  // ---- photo tracing: add a photo, set its scale, trace walls over it, measure them
+  const ph = await ctx3.newPage(); await ph.setViewportSize({ width: 1400, height: 950 }); ph.on('console', (m) => { if (m.type() === 'error') errors.push('photo: ' + m.text()); }); ph.on('pageerror', (e) => errors.push('photo pageerror: ' + e.message));
+  await ph.goto(URL + '?catalog=sample'); await ph.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k))); await ph.reload(); await ph.waitForFunction(() => window.__app);
+  const png = Buffer.from(await ph.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#d8cfc0'; g.fillRect(0, 0, 800, 400); g.strokeStyle = '#333'; g.lineWidth = 6; g.strokeRect(60, 40, 680, 320); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+  await ph.click('[data-tab=room]'); ok(await ph.locator('[data-cmd=calibratePhoto]').isDisabled(), 'Set scale is off until there is a photo');
+  await ph.setInputFiles('#photo-open', { name: 'kitchen.png', mimeType: 'image/png', buffer: png });
+  await ph.waitForFunction(() => window.__app.references.length === 1);
+  ok(await ph.evaluate(() => document.querySelectorAll('#body-a svg image.photo').length) === 1 && await ph.evaluate(() => window.__app.references[0].calibration) === null, 'a photo is added under the plan and starts uncalibrated');
+  const clickPlan = async (x, y) => { const pt = await ph.evaluate(([wx, wy]) => { const b = document.getElementById('body-a'), r = b.querySelector('svg').getBoundingClientRect(), s = b._plan.toScreen({ x: wx, y: wy }); return { x: r.left + s.x, y: r.top + s.y }; }, [x, y]); await ph.mouse.click(pt.x, pt.y); };
+  await ph.click('[data-tab=room]'); await ph.click('[data-cmd=calibratePhoto]');
+  await clickPlan(4, 6); ok(await ph.evaluate(() => document.querySelectorAll('#body-a svg .calib-pt').length) === 1, 'the first calibration point is marked');
+  await clickPlan(12, 6); await ph.waitForSelector('#f-dist');
+  await ph.fill('#f-dist', "12'"); await ph.click('#dlg-ok');
+  await ph.waitForFunction(() => window.__app.references[0].calibration?.distanceFt === 12);
+  const fpp = await ph.evaluate(() => window.__app.references[0].feetPerPixel);
+  ok(Math.abs(fpp - 0.03) < 5e-4, 'two points 8 ft apart on screen and 12 ft in life scale the photo by 1.5: ' + fpp);
+  await ph.click('[data-tab=room]'); await ph.click('[data-cmd=drawWalls]');
+  for (const [x, y] of [[3, 3], [15, 3], [15, 9], [3, 9], [3, 3]]) await clickPlan(x, y);
+  await ph.waitForFunction(() => Object.keys(window.__app.view.project.walls).length === 4);
+  const flagged = await ph.evaluate(() => [window.__app.view.unverified.length, window.__app.view.warnings.filter((w) => /traced from a photo/.test(w)).length, Object.values(window.__app.view.project.walls).map((w) => w.verified)]);
+  ok(flagged[0] === 4 && flagged[1] === 4, 'walls traced over the calibrated photo are flagged as not measured: ' + JSON.stringify(flagged));
+  await ph.keyboard.press('Escape');       // stop drawing walls
+  const wid = await ph.evaluate(() => Object.keys(window.__app.view.project.walls)[0]);
+  await ph.click(`#body-a svg polygon.wall[data-wall="${wid}"]`, { force: true });
+  ok(await ph.locator('#wall-unverified').count() === 1, 'a selected photo-traced wall says it has not been measured');
+  await ph.fill('#props input[aria-label="Wall length"]', "12' 3\""); await ph.keyboard.press('Tab');
+  await ph.waitForFunction(() => window.__app.view.unverified.length === 3);
+  ok(true, 'typing a measured length clears that wall\'s flag');
+  await ph.click('#props button:has-text("Confirm measurement")').catch(() => {});
+  await ph.click('[data-tab=room]'); await ph.click('[data-cmd=photoSettings]');
+  await ph.fill('#f-opacity', '30'); await ph.selectOption('#f-locked', 'yes'); await ph.click('#dlg-ok');
+  await ph.waitForFunction(() => window.__app.references[0].locked && window.__app.references[0].opacity === 0.3);
+  ok(await ph.evaluate(() => document.querySelector('#body-a svg image.photo').getAttribute('opacity')) === '0.3', 'photo settings change how faint the photo is and lock it');
+  await ph.click('[data-cmd=calibratePhoto]'); await ph.waitForSelector('#toast.show.error');
+  ok(/locked/.test(await ph.textContent('#toast')), 'a locked photo cannot be re-scaled');
+  await ph.reload(); await ph.waitForFunction(() => window.__app);
+  ok(await ph.evaluate(() => window.__app.references.length === 1 && window.__app.references[0].dataUrl.startsWith('data:image/jpeg') && document.querySelectorAll('#body-a svg image.photo').length === 1), 'the photo comes back after a reload (stored as a shrunk JPEG)');
+  await ph.click('[data-tab=present]'); await ph.click('[data-cmd=sheets]'); await ph.waitForSelector('#sheets:not([hidden]) .sheet');
+  ok(await ph.evaluate(() => document.querySelectorAll('#sheets image.photo').length) === 0, 'the photo does not print on the sheets'); await ph.click('#sheets-close');
+
   // ---- the desktop shell's file bridge, with an in-memory stand-in for Electron
   const hp = await ctx3.newPage(); hp.on('console', (m) => { if (m.type() === 'error') errors.push('host: ' + m.text()); }); hp.on('pageerror', (e) => errors.push('host pageerror: ' + e.message));
   await hp.addInitScript(() => { const files = {}; window.__files = files; window.designHost = {

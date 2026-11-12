@@ -15,6 +15,7 @@ import { cutListRows, CUT_LIST_COLUMNS, isShopItem, effectiveDesign, shopInput, 
 import { frontSketch } from './frontView.js';
 import { buildSheets } from './sheets.js';
 import { writeSafe, readSafe } from '../src/core/safeSave.js';
+import { REFERENCE_LIMITS } from '../src/core/references.js';
 import { composeCatalogs } from '../src/catalog/compose.js';
 import { nearestRun } from '../src/cabinets/link.js';
 import { parseLength, formatLength } from '../src/core/units.js';
@@ -210,6 +211,57 @@ function cmdSheets() {
 $('sheets-print').addEventListener('click', () => window.print());
 $('sheets-close').addEventListener('click', closeSheets);
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheets').hidden && !document.querySelector('dialog[open]')) closeSheets(); });
+// ---- reference photos: add one, set its scale from two points and a known distance, trace walls over it
+// The picture is shrunk to at most 1600 px and re-encoded as JPEG so it fits in the project and the autosave.
+async function readPhoto(file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+  let q = 0.85, url = c.toDataURL('image/jpeg', q);
+  while (url.length > REFERENCE_LIMITS.maxDataUrlChars * 0.75 && q > 0.35) { q -= 0.1; url = c.toDataURL('image/jpeg', q); }
+  return { name: file.name, dataUrl: url, widthPx: c.width, heightPx: c.height };
+}
+const pickPhoto = async () => {
+  const list = app.references; if (!list.length) throw new Error('Add a photo first (Room > Photo > Add photo)');
+  if (list.length === 1) return list[0];
+  const r = await askForm('Which photo?', [{ name: 'id', label: 'Photo', type: 'select', value: list.at(-1).id, options: list.map((p) => [p.id, p.name]) }], { ok: 'Choose' });
+  return r ? list.find((p) => p.id === r.id) : null;
+};
+async function cmdCalibratePhoto() {
+  const ref = await pickPhoto(); if (!ref) return;
+  if (ref.locked) throw new Error('The photo is locked: unlock it in Photo settings first');
+  if (ui.draw) toggleDraw();
+  ui.calib = { id: ref.id, points: [] }; ui.selection = null; ui.product = null; ui.config = null;
+  if (ui.panes[ui.active] !== 'plan') ui.panes[ui.active] = 'plan';
+  toast('Click two points on the photo whose real distance you know (two ends of a wall, a door width). Esc cancels.'); render();
+}
+async function calibClick(e, body) {
+  if (!body._toWorld) return;
+  const c = ui.calib; c.points.push(body._toWorld(e.clientX, e.clientY));
+  if (c.points.length < 2) { render(); return; }
+  render();
+  const [a, b] = c.points;
+  const r = await askForm('Set the photo scale', [{ name: 'dist', label: 'Real distance between the two points', value: '', hint: `Type a measured length, for example 10' 3"` }], { ok: 'Set scale' });
+  ui.calib = null;
+  if (r) { const ft = parseLength(r.dist, ui.units); app.calibrateReference(c.id, a, b, ft); toast(`Scale set: the points are now ${formatLength(ft, ui.units)} apart. Draw walls over the photo; they stay flagged until you measure them.`); }
+  else render();
+}
+async function cmdPhotoSettings() {
+  const ref = await pickPhoto(); if (!ref) return;
+  const yes = (name, label, v) => ({ name, label, type: 'select', value: v ? 'yes' : 'no', options: [['yes', 'Yes'], ['no', 'No']] });
+  const r = await askForm(`Photo: ${ref.name}`, [
+    { name: 'opacity', label: 'Opacity (%)', value: String(Math.round(ref.opacity * 100)) }, { name: 'rotation', label: 'Turn (degrees, counter-clockwise)', value: String(Math.round(ref.rotation * 100) / 100), hint: 'Use this to square the photo to the grid' },
+    { name: 'dx', label: 'Move right by', value: '', hint: `Leave empty to stay, or type a length such as 2' 6"; negative moves left` }, { name: 'dy', label: 'Move up by', value: '' },
+    yes('visible', 'Shown', ref.visible), yes('locked', 'Locked', ref.locked), { name: 'remove', label: 'Remove this photo', type: 'select', value: 'no', options: [['no', 'No'], ['yes', 'Yes, remove it']] },
+  ], { ok: 'Apply' });
+  if (!r) return;
+  if (r.remove === 'yes') { app.removeReference(ref.id); toast('Photo removed'); return; }
+  const move = {}, dx = r.dx.trim() ? parseLength(r.dx, ui.units) : 0, dy = r.dy.trim() ? parseLength(r.dy, ui.units) : 0;
+  if (dx) move.cx = ref.cx + dx; if (dy) move.cy = ref.cy + dy;
+  const rot = Number(r.rotation), pct = Number(r.opacity);
+  if (!Number.isFinite(rot) || !Number.isFinite(pct)) throw new Error('Opacity and turn must be numbers');
+  app.updateReference(ref.id, { opacity: pct / 100, visible: r.visible === 'yes', locked: r.locked === 'yes', ...(rot !== ref.rotation ? { rotation: rot } : {}), ...move });
+}
 // Shop prices. Sheet size and lengths are inches; money is dollars per sheet, per board foot or each.
 async function cmdShopPrices() {
   const sh = app.shopSettings, p = sh.prices, field = (name, label, value, hint) => ({ name, label, value, hint });
@@ -303,7 +355,7 @@ const commands = {
   newRoom: cmdNewRoom, wallLength: cmdWallLength, moveWall: cmdMoveWall,
   drawWalls() { toggleDraw(); },
   addDoor: () => cmdOpening('door'), addWindow: () => cmdOpening('window'),
-  addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, cutList: cmdCutList, shopPrices: cmdShopPrices, designCabinet: cmdDesign, cutCsv() { download(fileName('cutlist.csv'), toCsv(cutListRows(app.view.cutList.cutList), CUT_LIST_COLUMNS), 'text/csv'); toast('Exported the cut list'); }, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, sheets: cmdSheets, print() { window.print(); },
+  addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, cutList: cmdCutList, shopPrices: cmdShopPrices, designCabinet: cmdDesign, cutCsv() { download(fileName('cutlist.csv'), toCsv(cutListRows(app.view.cutList.cutList), CUT_LIST_COLUMNS), 'text/csv'); toast('Exported the cut list'); }, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, sheets: cmdSheets, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
   camPersp: () => cam('persp'), camIso: () => cam('iso'), camTop: () => cam('top'), camFront: () => cam('front'),
@@ -346,7 +398,7 @@ function finishDraw(closed) {
   const segs = segmentsFromPoints(d.points, closed);
   d.points = []; d.preview = null;
   if (!segs.length) return render();
-  app.addWalls(segs);                       // a refused chain throws to the caller; nothing is kept
+  app.addWalls(segs, { fromPhoto: app.references.some((r) => r.visible && r.calibration) });      // walls traced over a calibrated photo are flagged until measured
   toast(closed ? 'Room closed' : `Drew ${segs.length} wall${segs.length > 1 ? 's' : ''}`);
 }
 function addDrawPoint(end) {
@@ -370,7 +422,7 @@ function drawTyped(text) {
 function flags() {
   const v = app.view, s = ui.selection;
   return {
-    hasHost: !!host, canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
+    hasHost: !!host, hasPhoto: app.references.length > 0, canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
     canDelete: s?.type === 'item' || s?.type === 'opening', wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
     canAdd: !!ui.product && v.runs.length > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, shopSelected: s?.type === 'item' && isShopItem(itemOf(s)?.item), single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
   };
@@ -405,8 +457,8 @@ function renderPane(key) {
       const pts = [...Object.values(app.view.project.walls).flatMap((w) => [w.start, w.end]), ...ui.draw.points];
       if (pts.length) { const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y); include = [{ x: Math.min(...xs) - 6, y: Math.min(...ys) - 6 }, { x: Math.max(...xs) + 6, y: Math.max(...ys) + 6 }]; }
     }
-    const p = planView(app.view, { selection: ui.selection, units: ui.units, fit, show: PLAN_VIEWS[ui.planView].show, grid: ui.grid, zoom: ui.zoom, include, hint: !ui.draw });
-    body._plan = p; body.classList.toggle('drawing', !!ui.draw);
+    const p = planView(app.view, { selection: ui.selection, units: ui.units, fit, show: PLAN_VIEWS[ui.planView].show, grid: ui.grid, zoom: ui.zoom, include, hint: !ui.draw, marks: ui.calib?.points ?? [] });
+    body._plan = p; body.classList.toggle('drawing', !!ui.draw || !!ui.calib);
     body.innerHTML = p.svg;
     body.scrollLeft = keep.x; body.scrollTop = keep.y;
     const svg = body.querySelector('svg');
@@ -496,6 +548,7 @@ function renderProps() {
     box.append(h('h3', {}, 'Wall'), h('div', { class: 'kv' }, ...field('Length', h('input', { type: 'text', value: formatLength(len, ui.units), 'aria-label': 'Wall length', onchange: (e) => run2(() => app.resizeWall(w.id, parseLength(e.target.value))) })),
       ...field('Move wall', h('input', { type: 'text', placeholder: "+/- distance", 'aria-label': 'Move wall by', title: 'Positive moves toward the room, negative away', onchange: (e) => { const t = e.target.value; e.target.value = ''; if (t.trim()) run2(() => app.moveWall(w.id, parseSigned(t))); } })),
       ...field('Thickness', h('span', {}, fmt(w.thickness))), ...field('Height', h('span', {}, fmt(w.height))), ...field('Openings', h('span', {}, ops.length ? ops.map((o) => `${o.kind} ${fmt(o.width)}`).join(', ') : 'none'))),
+      ...(w.verified === false ? [h('p', { class: 'muted', id: 'wall-unverified' }, 'Traced from a photo and not measured. Type its measured length above, or confirm it as it is.'), h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', onclick: () => run2(() => app.confirmWall(w.id)) }, 'Confirm measurement'))] : []),
       h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', onclick: () => run('addDoor') }, 'Add door'), h('button', { class: 'ghost', type: 'button', onclick: () => run('addWindow') }, 'Add window')));
   } else if (s?.type === 'opening') {
     const o = v.project.openings[s.id];
@@ -637,6 +690,7 @@ function bind() {
     body.addEventListener('click', (e) => {
       if (ui.panes[key] !== 'plan' || body._suppressClick) return;
       if (ui.draw) { try { drawClick(e, body); } catch (err) { toast(err.message, true); } return; }
+      if (ui.calib) { calibClick(e, body).catch((err) => { ui.calib = null; toast(err.message, true); render(); }); return; }
       const hit = e.target.closest('[data-item]'), wall = e.target.closest('[data-wall]'), op = e.target.closest('[data-opening]');
       if (hit) select({ type: 'item', runId: hit.dataset.run, itemId: hit.dataset.item });
       else if (op) select({ type: 'opening', id: op.dataset.opening });
@@ -723,6 +777,10 @@ function bind() {
       } catch (err) { toast(err.message, true); }
     });
   }
+  $('photo-open').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { const p = await readPhoto(f); app.addReference(p); toast(`Added ${f.name}. Set its scale (Room > Photo > Set scale), then draw walls over it.`); } catch (err) { toast(`Could not add the photo: ${err.message}`, true); }
+  });
   $('file-open').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try { app.load(await f.text()); ui.selection = null; toast(`Opened ${f.name}`); } catch (err) { toast(`Could not open file: ${err.message}`, true); }
@@ -732,6 +790,7 @@ function bind() {
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); run(e.shiftKey ? 'redo' : 'undo'); }
     else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); run('redo'); }
     else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); run('save'); }
+    else if (ui.calib && e.key === 'Escape') { e.preventDefault(); ui.calib = null; toast('Stopped setting the photo scale'); render(); }
     else if (ui.draw && e.key === 'Escape') { e.preventDefault(); if (ui.draw.points.length) { ui.draw.points = []; ui.draw.preview = null; render(); } else toggleDraw(); }
     else if (ui.draw && e.key === 'Backspace' && !typing) { e.preventDefault(); ui.draw.points.pop(); refreshPreview(); render(); }
     else if (ui.draw && e.key === 'Enter' && !typing) { try { finishDraw(false); } catch (err) { toast(err.message, true); } }

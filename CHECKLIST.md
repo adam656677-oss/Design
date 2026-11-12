@@ -2,10 +2,10 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Last updated 2026-11-12. Everything below is on `main` except mixed projects, presentation sheets and crash-safe saving with the desktop-shell files, which are in an open pull request.
+Last updated 2026-11-12. Everything below is on `main` except mixed projects, presentation sheets, crash-safe saving with the desktop-shell files, and photo tracing, which are in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 598 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 158 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 614 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 169 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** Electron (the shell files in `electron/` are only syntax-checked; the app side of the file bridge is tested with a stand-in), Windows, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
 - **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
@@ -14,8 +14,8 @@ Last updated 2026-11-12. Everything below is on `main` except mixed projects, pr
 | Phase 0 - Foundation | 3 | 1 | 2 |
 | Phase 1 - Editor core | 3 | 1 | 0 |
 | Phase 2 - Plan and 3D views | 3 | 1 | 1 |
-| Phase 2b - Application interface (`app/`, runs in a browser) | 3 | 14 | 2 |
-| Phase 3 - Reference images | 0 | 1 | 2 |
+| Phase 2b - Application interface (`app/`, runs in a browser) | 3 | 15 | 1 |
+| Phase 3 - Reference images | 1 | 2 | 0 |
 | Phase 4 - Vendor catalogs | 3 | 1 | 3 |
 | Phase 5 - Cabinets (engine, `src/cabinets/`) | 4 | 12 | 0 |
 | Phase 6 - Furniture | 0 | 0 | 2 |
@@ -23,7 +23,7 @@ Last updated 2026-11-12. Everything below is on `main` except mixed projects, pr
 | Phase 8 - Interop | 0 | 2 | 1 |
 | Phase 9 - Release | 0 | 0 | 1 |
 | Cross-cutting | 0 | 3 | 0 |
-| **Total** | **19** | **36** | **15** |
+| **Total** | **20** | **38** | **12** |
 
 ### What works in the app today (`npm install && npm start`)
 - Draw walls by clicking or typing lengths, or make a rectangular room; change wall length (corners stay square); move walls; add doors and windows.
@@ -45,7 +45,7 @@ Last updated 2026-11-12. Everything below is on `main` except mixed projects, pr
 
 ### Recommended next
 1. Run and fix the Electron shell on Windows (needs a Windows test machine), then the installer.
-2. Photo tracing and calibration (WP11).
+2. Photo tracing next steps: perspective photo match, tracing doors, windows and cabinets, several photos of one wall.
 3. Appliance and tall/vanity cabinets from more Spec Book sections, then islands and peninsulas.
 4. More of the designer: corner shop cabinets, drawer-box options, door profiles and glass.
 5. Sheets: a title block with your company, a chosen scale, a dimensioned elevation per wall, cut-list labels.
@@ -131,12 +131,18 @@ Cabinets
 - [~] Presentation sheets (Presentation > Sheets (PDF), `app/sheets.js`): letter landscape, a title block on every page, long lists continue on the next sheet; Print or Save as PDF prints only the sheets (a PDF from Chromium has one page per sheet)
   - sheets: cover with counts and an index, floor plan, wall elevations (two to a page), item list with prices when the catalog has them, countertops and trim, cut list summary and parts, checks
   - not yet: your company in the title block, a chosen scale or paper size, dimensions on the elevations, 3D views on a sheet, a table of contents with page numbers, a PDF written by the app itself rather than the browser's print
-- [ ] Photo tracing (see Phase 3)
+- [~] Photo tracing (Room > Photo; see Phase 3)
 
 ## Phase 3 - Reference images
-- [~] Two-point scale calibration (math only)
-- [ ] Image reference layers, trace tools, perspective photo match, multi-photo
-- [ ] Unverified-dimension flags
+- [x] Two-point scale calibration (`calibrateScale`), used by the app: click two points on a photo, type the real distance
+- [~] Reference photos (Room > Photo: Add photo, Set scale, Photo settings; `src/core/references.js`)
+  - add a PNG, JPEG or WebP (shrunk to 1600 px and kept as a JPEG in the project and autosave, about 1.5 MB at most; up to 4 photos); it sits under the plan, centred on the walls, at a guessed size until its scale is set
+  - Set scale: click two points, type the real distance; the photo grows about the first point; undoable; opacity, turn, move, show/hide, lock and remove in Photo settings
+  - tracing is the ordinary Draw walls over the photo (no automatic tracing); the photo does not print on the sheets
+  - not yet: perspective photo match, tracing doors, windows and cabinets, snapping to edges in the photo, several photos of one wall tied together, a photo on a layer in 3D
+  - a photo is not measurement-grade: perspective and lens distortion are not corrected, so a wall's length from a photo is only as good as the scale and how square the picture is
+- [~] Unverified-dimension flags: a wall drawn over a calibrated photo is flagged in Checks and in the properties until its measured length is typed in (or "Confirm measurement" is pressed); saved with the project
+  - not yet: flags on doors, windows and cabinet positions, a report of what is still unverified, blocking the cut list or quote while dimensions are unverified
 
 ## Phase 4 - Vendor catalogs
 - [x] Package schema, importer and validator; compatibility rules; revision tracking, snapshots and update diff
@@ -236,4 +242,4 @@ Not verified by any source found:
 ## History
 - 2026-11-10: joinery, IRC labels, GLB writer, custom elements, wall and slab meshes, project export, schema v3, cabinet export and overlap detection.
 - 2026-11-11: junction solver wired in; manufacturing output; surface assembly; shared door gap and carcass dimensions; false fronts and mullions; default dimensions compared with published sources; DOOR_GAP kept at 1/16 in; `npm test` fixed for Node 22; GLB writer made browser-safe; browser interface added (PR #1).
-- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (PR #6); cabinet designer (PR #7); odd sizes and a sink base (PR #8); mixed projects, presentation sheets, crash-safe saving and the desktop-shell files (this change).
+- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (PR #6); cabinet designer (PR #7); odd sizes and a sink base (PR #8); mixed projects, presentation sheets, crash-safe saving and the desktop-shell files, photo tracing and unverified-wall flags (this change).

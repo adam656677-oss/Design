@@ -23,7 +23,7 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
   const add = (title, html) => pages.push({ title, html });
 
   // floor plan
-  const plan = planView(view, { units, fit: { width: BODY_W, height: BODY_H }, show: { ...PLAN_VIEWS.all.show }, grid: false, hint: false, minWidth: 100, minHeight: 100 });
+  const plan = planView(view, { units, fit: { width: BODY_W, height: BODY_H }, show: { ...PLAN_VIEWS.all.show, photo: false }, grid: false, hint: false, minWidth: 100, minHeight: 100 });
   const walls = Object.values(view.project.walls), rooms = view.rooms;
   const area = rooms.reduce((a, r) => a + r.area, 0);
   const items = view.runs.reduce((a, r) => a + r.items.length, 0), shopItems = view.cutList?.totals.cabinets ?? 0;

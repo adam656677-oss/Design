@@ -197,3 +197,4 @@ Not verified: ribbon tab names, panel names and contents, keyboard shortcuts, to
 ## Status 2026-11-12: desktop shell, sheets, mixed projects
 - `src/core/safeSave.js` is the crash-safe save (browser autosave and file writes) and the recent-files list; `electron/` holds a thin Electron shell that uses it. The shell has not been run: install Electron (`npm install --save-dev electron`) and `npm run electron` on a Windows machine before trusting it.
 - `app/sheets.js` builds the presentation sheets from the derived view; `src/catalog/compose.js` puts two catalogs in one project.
+- `src/core/references.js` and Room > Photo: reference photos with two-point calibration; walls traced over a calibrated photo carry `verified: false` until measured (`resizeWall` with a typed length, or `confirmWall`). Photo data lives outside the undo history (`images` in `app/store.js`) so snapshots do not copy it.

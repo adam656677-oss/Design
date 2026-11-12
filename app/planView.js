@@ -4,6 +4,7 @@ import { wallFootprint, wallLength } from '../src/core/geometry.js';
 import { formatLength } from '../src/core/units.js';
 import { inchesToFeet } from '../src/core/scale.js';
 import { cornerEndOf } from '../src/cabinets/crossrun.js';
+import { referenceCorners } from '../src/core/references.js';
 
 // What each plan tab shows. Tab names are this project's own.
 export const PLAN_VIEWS = {
@@ -60,11 +61,13 @@ export function cornerMarks(run, it, u = it.u) {
   return [];
 }
 
-export function planView(view, { scale = 40, margin = 70, selection = null, units = 'imperial', minWidth = 480, minHeight = 320, fit = null, show = SHOW_ALL, grid = false, zoom = 1, include = [], hint = true } = {}) {
+export function planView(view, { scale = 40, margin = 70, selection = null, units = 'imperial', minWidth = 480, minHeight = 320, fit = null, show = SHOW_ALL, grid = false, zoom = 1, include = [], hint = true, marks = [] } = {}) {
   if (fit) { minWidth = fit.width; minHeight = fit.height; }
   const walls = Object.values(view.project.walls);
   const empty = !walls.length;
-  let feet = [...walls.flatMap((w) => wallFootprint(w)), ...include];
+  // reference photos sit under the drawing (show.photo is on unless a view turns it off); they count towards the extent so you can see what you trace
+  const photos = show.photo === false ? [] : (view.references ?? []).filter((r) => r.visible && r.dataUrl);
+  let feet = [...walls.flatMap((w) => wallFootprint(w)), ...include, ...photos.flatMap((r) => referenceCorners(r)), ...marks];
   if (!feet.length) feet = [{ x: -2, y: -2 }, { x: 26, y: 18 }];   // nothing drawn yet: a blank 28 x 20 ft sheet so there is something to draw on
   const minX = Math.min(...feet.map((p) => p.x)), maxX = Math.max(...feet.map((p) => p.x));
   const minY = Math.min(...feet.map((p) => p.y)), maxY = Math.max(...feet.map((p) => p.y));
@@ -85,6 +88,10 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
     const step = scale >= 12 ? 1 : 5;
     for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) { const sx = toScreen({ x, y: 0 }).x.toFixed(1); o.push(`<line class="grid${x % 5 === 0 ? ' major' : ''}" x1="${sx}" x2="${sx}" y1="0" y2="${height}"/>`); }
     for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) { const sy = toScreen({ x: 0, y }).y.toFixed(1); o.push(`<line class="grid${y % 5 === 0 ? ' major' : ''}" y1="${sy}" y2="${sy}" x1="0" x2="${width}"/>`); }
+  }
+  for (const r of photos) {
+    const c = toScreen({ x: r.cx, y: r.cy }), w = r.widthPx * r.feetPerPixel * scale, h = r.heightPx * r.feetPerPixel * scale;
+    o.push(`<image class="photo" data-photo="${esc(r.id)}" href="${esc(r.dataUrl)}" x="${(c.x - w / 2).toFixed(1)}" y="${(c.y - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" opacity="${r.opacity}" preserveAspectRatio="none" transform="rotate(${(-r.rotation).toFixed(3)} ${c.x.toFixed(1)} ${c.y.toFixed(1)})"/>`);
   }
   for (const room of view.rooms) {
     o.push(`<polygon class="room" points="${S(room.interior)}"/>`);
@@ -133,6 +140,11 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
     // dimension sits a fixed 18 px outside the room (right of the wall direction for a counter-clockwise room; screen y is flipped)
     const c = { x: mid.x + d.y * 18, y: mid.y + d.x * 18 };
     o.push(`<text class="dim" x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="middle" data-wall="${esc(w.id)}">${esc(formatLength(L, units))}</text>`);
+  }
+  if (marks.length) {
+    const m = marks.map(toScreen);
+    if (m.length > 1) o.push(`<line class="calib" x1="${m[0].x.toFixed(1)}" y1="${m[0].y.toFixed(1)}" x2="${m[1].x.toFixed(1)}" y2="${m[1].y.toFixed(1)}"/>`);
+    for (const p of m) o.push(`<circle class="calib-pt" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="5"/>`);
   }
   if (empty && hint) o.push(`<text class="empty" x="${(width / 2).toFixed(1)}" y="${(height / 2).toFixed(1)}" text-anchor="middle">No walls yet. Use Room &gt; Draw walls, or New room.</text>`);
   o.push('</svg>');
