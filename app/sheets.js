@@ -48,7 +48,7 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
   const sheetNames = ['Cover', 'Floor plan', ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`), ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
     ...(sf || tr ? ['Countertops and trim'] : []), ...(cl ? ['Cut list summary', ...partPages.map((_, i) => `Cut list parts${partPages.length > 1 ? ` ${i + 1}` : ''}`)] : []), ...(view.warnings.length ? ['Checks'] : [])];
 
-  add('Cover', `<h1>${esc(projectName)}</h1><p class="sh-sub">${esc(catalog.vendor.name)} · ${esc(catalog.collection)} · ${esc(catalog.revision)}</p>${qs.customer ? `<p class="sh-sub">Prepared for ${esc(qs.customer)}</p>` : ''}
+  add('Cover', `<h1>${esc(projectName)}</h1><p class="sh-sub">${esc(catalog.vendor.name)} · ${esc(catalog.collection)} · ${esc(catalog.revision)}</p>${qs.customer ? `<p class="sh-sub">Prepared for ${esc(qs.customer)}</p>` : ''}${qs.company ? `<p class="sh-company"><strong>${esc(qs.company)}</strong>${qs.contact ? `<br>${esc(qs.contact)}` : ''}</p>` : ''}
     <div class="sh-cols"><div>${table(['Project', ''], [['Rooms', rooms.length], ['Floor area', `${area.toFixed(0)} sq ft`], ['Walls', walls.length], ['Doors and windows', Object.keys(view.project.openings).length],
       ['Cabinets', items], ...(shopItems ? [['Made in the shop', shopItems]] : []), ['Checks to review', view.warnings.length]], { right: [1] })}</div>
       <div><h2>Sheets</h2><ol class="sh-index">${sheetNames.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div></div>`);
@@ -87,7 +87,7 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
 
   if (view.warnings.length) add('Checks', `<ul class="sh-checks">${view.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`);
 
-  return pages.map((p, i) => ({ ...p, number: i + 1, count: pages.length, html: sheetHtml(p, i + 1, pages.length, projectName, date) }));
+  return pages.map((p, i) => ({ ...p, number: i + 1, count: pages.length, html: sheetHtml(p, i + 1, pages.length, view.quoteSettings?.company ? `${view.quoteSettings.company} \u00b7 ${projectName}` : projectName, date) }));
 }
 
 // one page: title, the content, and a title block along the bottom

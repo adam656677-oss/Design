@@ -527,7 +527,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await qp.evaluate(() => { const a = window.__app; a.newRoom(12, 10); a.place(a.view.runs[0].id, 'B-STD', { width: 24, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } }, 0); });
   const before = await qp.evaluate(() => window.__app.view.quote.totalCents);
   await qp.click('[data-tab=present]'); await qp.click('[data-cmd=quoteSettings]');
-  await qp.fill('#f-customer', 'Pat Lee'); await qp.fill('#f-markup', '20'); await qp.fill('#f-discount', '10'); await qp.fill('#f-tax', '8'); await qp.fill('#f-notes', 'Valid for 30 days'); await qp.click('#dlg-ok');
+  await qp.fill('#f-company', 'Oak and Pine'); await qp.fill('#f-contact', '12 Mill Rd'); await qp.fill('#f-customer', 'Pat Lee'); await qp.fill('#f-markup', '20'); await qp.fill('#f-discount', '10'); await qp.fill('#f-tax', '8'); await qp.fill('#f-notes', 'Valid for 30 days'); await qp.click('#dlg-ok');
   await qp.waitForFunction(() => window.__app.quoteSettings.markupPct === 20);
   const want = Math.round((before * 1.2 - Math.round(before * 1.2 * 0.1)) * 1.08);
   const want2 = (() => { const m = before + Math.round(before * 0.2), net = m - Math.round(m * 0.1); return net + Math.round(net * 0.08); })();
@@ -537,7 +537,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const stTotal = await qp.textContent('#st-total');
   ok(stTotal.replace(/[^0-9.]/g, '') === (want2 / 100).toFixed(2) && want > 0, 'the status bar total follows the settings: ' + stTotal + ' (expected ' + (want2 / 100).toFixed(2) + ')');
   await qp.click('[data-cmd=sheets]'); await qp.waitForSelector('#sheets:not([hidden]) .sheet');
-  ok(/Pat Lee/.test(await qp.textContent('#sheets')) && /Markup 20%/.test(await qp.textContent('#sheets')), 'the cover and item list sheets carry the customer and the totals'); await qp.click('#sheets-close');
+  ok(/Pat Lee/.test(await qp.textContent('#sheets')) && /Markup 20%/.test(await qp.textContent('#sheets')) && /Oak and Pine/.test(await qp.textContent('#sheets .sheet footer')) && /12 Mill Rd/.test(await qp.textContent('#sheets .sheet')), 'the cover and item list sheets carry the company, the customer and the totals'); await qp.click('#sheets-close');
   await qp.keyboard.press('Control+z');
   ok(await qp.evaluate(() => window.__app.quoteSettings.markupPct) === 0, 'undo takes the quote settings back');
 

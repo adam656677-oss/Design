@@ -1,13 +1,13 @@
 // The priced lines of a quote beyond the cabinets (countertops, backsplash, toe kick, end panels, crown, materials for shop-built cabinets), and the
 // totals: subtotal, markup, discount, tax. Money is integer cents; every step is rounded to a cent, in this order: markup on the subtotal, discount on
 // subtotal plus markup, tax on what is left after the discount.
-export const QUOTE_DEFAULTS = { customer: '', markupPct: 0, discountPct: 0, taxPct: 0, notes: '' };
+export const QUOTE_DEFAULTS = { company: '', contact: '', customer: '', markupPct: 0, discountPct: 0, taxPct: 0, notes: '' };
 
 export function normalizeQuote(input = {}) {
   const q = { ...QUOTE_DEFAULTS, ...input };
   const pct = (v, max, what) => { if (!(Number.isFinite(v) && v >= 0 && v <= max)) throw new Error(`${what} must be a number from 0 to ${max}`); };
   pct(q.markupPct, 500, 'Markup'); pct(q.discountPct, 100, 'Discount'); pct(q.taxPct, 30, 'Tax');
-  q.customer = String(q.customer).slice(0, 120); q.notes = String(q.notes).slice(0, 2000);
+  q.company = String(q.company).slice(0, 120); q.contact = String(q.contact).slice(0, 200); q.customer = String(q.customer).slice(0, 120); q.notes = String(q.notes).slice(0, 2000);
   return q;
 }
 

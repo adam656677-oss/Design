@@ -42,9 +42,11 @@ test('the extra lines are the same ones the quote shows (countertops, trim, mate
 });
 
 test('the item list sheet carries the totals, the customer and the notes; an unpriced catalog has none', () => {
-  const app = priced(); app.setQuote({ customer: 'Lee <b>', markupPct: 10, taxPct: 5, notes: 'Valid 30 days & subject to survey' });
+  const app = priced(); app.setQuote({ company: 'Oak & Pine <Ltd>', contact: '12 Mill Rd, 555-0100', customer: 'Lee <b>', markupPct: 10, taxPct: 5, notes: 'Valid 30 days & subject to survey' });
   const pages = buildSheets(app.view, { catalog: sample });
   assert.match(pages[0].html, /Prepared for Lee &lt;b&gt;/);
+  assert.match(pages[0].html, /<strong>Oak &amp; Pine &lt;Ltd&gt;<\/strong><br>12 Mill Rd, 555-0100/);
+  assert.ok(pages.every((p) => p.html.includes('Oak &amp; Pine &lt;Ltd&gt; · Lee Kitchen')));      // the title block of every sheet
   const list = pages.find((p) => p.title === 'Item list').html;
   assert.match(list, /Markup 10%/); assert.match(list, /Tax 5%/); assert.match(list, /Total/); assert.match(list, /Valid 30 days &amp; subject to survey/);
   const unpriced = importCatalog(readFileSync(new URL('../data/shop-catalog.json', import.meta.url), 'utf8'));

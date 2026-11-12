@@ -307,13 +307,14 @@ function grandTotal() { return hasPrices() ? formatMoney(quoteSums().totalCents,
 async function cmdQuoteSettings() {
   const q = app.quoteSettings, pct = (v) => String(v);
   const r = await askForm('Quote settings', [
+    { name: 'company', label: 'Your company', value: q.company, hint: 'On the cover and in the title block of every sheet' }, { name: 'contact', label: 'Address, phone, email', value: q.contact },
     { name: 'customer', label: 'Prepared for', value: q.customer }, { name: 'markup', label: 'Markup (%)', value: pct(q.markupPct), hint: 'Added to the subtotal' },
     { name: 'discount', label: 'Discount (%)', value: pct(q.discountPct), hint: 'Taken off after the markup' }, { name: 'tax', label: 'Sales tax (%)', value: pct(q.taxPct), hint: 'On what is left after the discount' },
     { name: 'notes', label: 'Notes and terms', value: q.notes, hint: 'Shown at the foot of the quote and on the item list sheet' },
   ], { ok: 'Apply' });
   if (!r) return;
   const n = (t, what) => { const v = Number(String(t).replace('%', '').trim() || 0); if (!Number.isFinite(v)) throw new Error(`${what} must be a number`); return v; };
-  app.setQuote({ customer: r.customer.trim(), markupPct: n(r.markup, 'Markup'), discountPct: n(r.discount, 'Discount'), taxPct: n(r.tax, 'Tax'), notes: r.notes.trim() });
+  app.setQuote({ company: r.company.trim(), contact: r.contact.trim(), customer: r.customer.trim(), markupPct: n(r.markup, 'Markup'), discountPct: n(r.discount, 'Discount'), taxPct: n(r.tax, 'Tax'), notes: r.notes.trim() });
 }
 // the steps between the subtotal and the total, only when markup, discount or tax change it
 function quoteSumRows() {
@@ -326,6 +327,7 @@ function cmdQuote() {
   const q = app.view.quote, cur = catalog.currency;
   const rows = q.lines.map((l) => h('tr', {}, h('td', {}, l.sku), h('td', {}, l.name), h('td', {}, `${fmtIn(l.width)} x ${fmtIn(l.height)} x ${fmtIn(l.depth)}`), h('td', { class: 'n' }, String(l.qty)), h('td', { class: 'n' }, money(l.unitCents)), h('td', { class: 'n' }, money(l.totalCents))));
   showInfo('Quote', h('div', {},
+    ...(app.quoteSettings.company ? [h('p', {}, h('strong', {}, app.quoteSettings.company), app.quoteSettings.contact ? ` \u00b7 ${app.quoteSettings.contact}` : '')] : []),
     ...(app.quoteSettings.customer ? [h('p', {}, `Prepared for ${app.quoteSettings.customer}`)] : []),
     h('table', { class: 'list' }, h('tr', {}, ...['Code', 'Item', 'Size', 'Qty', 'Each', 'Total'].map((t, i) => h('th', { class: i > 2 ? 'n' : '' }, t))), ...rows,
       ...surfaceLines().map((l) => h('tr', {}, h('td', {}, l.kind), h('td', { colspan: 2 }, l.label), h('td', { class: 'n' }, l.qty), h('td', { class: 'n' }, l.rate ? `${formatMoney(l.rate, 'USD')}/${l.unit}` : '\u2014'), h('td', { class: 'n' }, l.priced ? formatMoney(l.cents, 'USD') : '\u2014'))),
