@@ -5,7 +5,7 @@
 Last updated 2026-11-12. Everything below is on `main` except the cut list, which is in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 561 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 123 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 561 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 122 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** Electron, Windows, Twinmotion, a printer, a real manufacturing run.
 - **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
