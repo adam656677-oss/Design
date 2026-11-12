@@ -2,10 +2,10 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Last updated 2026-11-12. Everything below is on `main` except the second Spec Book slice (tall utility, oven and vanity cabinets), which is in an open pull request.
+Last updated 2026-11-12. Everything below is on `main` except the latest batch (ceiling and door-swing checks, quote settings, company details, wall microwave cabinets), which is in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 622 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 172 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 640 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 177 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** Electron (the shell files in `electron/` are only syntax-checked; the app side of the file bridge is tested with a stand-in), Windows, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
 - **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall, tall utility and oven cabinets, vanity bases) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
@@ -14,7 +14,7 @@ Last updated 2026-11-12. Everything below is on `main` except the second Spec Bo
 | Phase 0 - Foundation | 3 | 1 | 2 |
 | Phase 1 - Editor core | 3 | 1 | 0 |
 | Phase 2 - Plan and 3D views | 3 | 1 | 1 |
-| Phase 2b - Application interface (`app/`, runs in a browser) | 3 | 15 | 1 |
+| Phase 2b - Application interface (`app/`, runs in a browser) | 4 | 16 | 1 |
 | Phase 3 - Reference images | 1 | 2 | 0 |
 | Phase 4 - Vendor catalogs | 3 | 1 | 3 |
 | Phase 5 - Cabinets (engine, `src/cabinets/`) | 4 | 12 | 0 |
@@ -23,7 +23,7 @@ Last updated 2026-11-12. Everything below is on `main` except the second Spec Bo
 | Phase 8 - Interop | 0 | 2 | 1 |
 | Phase 9 - Release | 0 | 0 | 1 |
 | Cross-cutting | 0 | 3 | 0 |
-| **Total** | **20** | **38** | **12** |
+| **Total** | **21** | **39** | **12** |
 
 ### What works in the app today (`npm install && npm start`)
 - Draw walls by clicking or typing lengths, or make a rectangular room; change wall length (corners stay square); move walls; add doors and windows.
@@ -46,9 +46,10 @@ Last updated 2026-11-12. Everything below is on `main` except the second Spec Bo
 ### Recommended next
 1. Run and fix the Electron shell on Windows (needs a Windows test machine), then the installer.
 2. Photo tracing next steps: perspective photo match, tracing doors, windows and cabinets, several photos of one wall.
-3. More Spec Book sections (wall hoods and microwave cabinets, tall pantries and refrigerator enclosures, vanity tall and wall cabinets, then peninsula and island cabinets, panels and moldings).
+3. More Spec Book sections (wall hoods, tall pantries and refrigerator enclosures, vanity tall and wall cabinets, wall top-hinge and open-storage cabinets, then peninsula and island cabinets, panels and moldings).
 4. More of the designer: corner shop cabinets, drawer-box options, door profiles and glass.
-5. Sheets: a title block with your company, a chosen scale, a dimensioned elevation per wall, cut-list labels.
+5. Sheets: a chosen scale and paper size, a dimensioned elevation per wall, cut-list labels, a logo.
+6. Checks to add: base cabinets against appliance cut-outs, aisle width between facing runs (`swing.js` has `aisleCheck`), mount height of wall cabinets.
 
 ## Phase 0 - Foundation
 - [x] Repo, versioned project file format with migrations, automated test harness (`node --test`)
@@ -130,7 +131,10 @@ Cabinets
   - not yet: corner shop cabinets, a check that a tall cabinet fits under the ceiling, drawer-box options, door profiles, glass, mixing shop and vendor cabinets in one project (each catalog has its own project), cut-list labels or a shop drawing
 - [~] Presentation sheets (Presentation > Sheets (PDF), `app/sheets.js`): letter landscape, a title block on every page, long lists continue on the next sheet; Print or Save as PDF prints only the sheets (a PDF from Chromium has one page per sheet)
   - sheets: cover with counts and an index, floor plan, wall elevations (two to a page), item list with prices when the catalog has them, countertops and trim, cut list summary and parts, checks
-  - not yet: your company in the title block, a chosen scale or paper size, dimensions on the elevations, 3D views on a sheet, a table of contents with page numbers, a PDF written by the app itself rather than the browser's print
+  - not yet: a chosen scale or paper size, dimensions on the elevations, 3D views on a sheet, a table of contents with page numbers, a PDF written by the app itself rather than the browser's print
+- [x] Ceiling check: any cabinet whose top is above its wall's height is a check in the app (a 96 in tall cabinet in an 8 ft wall is fine)
+- [~] Quote settings (Presentation > Quote settings): your company and contact, who it is for, markup, discount and tax in percent, notes and terms; the quote, the status bar total and the item list sheet follow them; saved with the project, undoable
+  - markup on the subtotal, discount on that, tax on what is left, each rounded to a cent; no per-line discounts, no deposit or payment schedule, no cost versus sell report
 - [~] Photo tracing (Room > Photo; see Phase 3)
 
 ## Phase 3 - Reference images
@@ -148,10 +152,11 @@ Cabinets
 - [x] Package schema, importer and validator; compatibility rules; revision tracking, snapshots and update diff
 - [x] Catalog features added for real data: corner and sink metadata, order codes (`codePattern`, `codeSuffix`, `heightCodes`), `mount`, `priced: false`
 - [x] Sample catalog (invented test data, 10 products)
-- [~] KraftMaid Specifications Guide 2022-2023 slice (`data/kraftmaid-2022-23-slice.json`, 71 products), built by `tools/extract-spec-slice.mjs` from the owner's PDF (owner states they have the right to use it)
+- [~] KraftMaid Specifications Guide 2022-2023 slice (`data/kraftmaid-2022-23-slice.json`, 73 products), built by `tools/extract-spec-slice.mjs` from the owner's PDF (owner states they have the right to use it)
   - included: standard base single/double door; standard wall cabinets 12-24 in; base corners (Easy Reach, lazy susan, blind with wall-space tables); wall corners (blind, angle, Easy Reach); base fillers; sink bases (standard 24 and 27 in deep, CoreGuard, clipped corners, roll-out tray, drawer, wastebasket, corner sink angle)
   - second slice (PDF pages 289-294, 313, 318, 343, 349): tall utility cabinets with shelves (54 and 66 in high; extended top and extended bottom 84 to 96 in high; 12 and 24 in deep; single door 9 to 24 in wide with R or L, double door 24 to 36 in wide), oven cabinets with 3 in stiles (single and double oven opening, 24 to 33 in wide, 84 to 96 in high, with the printed appliance cut-out sizes for the single oven), vanity base drawer cabinets and vanity sink bases (18 or 21 in deep, 31 1/2 or 34 1/2 in high)
   - these pages print every order code, so sizes come from the codes (last two digits the height, the two before the depth, the rest the width); the extractor refuses to run unless the codes form a full width-by-height grid and agree with the widths printed on the page
+  - wall microwave cabinets (pages 188, 189): WMC (27 and 30 in wide, 18, 21 or 24 in deep, 36 to 45 in high) and WMCE with the printed microwave cut-out sizes; not the solid-wood-shelf versions
   - not included from those sections: the full-height-door vanity cabinet (its single and double door widths cannot be told apart from the page text), utility cabinets with roll-out trays and the stack versions, multi storage pantries, oven cabinet variants with drawers, cut-out options and the universal oven cabinet, vanity sink bases with drawers
   - the catalog now has `widthCodes` (a 31 1/2 in cabinet is ordered as 31) and an `appliance` field; vanity sink bases carry the same estimated countertop cut-out as other sink bases
   - parsed tables are checked in the tests against values read off the printed pages
@@ -168,7 +173,8 @@ Cabinets
 - [x] Room-level countertop builder (`surfaces.js`): joins tops at inside corners and matches `lcounter.js` for a plain L; see Phase 2b
 - [~] L-shaped tops (`lcounter.js`): no cutouts, radiused or outside corners; still used by its own tests
 - [~] Backsplash (`backsplash.js`) and surface assembly (`surfaceAssembly.js`): defaults are assumptions
-- [~] Door swing (`swing.js`): same wall only; door layouts inferred unless supplied
+- [~] Door swing (`swing.js`, `doorChecks.js`): a cabinet door that opens 90 degrees into another cabinet, on its own wall or one that meets or faces it, is a check; the selected cabinet's open doors are drawn in the plan
+  - checked only where the door layout is known (vendor single door with its hand, vendor double door, shop-built one or two doors; a shop single door counts only if both hinge sides are blocked); drawers, corner and appliance cabinets are not checked; doors open 90 degrees only; no check against walls, door openings or appliances; aisle width is not checked in the app yet
 - [~] Moldings, toe kicks, end panels (`trim.js`): straight runs only; no corner miters or pricing. The interface uses the room-level `roomTrim.js` instead (see Phase 2b); `trim.js` is kept with its tests
 - [~] Link runs to walls and rooms (`link.js`): straight walls only; marks inside and outside corners
 - [~] Elevations and schedules (`elevation.js`, `schedule.js`): no title block or line weights
@@ -246,4 +252,4 @@ Not verified by any source found:
 ## History
 - 2026-11-10: joinery, IRC labels, GLB writer, custom elements, wall and slab meshes, project export, schema v3, cabinet export and overlap detection.
 - 2026-11-11: junction solver wired in; manufacturing output; surface assembly; shared door gap and carcass dimensions; false fronts and mullions; default dimensions compared with published sources; DOOR_GAP kept at 1/16 in; `npm test` fixed for Node 22; GLB writer made browser-safe; browser interface added (PR #1).
-- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (PR #6); cabinet designer (PR #7); odd sizes and a sink base (PR #8); mixed projects, presentation sheets, crash-safe saving and the desktop-shell files, photo tracing and unverified-wall flags (PR #9); second Spec Book slice: tall utility, oven and vanity cabinets (this change).
+- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (PR #6); cabinet designer (PR #7); odd sizes and a sink base (PR #8); mixed projects, presentation sheets, crash-safe saving and the desktop-shell files, photo tracing and unverified-wall flags (PR #9); second Spec Book slice: tall utility, oven and vanity cabinets (PR #10); ceiling and door-swing checks, quote settings, company details on the sheets, wall microwave cabinets (this change).
