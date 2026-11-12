@@ -62,7 +62,7 @@ export const TABS = [
     { label: 'Arrange', items: [{ id: 'pack', label: 'Pack left', icon: 'pack', when: 'runSelected' }, { id: 'gaps', label: 'Show gaps', icon: 'gap', when: 'runSelected' }, { id: 'addFillers', label: 'Add fillers', icon: 'filler', when: 'runSelected' }] },
     { label: 'Surfaces', items: [{ id: 'toggleTops', label: 'Countertops', icon: 'counter', toggle: 'topsOn' }, { id: 'topSettings', label: 'Settings', icon: 'ruler' }] },
     { label: 'Trim', items: [{ id: 'toggleTrim', label: 'Trim', icon: 'trim', toggle: 'trimOn' }, { id: 'trimSettings', label: 'Settings', icon: 'ruler' }] },
-    { label: 'Shop', items: [{ id: 'shopPrices', label: 'Shop prices', icon: 'ruler' }] },
+    { label: 'Shop', items: [{ id: 'designCabinet', label: 'Design cabinet', icon: 'cutlist', when: 'shopSelected' }, { id: 'shopPrices', label: 'Shop prices', icon: 'ruler' }] },
   ] },
   { id: 'present', label: 'Presentation', groups: [
     { label: 'Documents', items: [{ id: 'quote', label: 'Quote', icon: 'quote', when: 'hasItems' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'cutList', label: 'Cut list', icon: 'cutlist', when: 'hasCutList' }, { id: 'cutCsv', label: 'Cut list (CSV)', icon: 'csv', when: 'hasCutList' }, { id: 'print', label: 'Print', icon: 'print' }] },

@@ -40,19 +40,78 @@ const RANK = { plywood: 0, back: 1 };
 const byMaterial = (a, b) => (RANK[a.material] ?? 2) - (RANK[b.material] ?? 2) || a.material.localeCompare(b.material) || b.thickness - a.thickness;
 const floor16 = (x) => Math.floor(x * 16 + 1e-9) / 16;
 
-// A placed shop cabinet -> input for custom.js buildCabinet.
-export function shopInput(item, { drawerFrontHeight = SHOP_DEFAULTS.drawerFrontHeight } = {}) {
-  const o = item.snapshot?.options ?? {};
-  const construction = o.construction ?? 'frameless', doors = Number(o.doors ?? 0), drawers = Number(o.drawers ?? 0), shelves = Number(o.shelves ?? 0);
+// The designer's choices for one cabinet. `item.design` (set from the designer dialog) overrides the catalog options it started from;
+// a cabinet with no design is described by its options alone. All fields are always filled in the result.
+//   construction 'frameless' | 'face-frame'; doorStyle 'overlay' | 'inset' (face-frame only); doors, shelves: counts;
+//   drawers: front heights top to bottom (inches; for a face-frame cabinet the opening heights); falseFronts: heights of fixed fronts above the drawers;
+//   mullions: bars across every door.
+export const DESIGN_LIMITS = { doors: 3, shelves: 5, drawers: 6, falseFronts: 2, mullions: 3 };
+export function effectiveDesign(item, { drawerFrontHeight = SHOP_DEFAULTS.drawerFrontHeight } = {}) {
+  const o = item.snapshot?.options ?? {}, d = item.design ?? {};
+  const construction = d.construction ?? o.construction ?? 'frameless', doors = d.doors ?? Number(o.doors ?? 0), shelves = d.shelves ?? Number(o.shelves ?? 0);
   const height = item.top - item.bottom, toe = item.type === 'wall' ? 0 : TOE_KICK_HEIGHT, frontH = height - toe;
-  let fronts = [];
-  if (drawers) {
-    if (doors) fronts = Array(drawers).fill(drawerFrontHeight);
-    else if (construction === 'face-frame') fronts = Array(drawers).fill(floor16((frontH - 4 - 2 * (drawers - 1)) / drawers));      // leaves room for rails of up to 2 in
-    else fronts = Array(drawers).fill(floor16((frontH - 2 * EDGE_REVEAL - (drawers - 1) * DOOR_GAP) / drawers));
+  let drawers = d.drawers;
+  if (!drawers) {
+    const n = Number(o.drawers ?? 0);
+    if (!n) drawers = [];
+    else if (doors) drawers = Array(n).fill(drawerFrontHeight);
+    else if (construction === 'face-frame') drawers = Array(n).fill(floor16((frontH - 4 - 2 * (n - 1)) / n));      // leaves room for rails of up to 2 in
+    else drawers = Array(n).fill(floor16((frontH - 2 * EDGE_REVEAL - (n - 1) * DOOR_GAP) / n));
   }
-  return { type: item.type, construction, width: item.width, height, depth: item.depth - FRONT_THICKNESS, doors, shelves,
-    ...(drawers ? (construction === 'face-frame' ? { drawerOpenings: fronts } : { drawerFronts: fronts }) : {}) };
+  return { construction, doorStyle: d.doorStyle ?? 'overlay', doors, shelves, drawers: [...drawers], falseFronts: [...(d.falseFronts ?? [])],
+    mullions: { vertical: d.mullions?.vertical ?? 0, horizontal: d.mullions?.horizontal ?? 0 }, custom: !!item.design };
+}
+
+// Checks a design from the dialog and returns it clean. Whether the cabinet can be built with it is for buildManufacturing to say.
+export function normalizeDesign(input, { type } = {}) {
+  const count = (v, max, what) => { if (!Number.isInteger(v) || v < 0 || v > max) throw new Error(`${what} must be a whole number from 0 to ${max}`); return v; };
+  const heights = (xs, max, what) => {
+    if (!Array.isArray(xs) || xs.length > max) throw new Error(`${what}: at most ${max} heights`);
+    for (const x of xs) if (!(Number.isFinite(x) && x > 0 && x <= 60)) throw new Error(`${what}: every height must be a number above 0 and up to 60 in`);
+    return xs.map((x) => Math.round(x * 16) / 16);
+  };
+  if (!['frameless', 'face-frame'].includes(input.construction)) throw new Error('Construction must be frameless or face-frame');
+  if (!['overlay', 'inset'].includes(input.doorStyle ?? 'overlay')) throw new Error('Door style must be overlay or inset');
+  const d = { construction: input.construction, doorStyle: input.doorStyle ?? 'overlay', doors: count(input.doors, DESIGN_LIMITS.doors, 'Doors'), shelves: count(input.shelves, DESIGN_LIMITS.shelves, 'Shelves'),
+    drawers: heights(input.drawers ?? [], DESIGN_LIMITS.drawers, 'Drawers'), falseFronts: heights(input.falseFronts ?? [], DESIGN_LIMITS.falseFronts, 'False fronts'),
+    mullions: { vertical: count(input.mullions?.vertical ?? 0, DESIGN_LIMITS.mullions, 'Vertical mullions'), horizontal: count(input.mullions?.horizontal ?? 0, DESIGN_LIMITS.mullions, 'Horizontal mullions') } };
+  if (type === 'wall' && d.drawers.length) throw new Error('A wall cabinet has no drawers');
+  if ((d.mullions.vertical || d.mullions.horizontal) && !d.doors) throw new Error('Mullions need doors');
+  return d;
+}
+
+// A placed shop cabinet -> input for custom.js buildCabinet.
+export function shopInput(item, settings = {}) {
+  const d = effectiveDesign(item, settings), ff = d.construction === 'face-frame';
+  return { type: item.type, construction: d.construction, width: item.width, height: item.top - item.bottom, depth: item.depth - FRONT_THICKNESS, doors: d.doors, shelves: d.shelves,
+    ...(d.drawers.length ? (ff ? { drawerOpenings: d.drawers } : { drawerFronts: d.drawers }) : {}), ...(d.falseFronts.length ? { falseFronts: d.falseFronts } : {}),
+    ...(d.mullions.vertical || d.mullions.horizontal ? { mullions: { ...d.mullions } } : {}), ...(ff ? { doorStyle: d.doorStyle } : {}) };
+}
+
+// The front of a cabinet as rectangles in inches, origin at the top left, for the sketch beside the designer: false fronts, drawers, then doors
+// filling what is left, mullion bars inside each door, and the toe kick. Frameless sizes are exact; a face-frame cabinet is a sketch.
+export function frontLayout(input) {
+  const W = input.width, H = input.height, toe = input.type === 'wall' ? 0 : TOE_KICK_HEIGHT, bottom = H - toe, rects = [];
+  const heights = [...(input.falseFronts ?? []).map((h) => ['falseFront', h]), ...(input.drawerFronts ?? input.drawerOpenings ?? []).map((h) => ['drawer', h])];
+  let y = EDGE_REVEAL;
+  for (const [kind, h] of heights) { rects.push({ kind, x: EDGE_REVEAL, y, w: W - 2 * EDGE_REVEAL, h }); y += h + DOOR_GAP; }
+  const n = input.doors ?? 0, doorH = bottom - EDGE_REVEAL - y;
+  if (n && doorH > 0) {
+    const w = (W - 2 * EDGE_REVEAL - (n - 1) * DOOR_GAP) / n;
+    for (let k = 0; k < n; k++) rects.push({ kind: 'door', x: EDGE_REVEAL + k * (w + DOOR_GAP), y, w, h: doorH, bars: { vertical: input.mullions?.vertical ?? 0, horizontal: input.mullions?.horizontal ?? 0 } });
+  }
+  if (toe) rects.push({ kind: 'toe', x: 0, y: bottom, w: W, h: toe });
+  return { width: W, height: H, rects };
+}
+
+// One line for the item list and properties.
+export function describeDesign(d) {
+  const bits = [d.construction === 'face-frame' ? `Face frame, ${d.doorStyle}` : 'Frameless'];
+  if (d.doors) bits.push(`${d.doors} door${d.doors > 1 ? 's' : ''}${d.mullions.vertical || d.mullions.horizontal ? ` with ${d.mullions.vertical} \u00d7 ${d.mullions.horizontal} mullions` : ''}`);
+  if (d.falseFronts.length) bits.push(`false front${d.falseFronts.length > 1 ? 's' : ''} ${d.falseFronts.map(fmtIn).join(', ')}`);
+  if (d.drawers.length) bits.push(`drawer${d.drawers.length > 1 ? 's' : ''} ${d.drawers.map(fmtIn).join(', ')}`);
+  if (d.shelves) bits.push(d.shelves === 1 ? '1 shelf' : `${d.shelves} shelves`);
+  return bits.join('; ');
 }
 
 const sum = (xs, f) => xs.reduce((a, x) => a + f(x), 0);

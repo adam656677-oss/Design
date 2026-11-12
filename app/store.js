@@ -15,7 +15,8 @@ import { cabinetSchedule, openingSchedule } from '../src/cabinets/schedule.js';
 import { exportProjectGlb } from '../src/export/projectExport.js';
 import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.js';
 import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
-import { buildProjectCutList, normalizeShop, isShopItem } from '../src/cabinets/shopCutList.js';
+import { buildProjectCutList, normalizeShop, isShopItem, normalizeDesign, shopInput } from '../src/cabinets/shopCutList.js';
+import { buildManufacturing } from '../src/cabinets/manufacturing.js';
 
 export const DOCUMENT_FORMAT = 'designapp-document';
 export const DOCUMENT_VERSION = 1;
@@ -311,9 +312,22 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         const selection = { width: item.width, height: item.top - item.bottom, depth: item.depth, options: item.snapshot.options };
         placedId = `${dst.id}-${dst.nextId}`;
         const placed = placeCabinet(dst, catalog, item.sku, selection, { u, mountHeight: item.bottom, mount: item.bottom > 0 ? 'wall' : 'floor', openings: dst.openings });
+        if (item.design) placed.items = placed.items.map((i) => (i.id === placedId ? { ...i, design: item.design } : i));      // the designer's choices travel with the cabinet
         store(d, removeCabinet(src, itemId)); store(d, placed);
       });
       return placedId;
+    },
+    // The designer: set the front layout and construction of a shop-built cabinet (see effectiveDesign), or pass null to go back to its catalog options.
+    // A design the cabinet cannot be built with is refused.
+    setDesign(runId, itemId, design) {
+      commit(design ? 'Design cabinet' : 'Reset cabinet design', (d) => {
+        const run = runOf(d, runId), item = run.items.find((i) => i.id === itemId);
+        if (!item) throw new Error(`No cabinet ${itemId}`);
+        if (!isShopItem(item)) throw new Error('Only shop-built cabinets can be designed');
+        const next = design ? { ...item, design: normalizeDesign(design, { type: item.type }) } : (({ design: _drop, ...rest }) => rest)(item);
+        buildManufacturing(shopInput(next, d.shop));
+        store(d, { ...run, items: run.items.map((i) => (i.id === itemId ? next : i)) });
+      });
     },
     resize(runId, itemId, width) { commit('Resize cabinet', (d) => { const run = runOf(d, runId); store(d, resizeCabinet(run, catalog, itemId, width, run.openings)); }); },
     pack(runId) { commit('Pack left', (d) => store(d, packLeft(runOf(d, runId)))); },

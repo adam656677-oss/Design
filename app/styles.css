@@ -146,3 +146,13 @@ svg .cabinet:not(.wallhung) { touch-action: none; }
 @media print { body { display: block; } #titlebar, #tabs, #ribbon, #catalog-panel, #side-panel, #status, #timeline, .pane-head, .pane-foot, #pane-b { display: none !important; } }
 
 #dlg-body { max-height: 68vh; overflow: auto; }
+
+.design { margin-top: 10px; }
+.front-sketch { display: flex; justify-content: center; padding: 8px; background: color-mix(in srgb, var(--cab-line) 6%, transparent); border-radius: 6px; }
+svg.front { display: block; }
+svg.front .f-body { fill: none; stroke: var(--cab-line); stroke-width: 1.5; }
+svg.front .f-door, svg.front .f-drawer, svg.front .f-false { fill: color-mix(in srgb, var(--cab-line) 14%, transparent); stroke: var(--cab-line); stroke-width: 1; }
+svg.front .f-drawer { fill: color-mix(in srgb, var(--cab-line) 24%, transparent); }
+svg.front .f-false { fill: color-mix(in srgb, var(--cab-line) 8%, transparent); stroke-dasharray: 3 2; }
+svg.front .f-toe { fill: color-mix(in srgb, var(--cab-line) 40%, transparent); stroke: none; }
+svg.front .f-bar { stroke: var(--cab-line); stroke-width: 1; }

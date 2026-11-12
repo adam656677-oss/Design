@@ -411,6 +411,31 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok((await sh.textContent('#checks')).includes('Cut list'), 'the check appears in the Checks list');
   await sh.selectOption('#view-b', '3d'); await sh.waitForSelector('#body-b canvas.three');
   ok(await sh.evaluate(() => document.querySelectorAll('#body-b canvas.three').length) === 1, 'the 3D view renders the shop-built cabinets');
+  // ---- the designer
+  await sh.click('#itemlist tr:has(td:text-is("B2"))');
+  const dId = await sh.evaluate(() => window.__ui.selection.itemId);
+  ok(await sh.locator('#props .front-sketch svg.front').count() === 1 && await sh.locator('#props .front-sketch rect[data-kind=door]').count() === 2, 'a selected shop-built cabinet shows a sketch of its front with two doors');
+  ok(/Frameless; 2 doors/.test(await sh.textContent('#design-summary')) && /catalog options/.test(await sh.textContent('#design-summary')), 'the summary says it still follows the catalog options');
+  await sh.click('#props button:has-text("Design")');
+  await sh.fill('#f-drawers', '4, 5 1/2, 6'); await sh.fill('#f-falseFronts', '2'); await sh.selectOption('#f-mullionV', '1'); await sh.selectOption('#f-mullionH', '1'); await sh.selectOption('#f-shelves', '0');
+  await sh.click('#dlg-ok');
+  await sh.waitForFunction((id) => window.__app.view.runs[0].items.find((i) => i.id === id).design?.drawers.length === 3, dId);
+  ok(await sh.locator('#props .front-sketch rect[data-kind=drawer]').count() === 3 && await sh.locator('#props .front-sketch rect[data-kind=falseFront]').count() === 1 && await sh.locator('#props .front-sketch line.f-bar').count() === 4, 'the sketch now shows three drawers of different heights, a false front and mullions in both doors');
+  ok(/drawers 4", 5 1\/2", 6"/.test(await sh.textContent('#design-summary')) && !/catalog options/.test(await sh.textContent('#design-summary')), 'the summary lists the designed fronts: ' + await sh.textContent('#design-summary'));
+  const dparts = await sh.evaluate(() => window.__app.view.cutList.cutList.map((r) => r.name));
+  ok(dparts.includes('Drawer 3 side') && dparts.includes('False front 1') && dparts.includes('Mullion (vertical)') && dparts.includes('Mullion (horizontal)'), 'the cut list gains the three drawer boxes, the false front and the mullions');
+  ok(await sh.evaluate(() => window.__app.history.labels.at(-1)) === 'Design cabinet', 'designing is one undoable step');
+  await sh.click('#props button:has-text("Design")');
+  await sh.fill('#f-drawers', '9, 9, 9, 9'); await sh.selectOption('#f-construction', 'face-frame'); await sh.fill('#f-falseFronts', '');
+  await sh.click('#dlg-ok');
+  await sh.waitForSelector('#toast.show.error');
+  ok(/no room for doors/.test(await sh.textContent('#toast')) && await sh.evaluate((id) => window.__app.view.runs[0].items.find((i) => i.id === id).design.construction, dId) === 'frameless', 'a design that cannot be built is refused with a message and nothing changes');
+  await sh.click('[data-tab=items]'); ok(await sh.locator('[data-cmd=designCabinet]').isEnabled(), 'Items > Shop > Design cabinet is enabled for a shop-built cabinet');
+  await sh.click('[data-cmd=designCabinet]'); await sh.selectOption('#f-reset', 'yes'); await sh.click('#dlg-ok');
+  await sh.waitForFunction((id) => !window.__app.view.runs[0].items.find((i) => i.id === id).design, dId);
+  ok(/catalog options/.test(await sh.textContent('#design-summary')), 'starting again from the catalog options drops the design');
+  await sh.keyboard.press('Control+z');
+  ok(await sh.evaluate((id) => window.__app.view.runs[0].items.find((i) => i.id === id).design?.drawers.length, dId) === 3, 'undo brings the design back');
   await sh.screenshot({ path: OUT + '/cutlist.png' });
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
