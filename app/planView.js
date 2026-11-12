@@ -17,15 +17,21 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const pts = (a) => a.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
 const centroid = (poly) => ({ x: poly.reduce((s, p) => s + p.x, 0) / poly.length, y: poly.reduce((s, p) => s + p.y, 0) / poly.length });
 
-// fit: { width, height } in px picks the scale so the plan fills that area; zoom multiplies it. show: what to draw (see PLAN_VIEWS); grid: 1 ft lines, 5 ft major.
-export function planView(view, { scale = 40, margin = 70, selection = null, units = 'imperial', minWidth = 480, minHeight = 320, fit = null, show = SHOW_ALL, grid = false, zoom = 1 } = {}) {
+// include: extra points (feet) the canvas must cover, e.g. while drawing walls. fit: { width, height } in px picks the scale so the plan fills that area; zoom multiplies it. show: what to draw (see PLAN_VIEWS); grid: 1 ft lines, 5 ft major.
+// Plan outline (feet) of cabinet `it` of `run` if its left edge were at u inches; used for drawing and for the drag ghost.
+export function cabinetPolygon(run, it, u = it.u) {
+  const { origin, dir } = run.link, n = { x: -dir.y, y: dir.x };
+  const a = { x: origin.x + dir.x * inchesToFeet(u), y: origin.y + dir.y * inchesToFeet(u) };
+  const wd = inchesToFeet(it.width), dp = inchesToFeet(it.depth);
+  return [a, { x: a.x + dir.x * wd, y: a.y + dir.y * wd }, { x: a.x + dir.x * wd + n.x * dp, y: a.y + dir.y * wd + n.y * dp }, { x: a.x + n.x * dp, y: a.y + n.y * dp }];
+}
+
+export function planView(view, { scale = 40, margin = 70, selection = null, units = 'imperial', minWidth = 480, minHeight = 320, fit = null, show = SHOW_ALL, grid = false, zoom = 1, include = [], hint = true } = {}) {
   if (fit) { minWidth = fit.width; minHeight = fit.height; }
   const walls = Object.values(view.project.walls);
-  if (!walls.length) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${minWidth}" height="${minHeight}" viewBox="0 0 ${minWidth} ${minHeight}"><text x="${minWidth / 2}" y="${minHeight / 2}" text-anchor="middle" class="empty">No walls yet. Use Room &gt; New room.</text></svg>`;
-    return { svg, width: minWidth, height: minHeight, toWorld: (x, y) => ({ x, y }), toScreen: (p) => p };
-  }
-  const feet = walls.flatMap((w) => wallFootprint(w));
+  const empty = !walls.length;
+  let feet = [...walls.flatMap((w) => wallFootprint(w)), ...include];
+  if (!feet.length) feet = [{ x: -2, y: -2 }, { x: 26, y: 18 }];   // nothing drawn yet: a blank 28 x 20 ft sheet so there is something to draw on
   const minX = Math.min(...feet.map((p) => p.x)), maxX = Math.max(...feet.map((p) => p.x));
   const minY = Math.min(...feet.map((p) => p.y)), maxY = Math.max(...feet.map((p) => p.y));
   const m = fit ? Math.min(margin, 36) : margin;
@@ -61,15 +67,12 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
     o.push(`<polygon class="opening ${esc(op.kind)}" data-opening="${esc(op.id)}" points="${S([at(op.offset, -h), at(op.offset + op.width, -h), at(op.offset + op.width, h), at(op.offset, h)])}"/>`);
   }
   if (show.cabinets) for (const run of view.runs) {
-    const { origin, dir } = run.link, n = { x: -dir.y, y: dir.x };
     for (const it of run.items) {
-      const a = { x: origin.x + dir.x * inchesToFeet(it.u), y: origin.y + dir.y * inchesToFeet(it.u) };
-      const wd = inchesToFeet(it.width), dp = inchesToFeet(it.depth);
-      const poly = [a, { x: a.x + dir.x * wd, y: a.y + dir.y * wd }, { x: a.x + dir.x * wd + n.x * dp, y: a.y + dir.y * wd + n.y * dp }, { x: a.x + n.x * dp, y: a.y + n.y * dp }];
+      const poly = cabinetPolygon(run, it);
       const cls = ['cabinet', it.bottom > 0 ? 'wallhung' : it.type, selection?.type === 'item' && selection.itemId === it.id ? 'selected' : ''].filter(Boolean).join(' ');
       o.push(`<polygon class="${esc(cls)}" data-run="${esc(run.id)}" data-item="${esc(it.id)}" points="${S(poly)}"/>`);
       const c = toScreen(centroid(poly));
-      o.push(`<text class="label" x="${c.x.toFixed(1)}" y="${(c.y + 3).toFixed(1)}" text-anchor="middle">${esc(it.sku)}</text>`);
+      o.push(`<text class="label" data-label-for="${esc(it.id)}" x="${c.x.toFixed(1)}" y="${(c.y + 3).toFixed(1)}" text-anchor="middle">${esc(it.sku)}</text>`);
     }
   }
   if (show.dims) for (const w of walls) {
@@ -79,6 +82,7 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
     const c = { x: mid.x + d.y * 18, y: mid.y + d.x * 18 };
     o.push(`<text class="dim" x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="middle" data-wall="${esc(w.id)}">${esc(formatLength(L, units))}</text>`);
   }
+  if (empty && hint) o.push(`<text class="empty" x="${(width / 2).toFixed(1)}" y="${(height / 2).toFixed(1)}" text-anchor="middle">No walls yet. Use Room &gt; Draw walls, or New room.</text>`);
   o.push('</svg>');
   return { svg: o.join(''), width, height, toWorld, toScreen };
 }

@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createApp } from '../app/store.js';
-import { planView, PLAN_VIEWS } from '../app/planView.js';
+import { planView, PLAN_VIEWS, cabinetPolygon } from '../app/planView.js';
 import { importCatalog } from '../src/catalog/catalog.js';
 
 const catalog = importCatalog(readFileSync(new URL('../data/sample-catalog.json', import.meta.url), 'utf8'));
@@ -12,6 +12,35 @@ test('empty project renders a placeholder, not a crash', () => {
   const p = planView(createApp({ catalog }).view);
   assert.match(p.svg, /<svg/);
   assert.match(p.svg, /No walls yet/);
+  // the blank sheet still has a real, invertible coordinate system so walls can be drawn on it
+  const a = p.toScreen({ x: 3, y: 4 }), w = p.toWorld(a.x, a.y);
+  assert.ok(Math.abs(w.x - 3) < 1e-9 && Math.abs(w.y - 4) < 1e-9);
+  assert.ok(a.x > 0 && a.x < p.width && a.y > 0 && a.y < p.height);
+});
+
+test('the empty-sheet hint can be switched off (used while drawing)', () => {
+  const v = createApp({ catalog }).view;
+  assert.match(planView(v).svg, /No walls yet/);
+  assert.doesNotMatch(planView(v, { hint: false }).svg, /No walls yet/);
+});
+
+test('include widens the canvas so points outside the walls can be reached', () => {
+  const app = createApp({ catalog }); app.newRoom(12, 10);
+  const tight = planView(app.view, { fit: { width: 800, height: 500 } });
+  const wide = planView(app.view, { fit: { width: 800, height: 500 }, include: [{ x: -10, y: -10 }, { x: 30, y: 25 }] });
+  const inside = (p, pt) => { const s = p.toScreen(pt); return s.x >= 0 && s.x <= p.width && s.y >= 0 && s.y <= p.height; };
+  assert.equal(inside(wide, { x: -10, y: -10 }), true); assert.equal(inside(wide, { x: 30, y: 25 }), true);
+  assert.equal(inside(tight, { x: 30, y: 25 }), false);
+});
+
+test('cabinetPolygon gives the four corners, and labels carry the cabinet id', () => {
+  const app = createApp({ catalog }); app.newRoom(12, 10);
+  const run = app.view.runs[0]; app.place(run.id, 'B-STD', sel(24), 0);
+  const it = app.view.runs[0].items[0], poly = cabinetPolygon(app.view.runs[0], it, 12);
+  assert.equal(poly.length, 4);
+  const side = Math.hypot(poly[1].x - poly[0].x, poly[1].y - poly[0].y), dep = Math.hypot(poly[3].x - poly[0].x, poly[3].y - poly[0].y);
+  assert.ok(Math.abs(side - 2) < 1e-9 && Math.abs(dep - 2) < 1e-9);
+  assert.match(planView(app.view).svg, new RegExp(`data-label-for="${it.id}"`));
 });
 
 test('room draws four walls, an area label and a length label per wall', () => {

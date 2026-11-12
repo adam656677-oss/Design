@@ -2,6 +2,8 @@
 // Each button has an id handled in main.js. `when` names a state flag that enables it; `toggle` names a state flag shown as pressed.
 const I = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const ICONS = {
+  draw: I('<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>'),
+  move: I('<path d="M12 3v18M3 12h18"/><path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>'),
   new: I('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>'),
   open: I('<path d="M3 7h6l2 2h10v10H3z"/>'),
   save: I('<path d="M5 3h12l2 2v16H5z"/><path d="M8 3v6h8V3"/><path d="M8 21v-6h8v6"/>'),
@@ -48,7 +50,7 @@ export const TABS = [
     { label: 'Edit', items: [{ id: 'delete', label: 'Delete', icon: 'trash', when: 'canDelete' }] },
   ] },
   { id: 'room', label: 'Room', groups: [
-    { label: 'Walls', items: [{ id: 'newRoom', label: 'New room', icon: 'room' }, { id: 'wallLength', label: 'Wall length', icon: 'ruler', when: 'wallSelected' }] },
+    { label: 'Walls', items: [{ id: 'drawWalls', label: 'Draw walls', icon: 'draw', toggle: 'drawing' }, { id: 'newRoom', label: 'New room', icon: 'room' }, { id: 'wallLength', label: 'Wall length', icon: 'ruler', when: 'wallSelected' }, { id: 'moveWall', label: 'Move wall', icon: 'move', when: 'wallSelected' }] },
     { label: 'Openings', items: [{ id: 'addDoor', label: 'Add door', icon: 'door', when: 'wallSelected' }, { id: 'addWindow', label: 'Add window', icon: 'window', when: 'wallSelected' }] },
   ] },
   { id: 'items', label: 'Items', groups: [

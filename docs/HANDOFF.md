@@ -71,6 +71,7 @@ Size key: S small, M medium, L large, XL very large. Each is relative to the oth
 - Done when: every panel can be shown, hidden and docked and the layout persists between sessions.
 
 ### WP4 2D floor plan editor (L)
+Status 2026-11-12: partly built in app/ (draw walls by pointing and typing, linked and square wall resize, move wall, doors and windows by dialog, grid, zoom, view tabs); still missing: angle entry, arcs, wall properties dialog, dragging openings, print.
 - Canvas or SVG plan. Draw walls by pointing a direction and typing a length. Ortho at 45 degrees, snapping, collision display, linked wall editing (proposal), wall properties dialog, door and window placement from a catalog, dimensions, print.
 - Reuse: snap.js, units.js, joins.js, junctions.js, rooms.js, openings.js, weld.js.
 - Done when: a user can draw a closed room with typed lengths, add a door and window, edit a length, and see the room area update.
@@ -87,6 +88,7 @@ Size key: S small, M medium, L large, XL very large. Each is relative to the oth
 - Done when: a user can open an elevation, move a wall cabinet up, and see collisions flagged.
 
 ### WP7 Catalog browser and placement (L)
+Status 2026-11-12: catalog panel with search, configurator with live price, drag onto the plan, and drag-to-move with snapping are built against the sample catalog; no corner cabinets, automatic fillers or global attributes yet.
 - Catalog panel with category tree, breadcrumb history, quick search by item code, and several lists open at once (proposal).
 - Panels for space left on a wall, item facts, 3D preview and typed placement coordinates (proposal).
 - Drag-to-place with visual cues at placement zones; corner cabinets position themselves; fillers trim to fit; replace item; attributes dialog (size, hinge, add-ons); global attributes (textures, door style, finish); styles and pricing (door, drawer and pull styles, cost and sell rates, discounts, surcharges, price levels) (proposal).

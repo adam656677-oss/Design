@@ -91,20 +91,79 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       });
     },
 
-    // Linked edit: moving a wall end also moves any wall that shares that corner, so rooms stay closed.
-    resizeWall(id, length) {
+    // Draw walls from a chain of segments ({ start, end } in feet) as one history step.
+    addWalls(segments) {
+      commit('Draw walls', (d) => {
+        if (!segments?.length) throw new Error('Nothing to draw');
+        const existing = Object.values(d.project.walls);
+        const same = (a, b) => (samePoint(a.start, b.start) && samePoint(a.end, b.end)) || (samePoint(a.start, b.end) && samePoint(a.end, b.start));
+        const added = [];
+        for (const seg of segments) {
+          if (Math.hypot(seg.end.x - seg.start.x, seg.end.y - seg.start.y) < EPS) throw new Error('A wall cannot have zero length');
+          if ([...existing, ...added].some((w) => same(w, seg))) throw new Error('A wall already exists between those points');
+          const id = newId('wall');
+          const wall = { id, level: d.project.levels[0].id, start: { ...seg.start }, end: { ...seg.end }, thickness: WALL_THICKNESS, height: WALL_HEIGHT };
+          added.push(wall); d.project.walls[id] = wall;
+        }
+      });
+    },
+
+    // Change a wall's length by moving its far end. square (default): a wall that meets it at a right angle slides along with the end
+    // and the wall joined at that wall's other end follows, so rectangles stay rectangles. square: false only drags the shared corner.
+    resizeWall(id, length, { square = true } = {}) {
       commit('Wall length', (d) => {
         const w = d.project.walls[id];
         if (!w) throw new Error(`No wall ${id}`);
         if (!(length > 0)) throw new Error('Wall length must be positive');
-        const old = wallLength(w), oldEnd = { ...w.end };
-        const end = { x: w.start.x + (w.end.x - w.start.x) / old * length, y: w.start.y + (w.end.y - w.start.y) / old * length };
-        for (const o of Object.values(d.project.walls)) {
-          if (o.id === id) continue;
-          if (samePoint(o.start, oldEnd)) o.start = { ...end };
-          if (samePoint(o.end, oldEnd)) o.end = { ...end };
+        const walls = Object.values(d.project.walls), old = wallLength(w), oldEnd = { ...w.end };
+        const dir = { x: (w.end.x - w.start.x) / old, y: (w.end.y - w.start.y) / old };
+        const end = { x: w.start.x + dir.x * length, y: w.start.y + dir.y * length };
+        const delta = { x: end.x - oldEnd.x, y: end.y - oldEnd.y };
+        const shift = (p) => ({ x: p.x + delta.x, y: p.y + delta.y });
+        for (const n of walls) {
+          if (n.id === id) continue;
+          const atStart = samePoint(n.start, oldEnd), atEnd = samePoint(n.end, oldEnd);
+          if (!atStart && !atEnd) continue;
+          const nl = wallLength(n), perpendicular = nl > EPS && Math.abs(dir.x * (n.end.x - n.start.x) / nl + dir.y * (n.end.y - n.start.y) / nl) < 1e-6;
+          if (!square || !perpendicular) { if (atStart) n.start = { ...end }; if (atEnd) n.end = { ...end }; continue; }
+          const farKey = atStart ? 'end' : 'start', oldFar = { ...n[farKey] };
+          n.start = shift(n.start); n.end = shift(n.end);
+          for (const m of walls) {
+            if (m.id === id || m.id === n.id) continue;
+            if (samePoint(m.start, oldFar)) m.start = { ...n[farKey] };
+            if (samePoint(m.end, oldFar)) m.end = { ...n[farKey] };
+          }
         }
         w.end = end;
+        for (const o of walls) {
+          if (wallLength(o) < EPS) throw new Error('A wall would shrink to zero length');
+          for (const op of Object.values(d.project.openings)) if (op.wallId === o.id && !openingFits(o, op)) throw new Error(`Opening ${op.id} no longer fits wall ${o.id}`);
+        }
+      });
+    },
+
+    // Slide a wall sideways by `distance` feet (positive = toward the room it bounds, negative = away); walls joined to its ends follow.
+    moveWall(id, distance) {
+      commit('Move wall', (d) => {
+        const w = d.project.walls[id];
+        if (!w) throw new Error(`No wall ${id}`);
+        if (!Number.isFinite(distance)) throw new Error('Distance must be a number');
+        const L = wallLength(w);
+        let n = { x: -(w.end.y - w.start.y) / L, y: (w.end.x - w.start.x) / L };
+        const room = detectRooms(Object.values(d.project.walls)).find((r) => r.walls.includes(id));
+        if (room) {
+          const c = { x: room.polygon.reduce((a, p) => a + p.x, 0) / room.polygon.length, y: room.polygon.reduce((a, p) => a + p.y, 0) / room.polygon.length };
+          const mid = { x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 };
+          if ((c.x - mid.x) * n.x + (c.y - mid.y) * n.y < 0) n = { x: -n.x, y: -n.y };
+        }
+        const oldStart = { ...w.start }, oldEnd = { ...w.end };
+        const newStart = { x: oldStart.x + n.x * distance, y: oldStart.y + n.y * distance }, newEnd = { x: oldEnd.x + n.x * distance, y: oldEnd.y + n.y * distance };
+        for (const o of Object.values(d.project.walls)) {
+          if (o.id === id) continue;
+          if (samePoint(o.start, oldStart)) o.start = { ...newStart }; if (samePoint(o.end, oldStart)) o.end = { ...newStart };
+          if (samePoint(o.start, oldEnd)) o.start = { ...newEnd }; if (samePoint(o.end, oldEnd)) o.end = { ...newEnd };
+        }
+        w.start = newStart; w.end = newEnd;
         for (const o of Object.values(d.project.walls)) {
           if (wallLength(o) < EPS) throw new Error('A wall would shrink to zero length');
           for (const op of Object.values(d.project.openings)) if (op.wallId === o.id && !openingFits(o, op)) throw new Error(`Opening ${op.id} no longer fits wall ${o.id}`);
@@ -131,6 +190,21 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     },
     remove(runId, itemId) { commit('Delete cabinet', (d) => store(d, removeCabinet(runOf(d, runId), itemId))); },
     move(runId, itemId, u) { commit('Move cabinet', (d) => { const run = runOf(d, runId); store(d, moveCabinet(run, itemId, u, run.openings)); }); },
+    // Carry a cabinet to the same or another wall at position u (inches); returns its id there (it changes when the wall does).
+    moveTo(fromRunId, itemId, toRunId, u) {
+      let placedId = itemId;
+      commit('Move cabinet', (d) => {
+        const src = runOf(d, fromRunId), item = src.items.find((i) => i.id === itemId);
+        if (!item) throw new Error(`No cabinet ${itemId}`);
+        if (fromRunId === toRunId) { store(d, moveCabinet(src, itemId, u, src.openings)); return; }
+        const dst = runOf(d, toRunId);
+        const selection = { width: item.width, height: item.top - item.bottom, depth: item.depth, options: item.snapshot.options };
+        placedId = `${dst.id}-${dst.nextId}`;
+        const placed = placeCabinet(dst, catalog, item.sku, selection, { u, mountHeight: item.bottom, openings: dst.openings });
+        store(d, removeCabinet(src, itemId)); store(d, placed);
+      });
+      return placedId;
+    },
     resize(runId, itemId, width) { commit('Resize cabinet', (d) => { const run = runOf(d, runId); store(d, resizeCabinet(run, catalog, itemId, width, run.openings)); }); },
     pack(runId) { commit('Pack left', (d) => store(d, packLeft(runOf(d, runId)))); },
 

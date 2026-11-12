@@ -122,5 +122,15 @@ svg .grid { stroke: var(--line); stroke-width: .6; opacity: .7; } svg .grid.majo
 #timeline button.future { opacity: .55; border-style: dashed; }
 #ctx { position: fixed; z-index: 20; min-width: 190px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
 #ctx[hidden] { display: none; } #ctx button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 5px 10px; border-radius: 5px; } #ctx button:hover:not(:disabled), #ctx button:focus-visible { background: var(--hover); } #ctx button.danger { color: var(--bad); } #ctx hr { border: 0; border-top: 1px solid var(--line); margin: 3px 0; } #ctx .ctx-head { padding: 3px 10px; color: var(--muted); font-size: 11px; }
+svg .overlay { pointer-events: none; }
+svg .draw-placed { stroke: var(--accent); stroke-width: 3; fill: none; stroke-linejoin: round; } svg .draw-vertex { fill: var(--accent); }
+svg .draw-rubber { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; }
+svg .draw-len { fill: var(--accent); font-weight: 700; font-size: 12px; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; }
+svg .draw-snap { fill: none; stroke: var(--accent); stroke-width: 2; } svg .draw-snap.endpoint { stroke-width: 3; fill: var(--sel); }
+.pane-body.drawing, .pane-body.drawing svg, .pane-body.drawing svg * { cursor: crosshair; }
+svg .cabinet.dragging { stroke: var(--accent); stroke-width: 3; fill-opacity: .85; cursor: grabbing; } svg .cabinet.dragging.invalid { stroke: var(--bad); fill: var(--bad); fill-opacity: .35; }
+.drawhud { display: inline-flex; align-items: center; gap: 8px; margin-left: 8px; }
+.drawhud input { width: 170px; padding: 2px 6px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); }
+svg .cabinet:not(.wallhung) { touch-action: none; }
 @media (max-width: 900px) { #workspace { grid-template-columns: 1fr; } #catalog-panel, #side-panel { display: none; } }
 @media print { body { display: block; } #titlebar, #tabs, #ribbon, #catalog-panel, #side-panel, #status, #timeline, .pane-head, .pane-foot, #pane-b { display: none !important; } }

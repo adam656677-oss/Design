@@ -1,6 +1,8 @@
 // UI wiring: ribbon, catalog panel, work area panes, properties and lists. All design logic lives in store.js and src/.
 import { createApp } from './store.js';
-import { planView, PLAN_VIEWS } from './planView.js';
+import { planView, PLAN_VIEWS, cabinetPolygon } from './planView.js';
+import { previewSegment, pointAlong, closesLoop, segmentsFromPoints, overlaySvg } from './wallTool.js';
+import { snapMove, chooseTarget } from './dragMove.js';
 import { renderRibbon } from './ribbon.js';
 import { askForm, showInfo, toast } from './dialogs.js';
 import { dimValues, defaultConfig, groupProducts, formatMoney } from './catalogUi.js';
@@ -29,7 +31,7 @@ function h(tag, attrs = {}, ...kids) {
 
 const ui = { tab: 'home', simple: false, layout: 'split', panes: { a: 'plan', b: 'elevation' }, active: 'a', units: 'imperial',
   catalogOpen: true, sideOpen: true, selection: null, product: null, config: null, search: '', elevationRun: null,
-  ltab: 'catalog', planView: 'all', grid: true, zoom: 1 };
+  ltab: 'catalog', planView: 'all', grid: true, zoom: 1, draw: null };
 let app, catalog;
 const viewports = {}; // pane key -> viewport
 let createViewport = null;
@@ -68,11 +70,18 @@ function nextRoomOrigin() {
   const ws = Object.values(app.view.project.walls);
   return ws.length ? { x: Math.max(...ws.flatMap((w) => [w.start.x, w.end.x])) + 4, y: 0 } : { x: 0, y: 0 };
 }
+const parseSigned = (text) => { const t = String(text).trim(); return t.startsWith('-') ? -parseLength(t.slice(1).trim(), ui.units) : parseLength(t.replace(/^\+/, ''), ui.units); };
+async function cmdMoveWall() {
+  const w = app.view.project.walls[ui.selection?.id]; if (!w) return;
+  const r = await askForm('Move wall', [feetField('Distance', "1'", 'Positive moves the wall toward the room, negative away from it. Walls joined at its ends follow.')], { ok: 'Move' });
+  if (r) app.moveWall(w.id, parseSigned(r.Distance));
+}
 async function cmdWallLength() {
   const w = app.view.project.walls[ui.selection?.id]; if (!w) return;
   const len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
-  const r = await askForm('Wall length', [feetField('Length', formatLength(len), 'The far end moves; walls joined at that corner follow.')], { ok: 'Apply' });
-  if (r) app.resizeWall(w.id, parseLength(r.Length));
+  const r = await askForm('Wall length', [feetField('Length', formatLength(len), 'The far end of the wall moves.'),
+    { name: 'Corners', label: 'Corners', type: 'select', value: 'square', options: [['square', 'Keep square (neighbour slides)'], ['corner', 'Only move the shared corner']] }], { ok: 'Apply' });
+  if (r) app.resizeWall(w.id, parseLength(r.Length), { square: r.Corners === 'square' });
 }
 async function cmdOpening(kind) {
   const w = app.view.project.walls[ui.selection?.id]; if (!w) return;
@@ -116,7 +125,9 @@ const commands = {
     if (s.type === 'item') app.remove(s.runId, s.itemId); else if (s.type === 'opening') app.removeOpening(s.id);
     ui.selection = null;
   },
-  newRoom: cmdNewRoom, wallLength: cmdWallLength, addDoor: () => cmdOpening('door'), addWindow: () => cmdOpening('window'),
+  newRoom: cmdNewRoom, wallLength: cmdWallLength, moveWall: cmdMoveWall,
+  drawWalls() { toggleDraw(); },
+  addDoor: () => cmdOpening('door'), addWindow: () => cmdOpening('window'),
   addItem: cmdAddItem, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
@@ -132,12 +143,61 @@ async function run(cmd) {
 }
 
 // ---------- rendering ----------
+// ---------- wall drawing ----------
+function toggleDraw() {
+  if (ui.draw) { ui.draw = null; toast('Stopped drawing walls'); return render(); }
+  ui.draw = { points: [], preview: null, pointer: null, refocus: false };
+  ui.selection = null; ui.product = null; ui.config = null;
+  if (ui.panes[ui.active] !== 'plan') ui.panes[ui.active] = 'plan';
+  toast("Click to place the first point. Type a length and press Enter to place the next one. Enter finishes, Esc cancels.");
+  render();
+}
+// Existing walls plus the chain drawn so far, so the pointer can snap to the chain's own corners (to close a loop).
+const chainProject = () => {
+  const walls = { ...app.view.project.walls };
+  segmentsFromPoints(ui.draw.points).forEach((sg, i) => { walls[`chain${i}`] = { id: `chain${i}`, start: sg.start, end: sg.end }; });
+  return { walls };
+};
+function refreshPreview(ortho = true) {
+  const d = ui.draw; if (!d?.pointer) return;
+  d.preview = previewSegment(chainProject(), d.points.at(-1) ?? null, d.pointer, { ortho });
+}
+function updateOverlay(body) {
+  const g = body.querySelector('svg .overlay');
+  if (g && body._plan && ui.draw) g.innerHTML = overlaySvg(ui.draw.points, ui.draw.preview, body._plan.toScreen, (ft) => formatLength(ft, ui.units));
+}
+function finishDraw(closed) {
+  const d = ui.draw; if (!d) return;
+  const segs = segmentsFromPoints(d.points, closed);
+  d.points = []; d.preview = null;
+  if (!segs.length) return render();
+  app.addWalls(segs);                       // a refused chain throws to the caller; nothing is kept
+  toast(closed ? 'Room closed' : `Drew ${segs.length} wall${segs.length > 1 ? 's' : ''}`);
+}
+function addDrawPoint(end) {
+  const d = ui.draw;
+  if (d.points.length && Math.hypot(end.x - d.points.at(-1).x, end.y - d.points.at(-1).y) < 1e-6) return;   // same point twice (double click)
+  if (closesLoop(d.points, end)) return finishDraw(true);
+  d.points.push(end); refreshPreview(); render();
+}
+function drawClick(e, body) {
+  if (!body._toWorld) return;
+  const d = ui.draw; d.pointer = body._toWorld(e.clientX, e.clientY); refreshPreview(!e.shiftKey);
+  addDrawPoint(d.preview.end);
+}
+function drawTyped(text) {
+  const d = ui.draw, last = d.points.at(-1);
+  if (!last) throw new Error('Click a start point on the plan first.');
+  const end = pointAlong(last, d.preview?.end ?? last, parseLength(text, ui.units));
+  d.refocus = true; addDrawPoint(end);
+}
+
 function flags() {
   const v = app.view, s = ui.selection;
   return {
     canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
     canDelete: s?.type === 'item' || s?.type === 'opening', wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
-    canAdd: !!ui.product && v.runs.length > 0, single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
+    canAdd: !!ui.product && v.runs.length > 0, drawing: !!ui.draw, single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
   };
 }
 function renderRibbonNow() {
@@ -165,10 +225,27 @@ function renderPane(key) {
   if (kind === 'plan') {
     const fit = { width: Math.max(300, body.clientWidth - 2), height: Math.max(200, body.clientHeight - 2) };
     const keep = { x: body.scrollLeft, y: body.scrollTop };
-    const p = planView(app.view, { selection: ui.selection, units: ui.units, fit, show: PLAN_VIEWS[ui.planView].show, grid: ui.grid, zoom: ui.zoom });
+    let include = [];
+    if (ui.draw) {
+      const pts = [...Object.values(app.view.project.walls).flatMap((w) => [w.start, w.end]), ...ui.draw.points];
+      if (pts.length) { const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y); include = [{ x: Math.min(...xs) - 6, y: Math.min(...ys) - 6 }, { x: Math.max(...xs) + 6, y: Math.max(...ys) + 6 }]; }
+    }
+    const p = planView(app.view, { selection: ui.selection, units: ui.units, fit, show: PLAN_VIEWS[ui.planView].show, grid: ui.grid, zoom: ui.zoom, include, hint: !ui.draw });
+    body._plan = p; body.classList.toggle('drawing', !!ui.draw);
     body.innerHTML = p.svg;
     body.scrollLeft = keep.x; body.scrollTop = keep.y;
     const svg = body.querySelector('svg');
+    if (ui.draw) {
+      svg.insertAdjacentHTML('beforeend', '<g class="overlay"></g>'); updateOverlay(body);
+      const len = h('input', { id: 'draw-len', type: 'text', autocomplete: 'off', placeholder: `type a length, e.g. 12'6"`, 'aria-label': 'Wall length to place', onkeydown: (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        try { if (!e.target.value.trim()) finishDraw(false); else drawTyped(e.target.value); } catch (err) { toast(err.message, true); }
+      } });
+      extra.append(h('span', { class: 'drawhud' }, h('strong', {}, 'Draw walls'), len, h('small', { class: 'muted' }, 'click or type a length \u00b7 Shift: free angle \u00b7 Backspace: undo point \u00b7 Enter: finish \u00b7 Esc: cancel'),
+        h('button', { type: 'button', class: 'ghost', onclick: () => run('drawWalls') }, 'Done')));
+      if (ui.draw.refocus) { ui.draw.refocus = false; setTimeout(() => len.focus(), 0); }
+    }
     extra.append(h('span', { class: 'navbar', role: 'group', 'aria-label': 'Plan navigation' },
       h('button', { type: 'button', 'aria-label': 'Zoom out', title: 'Zoom out (Ctrl + mouse wheel)', onclick: () => run('zoomOut') }, '\u2212'),
       h('button', { type: 'button', 'aria-label': 'Zoom in', title: 'Zoom in (Ctrl + mouse wheel)', onclick: () => run('zoomIn') }, '+'),
@@ -229,6 +306,7 @@ function renderProps() {
   } else if (s?.type === 'wall') {
     const w = v.project.walls[s.id], len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y), ops = Object.values(v.project.openings).filter((o) => o.wallId === w.id);
     box.append(h('h3', {}, 'Wall'), h('div', { class: 'kv' }, ...field('Length', h('input', { type: 'text', value: formatLength(len, ui.units), 'aria-label': 'Wall length', onchange: (e) => run2(() => app.resizeWall(w.id, parseLength(e.target.value))) })),
+      ...field('Move wall', h('input', { type: 'text', placeholder: "+/- distance", 'aria-label': 'Move wall by', title: 'Positive moves toward the room, negative away', onchange: (e) => { const t = e.target.value; e.target.value = ''; if (t.trim()) run2(() => app.moveWall(w.id, parseSigned(t))); } })),
       ...field('Thickness', h('span', {}, fmt(w.thickness))), ...field('Height', h('span', {}, fmt(w.height))), ...field('Openings', h('span', {}, ops.length ? ops.map((o) => `${o.kind} ${fmt(o.width)}`).join(', ') : 'none'))),
       h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', onclick: () => run('addDoor') }, 'Add door'), h('button', { class: 'ghost', type: 'button', onclick: () => run('addWindow') }, 'Add window')));
   } else if (s?.type === 'opening') {
@@ -295,7 +373,7 @@ const hideContextMenu = () => { $('ctx').hidden = true; };
 
 function renderStatus() {
   const s = ui.selection, v = app.view;
-  $('st-sel').textContent = !s ? 'Nothing selected' : s.type === 'item' ? `Cabinet ${itemOf(s)?.item?.sku ?? ''}` : s.type === 'wall' ? 'Wall' : 'Opening';
+  $('st-sel').textContent = ui.draw ? (ui.draw.points.length ? `Drawing walls: ${ui.draw.points.length} point(s) placed` : 'Drawing walls: click a start point') : !s ? 'Nothing selected' : s.type === 'item' ? `Cabinet ${itemOf(s)?.item?.sku ?? ''}` : s.type === 'wall' ? 'Wall' : 'Opening';
   $('st-units').textContent = ui.units === 'imperial' ? 'Feet and inches' : 'Metric display';
   $('st-total').textContent = v.schedule.totalQty ? `Total ${formatMoney(v.quote.totalCents, catalog.currency)}` : '';
   $('docname').textContent = v.project.name;
@@ -341,21 +419,72 @@ function bind() {
     const body = $(`body-${key}`);
     body.addEventListener('pointerdown', () => { if (ui.active !== key) { ui.active = key; renderPane('a'); if (ui.layout === 'split') renderPane('b'); } }, true);
     body.addEventListener('click', (e) => {
-      if (ui.panes[key] !== 'plan') return;
+      if (ui.panes[key] !== 'plan' || body._suppressClick) return;
+      if (ui.draw) { try { drawClick(e, body); } catch (err) { toast(err.message, true); } return; }
       const hit = e.target.closest('[data-item]'), wall = e.target.closest('[data-wall]'), op = e.target.closest('[data-opening]');
       if (hit) select({ type: 'item', runId: hit.dataset.run, itemId: hit.dataset.item });
       else if (op) select({ type: 'opening', id: op.dataset.opening });
       else if (wall) select({ type: 'wall', id: wall.dataset.wall });
       else select(null);
     });
+    body.addEventListener('dblclick', () => { if (ui.draw && ui.panes[key] === 'plan') { try { finishDraw(false); } catch (err) { toast(err.message, true); } } });
     body.addEventListener('contextmenu', (e) => {
       if (ui.panes[key] !== 'plan') return;
       e.preventDefault();
+      if (ui.draw) { try { finishDraw(false); } catch (err) { toast(err.message, true); } return; }
       const it = e.target.closest('[data-item]'), op = e.target.closest('[data-opening]'), w = e.target.closest('[data-wall]');
       showContextMenu(e, it ? { type: 'item', runId: it.dataset.run, itemId: it.dataset.item } : op ? { type: 'opening', id: op.dataset.opening } : w ? { type: 'wall', id: w.dataset.wall } : null);
     });
     body.addEventListener('wheel', (e) => { if (ui.panes[key] === 'plan' && e.ctrlKey) { e.preventDefault(); run(e.deltaY < 0 ? 'zoomIn' : 'zoomOut'); } }, { passive: false });
-    body.addEventListener('pointermove', (e) => { if (ui.panes[key] === 'plan' && body._toWorld) { const p = body._toWorld(e.clientX, e.clientY); $('st-cursor').textContent = `${fmt(p.x)}, ${fmt(p.y)}`; } });
+    // ---- drag a cabinet along its wall, or onto another wall
+    let drag = null;
+    body.addEventListener('pointerdown', (e) => {
+      if (ui.draw || e.button !== 0 || ui.panes[key] !== 'plan' || !body._toWorld) return;
+      const hit = e.target.closest('[data-item]'); if (!hit) return;
+      const run0 = runById(hit.dataset.run), item = run0?.items.find((i) => i.id === hit.dataset.item); if (!item) return;
+      const n = nearestRun([run0], body._toWorld(e.clientX, e.clientY));
+      drag = { runId: run0.id, itemId: item.id, x: e.clientX, y: e.clientY, grab: n.u - item.u, moved: false, state: null, pointerId: e.pointerId };
+    });
+    const dragMove = (e) => {
+      const d = drag; if (!d) return;
+      if (!d.moved) {
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
+        d.moved = true; ui.selection = { type: 'item', runId: d.runId, itemId: d.itemId };
+        render(); body.setPointerCapture?.(d.pointerId);
+      }
+      const src = runById(d.runId), item = src?.items.find((i) => i.id === d.itemId); if (!item) return;
+      const tgt = chooseTarget(app.view.runs, d.runId, body._toWorld(e.clientX, e.clientY)), toRun = runById(tgt.runId);
+      const s = snapMove(toRun, item, tgt.runId === d.runId ? tgt.u - d.grab : tgt.u - item.width / 2);
+      d.state = { runId: tgt.runId, ...s };
+      const el = body.querySelector(`[data-item="${d.itemId}"]`), label = body.querySelector(`[data-label-for="${d.itemId}"]`);
+      if (el) {
+        el.setAttribute('points', cabinetPolygon(toRun, item, s.u).map((q) => { const t = body._plan.toScreen(q); return `${t.x.toFixed(2)},${t.y.toFixed(2)}`; }).join(' '));
+        el.classList.add('dragging'); el.classList.toggle('invalid', !s.valid);
+      }
+      if (label) label.style.visibility = 'hidden';
+      $('st-cursor').textContent = s.valid ? `${fmtIn(s.u)} from the left${s.snap !== 'none' ? ` \u00b7 snapped to ${s.snap}` : ''}` : `Cannot drop here: ${s.reason}`;
+    };
+    const dragEnd = (e) => {
+      const d = drag; drag = null;
+      if (!d?.moved) return;
+      body._suppressClick = true; setTimeout(() => { body._suppressClick = false; }, 0);
+      body.releasePointerCapture?.(d.pointerId);
+      const st = d.state, item = runById(d.runId)?.items.find((i) => i.id === d.itemId);
+      if (e.type === 'pointercancel' || !st || !item) return render();
+      if (!st.valid) { toast(`Cannot drop there: ${st.reason}`, true); return render(); }
+      if (st.runId === d.runId && Math.abs(st.u - item.u) < 1e-9) return render();
+      try { const id = app.moveTo(d.runId, d.itemId, st.runId, st.u); ui.selection = { type: 'item', runId: st.runId, itemId: id }; render(); }
+      catch (err) { toast(err.message, true); render(); }
+    };
+    body.addEventListener('pointerup', dragEnd); body.addEventListener('pointercancel', dragEnd);
+    body.addEventListener('pointermove', (e) => {
+      if (drag) return dragMove(e);
+      if (ui.draw && ui.panes[key] === 'plan' && body._toWorld) {
+        ui.draw.pointer = body._toWorld(e.clientX, e.clientY); refreshPreview(!e.shiftKey); updateOverlay(body);
+        const pv = ui.draw.preview; $('st-cursor').textContent = pv?.length ? `${formatLength(pv.length, ui.units)} at ${Math.round(pv.angleDeg)}\u00b0` : `${fmt(pv?.end.x ?? 0)}, ${fmt(pv?.end.y ?? 0)}`;
+        return;
+      }
+      if (ui.panes[key] === 'plan' && body._toWorld) { const p = body._toWorld(e.clientX, e.clientY); $('st-cursor').textContent = `${fmt(p.x)}, ${fmt(p.y)}`; } });
     body.addEventListener('dragover', (e) => { if (ui.panes[key] === 'plan') { e.preventDefault(); body.classList.add('drop'); } });
     body.addEventListener('dragleave', () => body.classList.remove('drop'));
     body.addEventListener('drop', (e) => {
@@ -379,6 +508,10 @@ function bind() {
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); run(e.shiftKey ? 'redo' : 'undo'); }
     else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); run('redo'); }
     else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); run('save'); }
+    else if (ui.draw && e.key === 'Escape') { e.preventDefault(); if (ui.draw.points.length) { ui.draw.points = []; ui.draw.preview = null; render(); } else toggleDraw(); }
+    else if (ui.draw && e.key === 'Backspace' && !typing) { e.preventDefault(); ui.draw.points.pop(); refreshPreview(); render(); }
+    else if (ui.draw && e.key === 'Enter' && !typing) { try { finishDraw(false); } catch (err) { toast(err.message, true); } }
+    else if (ui.draw && !typing && !mod && /^[0-9'"./-]$/.test(e.key)) { $('draw-len')?.focus(); }
     else if (!typing && (e.key === 'Delete' || e.key === 'Backspace') && flags().canDelete) { e.preventDefault(); run('delete'); }
     else if (e.key === 'Escape') { if (!$('ctx').hidden) hideContextMenu(); else if (!typing) select(null); }
   });

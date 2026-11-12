@@ -2,7 +2,7 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Test status (2026-11-11, Node 22): `npm test` runs every test file and shows 389 passing, 0 failing. That includes all the tests listed in earlier versions of this file as "never run". Earlier the script `node --test test/` failed outright on Node 22 (it treated the folder as a module); the script is now `node --test`, and CI runs Node 20 and 22. Node 20 was not available in the session where this was checked, so the 20 leg is unconfirmed until Actions runs. A browser check (e2e/smoke.cjs, 36 checks) passes against headless Chromium.
+Test status (2026-11-11, Node 22): `npm test` runs every test file and shows 422 passing, 0 failing. That includes all the tests listed in earlier versions of this file as "never run". Earlier the script `node --test test/` failed outright on Node 22 (it treated the folder as a module); the script is now `node --test`, and CI runs Node 20 and 22. Node 20 was not available in the session where this was checked, so the 20 leg is unconfirmed until Actions runs. A browser check (e2e/smoke.cjs, 55 checks) passes against headless Chromium.
 
 ## Phase 0 - Foundation
 - [ ] Confirm vendor targets; v1 = shop drawings/cut lists or design + quotes
@@ -38,7 +38,10 @@ Test status (2026-11-11, Node 22): `npm test` runs every test file and shows 389
 - [x] Catalog panel: grouped list, search by code or name, configurator with live price and rule messages, drag onto the plan (app/catalogUi.js, 5 tests)
 - [~] Save/open to a .design.json file and browser autosave; no recent-files list, no crash-safe temp-file save (needs Electron)
 - [~] Elevation view of one wall (reuses elevation.js); cabinets are not clickable there and cannot be dragged
-- [ ] Draw walls by pointing and typing; drag-move cabinets in the plan; snapping while drawing; corner cabinets; countertops, trim and surface assembly in the UI; custom cabinet designer; photo tracing; presentation sheets; PDF export; docking and a saved layout; keyboard shortcut list; localization
+- [~] Draw walls by pointing and typing (app/wallTool.js, store.addWalls): click points or type a length and press Enter along the pointer direction; 45 degree ortho lock (Shift for free angle), 1 inch grid, snaps to existing wall ends and midpoints so loops close exactly; Backspace takes back a point, Enter or right-click finishes, Esc cancels; a chain is one history step; straight walls only, all with the default thickness (4.5 in) and height (8 ft); no angle entry, no arcs
+- [~] Drag cabinets in the plan (app/dragMove.js, store.moveTo): along the wall or onto another wall, snapping to wall ends and to neighbour and opening edges, red ghost and a reason when the drop is not allowed; one history step; the moved cabinet gets a new id; no door-swing check while dragging, no automatic fillers, no corner-cabinet handling, no snapping to other runs
+- [~] Wall editing: length keeps corners square by default (a perpendicular neighbour slides, the wall joined at its far end follows) with an option to move only the shared corner; Move wall slides a wall toward or away from its room; both refuse changes that would strand a cabinet or opening; only rectangle-style corners are handled (walls that meet at other angles just move their end); T-junctions and partitions do not follow
+- [ ] Corner cabinets; countertops, trim and surface assembly in the UI; custom cabinet designer; photo tracing; presentation sheets; PDF export; docking and a saved layout; keyboard shortcut list; localization
 
 ## Phase 3 - Reference images
 - [~] Two-point scale calibration (math only)
@@ -152,3 +155,4 @@ Not verified by any source found:
 - Hinge counts, the 36 in shelf span warning and the drawer slide length rule are less cautious than some sources; see Default dimension review.
 - 2026-11-11 (session): npm test script fixed for Node 22; dead `?.width - 1 ?? boxW` fallback in custom.js fixed; gltf.js made browser-safe; browser interface added in app/ with tests; CI matrix Node 20 and 22; README rewritten.
 - 2026-11-12 (session): layout pass from the owner's references: labelled history timeline, browser tree, context menu, plan view tabs, grid and zoom; docs/UI-SPEC.md added; two click bugs fixed (dimension labels and wall cabinets intercepting clicks).
+- 2026-11-12 (session, later): wall drawing, cabinet dragging, square wall resize and Move wall added (app/wallTool.js, dragMove.js, store.js); empty sheet now has a real coordinate system; 33 new unit tests and 19 new browser checks.

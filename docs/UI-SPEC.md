@@ -30,6 +30,9 @@ Data panel (projects), File menu, save/undo/redo, user profile, help, document t
 | Save, undo, redo always visible | Fusion | Quick-access toolbar in the title bar |
 | Properties of the selection | both | Properties panel on the right |
 
+## Added later the same day
+Wall drawing (Room > Draw walls), cabinet dragging with snapping, square-preserving wall resize and Move wall. Draw and drag behaviour is this project's own design from common CAD practice; it was not taken from either reference.
+
 ## Not done (and why)
 - Menu bar and vertical tool palettes: the app uses a ribbon, since the handoff records that the current 20-20 products have a ribbon; the vertical palettes need the wall-drawing and placement tools that do not exist yet.
 - Placement pane (Offset, Angle, Coords): needs drag placement with typed offsets; only drop-onto-plan and Add to wall exist.
