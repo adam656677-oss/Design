@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createApp } from '../app/store.js';
-import { planView, PLAN_VIEWS, cabinetPolygon, cornerMarks } from '../app/planView.js';
+import { planView, PLAN_VIEWS, cabinetPolygon, cornerMarks, sinkMarks } from '../app/planView.js';
 import { importCatalog } from '../src/catalog/catalog.js';
 
 const catalog = importCatalog(readFileSync(new URL('../data/sample-catalog.json', import.meta.url), 'utf8'));
@@ -173,4 +173,37 @@ test('a diagonal corner at the end of a wall is cut on the other side', () => {
   assert.ok(mid(first) < Math.min(...first.map((q) => q.x)) + 3 && mid(last) > Math.max(...last.map((q) => q.x)) - 3);
   assert.ok(Math.abs(mid(first) - (Math.min(...first.map((q) => q.x)) + 2.5)) < 1e-9);
   assert.ok(Math.abs(mid(last) - (Math.max(...last.map((q) => q.x)) - 2.5)) < 1e-9);
+});
+
+const sinkCatalog = () => {
+  const c = JSON.parse(readFileSync(new URL('../data/sample-catalog.json', import.meta.url), 'utf8'));
+  c.products.find((p) => p.sku === 'B-STD').sink = { bowls: 1, byWidth: { '36': { opening: { width: 33, depth: 22.375 }, designedFor: 30 } } };
+  return importCatalog(JSON.stringify(c));
+};
+
+test('a sink cabinet is drawn with a basin symbol inside it; other cabinets are not', () => {
+  const app = createApp({ catalog: sinkCatalog() }); app.newRoom(14, 10);
+  const run = app.view.runs[0];
+  app.place(run.id, 'B-STD', sel(36), 0);
+  app.place(run.id, 'W-GLS', { width: 24, height: 30, depth: 12, options: { doorStyle: 'glass', finish: 'white' } }, 60);
+  const it = app.view.runs[0].items.find((i) => i.sku === 'B-STD');
+  assert.deepEqual(it.sink, { bowls: 1, opening: { width: 33, depth: 22.375 }, designedFor: 30 });
+  const svg = planView(app.view).svg;
+  assert.equal(count(svg, /class="sink"/g), 1);
+  const marks = sinkMarks(app.view.runs[0], it);
+  assert.equal(marks.length, 1);
+  const poly = cabinetPolygon(app.view.runs[0], it), box = { x0: Math.min(...poly.map((p) => p.x)), x1: Math.max(...poly.map((p) => p.x)), y0: Math.min(...poly.map((p) => p.y)), y1: Math.max(...poly.map((p) => p.y)) };
+  for (const q of marks[0]) assert.ok(q.x >= box.x0 - 1e-9 && q.x <= box.x1 + 1e-9 && q.y >= box.y0 - 1e-9 && q.y <= box.y1 + 1e-9, 'basin stays inside the cabinet');
+  const w = Math.hypot(marks[0][1].x - marks[0][0].x, marks[0][1].y - marks[0][0].y);
+  assert.ok(Math.abs(w - 33 / 12) < 1e-9, `basin is the printed opening wide: ${w * 12}`);
+});
+
+test('without a printed opening the basin is the cabinet less 3 in each side and 4 in front and back', () => {
+  const app = createApp({ catalog: sinkCatalog() }); app.newRoom(14, 10);
+  const run = app.view.runs[0];
+  app.place(run.id, 'B-STD', sel(24), 0);
+  const it = app.view.runs[0].items[0];
+  const m = sinkMarks(app.view.runs[0], it)[0];
+  const w = Math.hypot(m[1].x - m[0].x, m[1].y - m[0].y), d = Math.hypot(m[3].x - m[0].x, m[3].y - m[0].y);
+  assert.ok(Math.abs(w * 12 - 18) < 1e-9 && Math.abs(d * 12 - 16) < 1e-9, `${w * 12} x ${d * 12}`);
 });

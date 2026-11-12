@@ -101,3 +101,78 @@ test('a wall blind corner and a wall angle hang at 54 in and carry their order c
   assert.equal(app.view.runs[1].items[0].code, 'WA2430 R');
   assert.equal(app.view.conflicts.length, 0);
 });
+
+// ---- sink bases (pages F9-F13, F40). values read off the printed pages
+const code = (sku, w, h, d, options = {}) => configureProduct(cat, sku, { width: w, height: h, depth: d, options }).snapshot?.code;
+
+test('standard sink bases: widths, depths and the BUTT order nomenclature', () => {
+  assert.deepEqual(findProduct(cat, 'SB1D').dims.width.values, [18, 21, 24]);
+  assert.deepEqual(findProduct(cat, 'SB2D').dims.width.values, [24, 27, 30, 33, 36, 39]);
+  assert.deepEqual(findProduct(cat, 'SBDF').dims.width.values, [42, 45, 48]);
+  for (const sku of ['SB1D', 'SB2D', 'SBDF']) assert.deepEqual(findProduct(cat, sku).dims.depth.values, [24]);
+  for (const sku of ['SB1D27', 'SB2D27', 'SBDF27']) assert.deepEqual(findProduct(cat, sku).dims.depth.values, [27]);
+  assert.equal(code('SB1D', 18, 34.5, 24, { hand: 'R' }), 'SB18 R.W');
+  assert.equal(code('SB2D', 24, 34.5, 24), 'SB24 BUTT.W');
+  assert.equal(code('SB2D', 36, 34.5, 24), 'SB36 BUTT.W');
+  assert.equal(code('SB2D', 39, 34.5, 24), 'SB39 .W');
+  assert.equal(code('SBDF', 42, 34.5, 24), 'SB42 .W');
+  assert.equal(code('SB1D27', 21, 34.5, 27, { hand: 'L' }), 'SB2127 L.W');
+  assert.equal(code('SB2D27', 30, 34.5, 27), 'SB3027 BUTT.W');
+  assert.equal(code('SBDF27', 48, 34.5, 27), 'SB4827 .W');
+});
+
+test('base double door cabinets are ordered with BUTT where the book requires it', () => {
+  assert.equal(code('B2D', 24, 34.5, 24), 'B24 BUTT'); assert.equal(code('B2D', 27, 34.5, 24), 'B27');
+  assert.equal(code('B2D', 30, 34.5, 24), 'B30 BUTT'); assert.equal(code('B2D', 36, 34.5, 24), 'B36 BUTT'); assert.equal(code('B2D', 39, 34.5, 24), 'B39');
+});
+
+test('CoreGuard sink bases carry the printed top opening for each width', () => {
+  const p = findProduct(cat, 'SBCG');
+  assert.deepEqual(p.dims.width.values, [24, 27, 30, 33, 36]);
+  const open = (w) => p.sink.byWidth[String(w)].opening;
+  assert.deepEqual(open(24), { width: 21 + 1 / 16, depth: 22.375 });
+  assert.deepEqual(open(27), { width: 24 + 1 / 16, depth: 22.375 });
+  assert.deepEqual(open(36), { width: 33 + 1 / 16, depth: 22.375 });
+  assert.equal(code('SBCG', 24, 34.5, 24), 'SB24 BUTT.CG'); assert.equal(code('SBCG', 27, 34.5, 24), 'SB27 .CG');
+});
+
+test('roll-out tray and drawer sink bases: openings and the sink each is designed for', () => {
+  for (const sku of ['SBROT', 'SBD']) {
+    const p = findProduct(cat, sku);
+    assert.deepEqual(p.dims.width.values, [36, 39, 42]);
+    assert.deepEqual(['36', '39', '42'].map((w) => p.sink.byWidth[w].opening.width), [33, 36, 39]);
+    assert.deepEqual(['36', '39', '42'].map((w) => p.sink.byWidth[w].designedFor), [30, 33, 36]);
+  }
+  assert.equal(code('SBROT', 36, 34.5, 24, { tray: '1U' }), 'SB36 .2SBROT.1U');
+  assert.equal(code('SBD', 39, 34.5, 24, { drawers: '2U' }), 'SB39 .2D2U');
+});
+
+test('clipped-corner, wastebasket and corner sink angle cabinets', () => {
+  assert.deepEqual([findProduct(cat, 'SBCC').dims.width.values, findProduct(cat, 'SBCC').dims.depth.values], [[30, 33, 36, 42], [27]]);
+  assert.equal(code('SBCC', 33, 34.5, 27), 'SBCC3327 BUTT');
+  assert.deepEqual(findProduct(cat, 'SBWB').dims.width.values, [30, 33, 36]);
+  assert.equal(code('SBWB', 30, 34.5, 24, { hand: 'R' }), 'SBWBR30 BUTT.W'); assert.equal(code('SBWB', 36, 34.5, 24, { hand: 'L' }), 'SBWBL36 BUTT.W');
+  assert.deepEqual(findProduct(cat, 'SBA36').corner, { kind: 'diagonal', arm: 24, style: 'sinkAngle' });
+  assert.deepEqual(findProduct(cat, 'SBA42').corner, { kind: 'diagonal', arm: 18, style: 'sinkAngle' });
+  assert.deepEqual([findProduct(cat, 'SBA42').dims.width.values[0], findProduct(cat, 'SBA42').dims.depth.values[0]], [42, 42]);
+  assert.equal(findProduct(cat, 'SBA36').sink.bowls, 1);
+});
+
+test('sink cabinets in a room: basin symbols, a corner sink, and neighbours that stop at it', () => {
+  const app = createApp({ catalog: cat }); app.newRoom(14, 10);
+  const [a] = app.view.runs;
+  app.placeCorner(a.id, 'SBA36', { width: 36, height: 34.5, depth: 36, options: { hand: 'R' } }, 'start');
+  assert.equal(app.view.runs[0].items[0].code, 'SBA36 R');
+  app.place(a.id, 'SB2D', { width: 36, height: 34.5, depth: 24, options: {} });
+  const sink = app.view.runs[0].items.find((i) => i.sku === 'SB2D');
+  assert.ok(sink.u >= 36 - 1e-6, `the sink base starts at ${sink.u}`);
+  assert.equal(sink.code, 'SB36 BUTT.W'); assert.ok(sink.sink);
+  app.place(a.id, 'SBCG', { width: 30, height: 34.5, depth: 24, options: {} });
+  const cg = app.view.runs[0].items.find((i) => i.sku === 'SBCG');
+  assert.deepEqual(cg.sink.opening, { width: 27 + 1 / 16, depth: 22.375 });
+  const svg = planView(app.view).svg;
+  assert.equal((svg.match(/class="sink"/g) ?? []).length, 2);          // the two straight sink bases; the corner sink has no symbol
+  assert.equal(app.view.conflicts.length, 0); assert.equal(app.view.warnings.length, 0);
+  app.resize(a.id, cg.id, 33);                                       // width change keeps the printed opening for the new width
+  assert.equal(app.view.runs[0].items.find((i) => i.sku === 'SBCG').sink.opening.width, 30 + 1 / 16);
+});

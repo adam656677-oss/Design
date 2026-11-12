@@ -297,6 +297,24 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await k.reload(); await k.waitForFunction(() => window.__app);
   ok((await k.textContent('#catalog-list')).includes('Base Cabinet'), 'the catalog choice is remembered');
 
+  // ======== sink bases from the Spec Book slice ========
+  const sk = await ctx3.newPage(); sk.on('console', (m) => { if (m.type() === 'error') errors.push('sk: ' + m.text()); }); sk.on('pageerror', (e) => errors.push('sk pageerror: ' + e.message));
+  await sk.goto(URL + '?catalog=kraftmaid'); await sk.evaluate(() => localStorage.removeItem('designapp.autosave.v1.kraftmaid')); await sk.reload(); await sk.waitForFunction(() => window.__app);
+  await sk.evaluate(() => window.__app.newRoom(14, 10));
+  ok((await sk.textContent('#catalog-list')).includes('CoreGuard Sink Base') && (await sk.textContent('#catalog-list')).includes('Sink Base Wastebasket'), 'the catalog lists the sink base families');
+  await sk.fill('#catalog-search', 'sink'); ok(await sk.locator('#catalog-list .prod').count() >= 12, 'searching "sink" finds the sink bases');
+  await sk.click('.prod[data-sku=SB2D]'); await sk.click('#props button.primary');
+  const sb = await sk.evaluate(() => { const i = window.__app.view.runs[0].items[0]; return { code: i?.code, u: i?.u, sink: !!i?.sink }; });
+  ok(sb.code === 'SB24 BUTT.W' && sb.u === 0 && sb.sink, 'a double door sink base gets its order code: ' + JSON.stringify(sb));
+  ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .sink').length) === 1, 'the plan draws a basin in the sink cabinet');
+  await sk.click('.prod[data-sku=SBA36]'); await sk.click('#props button.primary');
+  const ang = await sk.evaluate(() => { const r = window.__app.view.runs[0], i = r.items.find((x) => x.sku === 'SBA36'); return { code: i?.code, atEnd: i && Math.abs(i.u + i.width - r.lengthIn) < 1e-6 }; });
+  ok(ang.code === 'SBA36 L' && ang.atEnd, 'a corner sink goes into the free corner: ' + JSON.stringify(ang));
+  await sk.click('.prod[data-sku=SBCG]'); await sk.click('#props button.primary');
+  ok(await sk.evaluate(() => window.__app.view.runs[0].items.some((i) => i.code === 'SB24 BUTT.CG' && i.sink.opening.width === 21 + 1 / 16)), 'a CoreGuard sink base carries its printed opening');
+  ok(await sk.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'the sink layout raises no checks');
+  await sk.screenshot({ path: OUT + '/sinks.png' });
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

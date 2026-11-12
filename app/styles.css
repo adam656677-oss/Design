@@ -129,6 +129,7 @@ svg .draw-rubber { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4
 svg .draw-len { fill: var(--accent); font-weight: 700; font-size: 12px; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; }
 svg .draw-snap { fill: none; stroke: var(--accent); stroke-width: 2; } svg .draw-snap.endpoint { stroke-width: 3; fill: var(--sel); }
 .pane-body.drawing, .pane-body.drawing svg, .pane-body.drawing svg * { cursor: crosshair; }
+svg .sink { fill: color-mix(in srgb, var(--window) 55%, transparent); stroke: var(--cab-line); stroke-width: 1; pointer-events: none; }
 svg .susan { fill: none; stroke: var(--cab-line); stroke-width: 1; pointer-events: none; } svg .blind { stroke: var(--cab-line); stroke-width: 1.2; stroke-dasharray: 3 3; pointer-events: none; }
 svg .cabinet.corner { fill: color-mix(in srgb, var(--cab) 80%, var(--accent)); }
 svg .cabinet.dragging { stroke: var(--accent); stroke-width: 3; fill-opacity: .85; cursor: grabbing; } svg .cabinet.dragging.invalid { stroke: var(--bad); fill: var(--bad); fill-opacity: .35; }

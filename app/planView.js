@@ -33,6 +33,17 @@ export function cabinetPolygon(run, it, u = it.u) {
   return [at(0, 0), at(W, 0), at(W, D), at(0, D)];
 }
 
+// Basin symbol for a sink cabinet (corners in feet, going round the basin): the printed opening if the catalog gives one, otherwise the
+// cabinet less 3 in at each side and 4 in at the front and back. It marks where the sink goes; it is not a plumbing drawing.
+export function sinkMarks(run, it, u = it.u) {
+  if (!it.sink || it.corner) return [];      // corner sinks have an angled front: no symbol
+  const { origin, dir } = run.link, n = { x: -dir.y, y: dir.x };
+  const at = (lu, lv) => ({ x: origin.x + dir.x * inchesToFeet(u + lu) + n.x * inchesToFeet(lv), y: origin.y + dir.y * inchesToFeet(u + lu) + n.y * inchesToFeet(lv) });
+  const w = Math.min(it.sink.opening?.width ?? it.width - 6, it.width), d = Math.min(it.sink.opening?.depth ?? it.depth - 8, it.depth);
+  const x0 = (it.width - w) / 2, v0 = (it.depth - d) / 2;
+  return [[at(x0, v0), at(x0 + w, v0), at(x0 + w, v0 + d), at(x0, v0 + d)]];
+}
+
 // Extra marks inside a corner cabinet: a circle for a lazy susan, a dashed line where the blind part ends. Returned in feet.
 export function cornerMarks(run, it, u = it.u) {
   if (!it.corner) return [];
@@ -92,6 +103,7 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
       const poly = cabinetPolygon(run, it);
       const cls = ['cabinet', it.bottom > 0 ? 'wallhung' : it.type, selection?.type === 'item' && selection.itemId === it.id ? 'selected' : ''].filter(Boolean).join(' ');
       o.push(`<polygon class="${esc(cls)}" data-run="${esc(run.id)}" data-item="${esc(it.id)}" points="${S(poly)}"/>`);
+      for (const m of sinkMarks(run, it)) o.push(`<polygon class="sink" points="${S(m)}"/>`);
       for (const m of cornerMarks(run, it)) {
         if (m.type === 'circle') { const c = toScreen(m.c); o.push(`<circle class="susan" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${(m.r * scale).toFixed(1)}"/>`); }
         else { const p1 = toScreen(m.a), p2 = toScreen(m.b); o.push(`<line class="blind" x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}"/>`); }

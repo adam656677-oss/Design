@@ -96,7 +96,7 @@ Status 2026-11-12: catalog panel with search, configurator with live price, drag
 - Done when: a designer builds a kitchen run from a real catalog using only the interface and sees live price.
 
 ### WP8 Catalog authoring and ingestion (L)
-Status 2026-11-12: a first extractor exists (tools/extract-spec-slice.mjs) for corner, standard base and wall cabinets and fillers from the KraftMaid book; it is specific to that book's layout. Prices need a separate price book. Door styles, finishes, options and the other cabinet families are not extracted.
+Status 2026-11-12: a first extractor exists (tools/extract-spec-slice.mjs) for corner, sink, standard base and wall cabinets and fillers from the KraftMaid book (45 products); it is specific to that book's layout. Prices need a separate price book. Door styles, finishes, options and the other cabinet families are not extracted.
 - Importer for vendor data; editor for products, options, rules and prices; validation report; price list import; catalog update screen built on diffCatalogs and checkSnapshot (nothing changes silently); image and 3D asset pipeline.
 - Resolve D2 first. Options: vendor-supplied data under agreement; keying a published spec book with permission; reading 2020 catalog files (format not investigated and likely proprietary).
 - Done when: one real manufacturer catalog loads, validates and prices correctly against that maker's own quote.
