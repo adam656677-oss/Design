@@ -144,3 +144,5 @@ svg .cabinet.dragging { stroke: var(--accent); stroke-width: 3; fill-opacity: .8
 svg .cabinet:not(.wallhung) { touch-action: none; }
 @media (max-width: 900px) { #workspace { grid-template-columns: 1fr; } #catalog-panel, #side-panel { display: none; } }
 @media print { body { display: block; } #titlebar, #tabs, #ribbon, #catalog-panel, #side-panel, #status, #timeline, .pane-head, .pane-foot, #pane-b { display: none !important; } }
+
+#dlg-body { max-height: 68vh; overflow: auto; }

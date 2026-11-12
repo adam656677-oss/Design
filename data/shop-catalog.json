@@ -1,0 +1,236 @@
+{
+ "format": "designapp-catalog",
+ "formatVersion": 1,
+ "vendor": {
+  "id": "shop-built",
+  "name": "Shop-built cabinets"
+ },
+ "collection": "Custom cabinets",
+ "revision": "1",
+ "effective": "2026-11-12",
+ "currency": "USD",
+ "priced": false,
+ "note": "Cabinets made in the shop. They have no catalog prices: the cut list gives sheets, hardware and material cost from the prices in Items > Shop prices. Sizes and construction are assumed defaults until a cabinetmaker confirms them.",
+ "options": {
+  "construction": {
+   "frameless": {
+    "name": "Frameless"
+   },
+   "face-frame": {
+    "name": "Face frame"
+   }
+  },
+  "doors": {
+   "2": {
+    "name": "2 doors"
+   },
+   "1": {
+    "name": "1 door"
+   },
+   "3": {
+    "name": "3 doors"
+   },
+   "0": {
+    "name": "No doors"
+   }
+  },
+  "drawers": {
+   "0": {
+    "name": "No drawers"
+   },
+   "1": {
+    "name": "1 drawer"
+   },
+   "2": {
+    "name": "2 drawers"
+   },
+   "3": {
+    "name": "3 drawers"
+   },
+   "4": {
+    "name": "4 drawers"
+   }
+  },
+  "shelves": {
+   "1": {
+    "name": "1 shelf"
+   },
+   "0": {
+    "name": "No shelves"
+   },
+   "2": {
+    "name": "2 shelves"
+   },
+   "3": {
+    "name": "3 shelves"
+   },
+   "4": {
+    "name": "4 shelves"
+   },
+   "5": {
+    "name": "5 shelves"
+   }
+  }
+ },
+ "products": [
+  {
+   "sku": "SB-BASE",
+   "name": "Base cabinet (shop-built)",
+   "type": "base",
+   "status": "active",
+   "dims": {
+    "width": {
+     "min": 9,
+     "max": 48,
+     "step": 1
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "construction": [
+     "frameless",
+     "face-frame"
+    ],
+    "doors": [
+     "2",
+     "1",
+     "3",
+     "0"
+    ],
+    "drawers": [
+     "0",
+     "1",
+     "2",
+     "3",
+     "4"
+    ],
+    "shelves": [
+     "1",
+     "0",
+     "2",
+     "3",
+     "4",
+     "5"
+    ]
+   },
+   "codePattern": "CB{width}",
+   "price": {
+    "baseCents": 0
+   }
+  },
+  {
+   "sku": "SB-WALL",
+   "name": "Wall cabinet (shop-built)",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "min": 9,
+     "max": 48,
+     "step": 1
+    },
+    "height": {
+     "values": [
+      30,
+      36,
+      42
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "options": {
+    "construction": [
+     "frameless",
+     "face-frame"
+    ],
+    "doors": [
+     "2",
+     "1",
+     "3",
+     "0"
+    ],
+    "shelves": [
+     "1",
+     "0",
+     "2",
+     "3",
+     "4",
+     "5"
+    ]
+   },
+   "codePattern": "CW{width}x{height}",
+   "price": {
+    "baseCents": 0
+   }
+  },
+  {
+   "sku": "SB-TALL",
+   "name": "Tall cabinet (shop-built)",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "min": 12,
+     "max": 36,
+     "step": 1
+    },
+    "height": {
+     "values": [
+      84,
+      90,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "construction": [
+     "frameless",
+     "face-frame"
+    ],
+    "doors": [
+     "2",
+     "1",
+     "3",
+     "0"
+    ],
+    "drawers": [
+     "0",
+     "1",
+     "2",
+     "3",
+     "4"
+    ],
+    "shelves": [
+     "1",
+     "0",
+     "2",
+     "3",
+     "4",
+     "5"
+    ]
+   },
+   "codePattern": "CT{width}x{height}",
+   "price": {
+    "baseCents": 0
+   }
+  }
+ ]
+}

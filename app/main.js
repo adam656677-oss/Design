@@ -11,6 +11,7 @@ import { dimValues, defaultConfig, groupProducts, formatMoney } from './catalogU
 import { importCatalog, configureProduct, findProduct } from '../src/catalog/catalog.js';
 import { elevationSvg, fmtIn } from '../src/cabinets/elevation.js';
 import { toCsv, CABINET_COLUMNS } from '../src/cabinets/schedule.js';
+import { cutListRows, CUT_LIST_COLUMNS } from '../src/cabinets/shopCutList.js';
 import { nearestRun } from '../src/cabinets/link.js';
 import { parseLength, formatLength } from '../src/core/units.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
@@ -22,6 +23,7 @@ const AUTOSAVE = 'designapp.autosave.v1';
 const CATALOGS = [
   { id: 'sample', file: 'sample-catalog.json', label: 'Sample (invented test data)' },
   { id: 'kraftmaid', file: 'kraftmaid-2022-23-slice.json', label: 'KraftMaid 2022-23 Spec Book (corner slice, no prices)' },
+  { id: 'shop', file: 'shop-catalog.json', label: 'Shop-built cabinets (custom, with cut list)' },
 ];
 let catalogId = 'sample';
 const autosaveKey = () => `${AUTOSAVE}.${catalogId}`;
@@ -159,25 +161,65 @@ async function cmdTrimSettings() {
   app.setTrim({ toeKick: { on: r.toe === 'yes', setback: toInches(r.setback), pricePerFootCents: toCents(r.toeRate), waste }, endPanels: { on: r.panels === 'yes', thickness: toInches(r.pthick), pricePerSqFtCents: toCents(r.panelRate) },
     crown: { on: r.crown === 'yes', height: toInches(r.cheight), projection: toInches(r.cproj), pricePerFootCents: toCents(r.crownRate), waste } });
 }
+// Shop prices. Sheet size and lengths are inches; money is dollars per sheet, per board foot or each.
+async function cmdShopPrices() {
+  const sh = app.shopSettings, p = sh.prices, field = (name, label, value, hint) => ({ name, label, value, hint });
+  const r = await askForm('Shop prices', [
+    field('sw', 'Sheet width (in)', fmtIn(sh.sheet.width).replace('"', '')), field('sl', 'Sheet length (in)', fmtIn(sh.sheet.length).replace('"', '')), field('dfh', 'Drawer front height beside doors (in)', fmtIn(sh.drawerFrontHeight).replace('"', ''), 'Drawers with no doors share the front equally'),
+    field('ply75', '3/4 in plywood, per sheet ($)', dollars(p.sheets['plywood:0.75']), 'Leave 0 to list quantities only'), field('ply50', '1/2 in plywood, per sheet ($)', dollars(p.sheets['plywood:0.5'])), field('back', '1/4 in back panel, per sheet ($)', dollars(p.sheets['back:0.25'])),
+    field('wood', 'Solid wood, per board foot ($)', dollars(p.hardwoodBoardFootCents)),
+    field('hinge', 'Hinge, each ($)', dollars(p.hardware.hinges)), field('pull', 'Pull, each ($)', dollars(p.hardware.pulls)), field('slide', 'Drawer slides, per pair ($)', dollars(p.hardware.slidePairs)),
+    field('pin', 'Shelf pin, each ($)', dollars(p.hardware.shelfPins)), field('pocket', 'Pocket screw, each ($)', dollars(p.hardware.pocketScrews)),
+  ], { ok: 'Apply' });
+  if (!r) return;
+  app.setShop({ sheet: { width: toInches(r.sw), length: toInches(r.sl) }, drawerFrontHeight: toInches(r.dfh),
+    prices: { sheets: { 'plywood:0.75': toCents(r.ply75), 'plywood:0.5': toCents(r.ply50), 'back:0.25': toCents(r.back) }, hardwoodBoardFootCents: toCents(r.wood),
+      hardware: { hinges: toCents(r.hinge), pulls: toCents(r.pull), slidePairs: toCents(r.slide), shelfPins: toCents(r.pin), pocketScrews: toCents(r.pocket) } } });
+}
+// The cut list for the shop-built cabinets: totals, sheets, hardware, then every part. Sizes are the machining sizes (joinery allowances included).
+function cmdCutList() {
+  const cl = app.view.cutList; if (!cl) return;
+  const t = cl.totals, priced = (c) => (c ? formatMoney(c, 'USD') : ''), th = (...x) => h('tr', {}, ...x.map((c, i) => h('th', { class: i && /^[\d$]/.test(String(c)) ? 'n' : '' }, c)));
+  const rows = cutListRows(cl.cutList);
+  showInfo('Cut list', h('div', {},
+    h('p', { class: 'muted' }, `${t.cabinets} shop-built cabinet${t.cabinets === 1 ? '' : 's'}, ${t.parts} parts. Sizes are cut sizes with the joinery allowances applied. Sheet counts are an upper-bound packing, not a nesting layout.`),
+    h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Material'), h('th', { class: 'n' }, 'Sheets'), h('th', { class: 'n' }, 'Used'), h('th', { class: 'n' }, 'Cost')),
+      ...cl.sheets.map((x) => h('tr', {}, h('td', {}, x.label), h('td', { class: 'n' }, String(x.sheets)), h('td', { class: 'n' }, `${x.usedPct}%`), h('td', { class: 'n' }, priced(x.cents)))),
+      ...(t.boardFeet ? [h('tr', {}, h('td', {}, 'Solid wood (with waste)'), h('td', { class: 'n' }, `${t.boardFeet.toFixed(1)} bd ft`), h('td', {}), h('td', { class: 'n' }, priced(t.hardwoodCents)))] : []),
+      h('tr', {}, h('td', {}, 'Edge banding'), h('td', { class: 'n' }, `${(t.bandingIn / 12).toFixed(1)} ft`), h('td', {}), h('td', {})),
+      ...cl.hardware.map((x) => h('tr', {}, h('td', {}, x.label), h('td', { class: 'n' }, String(x.qty)), h('td', {}), h('td', { class: 'n' }, priced(x.cents)))),
+      ...cl.fasteners.map((x) => h('tr', {}, h('td', {}, x.label), h('td', { class: 'n' }, String(x.qty)), h('td', {}), h('td', {}))),
+      h('tr', {}, h('th', { colspan: 3 }, 'Materials and hardware'), h('th', { class: 'n' }, t.cents ? formatMoney(t.cents, 'USD') : '\u2014'))),
+    h('table', { class: 'list', style: 'margin-top:12px' }, h('tr', {}, ...['Qty', 'Part', 'Length', 'Width', 'Thick', 'Material', 'Cabinets'].map((c, i) => h('th', { class: i === 0 ? 'n' : '' }, c))),
+      ...rows.map((r) => h('tr', {}, h('td', { class: 'n' }, String(r.qty)), h('td', {}, r.part), h('td', {}, r.length_in), h('td', {}, r.width_in), h('td', {}, r.thickness_in), h('td', {}, r.material), h('td', {}, r.cabinets)))),
+    ...(cl.failed.length ? [h('p', { class: 'muted' }, `No parts for: ${cl.failed.map((f) => `${f.mark ?? ''} ${f.code} (${f.message})`).join('; ')}`)] : [])));
+}
 // priced lines beyond the cabinets: countertops, backsplash, then toe kick, end panels and crown
 function surfaceLines() {
   const rows = [], sf = app.view.surfaces, tr = app.view.trim;
   if (sf) {
     const s = sf.settings;
-    if (sf.tops.length) rows.push({ kind: 'Surface', label: `Countertop, ${s.material}`, qty: `${sf.totals.countertopAreaSqFt.toFixed(1)} sq ft`, unit: 'sq ft', rate: s.pricePerSqFtCents, cents: sf.totals.countertopCents });
-    if (sf.backsplashes.length) rows.push({ kind: 'Surface', label: `Backsplash (${s.backsplash.style})`, qty: `${sf.totals.backsplashAreaSqFt.toFixed(1)} sq ft`, unit: 'sq ft', rate: s.backsplash.pricePerSqFtCents, cents: sf.totals.backsplashCents });
+    if (sf.tops.length) rows.push({ kind: 'Surface', label: `Countertop, ${s.material}`, qty: `${sf.totals.countertopAreaSqFt.toFixed(1)} sq ft`, unit: 'sq ft', rate: s.pricePerSqFtCents, priced: !!s.pricePerSqFtCents, cents: sf.totals.countertopCents });
+    if (sf.backsplashes.length) rows.push({ kind: 'Surface', label: `Backsplash (${s.backsplash.style})`, qty: `${sf.totals.backsplashAreaSqFt.toFixed(1)} sq ft`, unit: 'sq ft', rate: s.backsplash.pricePerSqFtCents, priced: !!s.backsplash.pricePerSqFtCents, cents: sf.totals.backsplashCents });
   }
   if (tr) {
     const s = tr.settings, t = tr.totals;
-    if (tr.toeKick.boards.length) rows.push({ kind: 'Trim', label: `${s.toeKick.material} (incl. ${Math.round((s.toeKick.waste - 1) * 100)}% waste)`, qty: `${(t.toeKickOrderIn / 12).toFixed(1)} ft`, unit: 'ft', rate: s.toeKick.pricePerFootCents, cents: t.toeKickCents });
-    if (tr.endPanels.length) rows.push({ kind: 'Trim', label: `${s.endPanels.material} (${tr.endPanels.length})`, qty: `${t.endPanelAreaSqFt.toFixed(1)} sq ft`, unit: 'sq ft', rate: s.endPanels.pricePerSqFtCents, cents: t.endPanelCents });
-    if (tr.crown.boards.length) rows.push({ kind: 'Trim', label: `${s.crown.material} (incl. ${Math.round((s.crown.waste - 1) * 100)}% waste)`, qty: `${(t.crownOrderIn / 12).toFixed(1)} ft`, unit: 'ft', rate: s.crown.pricePerFootCents, cents: t.crownCents });
+    if (tr.toeKick.boards.length) rows.push({ kind: 'Trim', label: `${s.toeKick.material} (incl. ${Math.round((s.toeKick.waste - 1) * 100)}% waste)`, qty: `${(t.toeKickOrderIn / 12).toFixed(1)} ft`, unit: 'ft', rate: s.toeKick.pricePerFootCents, priced: !!s.toeKick.pricePerFootCents, cents: t.toeKickCents });
+    if (tr.endPanels.length) rows.push({ kind: 'Trim', label: `${s.endPanels.material} (${tr.endPanels.length})`, qty: `${t.endPanelAreaSqFt.toFixed(1)} sq ft`, unit: 'sq ft', rate: s.endPanels.pricePerSqFtCents, priced: !!s.endPanels.pricePerSqFtCents, cents: t.endPanelCents });
+    if (tr.crown.boards.length) rows.push({ kind: 'Trim', label: `${s.crown.material} (incl. ${Math.round((s.crown.waste - 1) * 100)}% waste)`, qty: `${(t.crownOrderIn / 12).toFixed(1)} ft`, unit: 'ft', rate: s.crown.pricePerFootCents, priced: !!s.crown.pricePerFootCents, cents: t.crownCents });
+  }
+  const cl = app.view.cutList;
+  if (cl) {      // materials for the shop-built cabinets: only the priced lines are money
+    const t = cl.totals;
+    if (t.sheetCents) rows.push({ kind: 'Materials', label: 'Sheet goods for shop-built cabinets', qty: `${t.sheets} sheet${t.sheets > 1 ? 's' : ''}`, rate: 0, priced: true, cents: t.sheetCents });
+    if (t.hardwoodCents) rows.push({ kind: 'Materials', label: 'Solid wood', qty: `${t.boardFeet.toFixed(1)} bd ft`, rate: 0, priced: true, cents: t.hardwoodCents });
+    if (t.hardwareCents) rows.push({ kind: 'Materials', label: 'Hardware', qty: `${cl.hardware.reduce((a, x) => a + (x.cents ? x.qty : 0), 0)} pieces`, rate: 0, priced: true, cents: t.hardwareCents });
   }
   return rows;
 }
 // cabinets (when the catalog has prices) plus any priced surfaces
 function grandTotal() {
-  const cab = catalog.priced === false ? 0 : app.view.quote.totalCents, surf = surfaceLines().reduce((a, l) => a + (l.rate ? l.cents : 0), 0);
+  const cab = catalog.priced === false ? 0 : app.view.quote.totalCents, surf = surfaceLines().reduce((a, l) => a + (l.priced ? l.cents : 0), 0);
   return catalog.priced === false && !surf ? '\u2014' : formatMoney(cab + surf, catalog.currency);
 }
 function cmdQuote() {
@@ -185,8 +227,8 @@ function cmdQuote() {
   const rows = q.lines.map((l) => h('tr', {}, h('td', {}, l.sku), h('td', {}, l.name), h('td', {}, `${fmtIn(l.width)} x ${fmtIn(l.height)} x ${fmtIn(l.depth)}`), h('td', { class: 'n' }, String(l.qty)), h('td', { class: 'n' }, money(l.unitCents)), h('td', { class: 'n' }, money(l.totalCents))));
   showInfo('Quote', h('div', {},
     h('table', { class: 'list' }, h('tr', {}, ...['Code', 'Item', 'Size', 'Qty', 'Each', 'Total'].map((t, i) => h('th', { class: i > 2 ? 'n' : '' }, t))), ...rows,
-      ...surfaceLines().map((l) => h('tr', {}, h('td', {}, l.kind), h('td', { colspan: 2 }, l.label), h('td', { class: 'n' }, l.qty), h('td', { class: 'n' }, l.rate ? `${formatMoney(l.rate, 'USD')}/${l.unit}` : '\u2014'), h('td', { class: 'n' }, l.rate ? formatMoney(l.cents, 'USD') : '\u2014'))),
-      h('tr', {}, h('th', { colspan: 5 }, catalog.priced === false ? 'Total (surfaces and trim only, the catalog has no cabinet prices)' : 'Total'), h('th', { class: 'n' }, grandTotal()))),
+      ...surfaceLines().map((l) => h('tr', {}, h('td', {}, l.kind), h('td', { colspan: 2 }, l.label), h('td', { class: 'n' }, l.qty), h('td', { class: 'n' }, l.rate ? `${formatMoney(l.rate, 'USD')}/${l.unit}` : '\u2014'), h('td', { class: 'n' }, l.priced ? formatMoney(l.cents, 'USD') : '\u2014'))),
+      h('tr', {}, h('th', { colspan: 5 }, catalog.priced === false ? 'Total (materials, surfaces and trim only, the catalog has no cabinet prices)' : 'Total'), h('th', { class: 'n' }, grandTotal()))),
     h('p', { class: 'muted' }, catalog.priced === false ? `${catalog.vendor.name} ${catalog.revision} has no prices, so this is a list of items only.` : `Prices from ${catalog.vendor.name}, revision ${catalog.revision}, effective ${catalog.effective}.`)));
 }
 const commands = {
@@ -204,7 +246,7 @@ const commands = {
   newRoom: cmdNewRoom, wallLength: cmdWallLength, moveWall: cmdMoveWall,
   drawWalls() { toggleDraw(); },
   addDoor: () => cmdOpening('door'), addWindow: () => cmdOpening('window'),
-  addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, print() { window.print(); },
+  addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, cutList: cmdCutList, shopPrices: cmdShopPrices, cutCsv() { download(fileName('cutlist.csv'), toCsv(cutListRows(app.view.cutList.cutList), CUT_LIST_COLUMNS), 'text/csv'); toast('Exported the cut list'); }, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
   camPersp: () => cam('persp'), camIso: () => cam('iso'), camTop: () => cam('top'), camFront: () => cam('front'),
@@ -273,7 +315,7 @@ function flags() {
   return {
     canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
     canDelete: s?.type === 'item' || s?.type === 'opening', wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
-    canAdd: !!ui.product && v.runs.length > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
+    canAdd: !!ui.product && v.runs.length > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
   };
 }
 function renderRibbonNow() {
@@ -422,6 +464,11 @@ function renderLists() {
       ...(tr.crown.boards.length ? [h('tr', {}, h('td', {}, `Crown, ${tr.crown.boards.length} run${tr.crown.boards.length > 1 ? 's' : ''}`, h('div', { class: 'muted' }, `${ft(t.crownIn)} measured, ${ft(t.crownOrderIn)} to order${mitres ? `, ${mitres} mitre${mitres > 1 ? 's' : ''}` : ''}`)), h('td', { class: 'n' }, ft(t.crownIn)), h('td', { class: 'n' }, priced(t.crownCents)))] : []),
       ...(tr.toeKick.boards.length + tr.endPanels.length + tr.crown.boards.length ? [] : [h('tr', {}, h('td', { colspan: 3, class: 'muted' }, 'No cabinets to trim yet.'))])));
   }
+  if (v.cutList) {
+    const cl = v.cutList, t = cl.totals;
+    $('itemlist').append(h('table', { class: 'list', style: 'margin-top:10px' }, h('tr', {}, h('th', { colspan: 3 }, 'Cut list')),
+      h('tr', { tabindex: '0', style: 'cursor:pointer', onclick: cmdCutList }, h('td', {}, `${t.cabinets} shop-built cabinet${t.cabinets === 1 ? '' : 's'}`, h('div', { class: 'muted' }, `${t.parts} parts, ${t.sheets} sheet${t.sheets === 1 ? '' : 's'}; click for the full list`)), h('td', { class: 'n' }, `${(t.bandingIn / 12).toFixed(0)} ft banding`), h('td', { class: 'n' }, t.cents ? formatMoney(t.cents, 'USD') : ''))));
+  }
   const warns = v.warnings;
   $('check-count').textContent = warns.length ? `${warns.length} to review` : '';
   $('checks').replaceChildren(...(warns.length ? warns.map((w) => h('li', { class: 'warn' }, w)) : [h('li', { class: 'ok' }, 'No problems found.')]));
@@ -472,7 +519,7 @@ function renderStatus() {
   const s = ui.selection, v = app.view;
   $('st-sel').textContent = ui.draw ? (ui.draw.points.length ? `Drawing walls: ${ui.draw.points.length} point(s) placed` : 'Drawing walls: click a start point') : !s ? 'Nothing selected' : s.type === 'item' ? `Cabinet ${itemOf(s)?.item?.code ?? itemOf(s)?.item?.sku ?? ''}` : s.type === 'wall' ? 'Wall' : 'Opening';
   $('st-units').textContent = ui.units === 'imperial' ? 'Feet and inches' : 'Metric display';
-  $('st-total').textContent = v.schedule.totalQty && (catalog.priced !== false || surfaceLines().some((l) => l.rate)) ? `${catalog.priced === false ? 'Surfaces and trim' : 'Total'} ${grandTotal()}` : '';
+  $('st-total').textContent = v.schedule.totalQty && (catalog.priced !== false || surfaceLines().some((l) => l.priced)) ? `${catalog.priced === false ? 'Extras' : 'Total'} ${grandTotal()}` : '';
   $('docname').textContent = v.project.name;
 }
 

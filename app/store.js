@@ -15,6 +15,7 @@ import { cabinetSchedule, openingSchedule } from '../src/cabinets/schedule.js';
 import { exportProjectGlb } from '../src/export/projectExport.js';
 import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.js';
 import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
+import { buildProjectCutList, normalizeShop, isShopItem } from '../src/cabinets/shopCutList.js';
 
 export const DOCUMENT_FORMAT = 'designapp-document';
 export const DOCUMENT_VERSION = 1;
@@ -59,17 +60,25 @@ export function deriveView(doc, catalog) {
   // toe kick, end panels and crown, when switched on; the crown has to fit under each wall's ceiling
   const trim = doc.trim?.on ? buildRoomTrim(runs, doc.trim, { ceilings: new Map(runs.map((r) => [r.id, (doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT) * 12])) }) : null;
   if (trim) warnings.push(...trim.problems.map((p) => `Trim: ${p}`));
+  const schedule = cabinetSchedule(runs);
+  // cabinets made in the shop get a cut list; the marks tie its lines back to the item list
+  let cutList = null;
+  if (runs.some((r) => r.items.some(isShopItem))) {
+    const marks = new Map(schedule.rows.flatMap((row) => row.locations.split(' ').map((l) => [l.split(':')[1], row.mark])));
+    cutList = buildProjectCutList(runs, doc.shop, { marks });
+    warnings.push(...cutList.problems.map((p) => `Cut list: ${p}`));
+  }
   const q = quote(runs);
   return {
-    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim,
-    schedule: cabinetSchedule(runs), openings: openingSchedule(doc.project.openings),
+    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList,
+    schedule, openings: openingSchedule(doc.project.openings),
     gaps: Object.fromEntries(runs.map((r) => [r.id, analyzeGaps({ ...r, items: [...r.items, ...gapItems(r, runs)] })])),
   };
 }
 
 export function createApp({ catalog, name = 'Untitled' } = {}) {
   if (!catalog) throw new Error('createApp needs a catalog');
-  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim() };
+  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop() };
   let view = deriveView(doc, catalog);
   // One linear timeline of snapshots; snapshot 0 is the starting state, every later one carries the label of the edit that made it.
   let timeline = [{ doc, view, label: 'Start' }], cursor = 0;
@@ -95,6 +104,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     get canRedo() { return cursor < timeline.length - 1; },
     get surfaceSettings() { return doc.surfaces; },
     get trimSettings() { return doc.trim; },
+    get shopSettings() { return doc.shop; },
     get history() { return { labels: timeline.slice(1).map((t) => t.label), position: cursor }; },
     get catalog() { return catalog; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
@@ -323,17 +333,24 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       commit(only ? (merged.on ? 'Trim on' : 'Trim off') : 'Trim settings', (d) => { d.trim = merged; });
     },
 
+    // Shop prices and sheet size for the cut list (see SHOP_DEFAULTS): partial changes are merged, nested prices included.
+    setShop(change) {
+      const merged = normalizeShop({ ...doc.shop, ...change, sheet: { ...doc.shop.sheet, ...(change.sheet ?? {}) },
+        prices: { ...doc.shop.prices, ...(change.prices ?? {}), sheets: { ...doc.shop.prices.sheets, ...(change.prices?.sheets ?? {}) }, hardware: { ...doc.shop.prices.hardware, ...(change.prices?.hardware ?? {}) } } });
+      commit('Shop prices', (d) => { d.shop = merged; });
+    },
+
     undo() { if (cursor === 0) return false; show(cursor - 1); return true; },
     redo() { if (cursor === timeline.length - 1) return false; show(cursor + 1); return true; },
     // Jump to the state after `position` edits (0 = the starting state).
     goTo(position) { if (!Number.isInteger(position) || position < 0 || position > timeline.length - 1) throw new Error(`History position out of range: ${position}`); show(position); },
 
-    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim }, null, 2); },
+    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop }, null, 2); },
     load(text) {
       const raw = JSON.parse(text);
       if (raw.format !== DOCUMENT_FORMAT) throw new Error('Not a Design app file');
       if (raw.version > DOCUMENT_VERSION) throw new Error('File is from a newer version of the app');
-      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}) };
+      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}) };
       const nextView = deriveView(next, catalog);
       timeline = [{ doc: next, view: nextView, label: 'Start' }]; show(0);
     },

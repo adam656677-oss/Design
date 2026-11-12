@@ -2,19 +2,19 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Last updated 2026-11-12. Everything below is on `main` except trim, which is in an open pull request.
+Last updated 2026-11-12. Everything below is on `main` except the cut list, which is in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 549 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 108 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 561 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 123 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** Electron, Windows, Twinmotion, a printer, a real manufacturing run.
-- **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet screens, no sheets or PDF, no photo tools, and no installer.
+- **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
 | Phase | Done | Partly | Not started |
 |---|---|---|---|
 | Phase 0 - Foundation | 3 | 0 | 3 |
 | Phase 1 - Editor core | 3 | 1 | 0 |
 | Phase 2 - Plan and 3D views | 3 | 1 | 1 |
-| Phase 2b - Application interface (`app/`, runs in a browser) | 3 | 12 | 4 |
+| Phase 2b - Application interface (`app/`, runs in a browser) | 3 | 13 | 3 |
 | Phase 3 - Reference images | 0 | 1 | 2 |
 | Phase 4 - Vendor catalogs | 3 | 1 | 3 |
 | Phase 5 - Cabinets (engine, `src/cabinets/`) | 4 | 12 | 0 |
@@ -23,7 +23,7 @@ Last updated 2026-11-12. Everything below is on `main` except trim, which is in 
 | Phase 8 - Interop | 0 | 2 | 1 |
 | Phase 9 - Release | 0 | 0 | 1 |
 | Cross-cutting | 0 | 3 | 0 |
-| **Total** | **19** | **33** | **18** |
+| **Total** | **19** | **34** | **17** |
 
 ### What works in the app today (`npm install && npm start`)
 - Draw walls by clicking or typing lengths, or make a rectangular room; change wall length (corners stay square); move walls; add doors and windows.
@@ -32,17 +32,18 @@ Last updated 2026-11-12. Everything below is on `main` except trim, which is in 
 - Drag cabinets along or between walls with snapping; fillers; order codes; checks for overlaps and blind-corner hand.
 - Countertops and backsplash over the base cabinets (L-shaped at corners, sink cutouts, material and price) in plan, 3D, quote and GLB.
 - Trim: toe kick, end panels on open cabinet sides, and crown on wall cabinets, with mitres at inside corners, in plan, 3D, quote and GLB.
+- Shop-built cabinets (third catalog): frameless or face-frame base, wall and tall cabinets with doors, drawers and shelves, and a cut list for the whole project: grouped parts, sheets by thickness, banding, solid wood, hardware, fasteners, material cost, CSV.
 - Floor plan, wall elevation and 3D views; item list, quote, CSV and GLB export; undo/redo with a history timeline; save, open and autosave.
 
 ### Needs you
-1. **v1 scope (D1):** shop drawings and cut lists, or design and quotes only. This decides what to build after the interface.
+1. **v1 scope (D1):** shop drawings and cut lists, or design and quotes only. The cut list is started on your say-so; shop drawings, labels and a custom-cabinet designer (odd sizes, mixed drawer heights, mullions) are the rest of that choice.
 2. **Prices:** the Spec Book has none. Do you have the matching price book?
 3. **More of the Spec Book:** which sections next (door styles and finishes, appliance cabinets, tall and vanity, peninsula and island)?
 4. **A cabinetmaker or countertop fabricator** to confirm the default dimensions listed under "Default dimension review" before any cut list is trusted, and the countertop assumptions: 1.5 in thickness, 1 in front and 1.5 in free-end overhang, 120 in longest piece, 3 in filler gap.
 5. **Platform (D4, D5):** go ahead with Electron, and move to TypeScript now or later? A Windows test machine and a code-signing certificate are needed for the installer.
 
 ### Recommended next
-1. Cut-list and custom-cabinet screens, once D1 is settled.
+1. Custom-cabinet designer: mixed drawer heights, false fronts, mullions, corner and sink shop cabinets, mixing shop and vendor cabinets in one project.
 2. Electron shell with crash-safe save and a recent-files list.
 3. Presentation sheets and PDF export.
 4. Photo tracing and calibration (WP11).
@@ -115,7 +116,11 @@ Cabinets
   - settings (setback, thickness, crown height and projection, waste, price per foot or sq ft) in a dialog; saved with the project; undoable
   - drawn in the plan (Trim tab, and in All), listed in the item list and quote, end panels and crown in 3D and the GLB; the toe kick is already part of the cabinet meshes
   - assumptions: lengths are measured along the cabinet faces and the recess and mitre allowance are covered by the waste factor; a cabinet on the next wall counts as its bounding box; a side next to any cabinet counts as closed even if that cabinet is shorter; crown is drawn as the box it fits in, not its real profile; no base moulding, light rail, scribe or fillers as trim; no cut list or stock-length optimisation
-- [ ] Custom cabinet designer and cut-list screen
+- [~] Cut list for shop-built cabinets (catalog `data/shop-catalog.json`, engine `src/cabinets/shopCutList.js`; Presentation > Cut list, Items > Shop prices)
+  - SB-BASE, SB-WALL and SB-TALL: width, height, construction (frameless or face-frame), doors 0 to 3, drawers 0 to 4, shelves; each placed cabinet is built with `custom.js` and `joinery.js` and the parts carry the joinery allowances
+  - one grouped list for the project (identical parts from different cabinets are one line, with the cabinet marks), sheets by material and thickness with how full they are, edge banding, solid wood in board feet, hardware, fasteners, material cost from your prices; CSV; problems appear in Checks and a cabinet that cannot be built is reported, not fatal
+  - assumptions: carcass 3/4 in shallower than the cabinet; drawers beside doors 6 in high, otherwise equal; sheet counts are an upper-bound row packing, not a nesting layout; no kerf, grain matching or edge-banding cost; no labour; every dimension in the engine is an assumed default until a cabinetmaker confirms it
+  - not yet: mixed drawer heights, false fronts, mullions, corner or sink shop cabinets, mixing shop and vendor cabinets in one project (each catalog has its own project), cut-list labels or a shop drawing
 - [ ] Presentation sheets, reports and PDF export
 - [ ] Photo tracing (see Phase 3)
 
@@ -222,4 +227,4 @@ Not verified by any source found:
 ## History
 - 2026-11-10: joinery, IRC labels, GLB writer, custom elements, wall and slab meshes, project export, schema v3, cabinet export and overlap detection.
 - 2026-11-11: junction solver wired in; manufacturing output; surface assembly; shared door gap and carcass dimensions; false fronts and mullions; default dimensions compared with published sources; DOOR_GAP kept at 1/16 in; `npm test` fixed for Node 22; GLB writer made browser-safe; browser interface added (PR #1).
-- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (this change).
+- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (this change).

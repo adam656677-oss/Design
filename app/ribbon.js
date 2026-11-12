@@ -18,6 +18,7 @@ export const ICONS = {
   pack: I('<path d="M3 5v14"/><path d="M7 8h6v8H7zM15 8h4v8h-4z"/>'),
   filler: I('<path d="M4 8h6v8H4zM14 8h6v8h-6z"/><path d="M11 8h2v8h-2z"/>'),
   trim: I('<path d="M3 4h18v3H3z"/><path d="M3 17h18v3H3z"/><path d="M6 7v10M18 7v10"/>'),
+  cutlist: I('<path d="M4 4h16v5H4z"/><path d="M4 11h10v4H4z"/><path d="M4 17h14v3H4z"/>'),
   counter: I('<path d="M3 10h18v4H3z"/><path d="M5 14v6M19 14v6"/><path d="M8 10V7h4v3"/>'),
   gap: I('<path d="M4 8h5v8H4zM15 8h5v8h-5z"/><path d="M10 12h4M10 10l-1 2 1 2M14 10l1 2-1 2"/>'),
   csv: I('<path d="M5 3h10l4 4v14H5z"/><path d="M8 12h8M8 16h8M8 8h4"/>'),
@@ -61,9 +62,10 @@ export const TABS = [
     { label: 'Arrange', items: [{ id: 'pack', label: 'Pack left', icon: 'pack', when: 'runSelected' }, { id: 'gaps', label: 'Show gaps', icon: 'gap', when: 'runSelected' }, { id: 'addFillers', label: 'Add fillers', icon: 'filler', when: 'runSelected' }] },
     { label: 'Surfaces', items: [{ id: 'toggleTops', label: 'Countertops', icon: 'counter', toggle: 'topsOn' }, { id: 'topSettings', label: 'Settings', icon: 'ruler' }] },
     { label: 'Trim', items: [{ id: 'toggleTrim', label: 'Trim', icon: 'trim', toggle: 'trimOn' }, { id: 'trimSettings', label: 'Settings', icon: 'ruler' }] },
+    { label: 'Shop', items: [{ id: 'shopPrices', label: 'Shop prices', icon: 'ruler' }] },
   ] },
   { id: 'present', label: 'Presentation', groups: [
-    { label: 'Documents', items: [{ id: 'quote', label: 'Quote', icon: 'quote', when: 'hasItems' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'print', label: 'Print', icon: 'print' }] },
+    { label: 'Documents', items: [{ id: 'quote', label: 'Quote', icon: 'quote', when: 'hasItems' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'cutList', label: 'Cut list', icon: 'cutlist', when: 'hasCutList' }, { id: 'cutCsv', label: 'Cut list (CSV)', icon: 'csv', when: 'hasCutList' }, { id: 'print', label: 'Print', icon: 'print' }] },
     { label: '3D', items: [{ id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' }] },
   ] },
   { id: 'view', label: 'View', groups: [
