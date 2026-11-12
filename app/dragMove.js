@@ -30,7 +30,7 @@ export function snapMove(run, item, desiredU, { tolerance = 2, obstacles = [] } 
     const hit = others.find((o) => hOverlap(u, u + w, o.u, o.u + o.width));
     const opening = ops.find((o) => hOverlap(u, u + w, o.u, o.u + o.width));
     const other = blockedBy(obstacles.filter((o) => o.id !== item.id), { ...item, u });
-    if (hit) reason = `overlaps ${hit.sku}`; else if (opening) reason = 'collides with an opening'; else if (other) reason = `overlaps ${other.sku} on another wall`;
+    if (hit) reason = `overlaps ${hit.code ?? hit.sku}`; else if (opening) reason = 'collides with an opening'; else if (other) reason = `overlaps ${other.sku} on another wall`;
   }
   return { u, snap, valid: reason === null, reason };
 }

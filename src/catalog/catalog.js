@@ -8,8 +8,18 @@ export const PRODUCT_STATUS = ["active", "discontinued"];
 export const CORNER_KINDS = ["blind", "lazySusan", "diagonal"];
 const CORNER_TYPES = ["base", "wall", "tall", "corner"];
 export const MOUNTS = ["floor", "wall"];
+// Order codes: a product may give a pattern such as "B{width}" or "BBC{width} {hand}" that turns a configured size into the code
+// a maker's price list uses (B24, WBC2436, BBC48 R). Tokens: sku, width, height, depth, hand. `heightCodes` maps a real height to the digits
+// the code uses where they differ (23.5 in high is ordered as 24).
+export const CODE_TOKENS = ["sku", "width", "height", "depth", "hand"];
+export function orderCode(prod, sel) {
+  if (!prod.codePattern) return undefined;
+  const num = (v) => String(Number(v));
+  return prod.codePattern.replace(/\{(\w+)\}/g, (_, k) => (k === "sku" ? prod.sku : k === "hand" ? (sel.options?.hand ?? "") : k === "height" ? (prod.heightCodes?.[num(sel.height)] ?? num(sel.height)) : num(sel[k]))).replace(/\s+/g, " ").trim();
+}
 // Lazy susan and diagonal units fill a square at the corner; a blind unit is a normal rectangle.
-export const isSquareCorner = (prod) => !!prod.corner && prod.corner.kind !== "blind";
+// A corner product with `square: false` (an asymmetrical easy-reach unit, say) has legs of different lengths.
+export const isSquareCorner = (prod) => !!prod.corner && prod.corner.kind !== "blind" && prod.corner.square !== false;
 
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 const isDate = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
@@ -44,6 +54,7 @@ export function validateCatalog(cat) {
   if (!isDate(cat.effective)) p.push("effective must be YYYY-MM-DD");
   if (!cat.currency) p.push("currency is required");
   if (!isObj(cat.options)) p.push("options (option groups) are required");
+  if (cat.priced !== undefined && typeof cat.priced !== "boolean") p.push("priced must be true or false");
   if (!Array.isArray(cat.products) || !cat.products.length) { p.push("products[] is required"); return p; }
 
   const seen = new Set();
@@ -57,6 +68,11 @@ export function validateCatalog(cat) {
     if (!PRODUCT_TYPES.includes(prod.type)) p.push(`${tag}: unknown type "${prod.type}"`);
     if (!PRODUCT_STATUS.includes(prod.status)) p.push(`${tag}: status must be active or discontinued`);
     for (const d of ["width", "height", "depth"]) validateDimSpec(prod.dims?.[d], `${tag}: ${d}`, p);
+    if (prod.codePattern !== undefined) {
+      const bad = typeof prod.codePattern !== "string" ? "must be text" : [...prod.codePattern.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((t) => !CODE_TOKENS.includes(t));
+      if (typeof bad === "string") p.push(`${tag}: codePattern ${bad}`); else if (bad.length) p.push(`${tag}: codePattern has unknown token {${bad[0]}} (use ${CODE_TOKENS.join(", ")})`);
+    }
+    if (prod.heightCodes !== undefined && !(isObj(prod.heightCodes) && Object.values(prod.heightCodes).every((x) => typeof x === "string"))) p.push(`${tag}: heightCodes must map heights to text`);
     if (prod.mount !== undefined && !MOUNTS.includes(prod.mount)) p.push(`${tag}: mount must be ${MOUNTS.join(" or ")}`);
     if (prod.corner !== undefined) {
       const k = prod.corner;
@@ -65,6 +81,12 @@ export function validateCatalog(cat) {
         if (!CORNER_TYPES.includes(prod.type)) p.push(`${tag}: corner cabinets must have type ${CORNER_TYPES.join(", ")} (not "${prod.type}")`);
         if (k.kind === "diagonal" && !(Number.isFinite(k.arm) && k.arm > 0)) p.push(`${tag}: a diagonal corner needs a positive arm length`);
         if (k.blind !== undefined && !(Number.isFinite(k.blind) && k.blind > 0)) p.push(`${tag}: corner blind length must be a positive number`);
+        if (k.square !== undefined && typeof k.square !== "boolean") p.push(`${tag}: corner square must be true or false`);
+        if (k.kind === "diagonal" && Number.isFinite(k.arm) && isObj(prod.dims)) {
+          const small = (spec) => (Array.isArray(spec?.values) ? Math.min(...spec.values) : spec?.min);
+          const leg = Math.min(small(prod.dims.width) ?? Infinity, small(prod.dims.depth) ?? Infinity);
+          if (k.arm > leg) p.push(`${tag}: corner arm ${k.arm} is longer than the smallest leg ${leg}`);
+        }
       }
     }
 
@@ -132,7 +154,8 @@ export function configureProduct(cat, sku, selection) {
   for (const [g, v] of Object.entries(sel)) cents += pr.optionCents?.[`${g}:${v}`] ?? 0;
   return { valid: true, problems: [], warnings, priceCents: cents,
     snapshot: { vendor: cat.vendor.id, collection: cat.collection, revision: cat.revision, pricedOn: cat.effective, currency: cat.currency,
-      sku, name: prod.name, width: selection.width, height: selection.height, depth: selection.depth, options: { ...sel }, priceCents: cents } };
+      sku, name: prod.name, width: selection.width, height: selection.height, depth: selection.depth, options: { ...sel }, priceCents: cents,
+      ...(prod.codePattern ? { code: orderCode(prod, selection) } : {}) } };
 }
 
 // Compare two catalog revisions: what changed for a project's decision-making.

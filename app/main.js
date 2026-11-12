@@ -18,6 +18,13 @@ import { OPENING_PRESETS } from '../src/core/openings.js';
 
 const $ = (id) => document.getElementById(id);
 const AUTOSAVE = 'designapp.autosave.v1';
+// Catalogs the app can load. The choice is remembered; each catalog has its own autosave because a project's cabinets belong to one catalog.
+const CATALOGS = [
+  { id: 'sample', file: 'sample-catalog.json', label: 'Sample (invented test data)' },
+  { id: 'kraftmaid', file: 'kraftmaid-2022-23-slice.json', label: 'KraftMaid 2022-23 Spec Book (corner slice, no prices)' },
+];
+let catalogId = 'sample';
+const autosaveKey = () => `${AUTOSAVE}.${catalogId}`;
 const safe = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
 
 // Small DOM builder: text goes in as text, never as HTML.
@@ -35,6 +42,7 @@ const ui = { tab: 'home', simple: false, layout: 'split', panes: { a: 'plan', b:
   catalogOpen: true, sideOpen: true, selection: null, product: null, config: null, search: '', elevationRun: null,
   ltab: 'catalog', planView: 'all', grid: true, zoom: 1, draw: null };
 let app, catalog;
+const money = (cents) => (catalog.priced === false ? '\u2014' : formatMoney(cents, catalog.currency));
 const viewports = {}; // pane key -> viewport
 let createViewport = null;
 
@@ -96,8 +104,14 @@ function cmdAddItem() {
   if (!ui.product) return toast('Pick an item in the catalog first.', true);
   if (!run) return toast('Draw a room first (Room > New room).', true);
   const corner = !!findProduct(catalog, ui.config.sku)?.corner;
-  if (corner) app.placeCorner(run.id, ui.config.sku, ui.config); else app.place(run.id, ui.config.sku, ui.config);
+  if (corner) app.placeCorner(run.id, ui.config.sku, autoHand(ui.config)); else app.place(run.id, ui.config.sku, ui.config);
   toast(`Added ${ui.config.sku} ${corner ? 'in the corner of' : 'to'} wall ${app.view.runs.indexOf(run) + 1}`);
+}
+// A blind corner's hand is set by which corner it goes in, so the configurator's hand is dropped before placing.
+function autoHand(cfg) {
+  const prod = findProduct(catalog, cfg.sku ?? '');
+  if (!(prod?.corner?.kind === 'blind' && prod.options?.hand)) return cfg;
+  const { hand, ...options } = cfg.options; return { ...cfg, options };
 }
 function cmdAddFillers() {
   const run = runForSelection(); if (!run) return;
@@ -115,11 +129,11 @@ function cmdGaps() {
 }
 function cmdQuote() {
   const q = app.view.quote, cur = catalog.currency;
-  const rows = q.lines.map((l) => h('tr', {}, h('td', {}, l.sku), h('td', {}, l.name), h('td', {}, `${fmtIn(l.width)} x ${fmtIn(l.height)} x ${fmtIn(l.depth)}`), h('td', { class: 'n' }, String(l.qty)), h('td', { class: 'n' }, formatMoney(l.unitCents, cur)), h('td', { class: 'n' }, formatMoney(l.totalCents, cur))));
+  const rows = q.lines.map((l) => h('tr', {}, h('td', {}, l.sku), h('td', {}, l.name), h('td', {}, `${fmtIn(l.width)} x ${fmtIn(l.height)} x ${fmtIn(l.depth)}`), h('td', { class: 'n' }, String(l.qty)), h('td', { class: 'n' }, money(l.unitCents)), h('td', { class: 'n' }, money(l.totalCents))));
   showInfo('Quote', h('div', {},
     h('table', { class: 'list' }, h('tr', {}, ...['Code', 'Item', 'Size', 'Qty', 'Each', 'Total'].map((t, i) => h('th', { class: i > 2 ? 'n' : '' }, t))), ...rows,
-      h('tr', {}, h('th', { colspan: 5 }, 'Total'), h('th', { class: 'n' }, formatMoney(q.totalCents, cur)))),
-    h('p', { class: 'muted' }, `Prices from ${catalog.vendor.name}, revision ${catalog.revision}, effective ${catalog.effective}.`)));
+      h('tr', {}, h('th', { colspan: 5 }, 'Total'), h('th', { class: 'n' }, money(q.totalCents)))),
+    h('p', { class: 'muted' }, catalog.priced === false ? `${catalog.vendor.name} ${catalog.revision} has no prices, so this is a list of items only.` : `Prices from ${catalog.vendor.name}, revision ${catalog.revision}, effective ${catalog.effective}.`)));
 }
 const commands = {
   async new() { if (app.canUndo && !(await askForm('Start a new project?', [], { ok: 'Discard and start new' }))) return; start(); },
@@ -220,7 +234,7 @@ function renderCatalog() {
     ...g.products.map((p) => {
       const cfg = safe(() => defaultConfig(catalog, p.sku)), r = cfg && configureProduct(catalog, p.sku, cfg);
       return h('button', { class: `prod${p.status === 'discontinued' ? ' disc' : ''}`, type: 'button', draggable: 'true', 'data-sku': p.sku, 'aria-pressed': String(ui.product === p.sku), title: 'Click to configure, or drag onto the plan' },
-        h('span', { class: 'sku' }, p.sku), h('span', { class: 'nm' }, p.name), h('span', { class: 'pr' }, r?.valid ? `from ${formatMoney(r.priceCents, catalog.currency)}` : ''));
+        h('span', { class: 'sku' }, p.sku), h('span', { class: 'nm' }, p.name), h('span', { class: 'pr' }, r?.valid && catalog.priced !== false ? `from ${money(r.priceCents)}` : ''));
     }))) : [h('p', { class: 'muted', style: 'padding:8px 10px' }, 'No items match.')]));
 }
 
@@ -288,9 +302,10 @@ function renderConfigurator(box) {
   const dimSel = (d) => h('select', { onchange: change((v) => { cfg[d] = Number(v); }) }, ...dimValues(prod.dims[d]).map((v) => h('option', { value: v, selected: v === cfg[d] }, fmtIn(v))));
   box.append(h('h3', {}, `${prod.sku} · ${prod.name}`),
     h('div', { class: 'kv' }, ...field('Width', dimSel('width')), ...field('Height', dimSel('height')), ...field('Depth', dimSel('depth')),
-      ...Object.entries(prod.options ?? {}).flatMap(([g, vals]) => field(g.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()),
+      ...Object.entries(prod.options ?? {}).filter(([g]) => !(g === 'hand' && prod.corner?.kind === 'blind')).flatMap(([g, vals]) => field(g.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()),
         h('select', { onchange: change((v) => { cfg.options[g] = v; }) }, ...vals.map((v) => h('option', { value: v, selected: cfg.options[g] === v }, optionName(g, v))))))),
-    r.valid ? h('div', { class: 'price' }, formatMoney(r.priceCents, catalog.currency)) : h('div', {}, ...r.problems.map((p) => h('div', { class: 'problem' }, p))),
+    ...(prod.corner?.kind === 'blind' && prod.options?.hand ? [h('p', { class: 'muted' }, 'The blind side is set by the corner it goes into (R at the start of a wall, L at the end).')] : []),
+    r.valid ? h('div', { class: 'price' }, money(r.priceCents)) : h('div', {}, ...r.problems.map((p) => h('div', { class: 'problem' }, p))),
     ...r.warnings.map((w) => h('div', { class: 'problem' }, w)),
     h('div', { class: 'btnrow' }, h('button', { class: 'primary', type: 'button', disabled: !r.valid || !app.view.runs.length, onclick: () => run('addItem') }, 'Add to wall'),
       h('button', { class: 'ghost', type: 'button', onclick: () => { ui.product = null; ui.config = null; render(); } }, 'Done')),
@@ -305,11 +320,11 @@ function renderProps() {
     if (it) {
       const widthSel = h('select', { onchange: (e) => run2(() => app.resize(s.runId, s.itemId, Number(e.target.value))) }, ...dimValues(prod.dims.width).map((w) => h('option', { value: w, selected: w === it.width }, fmtIn(w))));
       const pos = h('input', { type: 'text', value: formatLength(inchesToFeet(it.u)), 'aria-label': 'Position from the left end of the wall', onchange: (e) => run2(() => app.move(s.runId, s.itemId, feetToInches(parseLength(e.target.value)))) });
-      box.append(h('h3', {}, `${it.sku} · ${it.snapshot.name}`),
+      box.append(h('h3', {}, `${it.code ?? it.sku} · ${it.snapshot.name}`),
         h('div', { class: 'kv' }, ...field('Size', h('span', {}, `${fmtIn(it.width)} x ${fmtIn(it.top - it.bottom)} x ${fmtIn(it.depth)}`)), ...field('Width', widthSel), ...field('From left', pos),
           ...field('Mount', h('span', {}, it.bottom > 0 ? `wall, ${fmtIn(it.bottom)} above floor` : 'floor')),
           ...(it.corner ? field('Corner', h('span', {}, { blind: 'blind corner', lazySusan: 'lazy susan', diagonal: 'diagonal corner' }[it.corner.kind])) : []),
-          ...Object.entries(it.snapshot.options).flatMap(([g, val]) => field(g, h('span', {}, optionName(g, val)))), ...field('Price', h('strong', {}, formatMoney(it.priceCents, catalog.currency)))),
+          ...Object.entries(it.snapshot.options).flatMap(([g, val]) => field(g, h('span', {}, optionName(g, val)))), ...field('Price', h('strong', {}, money(it.priceCents)))),
         h('div', { class: 'btnrow' }, h('button', { class: 'danger', type: 'button', onclick: () => run('delete') }, 'Delete')));
     }
   } else if (s?.type === 'wall') {
@@ -332,7 +347,7 @@ function renderLists() {
   const v = app.view, cur = catalog.currency;
   $('list-total').textContent = v.schedule.totalQty ? `${v.schedule.totalQty} item(s)` : '';
   $('itemlist').replaceChildren(v.schedule.rows.length ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Mark'), h('th', {}, 'Code'), h('th', {}, 'Size'), h('th', { class: 'n' }, 'Qty'), h('th', { class: 'n' }, 'Total')),
-    ...v.schedule.rows.map((r) => { const [runId, itemId] = r.locations.split(' ')[0].split(':'); return h('tr', { tabindex: '0', style: 'cursor:pointer', onclick: () => select({ type: 'item', runId, itemId }) }, h('td', {}, r.mark), h('td', {}, r.sku), h('td', {}, r.size), h('td', { class: 'n' }, String(r.qty)), h('td', { class: 'n' }, formatMoney(r.totalCents, cur))); }))
+    ...v.schedule.rows.map((r) => { const [runId, itemId] = r.locations.split(' ')[0].split(':'); return h('tr', { tabindex: '0', style: 'cursor:pointer', onclick: () => select({ type: 'item', runId, itemId }) }, h('td', {}, r.mark), h('td', {}, r.sku), h('td', {}, r.size), h('td', { class: 'n' }, String(r.qty)), h('td', { class: 'n' }, money(r.totalCents))); }))
     : h('p', { class: 'muted' }, 'No items placed yet.'));
   const warns = v.warnings;
   $('check-count').textContent = warns.length ? `${warns.length} to review` : '';
@@ -352,7 +367,7 @@ function renderBrowser() {
         const L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y), ops = Object.values(v.project.openings).filter((o) => o.wallId === w.id), run = v.runs.find((r) => r.wallId === w.id);
         return h('details', { open: !!(ops.length || run?.items.length) }, h('summary', { onclick: () => select({ type: 'wall', id: w.id }) }, `Wall ${i + 1}`, h('small', { class: 'muted', style: 'margin-left:6px' }, formatLength(L, ui.units))),
           ...ops.map((o) => node(o.kind === 'door' ? 'Door' : 'Window', formatLength(o.width, ui.units), 'opening', o.id, () => select({ type: 'opening', id: o.id }))),
-          ...(run?.items ?? []).map((it) => node(it.sku, `${fmtIn(it.width)} \u00b7 ${formatMoney(it.priceCents, cur)}`, 'item', it.id, () => select({ type: 'item', runId: run.id, itemId: it.id }))));
+          ...(run?.items ?? []).map((it) => node(it.code ?? it.sku, `${fmtIn(it.width)} \u00b7 ${money(it.priceCents)}`, 'item', it.id, () => select({ type: 'item', runId: run.id, itemId: it.id }))));
       }))) : h('p', { class: 'muted', style: 'padding:8px 10px' }, 'Nothing in the design yet.'));
 }
 
@@ -369,7 +384,7 @@ function showContextMenu(e, hit) {
   const m = $('ctx'), items = [];
   const add = (label, fn, cls = '') => items.push(h('button', { type: 'button', role: 'menuitem', class: cls, onclick: () => { hideContextMenu(); fn(); } }, label));
   const head = (t) => items.push(h('div', { class: 'ctx-head' }, t));
-  if (hit?.type === 'item') { const it = itemOf(hit)?.item; head(it?.sku ?? 'Cabinet'); add('Properties', () => select(hit)); add('Pack wall left', () => { select(hit); run('pack'); }); add('Delete', () => { select(hit); run('delete'); }, 'danger'); }
+  if (hit?.type === 'item') { const it = itemOf(hit)?.item; head(it?.code ?? it?.sku ?? 'Cabinet'); add('Properties', () => select(hit)); add('Pack wall left', () => { select(hit); run('pack'); }); add('Delete', () => { select(hit); run('delete'); }, 'danger'); }
   else if (hit?.type === 'opening') { head('Opening'); add('Properties', () => select(hit)); add('Delete', () => { select(hit); run('delete'); }, 'danger'); }
   else if (hit?.type === 'wall') { head('Wall'); add('Wall length\u2026', () => { select(hit); run('wallLength'); }); add('Add door\u2026', () => { select(hit); run('addDoor'); }); add('Add window\u2026', () => { select(hit); run('addWindow'); }); }
   else { head('Plan'); add('New room\u2026', () => run('newRoom')); add(ui.grid ? 'Hide grid' : 'Show grid', () => run('toggleGrid')); add('Fit to view', () => run('zoomFit')); }
@@ -382,9 +397,9 @@ const hideContextMenu = () => { $('ctx').hidden = true; };
 
 function renderStatus() {
   const s = ui.selection, v = app.view;
-  $('st-sel').textContent = ui.draw ? (ui.draw.points.length ? `Drawing walls: ${ui.draw.points.length} point(s) placed` : 'Drawing walls: click a start point') : !s ? 'Nothing selected' : s.type === 'item' ? `Cabinet ${itemOf(s)?.item?.sku ?? ''}` : s.type === 'wall' ? 'Wall' : 'Opening';
+  $('st-sel').textContent = ui.draw ? (ui.draw.points.length ? `Drawing walls: ${ui.draw.points.length} point(s) placed` : 'Drawing walls: click a start point') : !s ? 'Nothing selected' : s.type === 'item' ? `Cabinet ${itemOf(s)?.item?.code ?? itemOf(s)?.item?.sku ?? ''}` : s.type === 'wall' ? 'Wall' : 'Opening';
   $('st-units').textContent = ui.units === 'imperial' ? 'Feet and inches' : 'Metric display';
-  $('st-total').textContent = v.schedule.totalQty ? `Total ${formatMoney(v.quote.totalCents, catalog.currency)}` : '';
+  $('st-total').textContent = v.schedule.totalQty && catalog.priced !== false ? `Total ${money(v.quote.totalCents)}` : '';
   $('docname').textContent = v.project.name;
 }
 
@@ -394,7 +409,7 @@ function render() {
   $('work').classList.toggle('single', ui.layout === 'single');
   renderRibbonNow(); renderCatalog(); renderBrowser(); renderTimeline(); renderPane('a'); if (ui.layout === 'split') renderPane('b'); else if (viewports.b) { viewports.b.dispose(); delete viewports.b; $('body-b').replaceChildren(); }
   renderProps(); renderLists(); renderStatus();
-  safe(() => localStorage.setItem(AUTOSAVE, app.save()));
+  safe(() => localStorage.setItem(autosaveKey(), app.save()));
 }
 function select(sel) {
   ui.selection = sel;
@@ -415,6 +430,9 @@ function bind() {
   }));
   document.addEventListener('click', (e) => { if (!e.target.closest('#ctx')) hideContextMenu(); });
   document.addEventListener('scroll', hideContextMenu, true);
+  const pick = $('catalog-select');
+  pick.replaceChildren(...CATALOGS.map((c) => h('option', { value: c.id }, c.label))); pick.value = catalogId;
+  pick.addEventListener('change', () => { safe(() => localStorage.setItem('designapp.catalog', pick.value)); const u = new URL(location.href); u.searchParams.delete('catalog'); location.href = u.href; });
   $('ribbon-mode').addEventListener('click', () => { ui.simple = !ui.simple; renderRibbonNow(); });
   $('catalog-search').addEventListener('input', (e) => { ui.search = e.target.value; renderCatalog(); });
   $('catalog-list').addEventListener('click', (e) => {
@@ -504,7 +522,7 @@ function bind() {
         if (!n || n.distance > 4) throw new Error('Drop the item next to a wall.');
         const prod = findProduct(catalog, sku), cfg = defaultConfig(catalog, sku), run0 = runById(n.runId);
         if (prod.corner) {                       // corner cabinets go into the nearer end of the wall, if that end is an inside corner
-          app.placeCorner(n.runId, sku, cfg, n.u < run0.lengthIn / 2 ? 'start' : 'end');
+          app.placeCorner(n.runId, sku, autoHand({ sku, ...cfg }), n.u < run0.lengthIn / 2 ? 'start' : 'end');
         } else {
           const bottom = productBottom(prod), item = { id: '(new)', width: cfg.width, depth: cfg.depth, bottom, top: bottom + cfg.height };
           const snap = snapMove(run0, item, n.u - cfg.width / 2, { obstacles: crossRunObstacles(run0, app.view.runs) });
@@ -542,10 +560,13 @@ function start() {
 }
 
 async function boot() {
-  catalog = importCatalog(await (await fetch(new URL('../data/sample-catalog.json', import.meta.url))).text());
+  const wanted = new URLSearchParams(location.search).get('catalog') ?? safe(() => localStorage.getItem('designapp.catalog'));
+  catalogId = CATALOGS.some((c) => c.id === wanted) ? wanted : 'sample';
+  safe(() => localStorage.setItem('designapp.catalog', catalogId));
+  catalog = importCatalog(await (await fetch(new URL(`../data/${CATALOGS.find((c) => c.id === catalogId).file}`, import.meta.url))).text());
   try { ({ createViewport } = await import('./viewport3d.js')); } catch (e) { console.warn('3D unavailable', e); }
   bind(); app = createApp({ catalog });
-  const saved = safe(() => localStorage.getItem(AUTOSAVE));
+  const saved = safe(() => localStorage.getItem(autosaveKey()));
   if (saved) safe(() => app.load(saved));
   app.subscribe(render);
   render();

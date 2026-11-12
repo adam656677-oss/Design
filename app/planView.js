@@ -97,7 +97,7 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
         else { const p1 = toScreen(m.a), p2 = toScreen(m.b); o.push(`<line class="blind" x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}"/>`); }
       }
       const c = toScreen(centroid(poly));
-      o.push(`<text class="label" data-label-for="${esc(it.id)}" x="${c.x.toFixed(1)}" y="${(c.y + 3).toFixed(1)}" text-anchor="middle">${esc(it.sku)}</text>`);
+      o.push(`<text class="label" data-label-for="${esc(it.id)}" x="${c.x.toFixed(1)}" y="${(c.y + 3).toFixed(1)}" text-anchor="middle">${esc(it.code ?? it.sku)}</text>`);
     }
   }
   if (show.dims) for (const w of walls) {

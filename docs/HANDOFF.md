@@ -39,7 +39,7 @@ Not in the repo at all: Electron, React, TypeScript, photo tools, furniture code
 | # | Decision | Why it matters |
 |---|---|---|
 | D1 | Version 1 scope: shop drawings and cut lists, or design and quotes only | Changes WP10 and WP13 and what counts as done. |
-| D2 | Which manufacturers' catalogs, and on what terms | Real catalog data is the core of the 20-20 experience. Rights to reuse a maker's items, images and prices must come from that maker. |
+| D2 | Which manufacturers' catalogs, and on what terms (2026-11-12: the owner supplied the KraftMaid Specifications Guide 2022-2023 and states they have the right to use it; a slice is in data/, see CHECKLIST Vendor data feasibility; no prices exist in that book) | Real catalog data is the core of the 20-20 experience. Rights to reuse a maker's items, images and prices must come from that maker. |
 | D3 | How close the interface should be to 20-20 | Copy workflow and layout ideas; do not copy logos, names, icons, screenshots or catalog content. Have a lawyer review before release. |
 | D4 | Platform | Recommended: Electron with React, TypeScript and Three.js, as in the original brief and the existing JavaScript. A native toolkit is possible but means rewriting. |
 | D5 | Move to TypeScript now or later | Cheaper to do before the interface grows. |
@@ -96,6 +96,7 @@ Status 2026-11-12: catalog panel with search, configurator with live price, drag
 - Done when: a designer builds a kitchen run from a real catalog using only the interface and sees live price.
 
 ### WP8 Catalog authoring and ingestion (L)
+Status 2026-11-12: a first extractor exists (tools/extract-spec-slice.mjs) for corner, standard base and wall cabinets and fillers from the KraftMaid book; it is specific to that book's layout. Prices need a separate price book. Door styles, finishes, options and the other cabinet families are not extracted.
 - Importer for vendor data; editor for products, options, rules and prices; validation report; price list import; catalog update screen built on diffCatalogs and checkSnapshot (nothing changes silently); image and 3D asset pipeline.
 - Resolve D2 first. Options: vendor-supplied data under agreement; keying a published spec book with permission; reading 2020 catalog files (format not investigated and likely proprietary).
 - Done when: one real manufacturer catalog loads, validates and prices correctly against that maker's own quote.

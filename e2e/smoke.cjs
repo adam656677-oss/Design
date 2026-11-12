@@ -267,6 +267,36 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(await r3.evaluate(() => window.__app.view.warnings.length) === 0, 'no checks are raised by the corner layout');
   await r3.screenshot({ path: OUT + '/corners.png' });
 
+  // ======== the Spec Book catalog slice ========
+  const k = await ctx3.newPage(); k.on('console', (m) => { if (m.type() === 'error') errors.push('k: ' + m.text()); }); k.on('pageerror', (e) => errors.push('k pageerror: ' + e.message));
+  await k.goto(URL + '?catalog=kraftmaid'); await k.waitForFunction(() => window.__app);
+  ok((await k.textContent('#catalog-list')).includes('Base Blind Corner') && (await k.textContent('#catalog-list')).includes('Wall Blind Corner 24"'), 'the Spec Book catalog lists the corner cabinets');
+  ok(!(await k.textContent('#catalog-list')).includes('from $'), 'an unpriced catalog shows no prices');
+  await k.evaluate(() => window.__app.newRoom(14, 10));
+  await k.click('.prod[data-sku=BBC]');
+  ok((await k.textContent('#props')).includes('blind side is set by the corner') && !(await k.locator('#props select').allTextContents()).join('|').includes('Right'), 'a blind corner has no hand choice, it comes from the corner');
+  await k.click('#props button.primary');
+  const blind = await k.evaluate(() => { const i = window.__app.view.runs[0].items[0]; return { code: i?.code, u: i?.u, hand: i?.snapshot.options.hand }; });
+  ok(blind.code === 'BBC39 R' && blind.u === 0 && blind.hand === 'R', 'Add to wall puts BBC39 in the start corner with its blind side facing it: ' + JSON.stringify(blind));
+  ok((await k.textContent('#body-a')).includes('BBC39 R'), 'the plan labels it with the order code');
+  await k.click('#body-a svg .wall >> nth=2'); await k.click('.prod[data-sku=WBC30]');
+  await k.selectOption('#props .kv select >> nth=1', '23.5').catch(() => {});
+  await k.click('#props button.primary');
+  const wall = await k.evaluate(() => { const r = window.__app.view.runs[2], i = r.items[0]; return { code: i?.code, bottom: i?.bottom, h: i && i.top - i.bottom }; });
+  ok(wall.bottom === 54 && /^WBC30\d+ [LR]$/.test(wall.code), 'a wall blind corner goes on the selected wall with its code: ' + JSON.stringify(wall));
+  await k.click('#body-a svg .wall >> nth=0'); await k.click('.prod[data-sku=EZR36]'); await k.click('#props button.primary');
+  ok(await k.evaluate(() => window.__app.view.runs[0].items.some((i) => i.code === 'EZR36 L')), 'an easy reach corner takes the free corner on that wall: ' + await k.evaluate(() => window.__app.view.runs[0].items.map((i) => i.code).join(',')));
+  ok(await k.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'the real corner cabinets raise no checks');
+  await k.click('[data-tab=present]'); await k.click('[data-cmd=quote]');
+  ok((await k.textContent('#dlg-body')).includes('has no prices'), 'the quote says the catalog has no prices'); await k.click('#dlg-ok');
+  ok((await k.textContent('#st-total')) === '', 'no total is shown for an unpriced catalog');
+  // switching catalogs: the choice is remembered and the other catalog has its own project
+  await k.evaluate(() => localStorage.removeItem('designapp.autosave.v1.sample'));
+  await k.selectOption('#catalog-select', 'sample'); await k.waitForFunction(() => document.getElementById('catalog-list').textContent.includes('Base Cabinet'));
+  ok(await k.evaluate(() => Object.keys(window.__app.view.project.walls).length) === 0, 'switching to the sample catalog starts that catalog\'s own project');
+  await k.reload(); await k.waitForFunction(() => window.__app);
+  ok((await k.textContent('#catalog-list')).includes('Base Cabinet'), 'the catalog choice is remembered');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

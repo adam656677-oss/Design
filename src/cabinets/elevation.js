@@ -11,7 +11,7 @@ export function fmtIn(x) {
 }
 
 export function elevationData(run, { wallHeight = 96, counterHeight = 36 } = {}) {
-  const items = run.items.map((i) => ({ id: i.id, label: i.sku ?? i.id, kind: i.bottom > 0 ? 'wall' : i.type, x: i.u, y: i.bottom, w: i.width, h: i.top - i.bottom }));
+  const items = run.items.map((i) => ({ id: i.id, label: i.code ?? i.sku ?? i.id, kind: i.bottom > 0 ? 'wall' : i.type, x: i.u, y: i.bottom, w: i.width, h: i.top - i.bottom }));
   const openings = (run.openings ?? []).map((o) => ({ id: o.id, x: o.u, y: o.bottom, w: o.width, h: o.top - o.bottom }));
   const chain = [];
   for (const floor of [true, false]) {

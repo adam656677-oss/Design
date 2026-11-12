@@ -7,7 +7,7 @@ import { wallLength, openingFits } from '../src/core/geometry.js';
 import { OPENING_PRESETS } from '../src/core/openings.js';
 import { createRunsForRoom } from '../src/cabinets/link.js';
 import { findProduct, configureProduct } from '../src/catalog/catalog.js';
-import { crossRunObstacles, blockedBy, freeStart, freeEnd, gapItems } from '../src/cabinets/crossrun.js';
+import { crossRunObstacles, blockedBy, freeStart, freeEnd, gapItems, cornerEndOf } from '../src/cabinets/crossrun.js';
 import { firstFit } from './dragMove.js';
 import { productBottom, createRun, placeCabinet, removeCabinet, moveCabinet, resizeCabinet, packLeft, analyzeGaps, quote } from '../src/cabinets/run.js';
 import { planConflicts, describeConflict } from '../src/cabinets/planConflicts.js';
@@ -45,6 +45,12 @@ export function deriveView(doc, catalog) {
   }
   const conflicts = planConflicts(runs);
   const warnings = [...conflicts.map(describeConflict), ...runs.flatMap((r) => r.items.flatMap((i) => (i.warnings ?? []).map((w) => `${i.id}: ${w}`)))];
+  // a blind corner standing flush in an inside corner must have its blind side toward that corner (R at the start of a wall, L at the end)
+  for (const r of runs) for (const it of r.items) {
+    const hand = it.corner?.kind === 'blind' && it.snapshot?.options?.hand, end = hand ? cornerEndOf(r, it) : null;
+    if (end && (end === 'start' ? r.link.startKind : r.link.endKind) === 'inside' && hand !== (end === 'start' ? 'R' : 'L'))
+      warnings.push(`${it.code ?? it.sku}: blind side faces away from the corner (use ${end === 'start' ? 'R' : 'L'} here)`);
+  }
   const q = quote(runs);
   return {
     project: doc.project, rooms, runs, conflicts, warnings, quote: q,
@@ -225,10 +231,17 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         const { run, obstacles } = context(d, runId), reasons = [];
         for (const e of end ? [end] : ['start', 'end']) {
           if ((e === 'start' ? run.link.startKind : run.link.endKind) !== 'inside') { reasons.push({ none: true, text: `There is no inside corner at the ${e} of this wall` }); continue; }
-          const u = e === 'start' ? 0 : run.lengthIn - selection.width;
-          const hit = blockedBy(obstacles, { ...probeOf(sku, selection), u });
+          // standing in the room facing the wall, the start of a run is on your right: a blind side facing the corner is R at the start, L at the end
+          let sel = selection;
+          if (prod.corner.kind === 'blind' && prod.options?.hand) {
+            const need = e === 'start' ? 'R' : 'L';
+            if (sel.options?.hand === undefined) sel = { ...sel, options: { ...sel.options, hand: need } };
+            else if (sel.options.hand !== need) { reasons.push({ text: `${sku}: the blind side must face the corner (use ${need} at the ${e} of a wall)` }); continue; }
+          }
+          const u = e === 'start' ? 0 : run.lengthIn - sel.width;
+          const hit = blockedBy(obstacles, { ...probeOf(sku, sel), u });
           if (hit) { reasons.push({ text: `${hit.sku} already stands in that corner` }); continue; }
-          try { return store(d, placeCabinet(run, catalog, sku, selection, { u, openings: run.openings })); } catch (err) { reasons.push({ text: err.message }); }
+          try { return store(d, placeCabinet(run, catalog, sku, sel, { u, openings: run.openings })); } catch (err) { reasons.push({ text: err.message }); }
         }
         if (reasons.every((r) => r.none)) throw new Error(end ? reasons[0].text : 'This wall has no inside corner for a corner cabinet');
         throw new Error(reasons.find((r) => !r.none).text);

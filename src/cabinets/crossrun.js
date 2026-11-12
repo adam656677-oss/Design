@@ -17,7 +17,7 @@ export function crossRunObstacles(run, runs) {
       const pts = [[it.u, 0], [it.u + it.width, 0], [it.u + it.width, it.depth], [it.u, it.depth]].map(([u, w]) => ({
         x: feetToInches(o.x) + d.x * u + on.x * w, y: feetToInches(o.y) + d.y * u + on.y * w }));
       const rel = pts.map((p) => ({ u: (p.x - feetToInches(origin.x)) * dir.x + (p.y - feetToInches(origin.y)) * dir.y, v: (p.x - feetToInches(origin.x)) * n.x + (p.y - feetToInches(origin.y)) * n.y }));
-      const box = { id: it.id, sku: it.sku, runId: other.id, u0: Math.min(...rel.map((r) => r.u)), u1: Math.max(...rel.map((r) => r.u)),
+      const box = { id: it.id, sku: it.code ?? it.sku, runId: other.id, u0: Math.min(...rel.map((r) => r.u)), u1: Math.max(...rel.map((r) => r.u)),
         v0: Math.min(...rel.map((r) => r.v)), v1: Math.max(...rel.map((r) => r.v)), bottom: it.bottom, top: it.top };
       if (box.v1 > TIE) out.push(box);    // anything wholly behind this wall belongs to another room
     }
