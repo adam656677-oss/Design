@@ -213,6 +213,21 @@ for (const [page, prefix, title, kind] of [[343, 'VBD', 'Vanity Base Drawer', 'd
       { heightCodes: VANITY_HC, ...(kind === 'sink' ? { sink: {} } : {}), codePattern: `${prefix}{width}${depth}{height}` }));
   }
 }
+// wall microwave cabinets (PDF pages 188 and 189): WMC and WMCE, 27 and 30 in wide (code 27 prints "(Butt)", 30 prints BUTT), 36-45 in high
+for (const [page, prefix, title, sku, depths] of [[188, 'WMC', 'Wall Microwave Cabinet', 'WMC', [18, 21, 24]], [189, 'WMCE', 'Wall Microwave Cabinet Extended Opening', 'WMCE', [21, 24]]]) {
+  const items = collect(pages(page), new RegExp(`\\b${prefix}(?<digits>\\d{6})(?<door> ?\\(Butt\\)| ?BUTT)`, 'g'));
+  const { widths, hs } = fullGrid(`page ${page}`, items, (w) => w, (h) => h);
+  same(`page ${page} widths`, widths, [27, 30]); same(`page ${page} heights`, hs, [36, 39, 42, 45]); same(`page ${page} depths`, uniq(items.map((i) => i.depth)), depths);
+  fullGrid(`page ${page} depth x height`, items.map((i) => ({ width: i.depth, h: i.h })), (w) => w, (h) => h);
+  let appliance;
+  if (prefix === 'WMCE') {        // the cut-out table printed under the codes: appliance size range for each cabinet width and height
+    const cutOut = {};
+    for (const m of pages(189).matchAll(/^\s*WMCE(\d{2})_(\d{2})\s+(\d+)"\s+(\d+)"\s+(\d+)"\s+(\d+(?: \d+\/\d+)?)"/gm)) cutOut[`${m[1]}x${m[2]}`] = { minWidth: +m[3], maxWidth: +m[4], minHeight: +m[5], maxHeight: inches(`${m[6]}"`) };
+    same('microwave cut-out rows', Object.keys(cutOut).sort(), ['27x36', '27x39', '27x42', '27x45', '30x36', '30x39', '30x42', '30x45']);
+    appliance = { kind: 'microwave', cutOut };
+  } else appliance = { kind: 'microwave' };
+  second.push(prod(sku, title, 'wall', { width: v(...widths), height: v(...hs), depth: v(...depths) }, { appliance, codePattern: `${prefix}{width}{depth}{height}{suffix}`, codeSuffix: suffixMap(items, (w) => w) }));
+}
 products.push(...second);
 
 const catalog = {
