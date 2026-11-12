@@ -14,6 +14,7 @@ import { toCsv, CABINET_COLUMNS } from '../src/cabinets/schedule.js';
 import { cutListRows, CUT_LIST_COLUMNS, isShopItem, effectiveDesign, shopInput, frontLayout, describeDesign, DESIGN_LIMITS } from '../src/cabinets/shopCutList.js';
 import { frontSketch } from './frontView.js';
 import { buildSheets } from './sheets.js';
+import { writeSafe, readSafe } from '../src/core/safeSave.js';
 import { composeCatalogs } from '../src/catalog/compose.js';
 import { nearestRun } from '../src/cabinets/link.js';
 import { parseLength, formatLength } from '../src/core/units.js';
@@ -31,6 +32,7 @@ const CATALOGS = [
 ];
 let catalogId = 'sample';
 const autosaveKey = () => `${AUTOSAVE}.${catalogId}`;
+let autosaveFailed = false;
 const safe = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
 
 // Small DOM builder: text goes in as text, never as HTML.
@@ -44,6 +46,16 @@ function h(tag, attrs = {}, ...kids) {
   return el;
 }
 
+const host = typeof window !== 'undefined' ? window.designHost ?? null : null;
+function adopt(opened) {
+  if (!opened) return;
+  try { app.load(opened.text); ui.selection = null; ui.file = { path: opened.path, name: opened.name }; toast(opened.recovered ? `Opened the backup of ${opened.name}: the file itself was damaged` : `Opened ${opened.name}`, !!opened.recovered); }
+  catch (err) { toast(`Could not open ${opened.name}: ${err.message}`, true); }
+}
+async function saveToHost(existing) {
+  const saved = await host.save({ text: app.save(), name: fileName('design.json'), path: existing ?? undefined });
+  if (saved) { ui.file = saved; toast(`Saved ${saved.name}`); }
+}
 const ui = { tab: 'home', simple: false, layout: 'split', panes: { a: 'plan', b: 'elevation' }, active: 'a', units: 'imperial',
   catalogOpen: true, sideOpen: true, selection: null, product: null, config: null, search: '', elevationRun: null,
   ltab: 'catalog', planView: 'all', grid: true, zoom: 1, draw: null };
@@ -270,8 +282,16 @@ function cmdQuote() {
 }
 const commands = {
   async new() { if (app.canUndo && !(await askForm('Start a new project?', [], { ok: 'Discard and start new' }))) return; start(); },
-  open() { $('file-open').click(); },
-  save() { download(fileName('design.json'), app.save(), 'application/json'); toast('Saved'); },
+  // with the desktop shell (window.designHost) files are real files, written crash-safely; in a browser they are a download and a file picker
+  async open() { if (!host) { $('file-open').click(); return; } adopt(await host.open()); },
+  async save() { if (!host) { download(fileName('design.json'), app.save(), 'application/json'); toast('Saved'); return; } await saveToHost(ui.file?.path); },
+  async saveAs() { if (host) await saveToHost(null); else await commands.save(); },
+  async openRecent() {
+    const list = host ? await host.recent() : [];
+    if (!list.length) { toast('No recent projects yet'); return; }
+    const r = await askForm('Open a recent project', [{ name: 'file', label: 'Project', type: 'select', value: list[0].path, options: list.map((e) => [e.path, `${e.name}  (${e.path})`]) }], { ok: 'Open' });
+    if (r) adopt(await host.openRecent(r.file));
+  },
   glb() { const r = app.exportGlb(); download(fileName('glb'), r.glb, 'model/gltf-binary'); toast(`Exported 3D model${r.warnings.length ? ` with ${r.warnings.length} warning(s)` : ''}`); },
   csv() { download(fileName('items.csv'), toCsv(app.view.schedule.rows, CABINET_COLUMNS), 'text/csv'); },
   undo() { app.undo(); }, redo() { app.redo(); },
@@ -350,7 +370,7 @@ function drawTyped(text) {
 function flags() {
   const v = app.view, s = ui.selection;
   return {
-    canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
+    hasHost: !!host, canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
     canDelete: s?.type === 'item' || s?.type === 'opening', wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
     canAdd: !!ui.product && v.runs.length > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, shopSelected: s?.type === 'item' && isShopItem(itemOf(s)?.item), single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
   };
@@ -577,7 +597,8 @@ function render() {
   $('work').classList.toggle('single', ui.layout === 'single');
   renderRibbonNow(); renderCatalog(); renderBrowser(); renderTimeline(); renderPane('a'); if (ui.layout === 'split') renderPane('b'); else if (viewports.b) { viewports.b.dispose(); delete viewports.b; $('body-b').replaceChildren(); }
   renderProps(); renderLists(); renderStatus();
-  safe(() => localStorage.setItem(autosaveKey(), app.save()));
+  try { writeSafe(localStorage, autosaveKey(), app.save()); autosaveFailed = false; }
+  catch (e) { if (!autosaveFailed && e?.name !== 'SecurityError') toast(`Autosave failed (${e.message}). Use File > Save to keep your work.`, true); autosaveFailed = true; }
 }
 function select(sel) {
   ui.selection = sel;
@@ -742,11 +763,13 @@ async function boot() {
   catalog = await loadCatalog(catalogId);
   try { ({ createViewport } = await import('./viewport3d.js')); } catch (e) { console.warn('3D unavailable', e); }
   bind(); app = createApp({ catalog });
-  const saved = safe(() => localStorage.getItem(autosaveKey()));
-  if (saved) safe(() => app.load(saved));
+  // the newest autosave that loads; an interrupted or damaged one falls back to the last good copy
+  const saved = safe(() => readSafe(localStorage, autosaveKey(), { validate: (t) => { createApp({ catalog }).load(t); return true; } }), null);
+  if (saved) { safe(() => app.load(saved.text)); if (saved.recovered) setTimeout(() => toast('The last autosave was damaged; opened the one before it.', true), 400); }
   app.subscribe(render);
   render();
   let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(render, 120); });
+  host?.onCommand?.((cmd, arg) => { if (cmd === 'openRecent') host.openRecent(arg).then(adopt); else run(cmd); });
   window.__app = app; window.__ui = ui; // for tests and debugging
 }
 boot().catch((e) => { document.body.prepend(h('pre', { style: 'color:#b42318;padding:12px' }, `Failed to start: ${e.message}`)); console.error(e); });

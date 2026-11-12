@@ -193,3 +193,7 @@ Verified from public pages seen on 2026-11-11:
 - Cyncly's 2020 Fusion support site: the ribbon has three display settings; article titles include worktop edit tools (split selected edge, single corner cut, move corner point), lighting themes and backgrounds, and a Validation and Warnings category.
 - A YouTube channel of 2020 design tutorials lists a lighting tutorial and a virtual reality tutorial for V11.
 Not verified: ribbon tab names, panel names and contents, keyboard shortcuts, toolbar toggles, snap defaults, plan color codes, the assistants feature, and how catalogs are packaged. Do not rely on any such detail until it is checked against the guide.
+
+## Status 2026-11-12: desktop shell, sheets, mixed projects
+- `src/core/safeSave.js` is the crash-safe save (browser autosave and file writes) and the recent-files list; `electron/` holds a thin Electron shell that uses it. The shell has not been run: install Electron (`npm install --save-dev electron`) and `npm run electron` on a Windows machine before trusting it.
+- `app/sheets.js` builds the presentation sheets from the derived view; `src/catalog/compose.js` puts two catalogs in one project.

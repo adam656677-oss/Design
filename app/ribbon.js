@@ -46,7 +46,7 @@ export const QUICK = [
 
 export const TABS = [
   { id: 'file', label: 'File', groups: [
-    { label: 'Project', items: [{ id: 'new', label: 'New', icon: 'new' }, { id: 'open', label: 'Open', icon: 'open' }, { id: 'save', label: 'Save', icon: 'save' }] },
+    { label: 'Project', items: [{ id: 'new', label: 'New', icon: 'new' }, { id: 'open', label: 'Open', icon: 'open' }, { id: 'save', label: 'Save', icon: 'save' }, { id: 'saveAs', label: 'Save as', icon: 'save', when: 'hasHost' }, { id: 'openRecent', label: 'Recent', icon: 'open', when: 'hasHost' }] },
     { label: 'Export', items: [{ id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }] },
   ] },
   { id: 'home', label: 'Home', groups: [

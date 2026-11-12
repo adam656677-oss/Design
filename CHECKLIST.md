@@ -2,19 +2,19 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Last updated 2026-11-12. Everything below is on `main` except the second round of designer work (odd sizes, sink base), which is in an open pull request.
+Last updated 2026-11-12. Everything below is on `main` except mixed projects, presentation sheets and crash-safe saving with the desktop-shell files, which are in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 577 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 137 browser checks in headless Chromium and they pass.
-- **Not tested anywhere:** Electron, Windows, Twinmotion, a printer, a real manufacturing run.
+- **Tests:** `npm test` shows 598 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 158 browser checks in headless Chromium and they pass.
+- **Not tested anywhere:** Electron (the shell files in `electron/` are only syntax-checked; the app side of the file bridge is tested with a stand-in), Windows, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
 - **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
 | Phase | Done | Partly | Not started |
 |---|---|---|---|
-| Phase 0 - Foundation | 3 | 0 | 3 |
+| Phase 0 - Foundation | 3 | 1 | 2 |
 | Phase 1 - Editor core | 3 | 1 | 0 |
 | Phase 2 - Plan and 3D views | 3 | 1 | 1 |
-| Phase 2b - Application interface (`app/`, runs in a browser) | 3 | 13 | 3 |
+| Phase 2b - Application interface (`app/`, runs in a browser) | 3 | 14 | 2 |
 | Phase 3 - Reference images | 0 | 1 | 2 |
 | Phase 4 - Vendor catalogs | 3 | 1 | 3 |
 | Phase 5 - Cabinets (engine, `src/cabinets/`) | 4 | 12 | 0 |
@@ -23,7 +23,7 @@ Last updated 2026-11-12. Everything below is on `main` except the second round o
 | Phase 8 - Interop | 0 | 2 | 1 |
 | Phase 9 - Release | 0 | 0 | 1 |
 | Cross-cutting | 0 | 3 | 0 |
-| **Total** | **19** | **34** | **17** |
+| **Total** | **19** | **36** | **15** |
 
 ### What works in the app today (`npm install && npm start`)
 - Draw walls by clicking or typing lengths, or make a rectangular room; change wall length (corners stay square); move walls; add doors and windows.
@@ -32,6 +32,7 @@ Last updated 2026-11-12. Everything below is on `main` except the second round o
 - Drag cabinets along or between walls with snapping; fillers; order codes; checks for overlaps and blind-corner hand.
 - Countertops and backsplash over the base cabinets (L-shaped at corners, sink cutouts, material and price) in plan, 3D, quote and GLB.
 - Trim: toe kick, end panels on open cabinet sides, and crown on wall cabinets, with mitres at inside corners, in plan, 3D, quote and GLB.
+- One project can hold KraftMaid and shop-built cabinets (catalog "KraftMaid + shop-built"). Presentation > Sheets (PDF) shows letter-landscape sheets (cover, plan, elevations, item list, countertops and trim, cut list, checks) and prints them to a PDF. Autosave keeps the last good copy, so a save cut off half way or a damaged one falls back to it.
 - Shop-built cabinets (third catalog): frameless or face-frame base, wall and tall cabinets with doors, drawers and shelves, a designer (Design cabinet: mixed drawer heights, false fronts, mullions, door style, with a sketch of the front; height and depth in half inches; a sink base), and a cut list for the whole project: grouped parts, sheets by thickness, banding, solid wood, hardware, fasteners, material cost, CSV.
 - Floor plan, wall elevation and 3D views; item list, quote, CSV and GLB export; undo/redo with a history timeline; save, open and autosave.
 
@@ -43,11 +44,11 @@ Last updated 2026-11-12. Everything below is on `main` except the second round o
 5. **Platform (D4, D5):** go ahead with Electron, and move to TypeScript now or later? A Windows test machine and a code-signing certificate are needed for the installer.
 
 ### Recommended next
-1. More of the designer: corner shop cabinets, drawer-box options, door profiles and glass, mixing shop and vendor cabinets in one project.
-2. Electron shell with crash-safe save and a recent-files list.
-3. Presentation sheets and PDF export.
-4. Photo tracing and calibration (WP11).
-5. Appliance and tall/vanity cabinets from more Spec Book sections, then islands and peninsulas.
+1. Run and fix the Electron shell on Windows (needs a Windows test machine), then the installer.
+2. Photo tracing and calibration (WP11).
+3. Appliance and tall/vanity cabinets from more Spec Book sections, then islands and peninsulas.
+4. More of the designer: corner shop cabinets, drawer-box options, door profiles and glass.
+5. Sheets: a title block with your company, a chosen scale, a dimensioned elevation per wall, cut-list labels.
 
 ## Phase 0 - Foundation
 - [x] Repo, versioned project file format with migrations, automated test harness (`node --test`)
@@ -56,11 +57,12 @@ Last updated 2026-11-12. Everything below is on `main` except the second round o
   - checked with a software renderer only; no picking or materials
 - [ ] Confirm v1 scope: shop drawings and cut lists, or design and quotes only (decision D1)
 - [ ] TypeScript config and lint
-- [ ] Electron shell on Windows (today the app runs in a browser: `npm start`)
+- [~] Electron shell (`electron/main.cjs`, `preload.cjs`; `npm install --save-dev electron`, `npm run electron`): window on the app, File menu with Open, Open Recent, Save and Save As, crash-safe file writes and a recent-files list
+  - not run anywhere yet: Electron is not installed in the build environment, so only the syntax has been checked; no installer, auto-update or signing
 
 ## Phase 1 - Editor core
 - [x] Data model, commands with undo/redo, snapping and typed-dimension math, feet/inches and metric units
-- [x] Save and reopen without data loss (browser autosave exists; crash-safe file save needs Electron)
+- [x] Save and reopen without data loss: autosave writes a checked copy beside the last good one and reading takes the newest that checks out (`src/core/safeSave.js`); files are written to a temporary file and renamed, keeping a `.bak` (used by the Electron shell)
 - [x] Two-wall mitre joins; openings carry wallId and sill (project schema v3, migration from v2)
 - [~] T-junction and 3+ wall joins (`src/core/junctions.js`)
   - wired into `findJoints()`; tests pass
@@ -77,7 +79,7 @@ Last updated 2026-11-12. Everything below is on `main` except the second round o
 Layout
 - [~] Ribbon (six tabs, standard and simplified), quick-access toolbar, Catalog and Browser tabs, one or two work-area views (plan, wall elevation, 3D), plan view tabs, zoom/fit/grid, right-click menu, properties, item list, checks, history timeline, status bar
   - names are this project's own; ideas from an older 20-20 Design screenshot and the Autodesk Fusion 360 handout (`docs/UI-SPEC.md`); the current 20-20 interface is unverified
-- [~] Save/open `.design.json` and browser autosave; no recent-files list
+- [~] Save/open `.design.json`, crash-safe browser autosave, and with the desktop shell real Save, Save As and a recent-files list (shell not yet run)
 - [~] Wall elevation of one wall (cabinets not clickable or draggable there)
 - [ ] Docking and a saved layout, keyboard shortcut list, localization
 
@@ -126,7 +128,9 @@ Cabinets
   - catalogs can now say where a size range starts (`defaults`) and give a product a starting design (`design`)
   - the sketch is exact for frameless cabinets and approximate for face-frame ones (rails are not drawn)
   - not yet: corner shop cabinets, a check that a tall cabinet fits under the ceiling, drawer-box options, door profiles, glass, mixing shop and vendor cabinets in one project (each catalog has its own project), cut-list labels or a shop drawing
-- [ ] Presentation sheets, reports and PDF export
+- [~] Presentation sheets (Presentation > Sheets (PDF), `app/sheets.js`): letter landscape, a title block on every page, long lists continue on the next sheet; Print or Save as PDF prints only the sheets (a PDF from Chromium has one page per sheet)
+  - sheets: cover with counts and an index, floor plan, wall elevations (two to a page), item list with prices when the catalog has them, countertops and trim, cut list summary and parts, checks
+  - not yet: your company in the title block, a chosen scale or paper size, dimensions on the elevations, 3D views on a sheet, a table of contents with page numbers, a PDF written by the app itself rather than the browser's print
 - [ ] Photo tracing (see Phase 3)
 
 ## Phase 3 - Reference images
@@ -232,4 +236,4 @@ Not verified by any source found:
 ## History
 - 2026-11-10: joinery, IRC labels, GLB writer, custom elements, wall and slab meshes, project export, schema v3, cabinet export and overlap detection.
 - 2026-11-11: junction solver wired in; manufacturing output; surface assembly; shared door gap and carcass dimensions; false fronts and mullions; default dimensions compared with published sources; DOOR_GAP kept at 1/16 in; `npm test` fixed for Node 22; GLB writer made browser-safe; browser interface added (PR #1).
-- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (PR #6); cabinet designer (PR #7); odd sizes and a sink base (this change).
+- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (PR #6); cabinet designer (PR #7); odd sizes and a sink base (PR #8); mixed projects, presentation sheets, crash-safe saving and the desktop-shell files (this change).

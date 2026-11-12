@@ -291,7 +291,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok((await k.textContent('#dlg-body')).includes('has no prices'), 'the quote says the catalog has no prices'); await k.click('#dlg-ok');
   ok((await k.textContent('#st-total')) === '', 'no total is shown for an unpriced catalog');
   // switching catalogs: the choice is remembered and the other catalog has its own project
-  await k.evaluate(() => localStorage.removeItem('designapp.autosave.v1.sample'));
+  await k.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)));
   await k.selectOption('#catalog-select', 'sample'); await k.waitForFunction(() => document.getElementById('catalog-list').textContent.includes('Base Cabinet'));
   ok(await k.evaluate(() => Object.keys(window.__app.view.project.walls).length) === 0, 'switching to the sample catalog starts that catalog\'s own project');
   await k.reload(); await k.waitForFunction(() => window.__app);
@@ -299,7 +299,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
 
   // ======== sink bases from the Spec Book slice ========
   const sk = await ctx3.newPage(); sk.on('console', (m) => { if (m.type() === 'error') errors.push('sk: ' + m.text()); }); sk.on('pageerror', (e) => errors.push('sk pageerror: ' + e.message));
-  await sk.goto(URL + '?catalog=kraftmaid'); await sk.evaluate(() => localStorage.removeItem('designapp.autosave.v1.kraftmaid')); await sk.reload(); await sk.waitForFunction(() => window.__app);
+  await sk.goto(URL + '?catalog=kraftmaid'); await sk.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.kraftmaid')).forEach((k) => localStorage.removeItem(k))); await sk.reload(); await sk.waitForFunction(() => window.__app);
   await sk.evaluate(() => window.__app.newRoom(14, 10));
   ok((await sk.textContent('#catalog-list')).includes('CoreGuard Sink Base') && (await sk.textContent('#catalog-list')).includes('Sink Base Wastebasket'), 'the catalog lists the sink base families');
   await sk.fill('#catalog-search', 'sink'); ok(await sk.locator('#catalog-list .prod').count() >= 12, 'searching "sink" finds the sink bases');
@@ -375,7 +375,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
 
   // ======== shop-built cabinets and the cut list ========
   const sh = await ctx3.newPage(); sh.on('console', (m) => { if (m.type() === 'error') errors.push('sh: ' + m.text()); }); sh.on('pageerror', (e) => errors.push('sh pageerror: ' + e.message));
-  await sh.goto(URL + '?catalog=shop'); await sh.evaluate(() => localStorage.removeItem('designapp.autosave.v1.shop')); await sh.reload(); await sh.waitForFunction(() => window.__app);
+  await sh.goto(URL + '?catalog=shop'); await sh.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.shop')).forEach((k) => localStorage.removeItem(k))); await sh.reload(); await sh.waitForFunction(() => window.__app);
   await sh.evaluate(() => window.__app.newRoom(14, 10));
   ok((await sh.textContent('#catalog-list')).includes('Base cabinet (shop-built)'), 'the shop catalog lists the shop-built cabinets');
   await sh.click('[data-tab=present]');
@@ -451,7 +451,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
 
   // ======== one project with vendor and shop-built cabinets ========
   const mx = await ctx3.newPage(); mx.on('console', (m) => { if (m.type() === 'error') errors.push('mx: ' + m.text()); }); mx.on('pageerror', (e) => errors.push('mx pageerror: ' + e.message));
-  await mx.goto(URL + '?catalog=mixed'); await mx.evaluate(() => localStorage.removeItem('designapp.autosave.v1.mixed')); await mx.reload(); await mx.waitForFunction(() => window.__app);
+  await mx.goto(URL + '?catalog=mixed'); await mx.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.mixed')).forEach((k) => localStorage.removeItem(k))); await mx.reload(); await mx.waitForFunction(() => window.__app);
   await mx.evaluate(() => window.__app.newRoom(14, 10));
   const mxList = await mx.textContent('#catalog-list');
   ok(mxList.includes('Base cabinet (shop-built)') && mxList.includes('CoreGuard Sink Base'), 'the mixed catalog lists KraftMaid and shop-built cabinets together');
@@ -463,6 +463,41 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(await mx.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'the mixed layout raises no checks');
   await mx.reload(); await mx.waitForFunction(() => window.__app);
   ok(await mx.evaluate(() => window.__app.view.runs[0].items.length) === 2, 'the mixed project is remembered across a reload');
+  // a damaged autosave falls back to the last good copy
+  await mx.evaluate(() => { const k = 'designapp.autosave.v1.mixed'; localStorage.setItem(k, localStorage.getItem(k).slice(0, 60)); });
+  await mx.reload(); await mx.waitForFunction(() => window.__app);
+  ok(await mx.evaluate(() => window.__app.view.runs[0].items.length) >= 1, 'a cut-off autosave is skipped and the previous good copy is opened');
+  await mx.waitForSelector('#toast.show.error');
+  ok(/damaged/.test(await mx.textContent('#toast')), 'the app says it opened the earlier copy: ' + await mx.textContent('#toast'));
+
+  // ---- the desktop shell's file bridge, with an in-memory stand-in for Electron
+  const hp = await ctx3.newPage(); hp.on('console', (m) => { if (m.type() === 'error') errors.push('host: ' + m.text()); }); hp.on('pageerror', (e) => errors.push('host pageerror: ' + e.message));
+  await hp.addInitScript(() => { const files = {}; window.__files = files; window.designHost = {
+    open: async () => (files['/work/a.design.json'] ? { path: '/work/a.design.json', name: 'a.design.json', text: files['/work/a.design.json'] } : null),
+    openRecent: async (p) => ({ path: p, name: p.split('/').pop(), text: files[p] }),
+    recent: async () => Object.keys(files).map((p) => ({ path: p, name: p.split('/').pop() })),
+    save: async ({ text, name, path }) => { const p = path ?? '/work/' + name; files[p] = text; return { path: p, name: p.split('/').pop() }; },
+    onCommand: (fn) => { window.__hostCommand = fn; } }; });
+  await hp.goto(URL + '?catalog=shop'); await hp.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.shop')).forEach((k) => localStorage.removeItem(k))); await hp.reload(); await hp.waitForFunction(() => window.__app);
+  await hp.evaluate(() => { window.__app.newRoom(12, 10); });
+  await hp.click('[data-tab=file]');
+  ok(await hp.locator('[data-cmd=saveAs]').isEnabled() && await hp.locator('[data-cmd=openRecent]').isEnabled(), 'with the desktop shell, Save as and Recent are available');
+  await hp.click('[data-cmd=save]'); await hp.waitForFunction(() => Object.keys(window.__files).length === 1);
+  ok(await hp.evaluate(() => Object.keys(window.__files)[0]) === '/work/Untitled.design.json', 'Save writes a real file through the shell');
+  await hp.evaluate(() => window.__app.place(window.__app.view.runs[0].id, 'SB-BASE', { width: 24, height: 34.5, depth: 24, options: { construction: 'frameless', doors: '2', drawers: '0', shelves: '1' } }));
+  await hp.click('[data-cmd=save]'); await hp.waitForFunction(() => JSON.parse(Object.values(window.__files)[0]).placements && Object.keys(JSON.parse(Object.values(window.__files)[0]).placements).length === 1);
+  ok(await hp.evaluate(() => Object.keys(window.__files).length) === 1, 'a second Save overwrites the same file');
+  await hp.click('[data-cmd=saveAs]'); await hp.waitForFunction(() => Object.keys(window.__files).length === 1);
+  await hp.evaluate(() => window.__hostCommand('save'));
+  ok(await hp.evaluate(() => window.__ui.file.path) === '/work/Untitled.design.json', 'the shell remembers which file the project is');
+  await hp.evaluate(() => { window.__app.remove(window.__app.view.runs[0].id, window.__app.view.runs[0].items[0].id); });
+  await hp.evaluate(() => window.__hostCommand('openRecent', '/work/Untitled.design.json'));
+  await hp.waitForFunction(() => window.__app.view.runs[0].items.length === 1);
+  ok(true, 'a menu command opens a recent file');
+  await hp.click('[data-tab=file]'); await hp.click('[data-cmd=openRecent]');
+  ok((await hp.textContent('#dlg-body')).includes('Untitled.design.json'), 'Recent lists the files the shell remembers'); await hp.click('#dlg-form button[value=cancel]');
+  const plain = await ctx3.newPage(); await plain.goto(URL); await plain.waitForFunction(() => window.__app); await plain.click('[data-tab=file]');
+  ok(await plain.locator('[data-cmd=saveAs]').isDisabled(), 'in a plain browser the desktop-only buttons are off');
 
   // ---- presentation sheets, printed to a real PDF
   await mx.evaluate(() => { const a = window.__app; a.setSurfaces({ on: true }); a.setTrim({ on: true }); });
