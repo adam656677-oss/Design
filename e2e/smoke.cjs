@@ -341,6 +341,36 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await sk.click('[data-tab=items]'); await sk.click('[data-cmd=toggleTops]');
   ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .top').length) === 0, 'switching them off removes them');
   await sk.click('[data-cmd=toggleTops]');
+  // ---- trim on the same layout
+  await sk.click('[data-tab=items]');
+  ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .toe, #body-a svg .endpanel, #body-a svg .crown').length) === 0, 'trim is off until switched on');
+  await sk.click('[data-cmd=toggleTrim]');
+  ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .toe').length) >= 1, 'switching trim on draws the toe kick under the cabinets');
+  ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .endpanel').length) >= 1, 'an open cabinet end gets an end panel');
+  ok(/Toe kick/.test(await sk.textContent('#itemlist')) && /End panels/.test(await sk.textContent('#itemlist')), 'the item list summarises the trim');
+  ok(await sk.locator('#foot-a button:has-text("Trim")').count() === 1, 'there is a Trim plan tab');
+  await sk.evaluate(() => { const a = window.__app, r = a.view.runs[0]; a.place(r.id, 'W12', { width: 12, height: 30, depth: 12, options: { hand: 'L' } }, 24); });
+  await sk.click('[data-cmd=trimSettings]');
+  await sk.selectOption('#f-crown', 'yes'); await sk.fill('#f-cheight', '4'); await sk.fill('#f-toeRate', '3.5'); await sk.fill('#f-crownRate', '5'); await sk.fill('#f-panelRate', '12'); await sk.fill('#f-waste', '1.15');
+  await sk.click('#dlg-ok');
+  await sk.waitForFunction(() => window.__app.trimSettings.crown.on);
+  const tr = await sk.evaluate(() => window.__app.trimSettings);
+  ok(tr.crown.height === 4 && tr.toeKick.pricePerFootCents === 350 && tr.crown.pricePerFootCents === 500 && tr.endPanels.pricePerSqFtCents === 1200 && tr.toeKick.waste === 1.15 && tr.crown.waste === 1.15, 'the trim dialog applies crown, prices and waste: ' + JSON.stringify(tr));
+  ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .crown').length) === 1, 'crown is drawn over the wall cabinet');
+  ok(/Crown/.test(await sk.textContent('#itemlist')), 'the item list now lists the crown');
+  await sk.click('[data-tab=present]'); await sk.click('[data-cmd=quote]');
+  const qt = await sk.textContent('#dlg-body');
+  ok(/Toe kick/.test(qt) && /\$3\.50\/ft/.test(qt) && /Crown molding/.test(qt) && /\$12\.00\/sq ft/.test(qt), 'the quote lists toe kick, end panels and crown with their rates'); await sk.click('#dlg-ok');
+  const trimCounts = await sk.evaluate(() => window.__app.exportGlb().counts);
+  ok(trimCounts.endPanels >= 1 && trimCounts.crownBoards === 1, 'the GLB export includes the end panels and crown: ' + JSON.stringify(trimCounts));
+  await sk.selectOption('#view-b', '3d'); await sk.waitForSelector('#body-b canvas.three');
+  ok(await sk.evaluate(() => document.querySelectorAll('#body-b canvas.three').length) === 1, 'the 3D view renders with trim on');
+  await sk.selectOption('#view-b', 'elevation');
+  await sk.keyboard.press('Control+z');
+  ok(await sk.evaluate(() => window.__app.trimSettings.crown.on) === false, 'undo takes the trim settings back');
+  await sk.click('[data-tab=items]'); await sk.click('[data-cmd=toggleTrim]');
+  ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .toe, #body-a svg .endpanel').length) === 0, 'switching trim off removes it');
+  await sk.click('[data-cmd=toggleTrim]');
   await sk.screenshot({ path: OUT + '/sinks.png' });
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));

@@ -117,7 +117,7 @@ test('grid lines are drawn only when asked for, and major lines are marked', () 
 });
 
 test('plan views filter what is drawn: All, No dimensions, Cabinets, Architecture', () => {
-  assert.deepEqual(Object.keys(PLAN_VIEWS), ['all', 'nodims', 'cabinets', 'countertops', 'architecture']);
+  assert.deepEqual(Object.keys(PLAN_VIEWS), ['all', 'nodims', 'cabinets', 'countertops', 'trim', 'architecture']);
   const app = furnished();
   const draw = (k) => planView(app.view, { show: PLAN_VIEWS[k].show }).svg;
   const all = draw('all');
@@ -231,4 +231,21 @@ test('an L-shaped top is drawn as its pieces', () => {
   app.place(a.id, 'B-STD', sel(24)); app.place(d.id, 'B-STD', sel(24), app.view.runs[3].lengthIn - 33 - 24);
   app.setSurfaces({ on: true });
   assert.equal(count(planView(app.view).svg, /class="top"/g), 3);   // two mitred pieces of one L, plus the patch where the 33 in lazy susan sticks out
+});
+
+test('trim is drawn over the cabinets only when switched on; the Trim tab shows it and the Cabinets tab hides it', () => {
+  const app = createApp({ catalog: sinkCatalog() }); app.newRoom(14, 10);
+  const run = app.view.runs[0];
+  app.place(run.id, 'B-STD', sel(36), 24);                         // free-standing: open on both sides
+  assert.equal(count(planView(app.view).svg, /class="(toe|endpanel|crown)"/g), 0);
+  app.setTrim({ on: true });
+  const svg = planView(app.view).svg;
+  assert.equal(count(svg, /class="toe"/g), 1);                     // one toe kick board
+  assert.equal(count(svg, /class="endpanel"/g), 2);                // an end panel at each open side
+  assert.equal(count(svg, /class="crown"/g), 0);                   // crown is off by default
+  assert.equal(count(planView(app.view, { show: PLAN_VIEWS.cabinets.show }).svg, /class="endpanel"/g), 0);
+  assert.equal(count(planView(app.view, { show: PLAN_VIEWS.trim.show }).svg, /class="endpanel"/g), 2);
+  app.place(run.id, 'W-GLS', { width: 24, height: 30, depth: 12, options: { doorStyle: 'glass', finish: 'white' } }, 24);
+  app.setTrim({ crown: { on: true } });
+  assert.equal(count(planView(app.view).svg, /class="crown"/g), 1);
 });
