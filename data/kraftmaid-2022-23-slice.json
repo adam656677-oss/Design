@@ -4389,6 +4389,136 @@
     "support": "between"
    },
    "codePattern": "WHB{width}21{height}.ST"
+  },
+  {
+   "sku": "VW-04-1D",
+   "name": "Vanity Wall Cabinet 4 5/8\" Deep, Single Door",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      12,
+      15
+     ]
+    },
+    "height": {
+     "values": [
+      30,
+      36
+     ]
+    },
+    "depth": {
+     "values": [
+      4.625
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "VW{width}04{height} {hand}"
+  },
+  {
+   "sku": "VW-08-1D",
+   "name": "Vanity Wall Cabinet 8\" Deep, Single Door",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      12,
+      15
+     ]
+    },
+    "height": {
+     "values": [
+      30,
+      36
+     ]
+    },
+    "depth": {
+     "values": [
+      8
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "VW{width}08{height} {hand}"
+  },
+  {
+   "sku": "VW-04-2D",
+   "name": "Vanity Wall Cabinet 4 5/8\" Deep, Double Door",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27
+     ]
+    },
+    "height": {
+     "values": [
+      30,
+      36
+     ]
+    },
+    "depth": {
+     "values": [
+      4.625
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "VW{width}04{height}"
+  },
+  {
+   "sku": "VW-08-2D",
+   "name": "Vanity Wall Cabinet 8\" Deep, Double Door",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27
+     ]
+    },
+    "height": {
+     "values": [
+      30,
+      36
+     ]
+    },
+    "depth": {
+     "values": [
+      8
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "VW{width}08{height}"
   }
  ]
 }

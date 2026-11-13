@@ -5,7 +5,7 @@
 Last updated 2026-11-13. Everything below is on `main` except the latest batch (plan export, clickable elevation, draggable doors and windows, shortcut list and saved layout, catalog import, feet/inches sweep, syntax and performance tests, photo-placed door and window flags, Spec Book third slice), which is in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 671 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 204 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 672 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 204 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** Electron (the shell files in `electron/` are only syntax-checked; the app side of the file bridge is tested with a stand-in), Windows, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
 - **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall, tall utility and oven cabinets, vanity bases) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
@@ -39,14 +39,14 @@ Last updated 2026-11-13. Everything below is on `main` except the latest batch (
 ### Needs you
 1. **v1 scope (D1):** shop drawings and cut lists, or design and quotes only. The cut list is started on your say-so; shop drawings, labels and a custom-cabinet designer (odd sizes, mixed drawer heights, mullions) are the rest of that choice.
 2. **Prices:** the Spec Book has none. Do you have the matching price book?
-3. **More of the Spec Book:** which sections next? Read so far: base, wall, corners, sinks, fillers, tall utility, oven cabinets, vanity base and sink base, wall microwave, wall top hinge, wall refrigerator top hinge and wall hood boxes. Not read: door styles and finishes, hood component packages, fillers and the other hood families (pages 175-186), tall pantries and refrigerator enclosures, vanity tall and wall cabinets and mirrors, peninsula and island, end-run cabinets, panels, moldings, accessories, office, Passport.
+3. **More of the Spec Book:** which sections next? Read so far: base, wall, corners, sinks, fillers, tall utility, oven cabinets, vanity base and sink base, wall microwave, wall top hinge, wall refrigerator top hinge and wall hood boxes. Not read: door styles and finishes, hood component packages, fillers and the other hood families (pages 175-186), tall pantries and refrigerator enclosures, vanity tall, linen and mirror cabinets, peninsula and island, end-run cabinets, panels, moldings, accessories, office, Passport.
 4. **A cabinetmaker or countertop fabricator** to confirm the default dimensions listed under "Default dimension review" before any cut list is trusted, and the countertop assumptions: 1.5 in thickness, 1 in front and 1.5 in free-end overhang, 120 in longest piece, 3 in filler gap.
 5. **Platform (D4, D5):** go ahead with Electron, and move to TypeScript now or later? A Windows test machine and a code-signing certificate are needed for the installer.
 
 ### Recommended next
 1. Run and fix the Electron shell on Windows (needs a Windows test machine), then the installer.
 2. Photo tracing next steps: perspective photo match, tracing doors, windows and cabinets, several photos of one wall.
-3. More Spec Book sections (the rest of the wall hoods: component packages, canopy and chimney hoods; tall pantries and refrigerator enclosures, multi-storage pantries, vanity tall and wall cabinets, open-storage cabinets, then peninsula and island cabinets, panels and moldings).
+3. More Spec Book sections (the rest of the wall hoods: component packages, canopy and chimney hoods; tall pantries and refrigerator enclosures, multi-storage pantries, vanity tall, linen and mirror cabinets, open-storage cabinets, then peninsula and island cabinets, panels and moldings).
 4. More of the designer: corner shop cabinets, drawer-box options, door profiles and glass.
 5. Sheets: a chosen scale and paper size, cut-list labels, a logo.
 6. Checks to add: clearance in front of the range and sink; work triangle; an island or peninsula (not placeable yet). Door swings, aisle width and appliance size are done.
@@ -156,7 +156,7 @@ Cabinets
 - [x] Package schema, importer and validator; compatibility rules; revision tracking, snapshots and update diff
 - [x] Catalog features added for real data: corner and sink metadata, order codes (`codePattern`, `codeSuffix`, `heightCodes`), `mount`, `priced: false`
 - [x] Sample catalog (invented test data, 10 products)
-- [~] KraftMaid Specifications Guide 2022-2023 slice (`data/kraftmaid-2022-23-slice.json`, 89 products, including the wall top hinge and wall refrigerator top hinge cabinets (one product per height because the book's grid is irregular) and the wall hood boxes, plain and with cove or straight valances (real depth in the geometry, nominal depth in the order code; the valance's 5/32 in side allowance, the fillers and the component packages are not modelled)), built by `tools/extract-spec-slice.mjs` from the owner's PDF (owner states they have the right to use it)
+- [~] KraftMaid Specifications Guide 2022-2023 slice (`data/kraftmaid-2022-23-slice.json`, 93 products, including the wall top hinge and wall refrigerator top hinge cabinets (one product per height because the book's grid is irregular) and the vanity wall cabinets, wall hood boxes, plain and with cove or straight valances (real depth in the geometry, nominal depth in the order code; the valance's 5/32 in side allowance, the fillers and the component packages are not modelled)), built by `tools/extract-spec-slice.mjs` from the owner's PDF (owner states they have the right to use it)
   - included: standard base single/double door; standard wall cabinets 12-24 in; base corners (Easy Reach, lazy susan, blind with wall-space tables); wall corners (blind, angle, Easy Reach); base fillers; sink bases (standard 24 and 27 in deep, CoreGuard, clipped corners, roll-out tray, drawer, wastebasket, corner sink angle)
   - second slice (PDF pages 289-294, 313, 318, 343, 349): tall utility cabinets with shelves (54 and 66 in high; extended top and extended bottom 84 to 96 in high; 12 and 24 in deep; single door 9 to 24 in wide with R or L, double door 24 to 36 in wide), oven cabinets with 3 in stiles (single and double oven opening, 24 to 33 in wide, 84 to 96 in high, with the printed appliance cut-out sizes for the single oven), vanity base drawer cabinets and vanity sink bases (18 or 21 in deep, 31 1/2 or 34 1/2 in high)
   - these pages print every order code, so sizes come from the codes (last two digits the height, the two before the depth, the rest the width); the extractor refuses to run unless the codes form a full width-by-height grid and agree with the widths printed on the page
@@ -166,7 +166,7 @@ Cabinets
   - parsed tables are checked in the tests against values read off the printed pages
   - read so far: pages for the sections above; the rest of the 480-page book is unread
 - [ ] Prices: the Spec Book has none; a price book is needed
-- [ ] More of the book: door styles and finishes, construction options, sink fronts, multi-storage sink bases, Sink Front Angle (SFA), tall pantries and refrigerator enclosures, vanity tall and wall cabinets, multi-storage pantries (MSP), peninsula and island units, double-door wall cabinets, wall fillers, corner drawer and Smart Space units, sink blind corners (SBBC)
+- [ ] More of the book: door styles and finishes, construction options, sink fronts, multi-storage sink bases, Sink Front Angle (SFA), tall pantries and refrigerator enclosures, vanity tall cabinets, vanity linen, lift door and mirror cabinets, multi-storage pantries (MSP), peninsula and island units, double-door wall cabinets, wall fillers, corner drawer and Smart Space units, sink blind corners (SBBC)
 - [~] Catalog import, validation, export and removal (File tab; up to 8 catalogs kept in the browser, 2 MB each); there is no editor for writing a catalog by hand
 
 ## Phase 5 - Cabinets (engine, `src/cabinets/`)
