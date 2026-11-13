@@ -199,3 +199,4 @@ Not verified: ribbon tab names, panel names and contents, keyboard shortcuts, to
 - `app/sheets.js` builds the presentation sheets from the derived view; `src/catalog/compose.js` puts two catalogs in one project.
 - `src/core/references.js` and Room > Photo: reference photos with two-point calibration; walls traced over a calibrated photo carry `verified: false` until measured (`resizeWall` with a typed length, or `confirmWall`). Photo data lives outside the undo history (`images` in `app/store.js`) so snapshots do not copy it.
 - `src/cabinets/doorChecks.js` (door swing against other cabinets), `src/cabinets/quoteLines.js` (the priced extra lines and the quote totals, shared by the quote dialog and the sheets); the ceiling check is in `deriveView` in `app/store.js`.
+- `mountCabinet` and `setApplianceSize` in `src/cabinets/run.js`; `src/cabinets/applianceCheck.js` (cut-out ranges); `aisleProblems` in `src/cabinets/doorChecks.js`.
