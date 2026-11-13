@@ -4131,6 +4131,76 @@
     "baseCents": 0
    },
    "codePattern": "WRTHG{width}{height}"
+  },
+  {
+   "sku": "WHB-18",
+   "name": "Wall Hood Box 18\" nominal depth (19\" actual)",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      30,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      18,
+      23.5,
+      30,
+      36
+     ]
+    },
+    "depth": {
+     "values": [
+      19
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "WHB{width}18{height}"
+  },
+  {
+   "sku": "WHB-21",
+   "name": "Wall Hood Box 21\" nominal depth (22 5/16\" actual)",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36,
+      42
+     ]
+    },
+    "height": {
+     "values": [
+      18,
+      23.5,
+      30,
+      36
+     ]
+    },
+    "depth": {
+     "values": [
+      22.3125
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "WHB{width}21{height}"
   }
  ]
 }

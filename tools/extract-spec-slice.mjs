@@ -255,6 +255,25 @@ products.push(...second);
   products.push(...third);
 }
 
+// wall hood boxes (PDF page 173): WHB + width + nominal depth + height. The 18 in nominal depth is 19 in and the 21 in nominal depth is 22 5/16 in in
+// real life; the product depth is the real one, the order code keeps the nominal one. 30 and 36 wide come in the shallow box, 36 and 42 in the deep one.
+// The valance, component packages and the other hood families on pages 174-186 are not read yet.
+{
+  const text = pages(173);
+  needText('page 173 hoods', text, /Wall Hood Box/); needText('page 173 depths', text, /19˝, 22/);
+  const codes = [...text.matchAll(/\bWHB(\d{2})(\d{2})(\d{2})\b/g)].map((m) => ({ width: +m[1], depth: +m[2], h: +m[3] }));
+  if (new Set(codes.map((c) => `${c.width}|${c.depth}|${c.h}`)).size !== codes.length) throw new Error('page 173 WHB: a code is printed twice');
+  const REAL_DEPTH = { 18: 19, 21: 22.3125 }, WIDTHS = { 18: [30, 36], 21: [36, 42] }, HEIGHTS = [18, 24, 30, 36], HC = { 24: 23.5 };
+  same('page 173 WHB depths', uniq(codes.map((c) => c.depth)), [18, 21]);
+  for (const [depth, items] of groupBy(codes, (c) => c.depth)) {
+    same(`page 173 WHB ${depth} widths`, uniq(items.map((i) => i.width)), WIDTHS[depth]);
+    same(`page 173 WHB ${depth} heights`, uniq(items.map((i) => i.h)), HEIGHTS);
+    fullGrid(`page 173 WHB ${depth}`, items, (w) => w, (h) => h);
+    products.push(prod(`WHB-${depth}`, `Wall Hood Box ${depth}" nominal depth (${REAL_DEPTH[depth] === 19 ? '19' : '22 5/16'}" actual)`, 'wall', { width: v(...WIDTHS[depth]), height: v(...HEIGHTS.map((h) => HC[h] ?? h)), depth: v(REAL_DEPTH[depth]) },
+      { heightCodes: { '23.5': '24' }, codePattern: `WHB{width}${depth}{height}` }));
+  }
+}
+
 const catalog = {
   format: 'designapp-catalog', formatVersion: 1,
   vendor: { id: 'kraftmaid', name: 'KraftMaid' },
