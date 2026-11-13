@@ -139,6 +139,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await p2.click('[data-tab=view]'); await p2.click('[data-cmd=layoutSingle]'); await p2.screenshot({ path: OUT + '/final-plan.png' });
   // ======== draw walls, drag cabinets, square resize, move wall (fresh browser profile) ========
   const ctx3 = await b.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx3.addInitScript(() => { try { if (!sessionStorage.getItem('keepLayout')) localStorage.removeItem('designapp.layout.v1'); } catch {} });     // each page starts with the default layout unless a test asks to keep it
   const q = await ctx3.newPage();
   q.on('console', (m) => { if (m.type() === 'error') errors.push('q: ' + m.text()); });
   q.on('pageerror', (e) => errors.push('q pageerror: ' + e.message));
@@ -571,6 +572,19 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await qp.click(`#body-b svg [data-item="${elevTarget}"]`);
   ok(await qp.evaluate(() => window.__ui.selection?.itemId) === elevTarget && await qp.locator('#props h3:has-text("B-STD")').count() === 1, 'clicking a cabinet in the elevation selects it and shows its properties');
   ok(await qp.evaluate(() => document.querySelectorAll('#body-b svg rect.selected').length) === 1, 'the selected cabinet is highlighted in the elevation');
+
+  // ---- keyboard shortcut list and the remembered layout
+  await qp.evaluate(() => { document.activeElement?.blur(); }); await qp.keyboard.press('Shift+Slash');
+  await qp.waitForSelector('#dlg[open]');
+  const sc = await qp.textContent('#dlg-body');
+  ok(/Keyboard shortcuts/.test(await qp.textContent('#dlg-title')) && /Ctrl\+Z/.test(sc) && /Undo/.test(sc) && /Drag a door or window/.test(sc), '? opens the list of keyboard shortcuts'); await qp.click('#dlg-ok');
+  await qp.evaluate(() => sessionStorage.setItem('keepLayout', '1'));
+  await qp.click('[data-tab=view]'); await qp.click('[data-cmd=layoutSingle]'); await qp.click('[data-cmd=toggleCatalog]');
+  await qp.reload(); await qp.waitForFunction(() => window.__app);
+  ok(await qp.evaluate(() => window.__ui.layout === 'single' && window.__ui.catalogOpen === false), 'a single-view layout with the catalog closed comes back after a reload');
+  await qp.evaluate(() => { localStorage.setItem('designapp.layout.v1', '{"layout":"banana","panes":{"a":"x"},"units":7}'); }); await qp.reload(); await qp.waitForFunction(() => window.__app);
+  ok(await qp.evaluate(() => window.__ui.layout === 'split' && window.__ui.units === 'imperial'), 'a damaged layout record is ignored');
+  await qp.evaluate(() => { sessionStorage.removeItem('keepLayout'); localStorage.removeItem('designapp.layout.v1'); }); await qp.reload(); await qp.waitForFunction(() => window.__app);
 
   // ---- drag a door along its wall
   await qp.evaluate(() => { const a = window.__app, w = a.view.runs[1].wallId; a.addOpening(w, 'door', 2, 3, 6.8, 0); window.__ui.selection = null; });

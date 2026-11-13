@@ -73,7 +73,7 @@ export const TABS = [
     { label: 'Layout', items: [{ id: 'layoutSingle', label: 'One view', icon: 'single', toggle: 'single' }, { id: 'layoutSplit', label: 'Two views', icon: 'split', toggle: 'split' }] },
     { label: 'Show in view', items: [{ id: 'showPlan', label: 'Plan', icon: 'plan' }, { id: 'showElevation', label: 'Elevation', icon: 'elev' }, { id: 'show3d', label: '3D', icon: 'cube' }] },
     { label: '3D camera', items: [{ id: 'camPersp', label: 'Perspective', icon: 'persp' }, { id: 'camIso', label: 'Isometric', icon: 'iso' }, { id: 'camTop', label: 'Top', icon: 'top' }, { id: 'camFront', label: 'Front', icon: 'front' }] },
-    { label: 'Panels', items: [{ id: 'toggleCatalog', label: 'Catalog', icon: 'panel', toggle: 'catalogOpen' }, { id: 'toggleSide', label: 'Properties', icon: 'panelr', toggle: 'sideOpen' }, { id: 'units', label: 'Units', icon: 'units' }] },
+    { label: 'Panels', items: [{ id: 'toggleCatalog', label: 'Catalog', icon: 'panel', toggle: 'catalogOpen' }, { id: 'toggleSide', label: 'Properties', icon: 'panelr', toggle: 'sideOpen' }, { id: 'units', label: 'Units', icon: 'units' }, { id: 'shortcuts', label: 'Shortcuts (?)', icon: 'panel' }] },
   ] },
 ];
 

@@ -18,6 +18,7 @@ import { cutOutRange } from '../src/cabinets/applianceCheck.js';
 import { buildSheets } from './sheets.js';
 import { writeSafe, readSafe } from '../src/core/safeSave.js';
 import { planSvg, planToDxf } from './planExport.js';
+import { SHORTCUTS, sanitizeLayout, pickLayout } from './shortcuts.js';
 import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 import { REFERENCE_LIMITS } from '../src/core/references.js';
 import { composeCatalogs } from '../src/catalog/compose.js';
@@ -36,6 +37,7 @@ const CATALOGS = [
   { id: 'mixed', compose: ['kraftmaid', 'shop'], name: 'KraftMaid Spec Book + shop-built', label: 'KraftMaid + shop-built (one project)' },
 ];
 let catalogId = 'sample';
+const LAYOUT_KEY = 'designapp.layout.v1';
 const autosaveKey = () => `${AUTOSAVE}.${catalogId}`;
 let autosaveFailed = false;
 const safe = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
@@ -372,7 +374,9 @@ const commands = {
   newRoom: cmdNewRoom, wallLength: cmdWallLength, moveWall: cmdMoveWall,
   drawWalls() { toggleDraw(); },
   addDoor: () => cmdOpening('door'), addWindow: () => cmdOpening('window'),
-  addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, cutList: cmdCutList, shopPrices: cmdShopPrices, designCabinet: cmdDesign, cutCsv() { download(fileName('cutlist.csv'), toCsv(cutListRows(app.view.cutList.cutList), CUT_LIST_COLUMNS), 'text/csv'); toast('Exported the cut list'); }, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, sheets: cmdSheets, quoteSettings: cmdQuoteSettings, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, print() { window.print(); },
+  addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, cutList: cmdCutList, shopPrices: cmdShopPrices, designCabinet: cmdDesign, cutCsv() { download(fileName('cutlist.csv'), toCsv(cutListRows(app.view.cutList.cutList), CUT_LIST_COLUMNS), 'text/csv'); toast('Exported the cut list'); }, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, sheets: cmdSheets, quoteSettings: cmdQuoteSettings,
+  // the list of keyboard shortcuts and gestures, grouped
+  shortcuts() { const groups = [...new Set(SHORTCUTS.map((s) => s.group))]; showInfo('Keyboard shortcuts', h('div', {}, ...groups.flatMap((g) => [h('h3', { style: 'margin:10px 0 4px' }, g), h('table', { class: 'list' }, ...SHORTCUTS.filter((s) => s.group === g).map((s) => h('tr', {}, h('td', { style: 'white-space:nowrap' }, h('kbd', {}, s.keys)), h('td', {}, s.what))))]))); }, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
   camPersp: () => cam('persp'), camIso: () => cam('iso'), camTop: () => cam('top'), camFront: () => cam('front'),
@@ -672,6 +676,7 @@ function render() {
   $('work').classList.toggle('single', ui.layout === 'single');
   renderRibbonNow(); renderCatalog(); renderBrowser(); renderTimeline(); renderPane('a'); if (ui.layout === 'split') renderPane('b'); else if (viewports.b) { viewports.b.dispose(); delete viewports.b; $('body-b').replaceChildren(); }
   renderProps(); renderLists(); renderStatus();
+  safe(() => localStorage.setItem(LAYOUT_KEY, JSON.stringify(pickLayout(ui))));      // the arrangement of the screen is remembered
   try { writeSafe(localStorage, autosaveKey(), app.save()); autosaveFailed = false; }
   catch (e) { if (!autosaveFailed && e?.name !== 'SecurityError') toast(`Autosave failed (${e.message}). Use File > Save to keep your work.`, true); autosaveFailed = true; }
 }
@@ -842,6 +847,7 @@ function bind() {
     else if (ui.draw && e.key === 'Backspace' && !typing) { e.preventDefault(); ui.draw.points.pop(); refreshPreview(); render(); }
     else if (ui.draw && e.key === 'Enter' && !typing) { try { finishDraw(false); } catch (err) { toast(err.message, true); } }
     else if (ui.draw && !typing && !mod && /^[0-9'"./-]$/.test(e.key)) { $('draw-len')?.focus(); }
+    else if (!typing && !mod && e.key === '?') { e.preventDefault(); run('shortcuts'); }
     else if (!typing && (e.key === 'Delete' || e.key === 'Backspace') && flags().canDelete) { e.preventDefault(); run('delete'); }
     else if (e.key === 'Escape') { if (!$('ctx').hidden) hideContextMenu(); else if (!typing) select(null); }
   });
@@ -868,6 +874,7 @@ async function boot() {
   safe(() => localStorage.setItem('designapp.catalog', catalogId));
   catalog = await loadCatalog(catalogId);
   try { ({ createViewport } = await import('./viewport3d.js')); } catch (e) { console.warn('3D unavailable', e); }
+  Object.assign(ui, sanitizeLayout(safe(() => JSON.parse(localStorage.getItem(LAYOUT_KEY)), null)));
   bind(); app = createApp({ catalog });
   // the newest autosave that loads; an interrupted or damaged one falls back to the last good copy
   const saved = safe(() => readSafe(localStorage, autosaveKey(), { validate: (t) => { createApp({ catalog }).load(t); return true; } }), null);
