@@ -35,10 +35,11 @@ test('a flat roof is one level face; no rafters, and a note about drainage', () 
   const r = planRoof({ polygon: rect(30, 20), type: 'flat', overhang: 0 });
   assert.equal(r.faces.length, 1); assert.equal(r.rafters.length, 0); assert.ok(r.notes.some((n) => /fall/.test(n))); near(r.quantities.roofArea, 600);
 });
-test('footprints: clockwise input is accepted, a non-convex one is refused with the way out', () => {
+test('footprints: clockwise input is accepted, an L is roofed, one with angled walls is refused with the way out', () => {
   const cw = planRoof({ polygon: [...rect(30, 20)].reverse(), type: 'gable', pitch: 6 }); assert.equal(cw.faces.length, 2);
   const L = planRoof({ polygon: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 10 }, { x: 15, y: 10 }, { x: 15, y: 20 }, { x: 0, y: 20 }], type: 'hip' });
-  assert.equal(L.ok, false); assert.match(L.problems[0], /one roof for each rectangle/); assert.equal(planRoof({ polygon: [{ x: 0, y: 0 }] }).ok, false);
+  assert.equal(L.ok, true); assert.ok(L.faces.length >= 6);
+  const angled = planRoof({ polygon: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 12, y: 10 }, { x: 8, y: 16 }, { x: 0, y: 12 }], type: 'hip' }); assert.equal(angled.ok, false); assert.match(angled.problems[0], /angled walls/); assert.equal(planRoof({ polygon: [{ x: 0, y: 0 }] }).ok, false);
 });
 test('low pitch is a problem, a modest one a note, and a long rafter is flagged for checking', () => {
   assert.match(planRoof({ polygon: rect(30, 20), pitch: 1 }).problems.join(), /under 2:12/);

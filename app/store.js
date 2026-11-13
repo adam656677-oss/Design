@@ -17,6 +17,10 @@ import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.j
 import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
 import { normalizeArch, buildArch, ARCH_KINDS } from '../src/arch/arch.js';
 import { normalizeSite } from '../src/arch/terrain.js';
+import { normalizeMaterials, materialById } from '../src/core/materials.js';
+import { normalizeWallFraming } from '../src/arch/wallFraming.js';
+import { normalizeFoundation } from '../src/arch/foundation.js';
+import { stackLevels, nextElevation, normalizeLevel, DEFAULT_LEVEL_HEIGHT } from '../src/arch/levels.js';
 import { buildArchNodes } from '../src/arch/archMesh.js';
 import { installProblems } from '../src/cabinets/installChecks.js';
 import { doorSwingProblems, aisleProblems } from '../src/cabinets/doorChecks.js';
@@ -31,23 +35,30 @@ import { feetToInches } from '../src/core/scale.js';
 export const DOCUMENT_FORMAT = 'designapp-document';
 export const DOCUMENT_VERSION = 1;
 const WALL_THICKNESS = 0.375, WALL_HEIGHT = 8, EPS = 1e-6;
+const levelHeight = (d, id) => d.project.levels.find((l) => l.id === id)?.height ?? WALL_HEIGHT;
+const sameLevelWalls = (d, w) => Object.values(d.project.walls).filter((n) => (n.level ?? d.project.levels[0].id) === (w.level ?? d.project.levels[0].id));
 const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < EPS;
 
 // Runs follow the room walls; saved cabinets are attached by wall id. Throws if a change would leave a cabinet
 // outside its wall, inside a door or window, or on a wall that no longer bounds a room.
 export function deriveView(doc, catalog) {
-  const walls = Object.values(doc.project.walls);
-  const openings = Object.values(doc.project.openings);
-  const rooms = detectRooms(walls);
-  const seen = new Map(), runs = [];
-  rooms.forEach((room, roomIndex) => {
-    for (const r of createRunsForRoom(room, walls, openings, { createRun })) {
-      const n = seen.get(r.wallId) ?? 0;
-      seen.set(r.wallId, n + 1);
-      const saved = n ? null : doc.placements[r.wallId];
-      runs.push({ ...r, id: `run-${r.wallId}${n ? `-${n + 1}` : ''}`, roomIndex, items: saved?.items ?? [], nextId: saved?.nextId ?? 1 });
+  // each level has its own walls, rooms and cabinets; wall and run ids are unique across levels, so saved cabinets still find their wall
+  const allWalls = Object.values(doc.project.walls), allOpenings = Object.values(doc.project.openings);
+  const levelList = doc.project.levels?.length ? doc.project.levels : [{ id: undefined }], firstLevel = levelList[0].id;
+  const levelOfWall = (w) => (levelList.some((l) => l.id === w.level) ? w.level : firstLevel);
+  const seen = new Map(), runs = [], rooms = [];
+  for (const lv of levelList) {
+    const walls = allWalls.filter((w) => levelOfWall(w) === lv.id), ids = new Set(walls.map((w) => w.id)), openings = allOpenings.filter((o) => ids.has(o.wallId));
+    for (const room of detectRooms(walls)) {
+      const roomIndex = rooms.length; rooms.push({ ...room, levelId: lv.id });
+      for (const r of createRunsForRoom(room, walls, openings, { createRun })) {
+        const n = seen.get(r.wallId) ?? 0;
+        seen.set(r.wallId, n + 1);
+        const saved = n ? null : doc.placements[r.wallId];
+        runs.push({ ...r, id: `run-${r.wallId}${n ? `-${n + 1}` : ''}`, roomIndex, levelId: lv.id, items: saved?.items ?? [], nextId: saved?.nextId ?? 1 });
+      }
     }
-  });
+  }
   for (const [wallId, p] of Object.entries(doc.placements))
     if (p.items.length && !seen.has(wallId)) throw new Error(`Cabinets on wall ${wallId} would no longer face a room`);
   for (const run of runs) for (const it of run.items) {
@@ -83,7 +94,7 @@ export function deriveView(doc, catalog) {
   const unverifiedOpenings = Object.values(doc.project.openings).filter((o) => o.verified === false).map((o) => ({ openingId: o.id, kind: o.kind, widthFt: o.width }));
   for (const u of unverifiedOpenings) warnings.push(`A ${u.kind} ${formatLength(u.widthFt, 'imperial')} wide was placed over a photo and has not been measured: measure it and type its size to confirm`);
   // stairs, roofs, framing and the site; their problems are checks like any other
-  const arch = buildArch(doc.arch ?? normalizeArch());
+  const arch = buildArch(doc.arch ?? normalizeArch(), doc.project.levels, { walls: doc.project.walls, openings: doc.project.openings, rooms });
   warnings.push(...arch.problems);
   const schedule = cabinetSchedule(runs);
   // cabinets made in the shop get a cut list; the marks tie its lines back to the item list
@@ -95,7 +106,7 @@ export function deriveView(doc, catalog) {
   }
   const q = quote(runs);
   return {
-    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList, unverified, unverifiedOpenings, references: doc.references ?? [], quoteSettings: doc.quote ?? normalizeQuote(), arch,
+    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList, unverified, unverifiedOpenings, references: doc.references ?? [], quoteSettings: doc.quote ?? normalizeQuote(), arch, materials: doc.materials ?? normalizeMaterials(),
     schedule, openings: openingSchedule(doc.project.openings),
     gaps: Object.fromEntries(runs.map((r) => [r.id, analyzeGaps({ ...r, items: [...r.items, ...gapItems(r, runs)] })])),
   };
@@ -103,7 +114,7 @@ export function deriveView(doc, catalog) {
 
 export function createApp({ catalog, name = 'Untitled' } = {}) {
   if (!catalog) throw new Error('createApp needs a catalog');
-  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop(), references: [], quote: normalizeQuote(), arch: normalizeArch() };
+  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop(), references: [], quote: normalizeQuote(), arch: normalizeArch(), materials: normalizeMaterials() };
   // photo data URLs live here, not in the document, so the many snapshots of the undo history do not each copy megabytes
   const images = new Map();
   const derive = (d) => { const v = deriveView(d, catalog); return { ...v, references: v.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }; };
@@ -111,6 +122,8 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
   // One linear timeline of snapshots; snapshot 0 is the starting state, every later one carries the label of the edit that made it.
   let timeline = [{ doc, view, label: 'Start' }], cursor = 0;
   const listeners = new Set();
+  let activeId = null;                                   // the level being drawn on: part of the view, not of the document, so it is not in the undo history
+  const levelIn = (d) => (d.project.levels.some((l) => l.id === activeId) ? activeId : d.project.levels[0].id);
   const emit = () => listeners.forEach((f) => f(view));
   const show = (i) => { cursor = i; ({ doc, view } = timeline[i]); emit(); };
 
@@ -147,7 +160,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         const pts = [{ x, y }, { x: x + width, y }, { x: x + width, y: y + depth }, { x, y: y + depth }];
         pts.forEach((start, i) => {
           const id = newId('wall');
-          d.project.walls[id] = { id, level: d.project.levels[0].id, start, end: pts[(i + 1) % 4], thickness: WALL_THICKNESS, height: WALL_HEIGHT };
+          d.project.walls[id] = { id, level: levelIn(d), start, end: pts[(i + 1) % 4], thickness: WALL_THICKNESS, height: levelHeight(d, levelIn(d)) };
         });
       });
     },
@@ -156,14 +169,14 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     addWalls(segments, { fromPhoto = false } = {}) {
       commit('Draw walls', (d) => {
         if (!segments?.length) throw new Error('Nothing to draw');
-        const existing = Object.values(d.project.walls);
+        const existing = Object.values(d.project.walls).filter((w) => (w.level ?? d.project.levels[0].id) === levelIn(d));
         const same = (a, b) => (samePoint(a.start, b.start) && samePoint(a.end, b.end)) || (samePoint(a.start, b.end) && samePoint(a.end, b.start));
         const added = [];
         for (const seg of segments) {
           if (Math.hypot(seg.end.x - seg.start.x, seg.end.y - seg.start.y) < EPS) throw new Error('A wall cannot have zero length');
           if ([...existing, ...added].some((w) => same(w, seg))) throw new Error('A wall already exists between those points');
           const id = newId('wall');
-          const wall = { id, level: d.project.levels[0].id, start: { ...seg.start }, end: { ...seg.end }, thickness: WALL_THICKNESS, height: WALL_HEIGHT, ...(fromPhoto ? { source: 'photo', verified: false } : {}) };
+          const wall = { id, level: levelIn(d), start: { ...seg.start }, end: { ...seg.end }, thickness: WALL_THICKNESS, height: levelHeight(d, levelIn(d)), ...(fromPhoto ? { source: 'photo', verified: false } : {}) };
           added.push(wall); d.project.walls[id] = wall;
         }
       });
@@ -176,7 +189,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         const w = d.project.walls[id];
         if (!w) throw new Error(`No wall ${id}`);
         if (!(length > 0)) throw new Error('Wall length must be positive');
-        const walls = Object.values(d.project.walls), old = wallLength(w), oldEnd = { ...w.end };
+        const walls = sameLevelWalls(d, w), old = wallLength(w), oldEnd = { ...w.end };
         const dir = { x: (w.end.x - w.start.x) / old, y: (w.end.y - w.start.y) / old };
         const end = { x: w.start.x + dir.x * length, y: w.start.y + dir.y * length };
         const delta = { x: end.x - oldEnd.x, y: end.y - oldEnd.y };
@@ -212,7 +225,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         if (!Number.isFinite(distance)) throw new Error('Distance must be a number');
         const L = wallLength(w);
         let n = { x: -(w.end.y - w.start.y) / L, y: (w.end.x - w.start.x) / L };
-        const room = detectRooms(Object.values(d.project.walls)).find((r) => r.walls.includes(id));
+        const room = detectRooms(sameLevelWalls(d, w)).find((r) => r.walls.includes(id));
         if (room) {
           const c = { x: room.polygon.reduce((a, p) => a + p.x, 0) / room.polygon.length, y: room.polygon.reduce((a, p) => a + p.y, 0) / room.polygon.length };
           const mid = { x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 };
@@ -220,7 +233,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         }
         const oldStart = { ...w.start }, oldEnd = { ...w.end };
         const newStart = { x: oldStart.x + n.x * distance, y: oldStart.y + n.y * distance }, newEnd = { x: oldEnd.x + n.x * distance, y: oldEnd.y + n.y * distance };
-        for (const o of Object.values(d.project.walls)) {
+        for (const o of sameLevelWalls(d, w)) {
           if (o.id === id) continue;
           if (samePoint(o.start, oldStart)) o.start = { ...newStart }; if (samePoint(o.end, oldStart)) o.end = { ...newStart };
           if (samePoint(o.start, oldEnd)) o.start = { ...newEnd }; if (samePoint(o.end, oldEnd)) o.end = { ...newEnd };
@@ -407,7 +420,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     addArch(kind, props = {}) {
       if (!ARCH_KINDS[kind]) throw new Error(`Unknown kind "${kind}"`);
       const id = newId(kind.slice(0, -1));
-      commit(`Add ${ARCH_KINDS[kind].label.toLowerCase()}`, (d) => { d.arch[kind][id] = ARCH_KINDS[kind].normalize({ ...props, id }); });
+      commit(`Add ${ARCH_KINDS[kind].label.toLowerCase()}`, (d) => { d.arch[kind][id] = ARCH_KINDS[kind].normalize({ levelId: levelIn(d), ...props, id }); });
       return id;
     },
     updateArch(kind, id, change) {
@@ -420,6 +433,58 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // The site: survey points, contour interval, building pad. Partial changes are merged.
     setSite(change) { commit('Change site', (d) => { d.arch.site = normalizeSite({ ...d.arch.site, ...change }); }); },
     get arch() { return doc.arch; },
+    // Materials: a default for each kind of surface (categories: see MATERIAL_CATEGORIES) and a different one for a single wall, roof or stair. An empty id clears it.
+    get materials() { return doc.materials; },
+    setMaterialDefault(category, id) {
+      commit('Materials', (d) => { const m = normalizeMaterials(d.materials); if (id) { if (!materialById(id)) throw new Error(`Unknown material ${id}`); m.defaults[category] = id; } else delete m.defaults[category]; d.materials = normalizeMaterials(m); });
+    },
+    // all the defaults at once (one undo step): { wall: 'brick-red', roof: 'metal-grey', ... }; a missing or empty category goes back to plain colours
+    setMaterialDefaults(defaults) { commit('Materials', (d) => { const m = normalizeMaterials({ defaults, overrides: d.materials?.overrides }); d.materials = m; }); },
+    setMaterialFor(kind, id, materialId) {
+      commit('Material', (d) => { const m = normalizeMaterials(d.materials); if (materialId) { if (!materialById(materialId)) throw new Error(`Unknown material ${materialId}`); m.overrides[`${kind}:${id}`] = materialId; } else delete m.overrides[`${kind}:${id}`]; d.materials = normalizeMaterials(m); });
+    },
+    // Wall framing and the foundation: switch on and set the sizes. Partial changes are merged.
+    setWallFraming(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Wall framing on' : 'Wall framing off') : 'Wall framing settings', (d) => { d.arch.wallFraming = normalizeWallFraming({ ...d.arch.wallFraming, ...change }); }); },
+    setFoundation(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Foundation on' : 'Foundation off') : 'Foundation settings', (d) => { d.arch.foundation = normalizeFoundation({ ...d.arch.foundation, ...change }); }); },
+
+    // ---- levels (storeys). The level being drawn on is part of the view, not the document.
+    get levels() { return stackLevels(doc.project.levels); },
+    get activeLevel() { return levelIn(doc); },
+    setActiveLevel(id) { if (!doc.project.levels.some((l) => l.id === id)) throw new Error(`No level ${id}`); activeId = id; emit(); },
+    // A new level goes on top of the highest. copyWalls puts a copy of the walls (not the doors, windows or cabinets) of the level below on it, which is how most houses are drawn.
+    addLevel({ name, height, copyWalls = false } = {}) {
+      const id = newId('lvl');
+      commit('Add level', (d) => {
+        const stack = stackLevels(d.project.levels), below = stack.at(-1);
+        d.project.levels.push(normalizeLevel({ id, name: name || `Level ${stack.length + 1}`, elevation: nextElevation(d.project.levels), height: height ?? below?.height ?? DEFAULT_LEVEL_HEIGHT, floorThickness: below?.floorThickness }));
+        if (copyWalls && below) for (const w of Object.values(d.project.walls).filter((x) => (x.level ?? d.project.levels[0].id) === below.id)) { const wid = newId('wall'); d.project.walls[wid] = { ...structuredClone(w), id: wid, level: id, height: height ?? below.height }; }
+      });
+      activeId = id; emit();
+      return id;
+    },
+    updateLevel(id, change) {
+      commit('Change level', (d) => {
+        const i = d.project.levels.findIndex((l) => l.id === id); if (i < 0) throw new Error(`No level ${id}`);
+        const next = normalizeLevel({ ...d.project.levels[i], ...change, id });
+        if (change.height !== undefined) for (const w of Object.values(d.project.walls)) if ((w.level ?? d.project.levels[0].id) === id && w.height === d.project.levels[i].height) w.height = next.height;
+        d.project.levels[i] = next;
+      });
+    },
+    // Removing a level takes its walls, doors, windows, cabinets, stairs and framing with it; the lowest level cannot be removed.
+    removeLevel(id) {
+      commit('Delete level', (d) => {
+        const i = d.project.levels.findIndex((l) => l.id === id); if (i < 0) throw new Error(`No level ${id}`);
+        if (d.project.levels.length === 1) throw new Error('A project needs at least one level');
+        const first = d.project.levels[0].id === id ? d.project.levels[1].id : d.project.levels[0].id;
+        const gone = new Set(Object.values(d.project.walls).filter((w) => (w.level ?? d.project.levels[0].id) === id).map((w) => w.id));
+        for (const wid of gone) { delete d.project.walls[wid]; delete d.placements[wid]; }
+        for (const [oid, o] of Object.entries(d.project.openings)) if (gone.has(o.wallId)) delete d.project.openings[oid];
+        for (const kind of Object.keys(ARCH_KINDS)) for (const [aid, a] of Object.entries(d.arch[kind])) if (a.levelId === id) delete d.arch[kind][aid];
+        d.project.levels.splice(i, 1);
+        if (!d.project.levels.some((l) => l.id === first)) throw new Error('No level left');
+      });
+      if (activeId === id) activeId = null; emit();
+    },
     setTrim(change) {
       const part = (k) => ({ ...doc.trim[k], ...(change[k] ?? {}) });
       const merged = normalizeTrim({ ...doc.trim, ...change, toeKick: part('toeKick'), endPanels: part('endPanels'), crown: part('crown') });
@@ -484,18 +549,18 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // Jump to the state after `position` edits (0 = the starting state).
     goTo(position) { if (!Number.isInteger(position) || position < 0 || position > timeline.length - 1) throw new Error(`History position out of range: ${position}`); show(position); },
 
-    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop, quote: doc.quote, arch: doc.arch, references: doc.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }, null, 2); },
+    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop, quote: doc.quote, arch: doc.arch, materials: doc.materials, references: doc.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }, null, 2); },
     load(text) {
       const raw = JSON.parse(text);
       if (raw.format !== DOCUMENT_FORMAT) throw new Error('Not a Design app file');
       if (raw.version > DOCUMENT_VERSION) throw new Error('File is from a newer version of the app');
-      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}), references: [], quote: normalizeQuote(raw.quote ?? {}), arch: normalizeArch(raw.arch ?? {}) };
+      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}), references: [], quote: normalizeQuote(raw.quote ?? {}), arch: normalizeArch(raw.arch ?? {}), materials: normalizeMaterials(raw.materials ?? {}) };
       images.clear();
       for (const r of raw.references ?? []) { const { dataUrl, ...meta } = normalizeReference(r); images.set(meta.id, dataUrl); next.references.push(meta); }
       const nextView = derive(next);
       timeline = [{ doc: next, view: nextView, label: 'Start' }]; show(0);
     },
 
-    exportGlb() { const w = Object.values(doc.project.walls); return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim, extraNodes: buildArchNodes(view.arch, { ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT }) }); },
+    exportGlb() { const w = Object.values(doc.project.walls); return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim, materials: doc.materials, extraNodes: buildArchNodes(view.arch, { levels: doc.project.levels, ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT }) }); },
   };
 }

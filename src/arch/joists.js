@@ -16,7 +16,7 @@ export function normalizeFloor(raw = {}) {
   const n = (v, d, lo, hi) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.min(hi, Math.max(lo, Number(v))) : d);
   const rect = raw.rect && ['x0', 'y0', 'x1', 'y1'].every((k) => Number.isFinite(raw.rect[k])) ? { x0: Math.min(raw.rect.x0, raw.rect.x1), y0: Math.min(raw.rect.y0, raw.rect.y1), x1: Math.max(raw.rect.x0, raw.rect.x1), y1: Math.max(raw.rect.y0, raw.rect.y1) } : null;
   return {
-    id: String(raw.id ?? ''), name: String(raw.name ?? 'Floor framing'), mode: raw.mode === 'ceiling' ? 'ceiling' : 'floor', rect,
+    id: String(raw.id ?? ''), name: String(raw.name ?? 'Floor framing'), levelId: String(raw.levelId ?? ''), mode: raw.mode === 'ceiling' ? 'ceiling' : 'floor', rect,
     direction: ['x', 'y'].includes(raw.direction) ? raw.direction : 'auto', spacing: n(raw.spacing, 16, 8, 48), size: LUMBER[raw.size] ? raw.size : '2x10',
     beams: Array.isArray(raw.beams) ? raw.beams.map(Number).filter(Number.isFinite) : [],                         // beam positions across the span, feet from the start edge
     openings: Array.isArray(raw.openings) ? raw.openings.filter((o) => ['x0', 'y0', 'x1', 'y1'].every((k) => Number.isFinite(o?.[k]))).map((o) => ({ x0: Math.min(o.x0, o.x1), y0: Math.min(o.y0, o.y1), x1: Math.max(o.x0, o.x1), y1: Math.max(o.y0, o.y1) })) : [],

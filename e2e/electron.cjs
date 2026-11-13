@@ -58,7 +58,7 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); if (!c) faile
   ok((await cabinets()) === 2, 'Open brings the saved project back with both cabinets');
 
   // Open Recent through the host bridge directly
-  await command('new'); await win.click('text=Discard and start new').catch(() => {});
+  await command('new'); await win.click('text=Discard and start new', { timeout: 2000 }).catch(() => {});
   await win.waitForFunction(() => window.__app.view.runs.length === 0, null, { timeout: 10000 }).catch(() => {});
   await command('openRecent', file);
   await win.waitForFunction(() => window.__app.view.runs.reduce((n, r) => n + r.items.length, 0) === 2, null, { timeout: 10000 }).catch(() => {});

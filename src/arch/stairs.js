@@ -5,6 +5,7 @@
 // The limits below are the common US residential-code defaults (IRC R311.7: 7 3/4 in riser, 10 in tread, 36 in width, 6 ft 8 in headroom, 12 ft 3 in between landings).
 // They are starting values, not a code check: confirm them with the local building department. Every one can be changed per stair.
 
+import { inchesToFeet, feetToInches } from '../core/scale.js';
 export const STAIR_RULES = { maxRiser: 7.75, minTread: 10, minWidth: 36, minHeadroom: 80, maxFlightRise: 147, comfortLow: 24, comfortHigh: 25 };
 export const STAIR_SHAPES = ['straight', 'L', 'U'];
 const EPS = 1e-9, r3 = (x) => Math.round(x * 1000) / 1000;
@@ -13,7 +14,7 @@ export function normalizeStair(raw = {}) {
   const n = (v, d, lo = -Infinity, hi = Infinity) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.min(hi, Math.max(lo, Number(v))) : d);
   const shape = STAIR_SHAPES.includes(raw.shape) ? raw.shape : 'straight';
   return {
-    id: String(raw.id ?? ''), name: String(raw.name ?? 'Stair'), shape,
+    id: String(raw.id ?? ''), name: String(raw.name ?? 'Stair'), shape, levelId: String(raw.levelId ?? ''),     // levelId: the level it climbs from; with levels set up, the rise comes from them
     totalRise: n(raw.totalRise, 108, 6, 300),             // floor to floor, finished surface to finished surface, in
     width: n(raw.width, 36, 12, 120),                      // clear width of a flight, in
     treadDepth: n(raw.treadDepth, 0, 0, 24),               // 0 chooses one that is comfortable
@@ -153,4 +154,11 @@ export function stairOpening(plan) {
   const bx = ex - dx * plan.openingLength, by = ey - dy * plan.openingLength;
   const xs = [ex, bx, ex + ax * w, bx + ax * w], ys = [ey, by, ey + ay * w, by + ay * w];
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+// the floor opening in plan feet (a rectangle), for the floor above to leave out
+export function stairOpeningPlan(plan) {
+  const o = stairOpening(plan), s = plan.stair, c = Math.cos((s.rotation * Math.PI) / 180), n = Math.sin((s.rotation * Math.PI) / 180);
+  const pts = [[o.x0, o.y0], [o.x1, o.y0], [o.x1, o.y1], [o.x0, o.y1]].map(([x, y]) => ({ x: s.x + inchesToFeet(x * c - y * n), y: s.y + inchesToFeet(x * n + y * c) }));
+  return { x0: Math.min(...pts.map((q) => q.x)), y0: Math.min(...pts.map((q) => q.y)), x1: Math.max(...pts.map((q) => q.x)), y1: Math.max(...pts.map((q) => q.y)) };
 }

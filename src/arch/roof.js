@@ -1,8 +1,9 @@
 // Smart roof: a roof from a footprint, a pitch and an overhang. Every roof plane rises at the same slope from the edge it sits on, and the roof surface is the lowest of those
 // planes, so the faces, ridges and hips fall out of clipping the footprint (a hip roof for every edge, a gable roof when two opposite edges are gable ends, a shed roof from one edge).
-// This needs a convex footprint (any rectangle, trapezoid or hexagon); an L-shaped house is two rectangles with a roof each. Plan coordinates are feet, heights are feet above the
+// A convex footprint (any rectangle, trapezoid or hexagon) is done here; an L, T or U shaped footprint with right-angle walls goes to roofRectilinear.js (valleys, cross gables). Plan coordinates are feet, heights are feet above the
 // floor of the level, the pitch is rise in 12 of run. Pure: no document, no drawing. Defaults (overhang, spacing, waste) are common starting values, not engineering.
 import { feetToInches, inchesToFeet } from '../core/scale.js';
+import { planRectilinearRoof } from './roofRectilinear.js';
 
 export const ROOF_TYPES = ['gable', 'hip', 'shed', 'flat'];
 const EPS = 1e-9, TOL = 1e-6, r3 = (x) => Math.round(x * 1000) / 1000;
@@ -11,7 +12,7 @@ export function normalizeRoof(raw = {}) {
   const n = (v, d, lo, hi) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.min(hi, Math.max(lo, Number(v))) : d);
   const type = ROOF_TYPES.includes(raw.type) ? raw.type : 'gable';
   const poly = Array.isArray(raw.polygon) ? raw.polygon.filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y)).map((p) => ({ x: p.x, y: p.y })) : [];
-  return { id: String(raw.id ?? ''), name: String(raw.name ?? 'Roof'), type, polygon: poly, pitch: n(raw.pitch, 6, 0, 24), overhang: n(raw.overhang, 12, 0, 60), rakeOverhang: n(raw.rakeOverhang, raw.overhang ?? 12, 0, 60),
+  return { id: String(raw.id ?? ''), name: String(raw.name ?? 'Roof'), type, levelId: String(raw.levelId ?? ''), polygon: poly, pitch: n(raw.pitch, 6, 0, 24), overhang: n(raw.overhang, 12, 0, 60), rakeOverhang: n(raw.rakeOverhang, raw.overhang ?? 12, 0, 60),
     plateHeight: n(raw.plateHeight, 9, 0, 60), spacing: n(raw.spacing, 24, 8, 48), rafterSize: String(raw.rafterSize ?? '2x8'), waste: n(raw.waste, 0.1, 0, 0.5),
     eaves: Array.isArray(raw.eaves) ? raw.eaves.map(Number).filter(Number.isInteger) : null, shedLow: Number.isInteger(raw.shedLow) ? raw.shedLow : 0 };
 }
@@ -37,7 +38,7 @@ export function planRoof(input) {
   let poly = roof.polygon;
   if (poly.length < 3) return { roof, ok: false, problems: ['The roof needs a footprint of at least three corners'], notes, faces: [], gables: [], lines: [], rafters: [], quantities: null };
   if (area2(poly) < 0) poly = [...poly].reverse();                                        // counter-clockwise, so the left of an edge is inside
-  if (!isConvex(poly)) return { roof, ok: false, problems: ['This footprint is not convex. Give an L-shaped or T-shaped house one roof for each rectangle'], notes, faces: [], gables: [], lines: [], rafters: [], quantities: null };
+  if (!isConvex(poly)) return planRectilinearRoof(roof, poly);                       // L, T, U and plus shapes: a roof for each wing, valleys where they meet
   const n = poly.length, slope = roof.pitch / 12, over = inchesToFeet(roof.overhang), rake = inchesToFeet(roof.rakeOverhang), z0 = roof.plateHeight;
   const edges = poly.map((p, i) => { const q = poly[(i + 1) % n], dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy); return { i, p, q, len, dir: { x: dx / len, y: dy / len }, nrm: { x: -dy / len, y: dx / len } }; });
 

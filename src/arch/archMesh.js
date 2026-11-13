@@ -2,7 +2,10 @@
 // Inches, plan x and y, z up (the viewport turns that into its own axes). Pure; no three.js here.
 import { stairBoxes } from './stairs.js';
 import { LUMBER } from './joists.js';
-import { feetToInches } from '../core/scale.js';
+import { feetToInches, inchesToFeet } from '../core/scale.js';
+import { levelOf, stackLevels } from './levels.js';
+import { STUD_SIZES } from './wallFraming.js';
+import { buildSlabMesh } from '../export/slabMesh.js';
 
 const box = (x0, y0, z0, x1, y1, z1) => ({
   positions: [x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1],
@@ -14,31 +17,44 @@ function merge(meshes) {
   return { positions, indices };
 }
 const fan = (pts) => { const indices = []; for (let i = 1; i < pts.length - 1; i++) indices.push(0, i, i + 1); return { positions: pts.flatMap((p) => [p.x, p.y, p.z]), indices }; };
+// a wall under a roof line that may bend (a gable beside a valley): vertical strips from the flat base up to each stretch of the line
+const gableWall = (g, toIn) => {
+  if (!g.top || g.top.length < 2) return fan(g.poly3.map(toIn));
+  const top = g.top.map(toIn), base = toIn({ x: 0, y: 0, z: g.base ?? 0 }).z, parts = [];
+  for (let i = 0; i + 1 < top.length; i++) {
+    const a = top[i], b = top[i + 1];
+    parts.push({ positions: [a.x, a.y, base, b.x, b.y, base, b.x, b.y, b.z, a.x, a.y, a.z], indices: [0, 1, 2, 0, 2, 3] });
+  }
+  return merge(parts);
+};
+// a box whose plan outline is four points (inches), standing between two heights
+const prism = (q, z0, z1) => ({ positions: [...q.flatMap((p) => [p.x, p.y, z0]), ...q.flatMap((p) => [p.x, p.y, z1])], indices: box(0, 0, 0, 1, 1, 1).indices });
 const slab = (poly3, thickness) => {                                              // a roof face with a little thickness, so it shows from below too
   const top = fan(poly3), bottom = fan(poly3.map((p) => ({ ...p, z: p.z - thickness })));
   return merge([top, { positions: bottom.positions, indices: [...bottom.indices].reverse() }]);
 };
 
-export function buildArchNodes(arch, { ceilingHeightFt = 8 } = {}) {
+export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) {
   const nodes = [], IN = feetToInches(1);
   if (!arch) return nodes;
+  const lvl = (id) => (levels.length > 1 && id ? levelOf(levels, id) : null), elev = (id) => lvl(id)?.elevation ?? 0;      // feet
 
   for (const p of arch.roofs ?? []) {
     if (!p.faces?.length) continue;
-    const toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: q.z * IN });
+    const up = elev(p.roof.levelId), toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: (q.z + up) * IN });
     nodes.push({ name: `Roof ${p.roof.name}`, mesh: merge(p.faces.map((f) => slab(f.poly3.map(toIn), 2))), color: [0.55, 0.3, 0.2, 1], extras: { kind: 'roof', id: p.roof.id } });
     const gables = p.gables.filter((g) => g.poly3.length >= 3);
-    if (gables.length) nodes.push({ name: `Gable ends ${p.roof.name}`, mesh: merge(gables.map((g) => fan(g.poly3.map(toIn)))), color: [0.9, 0.88, 0.8, 1], extras: { kind: 'gable', id: p.roof.id } });
+    if (gables.length) nodes.push({ name: `Gable ends ${p.roof.name}`, mesh: merge(gables.map((g) => gableWall(g, toIn))), color: [0.9, 0.88, 0.8, 1], extras: { kind: 'gable', id: p.roof.id } });
   }
 
   for (const sp of arch.stairs ?? []) {
-    const s = sp.stair, c = Math.cos((s.rotation * Math.PI) / 180), n = Math.sin((s.rotation * Math.PI) / 180), ox = s.x * IN, oy = s.y * IN;
+    const s = sp.stair, c = Math.cos((s.rotation * Math.PI) / 180), n = Math.sin((s.rotation * Math.PI) / 180), ox = s.x * IN, oy = s.y * IN, oz = elev(s.levelId) * IN;
     const to = (x, y) => ({ x: ox + x * c - y * n, y: oy + x * n + y * c });
     const parts = { tread: [], riser: [], landing: [] };
     for (const b of stairBoxes(s)) {
       // a box in local inches, rotated about the vertical axis: its four plan corners are carried over and the box rebuilt as a prism
       const q = [to(b.x0, b.y0), to(b.x1, b.y0), to(b.x1, b.y1), to(b.x0, b.y1)];
-      const pos = [...q.flatMap((p) => [p.x, p.y, b.z0]), ...q.flatMap((p) => [p.x, p.y, b.z1])];
+      const pos = [...q.flatMap((p) => [p.x, p.y, b.z0 + oz]), ...q.flatMap((p) => [p.x, p.y, b.z1 + oz])];
       parts[b.kind]?.push({ positions: pos, indices: box(0, 0, 0, 1, 1, 1).indices });
     }
     if (parts.tread.length || parts.landing.length) nodes.push({ name: `Stair ${s.name} treads`, mesh: merge([...parts.tread, ...parts.landing]), color: [0.72, 0.55, 0.35, 1], extras: { kind: 'stair', id: s.id } });
@@ -47,13 +63,41 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8 } = {}) {
 
   for (const fp of arch.floors ?? []) {
     if (!fp.pieces?.length) continue;
-    const L = LUMBER[fp.floor.size], depth = L.d, top = fp.floor.mode === 'ceiling' ? feetToInches(ceilingHeightFt) : 0, meshes = [];
+    const L = LUMBER[fp.floor.size], depth = L.d, top = (fp.floor.mode === 'ceiling' ? feetToInches(lvl(fp.floor.levelId)?.height ?? ceilingHeightFt) : 0) + elev(fp.floor.levelId) * IN, meshes = [];
     for (const piece of fp.pieces) {
       const a = piece.from, b = piece.to, x0 = Math.min(a.x, b.x) * IN, x1 = Math.max(a.x, b.x) * IN, y0 = Math.min(a.y, b.y) * IN, y1 = Math.max(a.y, b.y) * IN, t = L.t / 2;
       const alongX = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
       meshes.push(box(alongX ? x0 : x0 - t, alongX ? y0 - t : y0, top - depth, alongX ? x1 : x1 + t, alongX ? y1 + t : y1, top));
     }
     nodes.push({ name: `Framing ${fp.floor.name}`, mesh: merge(meshes), color: [0.82, 0.68, 0.45, 1], extras: { kind: 'framing', id: fp.floor.id } });
+  }
+
+  // wall framing: every stud and plate, each as a box on its wall; lifted to the wall's level
+  for (const wf of arch.wallFraming?.walls ?? []) {
+    const w = wf.wall, L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y); if (!L || !wf.pieces.length) continue;
+    const d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L }, nn = { x: -d.y, y: d.x }, up = elev(w.level) * IN, depth = (STUD_SIZES[wf.size]?.d ?? 3.5) / 2, meshes = [];
+    for (const p of wf.pieces) {
+      const at = (u, v) => ({ x: w.start.x * IN + d.x * u + nn.x * v, y: w.start.y * IN + d.y * u + nn.y * v });
+      meshes.push(prism([at(p.u0, -depth), at(p.u1, -depth), at(p.u1, depth), at(p.u0, depth)], p.z0 + up, p.z1 + up));
+    }
+    nodes.push({ name: `Wall framing ${w.id}`, mesh: merge(meshes), color: [0.84, 0.7, 0.46, 1], extras: { kind: 'wallFraming', id: w.id } });
+  }
+
+  // foundation: footings and stem wall strips along the walls (a little longer each end so the corners close), and the slab
+  const fd = arch.foundation;
+  if (fd?.footings?.length) {
+    const s = fd.settings, base = (stackLevels(levels)[0]?.elevation ?? 0) * IN, strip = (f, width, z0, z1) => {
+      const L = Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y) * IN, d = { x: (f.b.x - f.a.x) * IN / L, y: (f.b.y - f.a.y) * IN / L }, n2 = { x: -d.y, y: d.x }, h = width / 2;
+      const a = { x: f.a.x * IN - d.x * h, y: f.a.y * IN - d.y * h }, b = { x: f.b.x * IN + d.x * h, y: f.b.y * IN + d.y * h };
+      return prism([{ x: a.x - n2.x * h, y: a.y - n2.y * h }, { x: b.x - n2.x * h, y: b.y - n2.y * h }, { x: b.x + n2.x * h, y: b.y + n2.y * h }, { x: a.x + n2.x * h, y: a.y + n2.y * h }], z0 + base, z1 + base);
+    };
+    if (s.type === 'slab') nodes.push({ name: 'Slab edge', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, -s.footingDepth, -s.slabThickness))), color: [0.62, 0.62, 0.6, 1], extras: { kind: 'footing', id: 'foundation' } });
+    else {
+      nodes.push({ name: 'Footings', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, -s.stemHeight - s.footingDepth, -s.stemHeight))), color: [0.58, 0.58, 0.56, 1], extras: { kind: 'footing', id: 'foundation' } });
+      nodes.push({ name: 'Stem wall', mesh: merge(fd.footings.map((f) => strip(f, s.stemThickness, -s.stemHeight, 0))), color: [0.68, 0.68, 0.66, 1], extras: { kind: 'stem', id: 'foundation' } });
+    }
+    const slabs = (fd.slabs ?? []).filter((o) => o?.length >= 3).map((o) => { const m = buildSlabMesh({ outline: o, holes: [], topElevation: 0, bottomElevation: -inchesToFeet(s.slabThickness) }); return { positions: m.positions.map((v) => v * IN), indices: m.indices }; });
+    if (slabs.length) nodes.push({ name: 'Slab', mesh: { positions: merge(slabs).positions.map((v, i) => (i % 3 === 2 ? v + base : v)), indices: merge(slabs).indices }, color: [0.72, 0.72, 0.7, 1], extras: { kind: 'slab', id: 'foundation' } });
   }
 
   const t = arch.site?.terrain;

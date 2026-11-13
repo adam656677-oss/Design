@@ -62,7 +62,7 @@ aside { background: var(--panel); border-color: var(--line); border-style: solid
 
 #work { display: grid; grid-template-rows: 1fr 1fr; gap: 1px; background: var(--line); min-height: 0; min-width: 0; }
 #work.single { grid-template-rows: 1fr; } #work.single #pane-b { display: none; }
-.pane { display: flex; flex-direction: column; background: var(--canvas); min-height: 0; min-width: 0; }
+.pane { position: relative; display: flex; flex-direction: column; background: var(--canvas); min-height: 0; min-width: 0; }
 .pane-head { display: flex; gap: 8px; align-items: center; padding: 3px 8px; background: var(--ribbon); border-bottom: 1px solid var(--line); }
 .pane-head select { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 2px 6px; }
 .pane-body { flex: 1; overflow: auto; position: relative; min-height: 0; }
@@ -203,7 +203,7 @@ svg .stair { fill: rgba(120, 130, 150, .18); stroke: var(--ink, #333); stroke-wi
 svg .stair-tread { stroke: var(--ink, #333); stroke-width: .8px; pointer-events: none; } svg .stair-arrow { stroke: var(--ink, #333); stroke-width: 1.4px; marker-end: none; pointer-events: none; } svg .stair-start { fill: var(--ink, #333); pointer-events: none; }
 svg .stair-label { fill: var(--ink, #333); font-size: 11px; font-weight: 600; pointer-events: none; }
 svg .roof-outline { fill: none; stroke: #a0522d; stroke-width: 1.6px; stroke-dasharray: 8 4; cursor: pointer; } svg .roof-outline.selected { stroke: var(--accent); stroke-width: 2.4px; }
-svg .roof-face { fill: rgba(160, 82, 45, .06); stroke: #a0522d; stroke-width: .6px; pointer-events: none; } svg .roof-ridge { stroke: #7a3b1c; stroke-width: 3px; pointer-events: none; } svg .roof-hip { stroke: #7a3b1c; stroke-width: 2px; pointer-events: none; }
+svg .roof-face { fill: rgba(160, 82, 45, .06); stroke: #a0522d; stroke-width: .6px; pointer-events: none; } svg .roof-ridge { stroke: #7a3b1c; stroke-width: 3px; pointer-events: none; } svg .roof-hip { stroke: #7a3b1c; stroke-width: 2px; pointer-events: none; } svg .roof-valley { stroke: #1f5f8b; stroke-width: 2px; stroke-dasharray: 5 3; pointer-events: none; }
 svg .roof-label { fill: #7a3b1c; font-size: 12px; font-weight: 600; pointer-events: none; }
 svg .framing-area { fill: rgba(60, 120, 60, .05); stroke: #3c783c; stroke-width: 1.2px; stroke-dasharray: 5 3; cursor: pointer; } svg .framing-area.selected { stroke: var(--accent); stroke-width: 2px; }
 svg .joist { stroke: #3c783c; stroke-width: 1px; pointer-events: none; } svg .joist.rim, svg .joist.header, svg .joist.trimmer { stroke-width: 2.2px; } svg .joist.blocking { stroke-width: .8px; stroke: #6b9b6b; }
@@ -213,3 +213,8 @@ svg .survey-pt { stroke: #444; stroke-width: 1px; fill: none; pointer-events: no
 svg .pad { fill: rgba(220, 160, 40, .12); stroke: #c08a10; stroke-width: 1.6px; stroke-dasharray: 6 3; cursor: pointer; } svg .pad.selected { stroke: var(--accent); stroke-width: 2.4px; } svg .pad-label { fill: #8a5d00; font-size: 12px; font-weight: 600; pointer-events: none; }
 svg .drain-bad { fill: rgba(220, 50, 50, .5); stroke: #c22; stroke-width: 1.5px; }
 @media print { svg .stair, svg .framing-area, svg .roof-outline, svg .pad { cursor: default; } }
+svg .wall.ghost { fill: none; stroke: #9aa3ad; stroke-width: 1px; stroke-dasharray: 3 3; pointer-events: none; opacity: .7; } svg .stair.ghost { fill: rgba(120, 120, 120, .08); stroke-dasharray: 3 2; pointer-events: none; }
+.levelbar { display: flex; gap: 4px; align-items: center; padding: 4px 8px; flex-wrap: wrap; } .levelbar button[aria-selected="true"] { background: var(--accent); color: #fff; }
+svg .stud { fill: #d8b878; stroke: #8a6a3a; stroke-width: .5px; pointer-events: none; } svg .stud.king, svg .stud.jack { fill: #c99a54; } svg .stud.cripple { fill: #e8d4a8; } svg .stud.corner, svg .stud.backer { fill: #bf8b45; }
+svg .footing { fill: rgba(120, 120, 120, .12); stroke: #666; stroke-width: 1px; stroke-dasharray: 6 3; pointer-events: none; } svg .stem { fill: rgba(90, 90, 90, .35); stroke: #444; stroke-width: 1px; pointer-events: none; } svg .slab-outline { fill: rgba(150, 150, 150, .12); stroke: #888; stroke-width: 1px; stroke-dasharray: 2 3; pointer-events: none; }
+.levelchip { position: absolute; top: 46px; right: 14px; z-index: 6; display: flex; gap: 4px; align-items: center; background: var(--panel, #fff); border: 1px solid var(--line, #ccd); border-radius: 6px; padding: 3px 4px; box-shadow: 0 1px 3px rgba(0,0,0,.12); } .levelchip select { max-width: 120px; }

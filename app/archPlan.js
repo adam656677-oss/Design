@@ -1,7 +1,8 @@
 // Plan drawing of stairs, roofs, floor framing and the site (contours, survey points, building pad). Pure: takes the derived view and a feet-to-screen function, returns SVG text
 // and the plan points the drawing covers, so planView can include them in its extent. Classes are styled in styles.css.
 import { formatLength } from '../src/core/units.js';
-import { inchesToFeet } from '../src/core/scale.js';
+import { inchesToFeet, feetToInches } from '../src/core/scale.js';
+import { STUD_SIZES } from '../src/arch/wallFraming.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f1 = (n) => n.toFixed(1);
@@ -21,7 +22,7 @@ export function archExtent(view, show = {}) {
   return out;
 }
 
-export function archLayers(view, { show = {}, S, scale, units = 'imperial', selection = null } = {}) {
+export function archLayers(view, { show = {}, S, scale, units = 'imperial', selection = null, levelId = null, stack = [] } = {}) {
   const arch = view.arch, o = []; if (!arch) return o;
   const sel = (kind, id) => (selection?.type === 'arch' && selection.kind === kind && selection.id === id ? ' selected' : '');
 
@@ -47,8 +48,36 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
     }
   }
 
+  // wall framing, cut at 4 ft above the floor: every stud, king, jack and cripple the cut passes through
+  if (show.wallFraming && arch.wallFraming) for (const wf of arch.wallFraming.walls) {
+    const w = wf.wall, onLevel = !levelId || (w.level ?? stack[0]?.id) === levelId; if (!onLevel) continue;
+    const L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y); if (!L) continue;
+    const d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L }, nn = { x: -d.y, y: d.x }, half = inchesToFeet((STUD_SIZES[wf.size]?.d ?? 3.5) / 2);
+    const at = (u, v) => ({ x: w.start.x + d.x * inchesToFeet(u) + nn.x * v, y: w.start.y + d.y * inchesToFeet(u) + nn.y * v });
+    for (const p of wf.pieces) {
+      if (p.kind === 'topPlate' || p.kind === 'bottomPlate' || p.z0 > 48 || p.z1 < 48) continue;
+      o.push(`<polygon class="stud ${p.kind}" points="${pts([at(p.u0, -half), at(p.u1, -half), at(p.u1, half), at(p.u0, half)], S)}"/>`);
+    }
+    const m = S(at(feetToInches(L) / 2, 0));
+    if (show.dims !== false) o.push(`<text class="framing-label" x="${f1(m.x + nn.y * 14)}" y="${f1(m.y + nn.x * 14)}" text-anchor="middle">${esc(wf.size)} @ ${esc(wf.spacing)}</text>`);
+  }
+
+  // foundation: footings (dashed), stem wall (solid line) and the slab outline
+  if (show.foundation && arch.foundation) {
+    const fd = arch.foundation, s = fd.settings;
+    for (const sl of fd.slabs ?? []) o.push(`<polygon class="slab-outline" points="${pts(sl, S)}"/>`);
+    for (const f of fd.footings) {
+      const L = Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y), d = { x: (f.b.x - f.a.x) / L, y: (f.b.y - f.a.y) / L }, nn = { x: -d.y, y: d.x };
+      const strip = (wd) => { const h = inchesToFeet(wd) / 2, a = { x: f.a.x - d.x * h, y: f.a.y - d.y * h }, b = { x: f.b.x + d.x * h, y: f.b.y + d.y * h }; return [{ x: a.x - nn.x * h, y: a.y - nn.y * h }, { x: b.x - nn.x * h, y: b.y - nn.y * h }, { x: b.x + nn.x * h, y: b.y + nn.y * h }, { x: a.x + nn.x * h, y: a.y + nn.y * h }]; };
+      o.push(`<polygon class="footing" points="${pts(strip(s.footingWidth), S)}"/>`);
+      if (s.type !== 'slab') o.push(`<polygon class="stem" points="${pts(strip(s.stemThickness), S)}"/>`);
+    }
+    const q = arch.foundation.quantities;
+    if (q && fd.footings.length) { const a = fd.footings[0], m = S({ x: (a.a.x + a.b.x) / 2, y: (a.a.y + a.b.y) / 2 }); o.push(`<text class="framing-label" x="${f1(m.x)}" y="${f1(m.y - 14)}" text-anchor="middle">${esc(s.type)} foundation: ${esc(s.footingWidth)} x ${esc(s.footingDepth)} in footing</text>`); }
+  }
+
   if (show.framing) for (const fl of arch.floors) {
-    if (!fl.rect) continue;
+    if (!fl.rect || (levelId && fl.floor.levelId && fl.floor.levelId !== levelId)) continue;
     const r = fl.rect, id = fl.floor.id, c = S({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
     o.push(`<rect class="framing-area${sel('floors', id)}" data-arch="floors:${esc(id)}" x="${f1(Math.min(S({ x: r.x0, y: r.y0 }).x, S({ x: r.x1, y: r.y1 }).x))}" y="${f1(Math.min(S({ x: r.x0, y: r.y0 }).y, S({ x: r.x1, y: r.y1 }).y))}" width="${f1(Math.abs(r.x1 - r.x0) * scale)}" height="${f1(Math.abs(r.y1 - r.y0) * scale)}"/>`);
     for (const p of fl.pieces) { const a = S(p.from), b = S(p.to); o.push(`<line class="joist ${p.kind}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
@@ -60,12 +89,16 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
     const id = rf.roof.id, c = S(rf.outline.reduce((a, p) => ({ x: a.x + p.x / rf.outline.length, y: a.y + p.y / rf.outline.length }), { x: 0, y: 0 }));
     o.push(`<polygon class="roof-outline${sel('roofs', id)}" data-arch="roofs:${esc(id)}" points="${pts(rf.outline, S)}"/>`);
     for (const f of rf.faces) o.push(`<polygon class="roof-face" points="${pts(f.poly2, S)}"/>`);
-    for (const l of rf.lines) if (l.kind === 'ridge' || l.kind === 'hip') { const a = S(l.a), b = S(l.b); o.push(`<line class="roof-${l.kind}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
+    for (const l of rf.lines) if (l.kind === 'ridge' || l.kind === 'hip' || l.kind === 'valley') { const a = S(l.a), b = S(l.b); o.push(`<line class="roof-${l.kind}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
     // an arrow down each roof plane, drawn from the middle of its eave edge
     o.push(`<text class="roof-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(rf.roof.type)} ${esc(rf.roof.pitch)}:12</text>`);
   }
 
   if (show.stairs) for (const p of arch.stairs) {
+    // with levels: a stair is drawn going up on the level it starts from and as an opening going down on the level it reaches
+    const from = p.stair.levelId, upIdx = stack.findIndex((l) => l.id === from), arrives = upIdx >= 0 && stack[upIdx + 1]?.id === levelId;
+    if (levelId && from && from !== levelId && !arrives) continue;
+    if (arrives) { const T2 = stairToPlan(p.stair); for (const r of p.rects) o.push(`<polygon class="stair ghost" points="${pts([T2(r.x0, r.y0), T2(r.x1, r.y0), T2(r.x1, r.y1), T2(r.x0, r.y1)], S)}"/>`); const q = S(T2(p.width / 2, 8)); o.push(`<text class="stair-label" x="${f1(q.x)}" y="${f1(q.y)}">DN ${p.risers} R</text>`); continue; }
     const T = stairToPlan(p.stair), id = p.stair.id;
     for (const r of p.rects) o.push(`<polygon class="stair${sel('stairs', id)}" data-arch="stairs:${esc(id)}" points="${pts([T(r.x0, r.y0), T(r.x1, r.y0), T(r.x1, r.y1), T(r.x0, r.y1)], S)}"/>`);
     for (const [x0, y0, x1, y1] of p.treadLines) { const a = S(T(x0, y0)), b = S(T(x1, y1)); o.push(`<line class="stair-tread" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
