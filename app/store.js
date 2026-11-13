@@ -37,7 +37,7 @@ export const DOCUMENT_FORMAT = 'designapp-document';
 export const DOCUMENT_VERSION = 1;
 const WALL_THICKNESS = 0.375, WALL_HEIGHT = 8, EPS = 1e-6;
 // dormers stand on a roof: when the roof goes, they go
-const dropOrphanDormers = (d) => { for (const [id, x] of Object.entries(d.arch.dormers ?? {})) if (!d.arch.roofs[x.roofId]) delete d.arch.dormers[id]; };
+const dropOrphanDormers = (d) => { for (const kind of ['dormers', 'chimneys', 'skylights']) for (const [id, x] of Object.entries(d.arch[kind] ?? {})) if (!d.arch.roofs[x.roofId]) delete d.arch[kind][id]; };
 const levelHeight = (d, id) => d.project.levels.find((l) => l.id === id)?.height ?? WALL_HEIGHT;
 const sameLevelWalls = (d, w) => Object.values(d.project.walls).filter((n) => (n.level ?? d.project.levels[0].id) === (w.level ?? d.project.levels[0].id));
 const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < EPS;

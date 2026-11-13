@@ -58,6 +58,16 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) 
     nodes.push({ name: `Dormer ${dm.dormer.name} glass`, mesh: twoSided(gp), color: [0.66, 0.82, 0.92, 0.4], extras: { kind: 'dormer-glass', id: dm.dormer.id } });
   }
 
+  for (const ch of arch.chimneys ?? []) {
+    const g = ch.geometry; if (!g) continue; const up = elev(ch.levelId), P2 = (q) => ({ x: q.x * IN, y: q.y * IN }), quad = (arr) => arr.map(P2);
+    nodes.push({ name: `Chimney ${ch.chimney.name}`, mesh: merge([prism(quad(g.corners), (g.base + up) * IN, (g.top + up) * IN), prism(quad(g.cap), (g.top + up) * IN, (g.capTop + up) * IN), prism(quad(g.flue), (g.capTop + up) * IN, (g.flueTop + up) * IN)]), color: [0.6, 0.3, 0.25, 1], extras: { kind: 'chimney', id: ch.chimney.id } });
+  }
+  for (const sk of arch.skylights ?? []) {
+    const g = sk.geometry; if (!g) continue; const up = elev(sk.levelId), toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: (q.z + up) * IN });
+    nodes.push({ name: `Skylight ${sk.skylight.name} glass`, mesh: twoSided(g.glass.map(toIn)), color: [0.66, 0.82, 0.92, 0.45], extras: { kind: 'skylight', id: sk.skylight.id } });
+    nodes.push({ name: `Skylight ${sk.skylight.name} curb`, mesh: merge(g.base.map((b, i) => { const n2 = (i + 1) % 4; return twoSided([toIn(b), toIn(g.base[n2]), toIn(g.glass[n2]), toIn(g.glass[i])]); })), color: [0.85, 0.85, 0.82, 1], extras: { kind: 'skylight-curb', id: sk.skylight.id } });
+  }
+
   for (const sp of arch.stairs ?? []) {
     const s = sp.stair, c = Math.cos((s.rotation * Math.PI) / 180), n = Math.sin((s.rotation * Math.PI) / 180), ox = s.x * IN, oy = s.y * IN, oz = elev(s.levelId) * IN;
     const to = (x, y) => ({ x: ox + x * c - y * n, y: oy + x * n + y * c });

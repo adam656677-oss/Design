@@ -124,6 +124,11 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
     const id = dm.dormer.id, poly = (arr) => arr.map((q) => { const s = S(q); return `${f1(s.x)},${f1(s.y)}`; }).join(' '), line = (a, b, cls) => { const p1 = S(a), p2 = S(b); return `<line class="${cls}" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`; };
     o.push(`<polygon class="dormer${sel('dormers', id)}" data-arch="dormers:${esc(id)}" points="${poly(g.outline)}"/>`, ...(g.ridge ? [line(g.ridge[0], g.ridge[1], 'roof-ridge')] : []), ...g.valleys.map(([a, b]) => line(a, b, 'roof-valley')), ...(g.hips ?? []).map(([a, b]) => line(a, b, 'roof-hip')), ...(g.flashing ?? []).map(([a, b]) => line(a, b, 'roof-valley')), line(g.eave[0], g.eave[1], 'dormer-front'));
   }
+  if (show.roofs) {
+    const poly = (arr) => arr.map((q) => { const s = S(q); return `${f1(s.x)},${f1(s.y)}`; }).join(' '), ln = (a, b, cls) => { const p1 = S(a), p2 = S(b); return `<line class="${cls}" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`; };
+    for (const ch of arch.chimneys ?? []) { const g = ch.geometry; if (!g) continue; o.push(`<polygon class="chimney${sel('chimneys', ch.chimney.id)}" data-arch="chimneys:${esc(ch.chimney.id)}" points="${poly(g.corners)}"/>`, ln(g.corners[0], g.corners[2], 'chimney-x'), ln(g.corners[1], g.corners[3], 'chimney-x')); }
+    for (const sk of arch.skylights ?? []) { const g = sk.geometry; if (!g) continue; o.push(`<polygon class="skylight${sel('skylights', sk.skylight.id)}" data-arch="skylights:${esc(sk.skylight.id)}" points="${poly(g.outline)}"/>`, ln(g.outline[0], g.outline[2], 'skylight-x'), ln(g.outline[1], g.outline[3], 'skylight-x')); }
+  }
   if (show.stairs) for (const p of arch.stairs) {
     // with levels: a stair is drawn going up on the level it starts from and as an opening going down on the level it reaches
     const from = p.stair.levelId, upIdx = stack.findIndex((l) => l.id === from), arrives = upIdx >= 0 && stack[upIdx + 1]?.id === levelId;

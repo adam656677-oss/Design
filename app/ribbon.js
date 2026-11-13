@@ -72,7 +72,7 @@ export const TABS = [
     { label: 'Deck', items: [{ id: 'addDeck', label: 'Add deck or porch', icon: 'joists', when: 'hasWalls' }] },
     { label: 'Sections', items: [{ id: 'addSection', label: 'Add section', icon: 'elev', when: 'hasWalls' }] },
     { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'site', when: 'hasRooms' }] },
-    { label: 'Roof', items: [{ id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' }, { id: 'addDormer', label: 'Add dormer', icon: 'roof', when: 'hasRoof' }] },
+    { label: 'Roof', items: [{ id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' }, { id: 'addDormer', label: 'Add dormer', icon: 'roof', when: 'hasRoof' }, { id: 'addChimney', label: 'Add chimney', icon: 'roof', when: 'hasRoof' }, { id: 'addSkylight', label: 'Add skylight', icon: 'roof', when: 'hasRoof' }] },
     { label: 'Site', items: [{ id: 'importSurvey', label: 'Import survey', icon: 'survey' }, { id: 'sitePad', label: 'Building pad', icon: 'site', when: 'hasSurvey' }, { id: 'clearSite', label: 'Clear survey', icon: 'trash', when: 'hasSurvey' }] },
   ] },
   { id: 'items', label: 'Items', groups: [

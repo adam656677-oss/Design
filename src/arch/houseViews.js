@@ -91,6 +91,16 @@ export function exteriorElevation(view, face = 'south') {
     g.cheeks.forEach((c, k) => { const out = k === 0 ? { x: -g.right.x, y: -g.right.y } : g.right; if (out.x * f.x + out.y * f.y < -0.3) items.push({ kind: 'gable', pts: c.map(to), fill: wallFill, depth: d0 - 0.1 }); });
     for (const q of g.roofs) { const pl = planeOf(q); if (pl.A * f.x + pl.B * f.y > 1e-6) items.push({ kind: 'roof', pts: q.map(to), fill: roofFill, depth: d0 - 0.15 }); }
   }
+  // chimneys stand out of the roof face they pass through; skylights lie in the faces that face the viewer
+  const faceDepth = (roofId, edge, fallback) => { const rp = (arch.roofs ?? []).find((r) => r.roof.id === roofId), fc = rp?.faces.find((x) => x.edge === edge); return (fc ? Math.min(...fc.poly3.map(dep)) : fallback) - 0.1; };
+  for (const ch of arch.chimneys ?? []) {
+    const g = ch.geometry; if (!g) continue; const e = elev(ch.levelId), xs2 = g.corners.map(sx), cx = g.cap.map(sx), d0 = faceDepth(ch.roofId, ch.faceEdge, dep(g.center)) - 0.2, z0 = g.passZ - ch.quantities.throughRoof + e;
+    items.push({ kind: 'chimney', x0: Math.min(...xs2), x1: Math.max(...xs2), z0, z1: g.top + e, depth: d0 }, { kind: 'chimney-cap', x0: Math.min(...cx), x1: Math.max(...cx), z0: g.top + e, z1: g.capTop + e, depth: d0 - 0.01 });
+  }
+  for (const sk of arch.skylights ?? []) {
+    const g = sk.geometry; if (!g) continue; const pl = planeOf(g.base), e = elev(sk.levelId);
+    if (pl.A * f.x + pl.B * f.y > 1e-6) items.push({ kind: 'skylight', pts: g.glass.map((q) => ({ x: sx(q), z: r3(q.z + e) })), fill: '#bfe0f0', depth: faceDepth(sk.roofId, sk.faceEdge, 0) - 0.12 });
+  }
   // decks: the edge of the surface and its fascia, posts under it, and a railing seen as a screen of balusters
   for (const dp of arch.decks ?? []) {
     if (!dp.rect) continue;
