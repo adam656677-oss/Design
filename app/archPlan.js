@@ -122,7 +122,7 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
   if (show.roofs) for (const dm of arch.dormers ?? []) {
     const g = dm.geometry; if (!g) continue;
     const id = dm.dormer.id, poly = (arr) => arr.map((q) => { const s = S(q); return `${f1(s.x)},${f1(s.y)}`; }).join(' '), line = (a, b, cls) => { const p1 = S(a), p2 = S(b); return `<line class="${cls}" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`; };
-    o.push(`<polygon class="dormer${sel('dormers', id)}" data-arch="dormers:${esc(id)}" points="${poly(g.outline)}"/>`, line(g.ridge[0], g.ridge[1], 'roof-ridge'), ...g.valleys.map(([a, b]) => line(a, b, 'roof-valley')), line(g.eave[0], g.eave[1], 'dormer-front'));
+    o.push(`<polygon class="dormer${sel('dormers', id)}" data-arch="dormers:${esc(id)}" points="${poly(g.outline)}"/>`, ...(g.ridge ? [line(g.ridge[0], g.ridge[1], 'roof-ridge')] : []), ...g.valleys.map(([a, b]) => line(a, b, 'roof-valley')), ...(g.hips ?? []).map(([a, b]) => line(a, b, 'roof-hip')), ...(g.flashing ?? []).map(([a, b]) => line(a, b, 'roof-valley')), line(g.eave[0], g.eave[1], 'dormer-front'));
   }
   if (show.stairs) for (const p of arch.stairs) {
     // with levels: a stair is drawn going up on the level it starts from and as an opening going down on the level it reaches

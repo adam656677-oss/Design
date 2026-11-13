@@ -51,7 +51,7 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) 
   for (const dm of arch.dormers ?? []) {
     const g = dm.geometry; if (!g) continue;
     const up = elev(dm.levelId), toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: (q.z + up) * IN }), tw = (poly) => twoSided(poly.map(toIn));
-    nodes.push({ name: `Dormer ${dm.dormer.name} walls`, mesh: merge([tw(g.front), tw(g.gable), ...g.cheeks.map(tw)]), color: [0.9, 0.88, 0.8, 1], extras: { kind: 'dormer-wall', id: dm.dormer.id } });
+    nodes.push({ name: `Dormer ${dm.dormer.name} walls`, mesh: merge([tw(g.front), ...(g.gable ? [tw(g.gable)] : []), ...g.cheeks.map(tw)]), color: [0.9, 0.88, 0.8, 1], extras: { kind: 'dormer-wall', id: dm.dormer.id } });
     nodes.push({ name: `Dormer ${dm.dormer.name} roof`, mesh: merge(g.roofs.map((q) => slab(q.map(toIn), 2))), color: [0.55, 0.3, 0.2, 1], extras: { kind: 'dormer-roof', id: dm.dormer.id } });
     const b = g.front[0], R = g.right, D = g.frontDir, w = g.window, at = (u, z) => ({ x: b.x + R.x * u + D.x * 0.03, y: b.y + R.y * u + D.y * 0.03, z: z + up });
     const gp = [at(w.u0, w.z0), at(w.u1, w.z0), at(w.u1, w.z1), at(w.u0, w.z1)].map((q) => ({ x: q.x * IN, y: q.y * IN, z: q.z * IN }));

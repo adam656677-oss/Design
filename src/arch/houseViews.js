@@ -84,7 +84,7 @@ export function exteriorElevation(view, face = 'south') {
     const e = elev(dm.levelId), rp = (arch.roofs ?? []).find((r) => r.roof.id === dm.roofId), face = rp?.faces.find((x) => x.edge === dm.faceEdge);
     const d0 = (face ? Math.min(...face.poly3.map(dep)) : dep(dm.geometry.front[0])) - 0.1, to = (q) => ({ x: sx(q), z: r3(q.z + e) }), wallFill = hexOf(materials, 'gable', dm.roofId, WALL), roofFill = hexOf(materials, 'roof', dm.roofId, ROOF);
     if (g.frontDir.x * f.x + g.frontDir.y * f.y < -0.3) {
-      items.push({ kind: 'gable', pts: g.front.map(to), fill: wallFill, depth: d0 - 0.2 }, { kind: 'gable', pts: g.gable.map(to), fill: wallFill, depth: d0 - 0.2 });
+      items.push({ kind: 'gable', pts: g.front.map(to), fill: wallFill, depth: d0 - 0.2 }); if (g.gable) items.push({ kind: 'gable', pts: g.gable.map(to), fill: wallFill, depth: d0 - 0.2 });
       const b = g.front[0], w = g.window, pa = { x: b.x + g.right.x * w.u0, y: b.y + g.right.y * w.u0 }, pb = { x: b.x + g.right.x * w.u1, y: b.y + g.right.y * w.u1 };
       items.push({ kind: 'opening', id: `${dm.dormer.id}-win`, openingKind: 'window', type: w.type, x0: Math.min(sx(pa), sx(pb)), x1: Math.max(sx(pa), sx(pb)), z0: w.z0 + e, z1: w.z1 + e, depth: d0 - 0.21 });
     }

@@ -114,13 +114,14 @@ export function createArchUi(env) {
       if (!faceOpts.length) throw new Error('These roofs are flat: a dormer needs a slope to stand on');
       const r = await askForm('Add a dormer', [
         { name: 'face', label: 'On', type: 'select', value: faceOpts[0][0], options: faceOpts },
+        { name: 'type', label: 'Kind', type: 'select', value: 'gable', options: [['gable', 'Gable (a gabled roof across the front)'], ['shed', 'Shed (one sloping roof, a taller front wall)'], ['hip', 'Hip (the front slopes back too)']] },
         { name: 'width', label: 'Width', value: "4'" }, { name: 'wall', label: 'Front wall height', value: "3'", hint: 'From the roof surface to the dormer eave. The window sits in this wall' },
         { name: 'win', label: 'Window', type: 'select', value: 'win-dh-3048', options: openingTypesFor('window').map((x) => [x.id, x.name]) },
       ], { ok: 'Add dormer' });
       if (!r) return;
       const [roofId, edge] = r.face.split('|'), rp = roofs.find((x) => x.roof.id === roofId), face = rp.faces.find((f) => String(f.edge) === edge), c = face.poly2.reduce((a, q) => ({ x: a.x + q.x / face.poly2.length, y: a.y + q.y / face.poly2.length }), { x: 0, y: 0 });
       const pl = face.plane ?? planeOf(face.poly3), g = Math.hypot(pl.A, pl.B), P = { x: c.x + (-pl.A / g) * 1.5, y: c.y + (-pl.B / g) * 1.5 };       // a little downhill of the middle of the face
-      const id = app.addArch('dormers', { roofId, x: Math.round(P.x * 4) / 4, y: Math.round(P.y * 4) / 4, width: parseLength(r.width, units()), wallHeight: parseLength(r.wall, units()), windowType: r.win });
+      const id = app.addArch('dormers', { type: r.type, wallHeight: r.type === 'shed' ? Math.max(parseLength(r.wall, units()), 3.5) : parseLength(r.wall, units()), roofId, x: Math.round(P.x * 4) / 4, y: Math.round(P.y * 4) / 4, width: parseLength(r.width, units()), windowType: r.win });
       sel('dormers', id); ui.planView = 'roof'; render(); toast('Dormer added. Move it with its Position boxes, and check Checks if it runs off the roof face.');
     },
     // ---- decks and porches ----
@@ -292,6 +293,7 @@ export function createArchUi(env) {
     const d = p.dormer, up = (c) => getApp().updateArch('dormers', d.id, c), roofs = getApp().view.arch.roofs;
     return [h('h3', {}, d.name), h('div', { class: 'kv' },
       ...field('Name', input(d.name, (v) => up({ name: v }), 'Dormer name')),
+      ...field('Kind', pick(d.type, [['gable', 'Gable'], ['shed', 'Shed'], ['hip', 'Hip']], (v) => up({ type: v }), 'Dormer kind')),
       ...field('Roof', pick(d.roofId, roofs.map((r) => [r.roof.id, r.roof.name]), (v) => up({ roofId: v }), 'Roof')),
       ...field('Position x', input(fmt(d.x), (v) => up({ x: len(v) }), 'Dormer position x')), ...field('Position y', input(fmt(d.y), (v) => up({ y: len(v) }), 'Dormer position y')),
       ...field('Width', input(fmt(d.width), (v) => up({ width: len(v) }), 'Dormer width')), ...field('Front wall', input(fmt(d.wallHeight), (v) => up({ wallHeight: len(v) }), 'Dormer front wall height')),
