@@ -42,6 +42,11 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
     const r = dp.rect, id = dp.deck.id, A = S({ x: r.x0, y: r.y1 }), B = S({ x: r.x1, y: r.y0 });
     o.push(`<rect class="deck${sel('decks', id)}" data-arch="decks:${esc(id)}" x="${f1(A.x)}" y="${f1(A.y)}" width="${f1(B.x - A.x)}" height="${f1(B.y - A.y)}"/>`);
     for (const pc of dp.pieces) { const a = S(pc.from), b = S(pc.to); o.push(`<line class="deck-${pc.kind === 'joist' ? 'joist' : 'beam'}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
+    if (dp.stairs) {                                                                                  // stairs: the flight with a line per tread, an arrow down, and the landing pad
+      const s = dp.stairs, r2_ = s.rect, A2 = S({ x: r2_.x0, y: r2_.y1 }), B2 = S({ x: r2_.x1, y: r2_.y0 }), horiz = s.side === 'south' || s.side === 'north', lr = s.landing, LA = S({ x: lr.x0, y: lr.y1 }), LB = S({ x: lr.x1, y: lr.y0 });
+      o.push(`<rect class="deck-landing" x="${f1(LA.x)}" y="${f1(LA.y)}" width="${f1(LB.x - LA.x)}" height="${f1(LB.y - LA.y)}"/>`, `<rect class="deck-stair" x="${f1(A2.x)}" y="${f1(A2.y)}" width="${f1(B2.x - A2.x)}" height="${f1(B2.y - A2.y)}"/>`);
+      for (let k = 1; k <= s.treads; k++) { const f = k / (s.treads + 1), a = horiz ? S({ x: r2_.x0, y: s.side === 'south' ? r2_.y1 - (r2_.y1 - r2_.y0) * f : r2_.y0 + (r2_.y1 - r2_.y0) * f }) : S({ x: s.side === 'west' ? r2_.x1 - (r2_.x1 - r2_.x0) * f : r2_.x0 + (r2_.x1 - r2_.x0) * f, y: r2_.y0 }), b = horiz ? S({ x: r2_.x1, y: s.side === 'south' ? r2_.y1 - (r2_.y1 - r2_.y0) * f : r2_.y0 + (r2_.y1 - r2_.y0) * f }) : S({ x: s.side === 'west' ? r2_.x1 - (r2_.x1 - r2_.x0) * f : r2_.x0 + (r2_.x1 - r2_.x0) * f, y: r2_.y1 }); o.push(`<line class="deck-tread" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
+    }
     for (const q of dp.posts) { const c = S(q); o.push(`<rect class="deck-post" x="${f1(c.x - 3)}" y="${f1(c.y - 3)}" width="6" height="6"/>`); }
     for (const l of dp.railLines) { const a = S(l.a), b = S(l.b); o.push(`<line class="deck-rail" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
     const c = S({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
