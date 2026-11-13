@@ -13,6 +13,7 @@ import { elevationSvg, fmtIn } from '../src/cabinets/elevation.js';
 import { toCsv, CABINET_COLUMNS } from '../src/cabinets/schedule.js';
 import { cutListRows, CUT_LIST_COLUMNS, isShopItem, effectiveDesign, shopInput, frontLayout, describeDesign, DESIGN_LIMITS } from '../src/cabinets/shopCutList.js';
 import { frontSketch } from './frontView.js';
+import { cutOutRange } from '../src/cabinets/applianceCheck.js';
 import { buildSheets } from './sheets.js';
 import { writeSafe, readSafe } from '../src/core/safeSave.js';
 import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
@@ -541,7 +542,10 @@ function renderProps() {
       const pos = h('input', { type: 'text', value: formatLength(inchesToFeet(it.u)), 'aria-label': 'Position from the left end of the wall', onchange: (e) => run2(() => app.move(s.runId, s.itemId, feetToInches(parseLength(e.target.value)))) });
       box.append(h('h3', {}, `${it.code ?? it.sku} · ${it.snapshot.name}`),
         h('div', { class: 'kv' }, ...field('Size', h('span', {}, `${fmtIn(it.width)} x ${fmtIn(it.top - it.bottom)} x ${fmtIn(it.depth)}`)), ...field('Width', widthSel), ...(heightSel ? field('Height', heightSel) : []), ...(depthSel ? field('Depth', depthSel) : []), ...field('From left', pos),
-          ...field('Mount', h('span', {}, it.bottom > 0 ? `wall, ${fmtIn(it.bottom)} above floor` : 'floor')),
+          ...field('Mount', it.bottom > 0 ? h('input', { type: 'text', id: 'mount-height', value: fmtIn(it.bottom).replace('"', ''), 'aria-label': 'Mount height in inches, floor to the bottom of the cabinet', title: 'Inches from the floor to the bottom of the cabinet', onchange: (e) => run2(() => app.setMount(s.runId, s.itemId, toInches(e.target.value))) }) : h('span', {}, 'floor')),
+          ...(cutOutRange(it) ? field('Appliance W x H', h('input', { type: 'text', id: 'appliance-size', 'aria-label': 'Size of the appliance, width x height in inches', title: 'The cut-out takes an appliance this wide and this high (printed in the Spec Book); type yours to check it',
+            value: it.applianceSize ? `${fmtIn(it.applianceSize.width).replace('"', '')} x ${fmtIn(it.applianceSize.height).replace('"', '')}` : '', placeholder: `${fmtIn(cutOutRange(it).minWidth).replace('"', '')}-${fmtIn(cutOutRange(it).maxWidth).replace('"', '')} x ${fmtIn(cutOutRange(it).minHeight).replace('"', '')}-${fmtIn(cutOutRange(it).maxHeight).replace('"', '')}`,
+            onchange: (e) => run2(() => { const t = e.target.value.trim(); if (!t) { app.setAppliance(s.runId, s.itemId, null); return; } const [w, hh, ...rest] = t.split(/\s*[x\u00d7,]\s*/i); if (!hh || rest.length) throw new Error('Type the appliance as width x height, for example 24 x 28'); app.setAppliance(s.runId, s.itemId, { width: toInches(w), height: toInches(hh) }); }) })) : []),
           ...(it.corner ? field('Corner', h('span', {}, { blind: 'blind corner', lazySusan: 'lazy susan', diagonal: 'diagonal corner' }[it.corner.kind])) : []),
           ...(isShopItem(it) ? [] : Object.entries(it.snapshot.options).flatMap(([g, val]) => field(g, h('span', {}, optionName(g, val))))), ...field('Price', h('strong', {}, money(it.priceCents)))),
         ...(isShopItem(it) ? [shopDesignBlock(it)] : []),

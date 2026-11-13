@@ -2,10 +2,10 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Last updated 2026-11-12. Everything below is on `main` except the latest batch (ceiling and door-swing checks, quote settings, company details, wall microwave cabinets), which is in an open pull request.
+Last updated 2026-11-12. Everything below is on `main` except the latest batch (mount height, aisle width and appliance size checks), which is in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 640 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 177 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 650 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 183 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** Electron (the shell files in `electron/` are only syntax-checked; the app side of the file bridge is tested with a stand-in), Windows, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
 - **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall, tall utility and oven cabinets, vanity bases) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
@@ -14,7 +14,7 @@ Last updated 2026-11-12. Everything below is on `main` except the latest batch (
 | Phase 0 - Foundation | 3 | 1 | 2 |
 | Phase 1 - Editor core | 3 | 1 | 0 |
 | Phase 2 - Plan and 3D views | 3 | 1 | 1 |
-| Phase 2b - Application interface (`app/`, runs in a browser) | 4 | 16 | 1 |
+| Phase 2b - Application interface (`app/`, runs in a browser) | 5 | 18 | 1 |
 | Phase 3 - Reference images | 1 | 2 | 0 |
 | Phase 4 - Vendor catalogs | 3 | 1 | 3 |
 | Phase 5 - Cabinets (engine, `src/cabinets/`) | 4 | 12 | 0 |
@@ -23,7 +23,7 @@ Last updated 2026-11-12. Everything below is on `main` except the latest batch (
 | Phase 8 - Interop | 0 | 2 | 1 |
 | Phase 9 - Release | 0 | 0 | 1 |
 | Cross-cutting | 0 | 3 | 0 |
-| **Total** | **21** | **39** | **12** |
+| **Total** | **22** | **41** | **12** |
 
 ### What works in the app today (`npm install && npm start`)
 - Draw walls by clicking or typing lengths, or make a rectangular room; change wall length (corners stay square); move walls; add doors and windows.
@@ -49,7 +49,7 @@ Last updated 2026-11-12. Everything below is on `main` except the latest batch (
 3. More Spec Book sections (wall hoods, tall pantries and refrigerator enclosures, vanity tall and wall cabinets, wall top-hinge and open-storage cabinets, then peninsula and island cabinets, panels and moldings).
 4. More of the designer: corner shop cabinets, drawer-box options, door profiles and glass.
 5. Sheets: a chosen scale and paper size, a dimensioned elevation per wall, cut-list labels, a logo.
-6. Checks to add: base cabinets against appliance cut-outs, aisle width between facing runs (`swing.js` has `aisleCheck`), mount height of wall cabinets.
+6. Checks to add: door swings against walls, door openings and appliances; clearance in front of the range and sink; work triangle; an island or peninsula (not placeable yet).
 
 ## Phase 0 - Foundation
 - [x] Repo, versioned project file format with migrations, automated test harness (`node --test`)
@@ -132,6 +132,9 @@ Cabinets
 - [~] Presentation sheets (Presentation > Sheets (PDF), `app/sheets.js`): letter landscape, a title block on every page, long lists continue on the next sheet; Print or Save as PDF prints only the sheets (a PDF from Chromium has one page per sheet)
   - sheets: cover with counts and an index, floor plan, wall elevations (two to a page), item list with prices when the catalog has them, countertops and trim, cut list summary and parts, checks
   - not yet: a chosen scale or paper size, dimensions on the elevations, 3D views on a sheet, a table of contents with page numbers, a PDF written by the app itself rather than the browser's print
+- [x] Mount height (properties > Mount): a wall cabinet's height above the floor is an editable value, 12 in or more; its top, the ceiling check, openings, other cabinets and the crown follow; one undoable step
+- [~] Aisle width: facing runs of floor cabinets that stand opposite each other must leave 36 in clear (a fixed default, not a code value, not yet editable); wall cabinets and walls that meet at a corner do not count; islands and peninsulas are not placeable yet
+- [~] Appliance size: oven and microwave cabinets with a printed cut-out table (single oven OC3S, microwave extended opening WMCE) show the range; typing the appliance's width x height flags one that does not fit; cabinets with no printed table (double oven, plain microwave) are not checked
 - [x] Ceiling check: any cabinet whose top is above its wall's height is a check in the app (a 96 in tall cabinet in an 8 ft wall is fine)
 - [~] Quote settings (Presentation > Quote settings): your company and contact, who it is for, markup, discount and tax in percent, notes and terms; the quote, the status bar total and the item list sheet follow them; saved with the project, undoable
   - markup on the subtotal, discount on that, tax on what is left, each rounded to a cent; no per-line discounts, no deposit or payment schedule, no cost versus sell report
@@ -252,4 +255,4 @@ Not verified by any source found:
 ## History
 - 2026-11-10: joinery, IRC labels, GLB writer, custom elements, wall and slab meshes, project export, schema v3, cabinet export and overlap detection.
 - 2026-11-11: junction solver wired in; manufacturing output; surface assembly; shared door gap and carcass dimensions; false fronts and mullions; default dimensions compared with published sources; DOOR_GAP kept at 1/16 in; `npm test` fixed for Node 22; GLB writer made browser-safe; browser interface added (PR #1).
-- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (PR #6); cabinet designer (PR #7); odd sizes and a sink base (PR #8); mixed projects, presentation sheets, crash-safe saving and the desktop-shell files, photo tracing and unverified-wall flags (PR #9); second Spec Book slice: tall utility, oven and vanity cabinets (PR #10); ceiling and door-swing checks, quote settings, company details on the sheets, wall microwave cabinets (this change).
+- 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (PR #6); cabinet designer (PR #7); odd sizes and a sink base (PR #8); mixed projects, presentation sheets, crash-safe saving and the desktop-shell files, photo tracing and unverified-wall flags (PR #9); second Spec Book slice: tall utility, oven and vanity cabinets (PR #10); ceiling and door-swing checks, quote settings, company details on the sheets, wall microwave cabinets (PR #11); mount height, aisle width and appliance size checks (this change).

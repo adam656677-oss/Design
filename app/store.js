@@ -9,13 +9,14 @@ import { createRunsForRoom } from '../src/cabinets/link.js';
 import { findProduct, configureProduct } from '../src/catalog/catalog.js';
 import { crossRunObstacles, blockedBy, freeStart, freeEnd, gapItems, cornerEndOf } from '../src/cabinets/crossrun.js';
 import { firstFit } from './dragMove.js';
-import { productBottom, createRun, placeCabinet, removeCabinet, moveCabinet, resizeCabinet, reshapeCabinet, packLeft, analyzeGaps, quote } from '../src/cabinets/run.js';
+import { productBottom, createRun, placeCabinet, removeCabinet, moveCabinet, resizeCabinet, reshapeCabinet, mountCabinet, setApplianceSize, packLeft, analyzeGaps, quote } from '../src/cabinets/run.js';
 import { planConflicts, describeConflict } from '../src/cabinets/planConflicts.js';
 import { cabinetSchedule, openingSchedule } from '../src/cabinets/schedule.js';
 import { exportProjectGlb } from '../src/export/projectExport.js';
 import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.js';
 import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
-import { doorSwingProblems } from '../src/cabinets/doorChecks.js';
+import { doorSwingProblems, aisleProblems } from '../src/cabinets/doorChecks.js';
+import { applianceProblems } from '../src/cabinets/applianceCheck.js';
 import { buildProjectCutList, normalizeShop, isShopItem, normalizeDesign, shopInput } from '../src/cabinets/shopCutList.js';
 import { buildManufacturing } from '../src/cabinets/manufacturing.js';
 import { normalizeQuote } from '../src/cabinets/quoteLines.js';
@@ -59,7 +60,7 @@ export function deriveView(doc, catalog) {
     if (end && (end === 'start' ? r.link.startKind : r.link.endKind) === 'inside' && hand !== (end === 'start' ? 'R' : 'L'))
       warnings.push(`${it.code ?? it.sku}: blind side faces away from the corner (use ${end === 'start' ? 'R' : 'L'} here)`);
   }
-  warnings.push(...doorSwingProblems(runs));
+  warnings.push(...doorSwingProblems(runs), ...aisleProblems(runs), ...applianceProblems(runs));
   // nothing may stand taller than its wall
   runs.forEach((r, n) => {
     const ceiling = (doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT) * 12;
@@ -349,6 +350,10 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         store(d, { ...run, items: run.items.map((i) => (i.id === itemId ? next : i)) });
       });
     },
+    // The size of the appliance for an oven or microwave cabinet's cut-out ({ width, height } inches, or null)
+    setAppliance(runId, itemId, size) { commit(size ? 'Appliance size' : 'Clear appliance size', (d) => { const run = runOf(d, runId); store(d, setApplianceSize(run, itemId, size)); }); },
+    // Hang a wall cabinet at another height (inches from the floor to its bottom edge)
+    setMount(runId, itemId, bottom) { commit('Mount height', (d) => { const run = runOf(d, runId); store(d, mountCabinet(run, itemId, bottom, run.openings)); }); },
     // Change a cabinet's width, height and/or depth in one step (sizes the catalog offers).
     reshape(runId, itemId, dims) { commit('Resize cabinet', (d) => { const run = runOf(d, runId); store(d, reshapeCabinet(run, catalog, itemId, dims, run.openings)); }); },
     resize(runId, itemId, width) { commit('Resize cabinet', (d) => { const run = runOf(d, runId); store(d, resizeCabinet(run, catalog, itemId, width, run.openings)); }); },
