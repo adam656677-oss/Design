@@ -1,5 +1,6 @@
 // Meshes for countertop slabs and backsplash strips. Convex polygons only (every piece the surfaces module makes is a rectangle,
 // trapezoid or triangle). Inches, plan x/y, z up, like the cabinet meshes; polygons from buildRoomSurfaces are in feet and are scaled here.
+import { feetToInches } from '../core/scale.js';
 const signedArea = (p) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + (a.x * b.y - b.x * a.y); }, 0) / 2;
 
 export function prismMesh(polygon, z0, z1) {
@@ -22,7 +23,7 @@ export function prismMesh(polygon, z0, z1) {
   return { positions, normals, indices };
 }
 
-const toInches = (poly) => poly.map((p) => ({ x: p.x * 12, y: p.y * 12 }));
+const toInches = (poly) => poly.map((p) => ({ x: feetToInches(p.x), y: feetToInches(p.y) }));
 
 export function buildSurfaceNodes(surfaces, { stone = [0.55, 0.55, 0.57, 1], splash = [0.8, 0.8, 0.78, 1] } = {}) {
   if (!surfaces) return [];

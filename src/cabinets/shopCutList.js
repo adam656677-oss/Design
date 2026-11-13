@@ -11,6 +11,7 @@ import { buildManufacturing } from './manufacturing.js';
 import { estimateSheets, bandingLength, hardwoodBoardFeet } from './custom.js';
 import { TOE_KICK_HEIGHT, EDGE_REVEAL, DOOR_GAP, FRONT_THICKNESS } from './dimensions.js';
 import { fmtIn } from './elevation.js';
+import { sqFtToSqIn, sqInToSqFt } from '../core/scale.js';
 
 export const SHOP_VENDOR = 'shop-built';
 export const isShopItem = (it) => it?.snapshot?.vendor === SHOP_VENDOR;
@@ -151,9 +152,9 @@ export function buildProjectCutList(runs, settings, { marks } = {}) {
   for (const key of new Set(allParts.filter((p) => p.material !== 'hardwood').map((p) => `${p.material}:${p.thickness}`))) {
     const [material, thickness] = key.split(':'), parts = allParts.filter((p) => p.material === material && p.thickness === Number(thickness));
     try {
-      const n = estimateSheets({ parts }, s.sheet)[material], areaSqFt = sum(parts, (p) => p.length * p.width * p.qty) / 144;
+      const n = estimateSheets({ parts }, s.sheet)[material], areaSqFt = sqInToSqFt(sum(parts, (p) => p.length * p.width * p.qty));
       const priceKey = `${material}:${Number(thickness)}`, each = s.prices.sheets[priceKey] ?? 0;
-      sheets.push({ key: priceKey, material, thickness: Number(thickness), label: sheetLabel(material, Number(thickness)), sheets: n, areaSqFt, usedPct: Math.round(100 * areaSqFt * 144 / (n * sheetArea)), eachCents: each, cents: n * each });
+      sheets.push({ key: priceKey, material, thickness: Number(thickness), label: sheetLabel(material, Number(thickness)), sheets: n, areaSqFt, usedPct: Math.round(100 * sqFtToSqIn(areaSqFt) / (n * sheetArea)), eachCents: each, cents: n * each });
     } catch (e) { problems.push(e.message); }
   }
   sheets.sort(byMaterial);

@@ -294,7 +294,7 @@ function cmdCutList() {
     h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Material'), h('th', { class: 'n' }, 'Sheets'), h('th', { class: 'n' }, 'Used'), h('th', { class: 'n' }, 'Cost')),
       ...cl.sheets.map((x) => h('tr', {}, h('td', {}, x.label), h('td', { class: 'n' }, String(x.sheets)), h('td', { class: 'n' }, `${x.usedPct}%`), h('td', { class: 'n' }, priced(x.cents)))),
       ...(t.boardFeet ? [h('tr', {}, h('td', {}, 'Solid wood (with waste)'), h('td', { class: 'n' }, `${t.boardFeet.toFixed(1)} bd ft`), h('td', {}), h('td', { class: 'n' }, priced(t.hardwoodCents)))] : []),
-      h('tr', {}, h('td', {}, 'Edge banding'), h('td', { class: 'n' }, `${(t.bandingIn / 12).toFixed(1)} ft`), h('td', {}), h('td', {})),
+      h('tr', {}, h('td', {}, 'Edge banding'), h('td', { class: 'n' }, `${inchesToFeet(t.bandingIn).toFixed(1)} ft`), h('td', {}), h('td', {})),
       ...cl.hardware.map((x) => h('tr', {}, h('td', {}, x.label), h('td', { class: 'n' }, String(x.qty)), h('td', {}), h('td', { class: 'n' }, priced(x.cents)))),
       ...cl.fasteners.map((x) => h('tr', {}, h('td', {}, x.label), h('td', { class: 'n' }, String(x.qty)), h('td', {}), h('td', {}))),
       h('tr', {}, h('th', { colspan: 3 }, 'Materials and hardware'), h('th', { class: 'n' }, t.cents ? formatMoney(t.cents, 'USD') : '\u2014'))),
@@ -610,7 +610,7 @@ function renderLists() {
       ...(sf.tops.length ? [] : [h('tr', {}, h('td', { colspan: 3, class: 'muted' }, 'No base cabinets to put a top on yet.'))])));
   }
   if (v.trim) {
-    const tr = v.trim, t = tr.totals, ft = (inches) => `${(inches / 12).toFixed(1)} ft`, priced = (c) => (c ? formatMoney(c, 'USD') : '');
+    const tr = v.trim, t = tr.totals, ft = (inches) => `${inchesToFeet(inches).toFixed(1)} ft`, priced = (c) => (c ? formatMoney(c, 'USD') : '');
     const sizes = new Map();
     for (const p of tr.endPanels) { const k = `${fmtIn(p.lengthIn)} x ${fmtIn(p.widthIn)} x ${fmtIn(p.thickness)}`; sizes.set(k, (sizes.get(k) ?? 0) + 1); }
     const mitres = tr.crown.boards.reduce((a, b) => a + b.mitres, 0);
@@ -623,7 +623,7 @@ function renderLists() {
   if (v.cutList) {
     const cl = v.cutList, t = cl.totals;
     $('itemlist').append(h('table', { class: 'list', style: 'margin-top:10px' }, h('tr', {}, h('th', { colspan: 3 }, 'Cut list')),
-      h('tr', { tabindex: '0', style: 'cursor:pointer', onclick: cmdCutList }, h('td', {}, `${t.cabinets} shop-built cabinet${t.cabinets === 1 ? '' : 's'}`, h('div', { class: 'muted' }, `${t.parts} parts, ${t.sheets} sheet${t.sheets === 1 ? '' : 's'}; click for the full list`)), h('td', { class: 'n' }, `${(t.bandingIn / 12).toFixed(0)} ft banding`), h('td', { class: 'n' }, t.cents ? formatMoney(t.cents, 'USD') : ''))));
+      h('tr', { tabindex: '0', style: 'cursor:pointer', onclick: cmdCutList }, h('td', {}, `${t.cabinets} shop-built cabinet${t.cabinets === 1 ? '' : 's'}`, h('div', { class: 'muted' }, `${t.parts} parts, ${t.sheets} sheet${t.sheets === 1 ? '' : 's'}; click for the full list`)), h('td', { class: 'n' }, `${inchesToFeet(t.bandingIn).toFixed(0)} ft banding`), h('td', { class: 'n' }, t.cents ? formatMoney(t.cents, 'USD') : ''))));
   }
   const warns = v.warnings;
   $('check-count').textContent = warns.length ? `${warns.length} to review` : '';

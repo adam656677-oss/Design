@@ -2,6 +2,7 @@
 // text on named layers, inches) for CAD. Pure: takes the derived view and returns text. PNG is made from the SVG in the browser (main.js).
 import { planView, cabinetPolygon, PLAN_VIEWS } from './planView.js';
 import { wallFootprint, wallLength } from '../src/core/geometry.js';
+import { feetToInches } from '../src/core/scale.js';
 
 const STYLE = `.room{fill:#eef2ef}.area{fill:#5d6676;font-size:12px}.wall{fill:#3b3f48}.opening{stroke:#3b3f48;stroke-width:1}.opening.door{fill:#fff}.opening.window{fill:#bfe0f5}
 .cabinet{fill:#e8d9bd;stroke:#6b5436;stroke-width:1.2}.cabinet.wallhung{fill:#f6efe0;fill-opacity:.4;stroke-dasharray:5 3}.cabinet.corner{fill:#cfcdb6}
@@ -26,9 +27,9 @@ const fmt = (v) => (Math.round(v * 1e4) / 1e4).toString();
 export function planToDxf(view) {
   const g = [];
   const put = (code, value) => g.push(String(code).padStart(3, ' '), String(value));
-  const line = (layer, a, b) => { put(0, 'LINE'); put(8, layer); put(10, fmt(a.x * 12)); put(20, fmt(a.y * 12)); put(30, 0); put(11, fmt(b.x * 12)); put(21, fmt(b.y * 12)); put(31, 0); };
+  const line = (layer, a, b) => { put(0, 'LINE'); put(8, layer); put(10, fmt(feetToInches(a.x))); put(20, fmt(feetToInches(a.y))); put(30, 0); put(11, fmt(feetToInches(b.x))); put(21, fmt(feetToInches(b.y))); put(31, 0); };
   const poly = (layer, pts) => pts.forEach((p, i) => line(layer, p, pts[(i + 1) % pts.length]));
-  const text = (layer, p, height, s) => { put(0, 'TEXT'); put(8, layer); put(10, fmt(p.x * 12)); put(20, fmt(p.y * 12)); put(30, 0); put(40, fmt(height)); put(1, String(s).replace(/[\r\n]/g, ' ')); put(72, 1); put(11, fmt(p.x * 12)); put(21, fmt(p.y * 12)); put(31, 0); put(73, 2); };
+  const text = (layer, p, height, s) => { put(0, 'TEXT'); put(8, layer); put(10, fmt(feetToInches(p.x))); put(20, fmt(feetToInches(p.y))); put(30, 0); put(40, fmt(height)); put(1, String(s).replace(/[\r\n]/g, ' ')); put(72, 1); put(11, fmt(feetToInches(p.x))); put(21, fmt(feetToInches(p.y))); put(31, 0); put(73, 2); };
 
   put(0, 'SECTION'); put(2, 'HEADER'); put(9, '$ACADVER'); put(1, 'AC1009'); put(9, '$INSUNITS'); put(70, 1); put(0, 'ENDSEC');
   put(0, 'SECTION'); put(2, 'TABLES'); put(0, 'TABLE'); put(2, 'LAYER'); put(70, LAYERS.length);

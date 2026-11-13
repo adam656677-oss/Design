@@ -35,6 +35,16 @@ test('files that were moved onto scale.js have no hand-written 12 or 144 multipl
   }
   assert.deepEqual(hits, []);
 });
+// every other file that works in both units: the whole of src/cabinets, src/export and app (units.js and scale.js are where the conversion is defined)
+import { readdirSync } from 'node:fs';
+const allFiles = (dir) => readdirSync(new URL(`../${dir}/`, import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => `${dir}/${f}`);
+test('no file in src/cabinets, src/export or app converts feet and inches by hand', () => {
+  const pattern = /[*\/]\s*(12|144)\b/, hits = [];
+  for (const f of [...allFiles('src/cabinets'), ...allFiles('src/export'), ...allFiles('app')]) {
+    readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').split('\n').forEach((line, i) => { if (pattern.test(line)) hits.push(`${f}:${i + 1}`); });
+  }
+  assert.deepEqual(hits, []);
+});
 test('the scan list only names files that exist', () => {
   for (const f of FILES) assert.ok(readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').length > 0, f);
 });

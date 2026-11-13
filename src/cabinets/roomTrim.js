@@ -10,7 +10,7 @@
 //  - A side counts as closed when anything stands against it, whatever its height (a wall cabinet beside a shorter wall cabinet is treated as closed).
 //  - Crown is drawn as the box it fits in (height x projection); the real profile is a moulding, not a box.
 import { crossRunObstacles, cornerEndOf } from './crossrun.js';
-import { sqInToSqFt } from '../core/scale.js';
+import { inchesToFeet, sqInToSqFt } from '../core/scale.js';
 
 const TOL = 0.1, MIN = 0.25;                       // matching tolerance, and the shortest edge worth a piece (inches)
 const FLOOR_ITEMS = ['base', 'tall', 'corner', 'vanity', 'filler', 'panel'];
@@ -65,7 +65,7 @@ function visible(lo, hi, covers) {
 }
 
 const rect = (run, u0, u1, v0, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => world(run, u, v));
-function world(run, u, v) { const { origin, dir } = run.link, n = { x: -dir.y, y: dir.x }; return { x: origin.x + dir.x * u / 12 + n.x * v / 12, y: origin.y + dir.y * u / 12 + n.y * v / 12 }; }
+function world(run, u, v) { const { origin, dir } = run.link, n = { x: -dir.y, y: dir.x }; return { x: origin.x + dir.x * inchesToFeet(u) + n.x * inchesToFeet(v), y: origin.y + dir.y * inchesToFeet(u) + n.y * inchesToFeet(v) }; }
 const money = (value, rate) => Math.round(value * rate);
 
 export function buildRoomTrim(runs, settings, { ceilings } = {}) {
@@ -181,9 +181,9 @@ export function buildRoomTrim(runs, settings, { ceilings } = {}) {
   const toeFront = sum(toeBoards, (b) => b.lengthIn), toeRet = sum(toeReturns, (r) => r.lengthIn), toeTotal = toeFront + toeRet, toeOrder = toeTotal * s.toeKick.waste;
   const crownFront = sum(crownBoards, (b) => b.lengthIn), crownRet = sum(crownBoards, (b) => b.returns) * s.crown.projection, crownTotal = crownFront + crownRet, crownOrder = crownTotal * s.crown.waste;
   const totals = {
-    toeKickFrontIn: toeFront, toeKickReturnsIn: toeRet, toeKickIn: toeTotal, toeKickOrderIn: toeOrder, toeKickCents: money(toeOrder / 12, s.toeKick.pricePerFootCents),
+    toeKickFrontIn: toeFront, toeKickReturnsIn: toeRet, toeKickIn: toeTotal, toeKickOrderIn: toeOrder, toeKickCents: money(inchesToFeet(toeOrder), s.toeKick.pricePerFootCents),
     endPanelCount: panels.length, endPanelAreaSqFt: sum(panels, (p) => p.areaSqFt), endPanelCents: sum(panels, (p) => p.priceCents),
-    crownFrontIn: crownFront, crownReturnsIn: crownRet, crownIn: crownTotal, crownOrderIn: crownOrder, crownMitres: sum(crownBoards, (b) => b.mitres), crownCents: money(crownOrder / 12, s.crown.pricePerFootCents),
+    crownFrontIn: crownFront, crownReturnsIn: crownRet, crownIn: crownTotal, crownOrderIn: crownOrder, crownMitres: sum(crownBoards, (b) => b.mitres), crownCents: money(inchesToFeet(crownOrder), s.crown.pricePerFootCents),
   };
   totals.cents = totals.toeKickCents + totals.endPanelCents + totals.crownCents;
   return { settings: s, toeKick: { boards: toeBoards, returns: toeReturns }, endPanels: panels, crown: { boards: crownBoards }, problems, totals };

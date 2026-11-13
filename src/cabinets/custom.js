@@ -1,6 +1,7 @@
 
 import { buildFaceFrame } from './faceframe.js';
 import { DOOR_GAP, EDGE_REVEAL, PANEL_THICKNESS, BACK_THICKNESS, TOE_KICK_HEIGHT, STRETCHER_WIDTH, DOOR_FRAME_WIDTH, MULLION_WIDTH } from './dimensions.js';
+import { sqInToSqFt } from '../core/scale.js';
 
 export const DEFAULTS = {
   thickness: PANEL_THICKNESS, backThickness: BACK_THICKNESS, toeKick: TOE_KICK_HEIGHT, reveal: EDGE_REVEAL, doorGap: DOOR_GAP,
@@ -178,7 +179,7 @@ export function estimateSheets(cab, sheet = DEFAULTS.sheet) {
 }
 export function hardwoodBoardFeet(cab, settings = DEFAULTS) {
   const raw = cab.parts.filter((p) => p.material === 'hardwood')
-    .reduce((a, p) => a + (p.length * p.width * settings.hardwoodRoughThickness * p.qty) / 144, 0);
+    .reduce((a, p) => a + sqInToSqFt(p.length * p.width * settings.hardwoodRoughThickness * p.qty), 0);
   return raw * settings.hardwoodWaste;
 }
 export function costCabinet(cab, prices, sheet) {

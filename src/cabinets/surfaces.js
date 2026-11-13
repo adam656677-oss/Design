@@ -8,7 +8,7 @@
 import { buildCountertops } from './countertops.js';
 import { backsplashZones } from './backsplash.js';
 import { cornerNeighbour, crossRunObstacles, cornerEndOf } from './crossrun.js';
-import { sqInToSqFt } from '../core/scale.js';
+import { inchesToFeet, sqInToSqFt } from '../core/scale.js';
 
 const EPS = 1e-9;
 const COUNTER_TYPES = ['base', 'vanity', 'corner'];
@@ -44,7 +44,7 @@ export function buildRoomSurfaces(runs, settings) {
   const wallNo = new Map(runs.map((r, i) => [r.id, i + 1]));
   const itemById = new Map(runs.flatMap((r) => r.items.map((i) => [i.id, i])));
   // frame helpers: u along the wall, v out from it, inches -> plan feet
-  const world = (run, u, v) => { const { origin, dir } = run.link, n = { x: -dir.y, y: dir.x }; return { x: origin.x + dir.x * u / 12 + n.x * v / 12, y: origin.y + dir.y * u / 12 + n.y * v / 12 }; };
+  const world = (run, u, v) => { const { origin, dir } = run.link, n = { x: -dir.y, y: dir.x }; return { x: origin.x + dir.x * inchesToFeet(u) + n.x * inchesToFeet(v), y: origin.y + dir.y * inchesToFeet(u) + n.y * inchesToFeet(v) }; };
 
   // 1. per-run tops from the engine
   const built = new Map();
@@ -142,7 +142,7 @@ export function buildRoomSurfaces(runs, settings) {
     if (list.length === 2 && !patches) {          // a plain L: its 6-point outline in plan feet
       const [a, b] = list[0].run.link.endKind === 'inside' && joinAtEnd.has(list[0].k) ? list : [list[1], list[0]];
       const aL = a.seg.lengthIn, aD = a.seg.depthIn, bL = b.seg.lengthIn, bD = b.seg.depthIn, dirA = a.run.link.dir, dirB = b.run.link.dir;
-      const C = world(a.run, a.run.lengthIn, 0), at = (x, y) => ({ x: C.x - dirA.x * x / 12 + dirB.x * y / 12, y: C.y - dirA.y * x / 12 + dirB.y * y / 12 });
+      const C = world(a.run, a.run.lengthIn, 0), at = (x, y) => ({ x: C.x - dirA.x * inchesToFeet(x) + dirB.x * inchesToFeet(y), y: C.y - dirA.y * inchesToFeet(x) + dirB.y * inchesToFeet(y) });
       outline = [at(0, 0), at(aL, 0), at(aL, aD), at(bD, aD), at(bD, bL), at(0, bL)];
     }
     tops.push({ id: `top-${tops.length + 1}`, kind: joined ? 'L' : 'straight', runIds: [...runIds], walls: [...runIds].map((id) => wallNo.get(id)),

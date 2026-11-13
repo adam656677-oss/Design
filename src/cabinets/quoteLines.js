@@ -1,6 +1,7 @@
 // The priced lines of a quote beyond the cabinets (countertops, backsplash, toe kick, end panels, crown, materials for shop-built cabinets), and the
 // totals: subtotal, markup, discount, tax. Money is integer cents; every step is rounded to a cent, in this order: markup on the subtotal, discount on
 // subtotal plus markup, tax on what is left after the discount.
+import { inchesToFeet } from '../core/scale.js';
 export const QUOTE_DEFAULTS = { company: '', contact: '', customer: '', markupPct: 0, discountPct: 0, taxPct: 0, notes: '' };
 
 export function normalizeQuote(input = {}) {
@@ -27,9 +28,9 @@ export function extraLines(view) {
   }
   if (tr) {
     const s = tr.settings, t = tr.totals;
-    if (tr.toeKick.boards.length) rows.push({ kind: 'Trim', label: `${s.toeKick.material} (incl. ${Math.round((s.toeKick.waste - 1) * 100)}% waste)`, qty: `${(t.toeKickOrderIn / 12).toFixed(1)} ft`, unit: 'ft', rate: s.toeKick.pricePerFootCents, priced: !!s.toeKick.pricePerFootCents, cents: t.toeKickCents });
+    if (tr.toeKick.boards.length) rows.push({ kind: 'Trim', label: `${s.toeKick.material} (incl. ${Math.round((s.toeKick.waste - 1) * 100)}% waste)`, qty: `${inchesToFeet(t.toeKickOrderIn).toFixed(1)} ft`, unit: 'ft', rate: s.toeKick.pricePerFootCents, priced: !!s.toeKick.pricePerFootCents, cents: t.toeKickCents });
     if (tr.endPanels.length) rows.push({ kind: 'Trim', label: `${s.endPanels.material} (${tr.endPanels.length})`, qty: `${t.endPanelAreaSqFt.toFixed(1)} sq ft`, unit: 'sq ft', rate: s.endPanels.pricePerSqFtCents, priced: !!s.endPanels.pricePerSqFtCents, cents: t.endPanelCents });
-    if (tr.crown.boards.length) rows.push({ kind: 'Trim', label: `${s.crown.material} (incl. ${Math.round((s.crown.waste - 1) * 100)}% waste)`, qty: `${(t.crownOrderIn / 12).toFixed(1)} ft`, unit: 'ft', rate: s.crown.pricePerFootCents, priced: !!s.crown.pricePerFootCents, cents: t.crownCents });
+    if (tr.crown.boards.length) rows.push({ kind: 'Trim', label: `${s.crown.material} (incl. ${Math.round((s.crown.waste - 1) * 100)}% waste)`, qty: `${inchesToFeet(t.crownOrderIn).toFixed(1)} ft`, unit: 'ft', rate: s.crown.pricePerFootCents, priced: !!s.crown.pricePerFootCents, cents: t.crownCents });
   }
   const cl = view.cutList;
   if (cl) {      // materials for the shop-built cabinets: only the priced lines are money

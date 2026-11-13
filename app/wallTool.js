@@ -1,8 +1,9 @@
 // Geometry for drawing walls by pointing and typing. No DOM: main.js feeds it pointer positions in feet.
 // A chain is a list of confirmed points; the segment being drawn runs from the last point to the pointer.
 import { snapPoint, pointAtDistance } from '../src/core/snap.js';
+import { inchesToFeet } from '../src/core/scale.js';
 
-const INCH = 1 / 12, STEP_DEG = 45, EPS = 1e-6;
+const INCH = inchesToFeet(1), STEP_DEG = 45, EPS = 1e-6;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const angleDeg = (a, b) => (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
 const onStep = (a, b, tolDeg = 0.5) => { const r = angleDeg(a, b) / STEP_DEG; return Math.abs(r - Math.round(r)) * STEP_DEG <= tolDeg; };

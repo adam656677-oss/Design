@@ -6,6 +6,7 @@ import { elevationSvg } from '../src/cabinets/elevation.js';
 import { cutListRows } from '../src/cabinets/shopCutList.js';
 import { formatLength } from '../src/core/units.js';
 import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
+import { inchesToFeet } from '../src/core/scale.js';
 
 export const PAGE = { width: 11, height: 8.5 };          // inches
 const PX = 96;                                              // CSS pixels per inch
@@ -55,7 +56,7 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
 
   add('Floor plan', `<div class="sh-draw">${plan.svg}</div>`);
   elevPages.forEach((pair, i) => add(`Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`, pair.map(({ run, n }) =>
-    `<div class="sh-elev"><h3>Wall ${n} · ${esc(formatLength(run.lengthIn / 12, units))}</h3>${elevationSvg(run, { scale: 3.2, margin: 24 })}</div>`).join('')));
+    `<div class="sh-elev"><h3>Wall ${n} · ${esc(formatLength(inchesToFeet(run.lengthIn), units))}</h3>${elevationSvg(run, { scale: 3.2, margin: 24 })}</div>`).join('')));
 
   if (rows.length) rowPages.forEach((chunk, i) => add(`Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`,
     `${table(['Mark', 'Code', 'Item', 'Size', 'Qty', ...(priced ? ['Each', 'Total'] : ['', ''])], chunk, { right: [4, 5, 6] })}${
@@ -69,9 +70,9 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
     }
     if (tr) {
       const t = tr.totals;
-      if (tr.toeKick.boards.length) lines.push(['Toe kick', `${(t.toeKickIn / 12).toFixed(1)} ft`, `${(t.toeKickOrderIn / 12).toFixed(1)} ft to order`]);
+      if (tr.toeKick.boards.length) lines.push(['Toe kick', `${inchesToFeet(t.toeKickIn).toFixed(1)} ft`, `${inchesToFeet(t.toeKickOrderIn).toFixed(1)} ft to order`]);
       if (tr.endPanels.length) lines.push([`End panels (${tr.endPanels.length})`, `${t.endPanelAreaSqFt.toFixed(1)} sq ft`, '']);
-      if (tr.crown.boards.length) lines.push(['Crown molding', `${(t.crownIn / 12).toFixed(1)} ft`, `${(t.crownOrderIn / 12).toFixed(1)} ft to order`]);
+      if (tr.crown.boards.length) lines.push(['Crown molding', `${inchesToFeet(t.crownIn).toFixed(1)} ft`, `${inchesToFeet(t.crownOrderIn).toFixed(1)} ft to order`]);
     }
     add('Countertops and trim', `${lines.length ? table(['Item', 'Quantity', 'Note'], lines, { right: [1] }) : '<p class="sh-note">Nothing to list yet.</p>'}<p class="sh-note">Sizes are estimates from the layout; confirm with the fabricator before ordering.</p>`);
   }
@@ -79,7 +80,7 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
   if (cl) {
     const t = cl.totals;
     add('Cut list summary', `${table(['Material', 'Sheets', 'Used'], [...cl.sheets.map((x) => [x.label, x.sheets, `${x.usedPct}%`]), ...(t.boardFeet ? [['Solid wood (with waste)', `${t.boardFeet.toFixed(1)} bd ft`, '']] : []),
-      ['Edge banding', `${(t.bandingIn / 12).toFixed(1)} ft`, ''], ...cl.hardware.map((x) => [x.label, x.qty, '']), ...cl.fasteners.map((x) => [x.label, x.qty, ''])], { right: [1, 2] })}
+      ['Edge banding', `${inchesToFeet(t.bandingIn).toFixed(1)} ft`, ''], ...cl.hardware.map((x) => [x.label, x.qty, '']), ...cl.fasteners.map((x) => [x.label, x.qty, ''])], { right: [1, 2] })}
       <p class="sh-note">${t.cabinets} shop-built cabinet${t.cabinets === 1 ? '' : 's'}, ${t.parts} parts. Cut sizes include joinery allowances; sheet counts are an upper-bound packing, not a nesting layout.${t.cents ? ` Materials and hardware ${money(t.cents)}.` : ''}</p>`);
     partPages.forEach((chunk, i) => add(`Cut list parts${partPages.length > 1 ? ` ${i + 1}` : ''}`, table(['Qty', 'Part', 'Length', 'Width', 'Thickness', 'Material', 'Grain', 'Cabinets'],
       chunk.map((r) => [r.qty, r.part, r.length_in, r.width_in, r.thickness_in, r.material, r.grain, r.cabinets]), { right: [0] })));

@@ -22,6 +22,7 @@ import { buildManufacturing } from '../src/cabinets/manufacturing.js';
 import { normalizeQuote } from '../src/cabinets/quoteLines.js';
 import { normalizeReference, placeReference, calibrateReference, REFERENCE_LIMITS } from '../src/core/references.js';
 import { formatLength } from '../src/core/units.js';
+import { feetToInches } from '../src/core/scale.js';
 
 export const DOCUMENT_FORMAT = 'designapp-document';
 export const DOCUMENT_VERSION = 1;
@@ -63,14 +64,14 @@ export function deriveView(doc, catalog) {
   warnings.push(...doorSwingProblems(runs), ...aisleProblems(runs), ...applianceProblems(runs));
   // nothing may stand taller than its wall
   runs.forEach((r, n) => {
-    const ceiling = (doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT) * 12;
+    const ceiling = feetToInches(doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT);
     for (const it of r.items) if (it.top > ceiling + 1e-6) warnings.push(`${it.code ?? it.sku} (wall ${n + 1}): ${(it.top - ceiling).toFixed(1)} in too tall, its top is at ${it.top} in and the wall is ${ceiling} in high`);
   });
   // countertops and backsplash, when switched on; their problems are checks like any other
   const surfaces = doc.surfaces?.on ? buildRoomSurfaces(runs, doc.surfaces) : null;
   if (surfaces) warnings.push(...surfaces.problems.map((p) => `Countertop: ${p}`));
   // toe kick, end panels and crown, when switched on; the crown has to fit under each wall's ceiling
-  const trim = doc.trim?.on ? buildRoomTrim(runs, doc.trim, { ceilings: new Map(runs.map((r) => [r.id, (doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT) * 12])) }) : null;
+  const trim = doc.trim?.on ? buildRoomTrim(runs, doc.trim, { ceilings: new Map(runs.map((r) => [r.id, feetToInches(doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT)])) }) : null;
   if (trim) warnings.push(...trim.problems.map((p) => `Trim: ${p}`));
   // walls traced over a photo stay flagged until their length is typed in from a measurement
   const unverified = Object.values(doc.project.walls).filter((w) => w.verified === false).map((w) => ({ wallId: w.id, lengthFt: wallLength(w) }));
