@@ -8,6 +8,7 @@ import { referenceCorners } from '../src/core/references.js';
 import { doorLayout } from '../src/cabinets/doorChecks.js';
 import { doorLeaves } from '../src/cabinets/swing.js';
 
+const ARC_STEPS = 12;      // segments in a drawn door swing
 // What each plan tab shows. Tab names are this project's own.
 export const PLAN_VIEWS = {
   all: { label: 'All', show: { dims: true, cabinets: true, openings: true, tops: true, trim: true } },
@@ -131,7 +132,7 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
       const { origin, dir } = run.link, n = { x: -dir.y, y: dir.x }, at = (u, v) => toScreen({ x: origin.x + dir.x * inchesToFeet(u) + n.x * inchesToFeet(v), y: origin.y + dir.y * inchesToFeet(u) + n.y * inchesToFeet(v) });
       for (const lf of doorLeaves(it, { count: lay.count, hinge: lay.hinge ?? 'left' }).leaves) {
         const sign = lf.quadrant === '+x' ? 1 : -1, pts = [];
-        for (let k = 0; k <= 12; k++) { const a = (k / 12) * Math.PI / 2; pts.push(at(lf.cx + sign * lf.r * Math.cos(a), lf.cy + lf.r * Math.sin(a))); }
+        for (let k = 0; k <= ARC_STEPS; k++) { const a = (k / ARC_STEPS) * Math.PI / 2; pts.push(at(lf.cx + sign * lf.r * Math.cos(a), lf.cy + lf.r * Math.sin(a))); }
         const hinge = at(lf.cx, lf.cy), open = at(lf.cx, lf.cy + lf.r);
         o.push(`<polyline class="swing" points="${pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}"/><line class="swing-leaf" x1="${hinge.x.toFixed(1)}" y1="${hinge.y.toFixed(1)}" x2="${open.x.toFixed(1)}" y2="${open.y.toFixed(1)}"/>`);
       }

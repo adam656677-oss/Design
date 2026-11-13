@@ -5,7 +5,7 @@
   "id": "kraftmaid",
   "name": "KraftMaid"
  },
- "collection": "Specifications Guide 2022-2023 (corner, sink, base, wall, filler, tall utility, oven and vanity slice)",
+ "collection": "Specifications Guide 2022-2023 (corner, sink, base, wall, filler, tall utility, oven, vanity, wall microwave and top hinge slice)",
  "revision": "2022-2023",
  "effective": "2022-01-01",
  "currency": "USD",
@@ -3750,6 +3750,387 @@
     "27": "",
     "30": " BUTT"
    }
+  },
+  {
+   "sku": "WTHG12",
+   "name": "Wall Top Hinge Cabinet 12\" Deep, 12\" High",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15,
+      18,
+      21,
+      24,
+      27,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      12
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "codePattern": "WTHG{width}{height}"
+  },
+  {
+   "sku": "WTHG15",
+   "name": "Wall Top Hinge Cabinet 12\" Deep, 15\" High",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15,
+      18,
+      21,
+      24,
+      27,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      15
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "codePattern": "WTHG{width}{height}"
+  },
+  {
+   "sku": "WTHG18",
+   "name": "Wall Top Hinge Cabinet 12\" Deep, 18\" High",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15,
+      18,
+      21,
+      24,
+      27,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      18
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "codePattern": "WTHG{width}{height}"
+  },
+  {
+   "sku": "WTHG21",
+   "name": "Wall Top Hinge Cabinet 12\" Deep, 21\" High",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      27,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      21
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "codePattern": "WTHG{width}{height}"
+  },
+  {
+   "sku": "WTHG24",
+   "name": "Wall Top Hinge Cabinet 12\" Deep, 23 1/2\" High",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15,
+      18,
+      21,
+      24,
+      27,
+      30,
+      33,
+      36,
+      39,
+      42,
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      23.5
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "WTHG{width}{height}"
+  },
+  {
+   "sku": "WRTHG12",
+   "name": "Wall Refrigerator Top Hinge Cabinet 24\" Deep, 12\" High",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      30,
+      33,
+      36,
+      39,
+      42,
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      12
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "codePattern": "WRTHG{width}{height}"
+  },
+  {
+   "sku": "WRTHG15",
+   "name": "Wall Refrigerator Top Hinge Cabinet 24\" Deep, 15\" High",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      30,
+      33,
+      36,
+      39,
+      42,
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      15
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "codePattern": "WRTHG{width}{height}"
+  },
+  {
+   "sku": "WRTHG18",
+   "name": "Wall Refrigerator Top Hinge Cabinet 24\" Deep, 18\" High",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      30,
+      33,
+      36,
+      39,
+      42,
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      18
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "codePattern": "WRTHG{width}{height}"
+  },
+  {
+   "sku": "WRTHG21",
+   "name": "Wall Refrigerator Top Hinge Cabinet 24\" Deep, 21\" High",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      30,
+      33,
+      36,
+      39,
+      42,
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      21
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "codePattern": "WRTHG{width}{height}"
+  },
+  {
+   "sku": "WRTHG24",
+   "name": "Wall Refrigerator Top Hinge Cabinet 24\" Deep, 23 1/2\" High",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      30,
+      33,
+      36,
+      39,
+      42,
+      48
+     ]
+    },
+    "height": {
+     "values": [
+      23.5
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "heightCodes": {
+    "23.5": "24"
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "WRTHG{width}{height}"
   }
  ]
 }

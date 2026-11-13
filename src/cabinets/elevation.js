@@ -34,8 +34,8 @@ export function elevationSvg(run, opts = {}) {
   for (const op of d.openings)
     o.push(`<rect class="opening" x="${X(op.x)}" y="${Y(op.y + op.h)}" width="${op.w * scale}" height="${op.h * scale}" fill="#cfe8ff" stroke="#369"/>`);
   for (const it of d.items) {
-    o.push(`<rect class="cabinet ${esc(it.kind)}" x="${X(it.x)}" y="${Y(it.y + it.h)}" width="${it.w * scale}" height="${it.h * scale}" fill="#f1e4cc" stroke="#543"/>`);
-    o.push(`<text x="${X(it.x + it.w / 2)}" y="${Y(it.y + it.h / 2)}" text-anchor="middle">${esc(it.label)}</text>`);
+    o.push(`<rect class="cabinet ${esc(it.kind)}${it.id === opts.selectedId ? ' selected' : ''}" data-item="${esc(it.id)}" style="cursor:pointer" x="${X(it.x)}" y="${Y(it.y + it.h)}" width="${it.w * scale}" height="${it.h * scale}" fill="#f1e4cc" stroke="#543"/>`);
+    o.push(`<text x="${X(it.x + it.w / 2)}" y="${Y(it.y + it.h / 2)}" text-anchor="middle" pointer-events="none">${esc(it.label)}</text>`);
   }
   o.push(`<line class="counter" x1="${X(0)}" x2="${X(d.lengthIn)}" y1="${Y(d.counterHeight)}" y2="${Y(d.counterHeight)}" stroke="#a33" stroke-dasharray="4 3"/>`);
   const yDim = Y(0) + 18;

@@ -47,7 +47,8 @@ export const QUICK = [
 export const TABS = [
   { id: 'file', label: 'File', groups: [
     { label: 'Project', items: [{ id: 'new', label: 'New', icon: 'new' }, { id: 'open', label: 'Open', icon: 'open' }, { id: 'save', label: 'Save', icon: 'save' }, { id: 'saveAs', label: 'Save as', icon: 'save', when: 'hasHost' }, { id: 'openRecent', label: 'Recent', icon: 'open', when: 'hasHost' }] },
-    { label: 'Export', items: [{ id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }] },
+    { label: 'Catalog', items: [{ id: 'importCatalog', label: 'Import catalog', icon: 'open' }, { id: 'exportCatalog', label: 'Export catalog', icon: 'save' }, { id: 'removeCatalog', label: 'Remove catalog', icon: 'trash', when: 'userCatalog' }] },
+    { label: 'Export', items: [{ id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'planSvg', label: 'Plan (SVG)', icon: 'plan', when: 'hasWalls' }, { id: 'planPng', label: 'Plan (PNG)', icon: 'plan', when: 'hasWalls' }, { id: 'planDxf', label: 'Plan (DXF)', icon: 'plan', when: 'hasWalls' }] },
   ] },
   { id: 'home', label: 'Home', groups: [
     { label: 'History', items: [{ id: 'undo', label: 'Undo', icon: 'undo', when: 'canUndo' }, { id: 'redo', label: 'Redo', icon: 'redo', when: 'canRedo' }] },
@@ -73,7 +74,7 @@ export const TABS = [
     { label: 'Layout', items: [{ id: 'layoutSingle', label: 'One view', icon: 'single', toggle: 'single' }, { id: 'layoutSplit', label: 'Two views', icon: 'split', toggle: 'split' }] },
     { label: 'Show in view', items: [{ id: 'showPlan', label: 'Plan', icon: 'plan' }, { id: 'showElevation', label: 'Elevation', icon: 'elev' }, { id: 'show3d', label: '3D', icon: 'cube' }] },
     { label: '3D camera', items: [{ id: 'camPersp', label: 'Perspective', icon: 'persp' }, { id: 'camIso', label: 'Isometric', icon: 'iso' }, { id: 'camTop', label: 'Top', icon: 'top' }, { id: 'camFront', label: 'Front', icon: 'front' }] },
-    { label: 'Panels', items: [{ id: 'toggleCatalog', label: 'Catalog', icon: 'panel', toggle: 'catalogOpen' }, { id: 'toggleSide', label: 'Properties', icon: 'panelr', toggle: 'sideOpen' }, { id: 'units', label: 'Units', icon: 'units' }] },
+    { label: 'Panels', items: [{ id: 'toggleCatalog', label: 'Catalog', icon: 'panel', toggle: 'catalogOpen' }, { id: 'toggleSide', label: 'Properties', icon: 'panelr', toggle: 'sideOpen' }, { id: 'units', label: 'Units', icon: 'units' }, { id: 'shortcuts', label: 'Shortcuts (?)', icon: 'panel' }] },
   ] },
 ];
 

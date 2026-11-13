@@ -121,3 +121,15 @@ test('cabinets that do not stand opposite each other, wall cabinets, and walls t
   assert.ok(!app.view.warnings.some((w) => /Aisle/.test(w)));
   assert.deepEqual(aisleProblems([]), []);
 });
+
+import { elevationSvg } from '../src/cabinets/elevation.js';
+test('cabinets in the wall elevation carry their id so they can be clicked, and the selected one is marked', () => {
+  const app = createApp({ catalog: km }); app.newRoom(14, 10);
+  const run = app.view.runs[0].id;
+  app.place(run, 'B1D', { ...defaultConfig(km, 'B1D'), width: 24, options: { hand: 'R' } }, 0); app.place(run, 'B2D', { ...defaultConfig(km, 'B2D'), width: 36 }, 30);
+  const [a, b] = app.view.runs[0].items;
+  const svg = elevationSvg(app.view.runs[0], { selectedId: b.id });
+  assert.equal((svg.match(/data-item="/g) ?? []).length, 2);
+  assert.match(svg, new RegExp(`class="cabinet base selected" data-item="${b.id}"`)); assert.match(svg, new RegExp(`class="cabinet base" data-item="${a.id}"`));
+  assert.ok(!/selected/.test(elevationSvg(app.view.runs[0])));
+});

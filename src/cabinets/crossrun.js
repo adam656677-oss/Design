@@ -1,7 +1,7 @@
 // Cabinets on other walls as obstacles, seen from one run's own frame (u along the wall, v out from it, inches).
 // Used so a cabinet placed or dragged next to a corner stops short of the cabinets that already stand on the neighbouring wall.
 // Needs runs made by createRunsForRoom (run.link). Plan coordinates are feet, cabinet sizes inches.
-import { feetToInches } from '../core/scale.js';
+import { feetToInches, inchesToFeet } from '../core/scale.js';
 
 const EPS = 1e-9, TIE = 1e-3;   // TIE: corners shared by two runs match to a thousandth of a foot
 const vOverlap = (a, b) => a.bottom < b.top - EPS && b.bottom < a.top - EPS;
@@ -53,11 +53,11 @@ export function freeEnd(obstacles, item, to) {
 
 // The run on the far side of the corner at the `which` ('start' | 'end') of `run`, and which of its ends that corner is.
 export function cornerNeighbour(runs, run, which) {
-  const { origin, dir } = run.link, L = run.lengthIn / 12;
+  const { origin, dir } = run.link, L = inchesToFeet(run.lengthIn);
   const at = which === 'start' ? origin : { x: origin.x + dir.x * L, y: origin.y + dir.y * L };
   for (const other of runs) {
     if (other.id === run.id) continue;
-    const o = other.link.origin, d = other.link.dir, oL = other.lengthIn / 12;
+    const o = other.link.origin, d = other.link.dir, oL = inchesToFeet(other.lengthIn);
     if (Math.hypot(o.x - at.x, o.y - at.y) < TIE) return { run: other, end: 'start' };
     if (Math.hypot(o.x + d.x * oL - at.x, o.y + d.y * oL - at.y) < TIE) return { run: other, end: 'end' };
   }

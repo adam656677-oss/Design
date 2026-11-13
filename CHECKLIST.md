@@ -2,28 +2,28 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Last updated 2026-11-12. Everything below is on `main` except the latest batch (mount height, aisle width and appliance size checks), which is in an open pull request.
+Last updated 2026-11-13. Everything below is on `main` except the latest batch (plan export, clickable elevation, draggable doors and windows, shortcut list and saved layout, catalog import, feet/inches sweep, syntax and performance tests, photo-placed door and window flags, Spec Book third slice), which is in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 650 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 183 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 663 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 204 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** Electron (the shell files in `electron/` are only syntax-checked; the app side of the file bridge is tested with a stand-in), Windows, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
 - **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall, tall utility and oven cabinets, vanity bases) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
 | Phase | Done | Partly | Not started |
 |---|---|---|---|
-| Phase 0 - Foundation | 3 | 1 | 2 |
+| Phase 0 - Foundation | 3 | 2 | 1 |
 | Phase 1 - Editor core | 3 | 1 | 0 |
-| Phase 2 - Plan and 3D views | 3 | 1 | 1 |
-| Phase 2b - Application interface (`app/`, runs in a browser) | 5 | 18 | 1 |
+| Phase 2 - Plan and 3D views | 4 | 1 | 0 |
+| Phase 2b - Application interface (`app/`, runs in a browser) | 5 | 19 | 0 |
 | Phase 3 - Reference images | 1 | 2 | 0 |
-| Phase 4 - Vendor catalogs | 3 | 1 | 3 |
-| Phase 5 - Cabinets (engine, `src/cabinets/`) | 4 | 12 | 0 |
+| Phase 4 - Vendor catalogs | 3 | 2 | 2 |
+| Phase 5 - Cabinets (engine, `src/cabinets/`) | 5 | 11 | 0 |
 | Phase 6 - Furniture | 0 | 0 | 2 |
 | Phase 7 - Architecture expansion | 0 | 0 | 1 |
-| Phase 8 - Interop | 0 | 2 | 1 |
-| Phase 9 - Release | 0 | 0 | 1 |
+| Phase 8 - Interop | 0 | 3 | 0 |
+| Phase 9 - Release | 0 | 1 | 0 |
 | Cross-cutting | 0 | 3 | 0 |
-| **Total** | **22** | **41** | **12** |
+| **Total** | **24** | **45** | **6** |
 
 ### What works in the app today (`npm install && npm start`)
 - Draw walls by clicking or typing lengths, or make a rectangular room; change wall length (corners stay square); move walls; add doors and windows.
@@ -39,17 +39,17 @@ Last updated 2026-11-12. Everything below is on `main` except the latest batch (
 ### Needs you
 1. **v1 scope (D1):** shop drawings and cut lists, or design and quotes only. The cut list is started on your say-so; shop drawings, labels and a custom-cabinet designer (odd sizes, mixed drawer heights, mullions) are the rest of that choice.
 2. **Prices:** the Spec Book has none. Do you have the matching price book?
-3. **More of the Spec Book:** which sections next? Read so far: base, wall, corners, sinks, fillers, tall utility, oven cabinets, vanity base and sink base. Not read: door styles and finishes, wall hoods and microwave cabinets, tall pantries and refrigerator enclosures, vanity tall and wall cabinets and mirrors, peninsula and island, end-run cabinets, panels, moldings, accessories, office, Passport.
+3. **More of the Spec Book:** which sections next? Read so far: base, wall, corners, sinks, fillers, tall utility, oven cabinets, vanity base and sink base, wall microwave, wall top hinge and wall refrigerator top hinge. Not read: door styles and finishes, wall hoods, tall pantries and refrigerator enclosures, vanity tall and wall cabinets and mirrors, peninsula and island, end-run cabinets, panels, moldings, accessories, office, Passport.
 4. **A cabinetmaker or countertop fabricator** to confirm the default dimensions listed under "Default dimension review" before any cut list is trusted, and the countertop assumptions: 1.5 in thickness, 1 in front and 1.5 in free-end overhang, 120 in longest piece, 3 in filler gap.
 5. **Platform (D4, D5):** go ahead with Electron, and move to TypeScript now or later? A Windows test machine and a code-signing certificate are needed for the installer.
 
 ### Recommended next
 1. Run and fix the Electron shell on Windows (needs a Windows test machine), then the installer.
 2. Photo tracing next steps: perspective photo match, tracing doors, windows and cabinets, several photos of one wall.
-3. More Spec Book sections (wall hoods, tall pantries and refrigerator enclosures, vanity tall and wall cabinets, wall top-hinge and open-storage cabinets, then peninsula and island cabinets, panels and moldings).
+3. More Spec Book sections (wall hoods, tall pantries and refrigerator enclosures, multi-storage pantries, vanity tall and wall cabinets, open-storage cabinets, then peninsula and island cabinets, panels and moldings).
 4. More of the designer: corner shop cabinets, drawer-box options, door profiles and glass.
 5. Sheets: a chosen scale and paper size, a dimensioned elevation per wall, cut-list labels, a logo.
-6. Checks to add: door swings against walls, door openings and appliances; clearance in front of the range and sink; work triangle; an island or peninsula (not placeable yet).
+6. Checks to add: clearance in front of the range and sink; work triangle; an island or peninsula (not placeable yet). Door swings, aisle width and appliance size are done.
 
 ## Phase 0 - Foundation
 - [x] Repo, versioned project file format with migrations, automated test harness (`node --test`)
@@ -57,7 +57,7 @@ Last updated 2026-11-12. Everything below is on `main` except the latest batch (
 - [x] Three.js viewport renders walls, floors and cabinets (`app/viewport3d.js`)
   - checked with a software renderer only; no picking or materials
 - [ ] Confirm v1 scope: shop drawings and cut lists, or design and quotes only (decision D1)
-- [ ] TypeScript config and lint
+- [~] Lint and typecheck: `test/syntax.test.js` parses every source file and `test/scale-adoption.test.js` scans them for hand-written feet/inches maths. ESLint and a TypeScript `tsconfig` check are not set up: installing them was refused by this environment's permission check and needs the owner's go-ahead (D5)
 - [~] Electron shell (`electron/main.cjs`, `preload.cjs`; `npm install --save-dev electron`, `npm run electron`): window on the app, File menu with Open, Open Recent, Save and Save As, crash-safe file writes and a recent-files list
   - not run anywhere yet: Electron is not installed in the build environment, so only the syntax has been checked; no installer, auto-update or signing
 
@@ -73,16 +73,16 @@ Last updated 2026-11-12. Everything below is on `main` except the latest batch (
 - [x] Room detection from wall loops (islands, gap welding); floor and ceiling data; door and window cut-outs
 - [x] 2D floor plan editor that updates the 3D view (`app/`, see Phase 2b)
 - [x] Properties panel and object browser (Browser tab)
-- [~] Printing: ribbon Print uses the browser's print; no sheet layout, title block or PDF
-- [ ] Dimensioned plan PDF export
+- [x] Printing: Presentation > Sheets lays the project out as letter-landscape pages with a title block, and Print or Save as PDF prints only those (a PDF from Chromium checked at one page per sheet)
+- [~] Dimensioned plan: the Floor plan sheet carries the wall dimensions and prints to PDF through the browser; no choice of scale or paper size, no vector PDF writer
 
 ## Phase 2b - Application interface (`app/`, runs in a browser)
 Layout
 - [~] Ribbon (six tabs, standard and simplified), quick-access toolbar, Catalog and Browser tabs, one or two work-area views (plan, wall elevation, 3D), plan view tabs, zoom/fit/grid, right-click menu, properties, item list, checks, history timeline, status bar
   - names are this project's own; ideas from an older 20-20 Design screenshot and the Autodesk Fusion 360 handout (`docs/UI-SPEC.md`); the current 20-20 interface is unverified
 - [~] Save/open `.design.json`, crash-safe browser autosave, and with the desktop shell real Save, Save As and a recent-files list (shell not yet run)
-- [~] Wall elevation of one wall (cabinets not clickable or draggable there)
-- [ ] Docking and a saved layout, keyboard shortcut list, localization
+- [~] Wall elevation of one wall: click a cabinet to select it (properties, delete); not draggable there
+- [~] Keyboard shortcut list (`?`) and a remembered screen layout are done (`app/shortcuts.js`); docking panels and localization are not
 
 Drawing and editing
 - [x] Application state (`app/store.js`): every edit validated on a copy first; labelled history with jump-to-step
@@ -92,7 +92,7 @@ Drawing and editing
   - only right-angle corners stay square; T-junctions and partitions do not follow
 - [~] Drag cabinets along a wall or onto another wall: snapping, red ghost with the reason when a drop is refused
   - no door-swing check between runs while dragging
-- [~] Doors and windows added through a dialog; not draggable
+- [~] Doors and windows added through a dialog, dragged along their wall in the plan (never off the wall, over another opening or into a cabinet), and sized by typing in the properties
 
 Cabinets
 - [x] Catalog panel: grouped list, search, configurator with live price, drag onto the plan, catalog switcher (sample / Spec Book slice)
@@ -148,14 +148,14 @@ Cabinets
   - tracing is the ordinary Draw walls over the photo (no automatic tracing); the photo does not print on the sheets
   - not yet: perspective photo match, tracing doors, windows and cabinets, snapping to edges in the photo, several photos of one wall tied together, a photo on a layer in 3D
   - a photo is not measurement-grade: perspective and lens distortion are not corrected, so a wall's length from a photo is only as good as the scale and how square the picture is
-- [~] Unverified-dimension flags: a wall drawn over a calibrated photo is flagged in Checks and in the properties until its measured length is typed in (or "Confirm measurement" is pressed); saved with the project
+- [~] Unverified-dimension flags: a wall drawn over a calibrated photo is flagged in Checks and in the properties until its measured length is typed in (or "Confirm measurement" is pressed); a door or window put on such a wall is flagged the same way until its size is typed in or confirmed (confirming the wall does not confirm its openings); saved with the project
   - not yet: flags on doors, windows and cabinet positions, a report of what is still unverified, blocking the cut list or quote while dimensions are unverified
 
 ## Phase 4 - Vendor catalogs
 - [x] Package schema, importer and validator; compatibility rules; revision tracking, snapshots and update diff
 - [x] Catalog features added for real data: corner and sink metadata, order codes (`codePattern`, `codeSuffix`, `heightCodes`), `mount`, `priced: false`
 - [x] Sample catalog (invented test data, 10 products)
-- [~] KraftMaid Specifications Guide 2022-2023 slice (`data/kraftmaid-2022-23-slice.json`, 73 products), built by `tools/extract-spec-slice.mjs` from the owner's PDF (owner states they have the right to use it)
+- [~] KraftMaid Specifications Guide 2022-2023 slice (`data/kraftmaid-2022-23-slice.json`, 83 products, including the wall top hinge and wall refrigerator top hinge cabinets, one product per height because the book's grid is irregular), built by `tools/extract-spec-slice.mjs` from the owner's PDF (owner states they have the right to use it)
   - included: standard base single/double door; standard wall cabinets 12-24 in; base corners (Easy Reach, lazy susan, blind with wall-space tables); wall corners (blind, angle, Easy Reach); base fillers; sink bases (standard 24 and 27 in deep, CoreGuard, clipped corners, roll-out tray, drawer, wastebasket, corner sink angle)
   - second slice (PDF pages 289-294, 313, 318, 343, 349): tall utility cabinets with shelves (54 and 66 in high; extended top and extended bottom 84 to 96 in high; 12 and 24 in deep; single door 9 to 24 in wide with R or L, double door 24 to 36 in wide), oven cabinets with 3 in stiles (single and double oven opening, 24 to 33 in wide, 84 to 96 in high, with the printed appliance cut-out sizes for the single oven), vanity base drawer cabinets and vanity sink bases (18 or 21 in deep, 31 1/2 or 34 1/2 in high)
   - these pages print every order code, so sizes come from the codes (last two digits the height, the two before the depth, the rest the width); the extractor refuses to run unless the codes form a full width-by-height grid and agree with the widths printed on the page
@@ -165,8 +165,8 @@ Cabinets
   - parsed tables are checked in the tests against values read off the printed pages
   - read so far: pages for the sections above; the rest of the 480-page book is unread
 - [ ] Prices: the Spec Book has none; a price book is needed
-- [ ] More of the book: door styles and finishes, construction options, sink fronts, multi-storage sink bases, Sink Front Angle (SFA), appliance cabinets, peninsula and island units, tall and vanity cabinets, double-door wall cabinets, wall fillers, corner drawer and Smart Space units, sink blind corners (SBBC)
-- [ ] Catalog authoring tool and browser
+- [ ] More of the book: door styles and finishes, construction options, sink fronts, multi-storage sink bases, Sink Front Angle (SFA), tall pantries and refrigerator enclosures, vanity tall and wall cabinets, multi-storage pantries (MSP), peninsula and island units, double-door wall cabinets, wall fillers, corner drawer and Smart Space units, sink blind corners (SBBC)
+- [~] Catalog import, validation, export and removal (File tab; up to 8 catalogs kept in the browser, 2 MB each); there is no editor for writing a catalog by hand
 
 ## Phase 5 - Cabinets (engine, `src/cabinets/`)
 - [x] Runs: placement, collisions, openings, resize, move, pack; first-fit placement; gap analysis, best-fit; BOM and quote in integer cents
@@ -186,7 +186,7 @@ Cabinets
 - [~] Joinery (`joinery.js`) and manufacturing output (`manufacturing.js`): joinery-adjusted cut list, opt-in fastener pricing; all dimensions are assumed defaults
 - [~] Cabinet parts for 3D (`cabinetMesh.js`): share carcass dimensions and door gap with the cut list; no hinges, drawer boxes or false fronts
 - [x] `custom.js` accepts the construction values `frameless` and `face-frame` only
-- [~] `construct.js` is the old frameless builder, superseded by `custom.js` and kept only for its own test; do not use for new work
+- [x] `construct.js` (the old frameless builder) is removed; `custom.js` is the builder
 
 ## Phase 6 - Furniture
 - [ ] Part-based assemblies, templates, shape editing
@@ -199,15 +199,15 @@ Cabinets
 - [~] GLB writer (`gltf.js`, works in a browser) and wall, floor, ceiling and whole-project export (`src/export/`): tested; imperial projects only
   - never opened in Twinmotion; no live link
 - [~] Junction project export (`junctionProjectExport.js`): opt-in
-- [ ] PDF/image export, DXF/DWG and IFC study, CNC (separate)
+- [~] Plan export (File tab): standalone SVG, PNG, and DXF (R12 ASCII, inches, layers for walls, doors, windows, cabinets, tops and trim). Sheets as PDF through the browser. Not started: DWG, DXF import, IFC, CNC output
 
 ## Phase 9 - Release
-- [ ] Performance, workers, crash recovery, installer, auto-update, code signing, end-to-end acceptance test
+- [~] Performance: `test/perf.test.js` keeps a 60-cabinet room within generous time limits for edit, undo, sheets, export, save and load. Crash recovery: checked autosave slots and atomic file writes. Not started: workers, installer, auto-update, code signing, a Windows acceptance test
 
 ## Cross-cutting
 - [~] IRC 2024 code labels (`codeRefs.js`): secondary sources; must be verified against the licensed code book
 - [~] Custom design elements (`customElements.js`): box shapes only; not connected to the project file or undo
-- [~] Feet/inches boundary (`scale.js`): project is feet, cabinets are inches; a test scans 15 files for hand-written conversions, other files are not scanned
+- [~] Feet/inches boundary (`scale.js`): project is feet, cabinets are inches; a test scans every file under `src/cabinets`, `src/export` and `app` for hand-written conversions
 
 ## Default dimension review (2026-11-11)
 Method: web search of published cabinet standards and guides, plus reading dimensions.js, faceframe.js, custom.js and cabinetMesh.js. Most sources are retailer, maker and calculator pages with no independent rating; the KCMA A161.1 standard was seen only as a search excerpt, not in full. The sources describe stock cabinets, so a custom shop may reasonably differ. No tests were run and no code was changed.
@@ -256,3 +256,4 @@ Not verified by any source found:
 - 2026-11-10: joinery, IRC labels, GLB writer, custom elements, wall and slab meshes, project export, schema v3, cabinet export and overlap detection.
 - 2026-11-11: junction solver wired in; manufacturing output; surface assembly; shared door gap and carcass dimensions; false fronts and mullions; default dimensions compared with published sources; DOOR_GAP kept at 1/16 in; `npm test` fixed for Node 22; GLB writer made browser-safe; browser interface added (PR #1).
 - 2026-11-12: interface layout from the owner's references; wall drawing, cabinet dragging and square wall editing; corner cabinets, first-fit placement and fillers; Spec Book read and a slice extracted, order codes, blind-corner hand and catalog switcher (PR #2); sink bases (PR #3); countertops and backsplash (PR #4); trim: toe kick, end panels and crown (PR #5); shop-built cabinets and cut list (PR #6); cabinet designer (PR #7); odd sizes and a sink base (PR #8); mixed projects, presentation sheets, crash-safe saving and the desktop-shell files, photo tracing and unverified-wall flags (PR #9); second Spec Book slice: tall utility, oven and vanity cabinets (PR #10); ceiling and door-swing checks, quote settings, company details on the sheets, wall microwave cabinets (PR #11); mount height, aisle width and appliance size checks (this change).
+- 2026-11-13: plan export (SVG, PNG, DXF); wall elevation click-to-select; drag doors and windows; shortcut list and saved layout; catalog import and export; feet/inches sweep, syntax and performance tests, `construct.js` removed; doors and windows placed over a photo flagged until measured; Spec Book wall top hinge cabinets.

@@ -151,6 +151,7 @@ svg .cabinet:not(.wallhung) { touch-action: none; }
 @media print { body { display: block; } #titlebar, #tabs, #ribbon, #catalog-panel, #side-panel, #status, #timeline, .pane-head, .pane-foot, #pane-b { display: none !important; } }
 
 #dlg-body { max-height: 68vh; overflow: auto; }
+kbd { font: 12px/1 ui-monospace, monospace; padding: 2px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--panel); }
 
 .design { margin-top: 10px; }
 .front-sketch { display: flex; justify-content: center; padding: 8px; background: color-mix(in srgb, var(--cab-line) 6%, transparent); border-radius: 6px; }

@@ -1,6 +1,7 @@
 // UI wiring: ribbon, catalog panel, work area panes, properties and lists. All design logic lives in store.js and src/.
 import { createApp } from './store.js';
 import { planView, PLAN_VIEWS, cabinetPolygon } from './planView.js';
+import { wallLength } from '../src/core/geometry.js';
 import { previewSegment, pointAlong, closesLoop, segmentsFromPoints, overlaySvg } from './wallTool.js';
 import { snapMove, chooseTarget } from './dragMove.js';
 import { crossRunObstacles } from '../src/cabinets/crossrun.js';
@@ -16,6 +17,9 @@ import { frontSketch } from './frontView.js';
 import { cutOutRange } from '../src/cabinets/applianceCheck.js';
 import { buildSheets } from './sheets.js';
 import { writeSafe, readSafe } from '../src/core/safeSave.js';
+import { planSvg, planToDxf } from './planExport.js';
+import { SHORTCUTS, sanitizeLayout, pickLayout } from './shortcuts.js';
+import { addUserCatalog, listUserCatalogs, readUserCatalog, removeUserCatalog } from './userCatalogs.js';
 import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 import { REFERENCE_LIMITS } from '../src/core/references.js';
 import { composeCatalogs } from '../src/catalog/compose.js';
@@ -34,6 +38,7 @@ const CATALOGS = [
   { id: 'mixed', compose: ['kraftmaid', 'shop'], name: 'KraftMaid Spec Book + shop-built', label: 'KraftMaid + shop-built (one project)' },
 ];
 let catalogId = 'sample';
+const LAYOUT_KEY = 'designapp.layout.v1';
 const autosaveKey = () => `${AUTOSAVE}.${catalogId}`;
 let autosaveFailed = false;
 const safe = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
@@ -289,7 +294,7 @@ function cmdCutList() {
     h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Material'), h('th', { class: 'n' }, 'Sheets'), h('th', { class: 'n' }, 'Used'), h('th', { class: 'n' }, 'Cost')),
       ...cl.sheets.map((x) => h('tr', {}, h('td', {}, x.label), h('td', { class: 'n' }, String(x.sheets)), h('td', { class: 'n' }, `${x.usedPct}%`), h('td', { class: 'n' }, priced(x.cents)))),
       ...(t.boardFeet ? [h('tr', {}, h('td', {}, 'Solid wood (with waste)'), h('td', { class: 'n' }, `${t.boardFeet.toFixed(1)} bd ft`), h('td', {}), h('td', { class: 'n' }, priced(t.hardwoodCents)))] : []),
-      h('tr', {}, h('td', {}, 'Edge banding'), h('td', { class: 'n' }, `${(t.bandingIn / 12).toFixed(1)} ft`), h('td', {}), h('td', {})),
+      h('tr', {}, h('td', {}, 'Edge banding'), h('td', { class: 'n' }, `${inchesToFeet(t.bandingIn).toFixed(1)} ft`), h('td', {}), h('td', {})),
       ...cl.hardware.map((x) => h('tr', {}, h('td', {}, x.label), h('td', { class: 'n' }, String(x.qty)), h('td', {}), h('td', { class: 'n' }, priced(x.cents)))),
       ...cl.fasteners.map((x) => h('tr', {}, h('td', {}, x.label), h('td', { class: 'n' }, String(x.qty)), h('td', {}), h('td', {}))),
       h('tr', {}, h('th', { colspan: 3 }, 'Materials and hardware'), h('th', { class: 'n' }, t.cents ? formatMoney(t.cents, 'USD') : '\u2014'))),
@@ -350,6 +355,16 @@ const commands = {
     if (r) adopt(await host.openRecent(r.file));
   },
   glb() { const r = app.exportGlb(); download(fileName('glb'), r.glb, 'model/gltf-binary'); toast(`Exported 3D model${r.warnings.length ? ` with ${r.warnings.length} warning(s)` : ''}`); },
+  planSvg() { download(fileName('plan.svg'), planSvg(app.view, { units: ui.units }), 'image/svg+xml'); toast('Exported the plan as SVG'); },
+  planDxf() { download(fileName('plan.dxf'), planToDxf(app.view), 'application/dxf'); toast('Exported the plan as DXF (inches; layers WALLS, DOORS, WINDOWS, CAB-BASE, CAB-WALL, CAB-TALL, COUNTERTOPS, TRIM, LABELS)'); },
+  // PNG: the SVG drawn onto a canvas at twice its size
+  async planPng() {
+    const svg = planSvg(app.view, { units: ui.units, width: 1400, height: 1000 }), img = new Image(), url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('The plan could not be drawn')); img.src = url; });
+    const c = document.createElement('canvas'); c.width = img.width * 2; c.height = img.height * 2; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/png')); download(fileName('plan.png'), blob, 'image/png'); toast('Exported the plan as PNG');
+  },
   csv() { download(fileName('items.csv'), toCsv(app.view.schedule.rows, CABINET_COLUMNS), 'text/csv'); },
   undo() { app.undo(); }, redo() { app.redo(); },
   delete() {
@@ -360,7 +375,17 @@ const commands = {
   newRoom: cmdNewRoom, wallLength: cmdWallLength, moveWall: cmdMoveWall,
   drawWalls() { toggleDraw(); },
   addDoor: () => cmdOpening('door'), addWindow: () => cmdOpening('window'),
-  addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, cutList: cmdCutList, shopPrices: cmdShopPrices, designCabinet: cmdDesign, cutCsv() { download(fileName('cutlist.csv'), toCsv(cutListRows(app.view.cutList.cutList), CUT_LIST_COLUMNS), 'text/csv'); toast('Exported the cut list'); }, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, sheets: cmdSheets, quoteSettings: cmdQuoteSettings, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, print() { window.print(); },
+  addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, cutList: cmdCutList, shopPrices: cmdShopPrices, designCabinet: cmdDesign, cutCsv() { download(fileName('cutlist.csv'), toCsv(cutListRows(app.view.cutList.cutList), CUT_LIST_COLUMNS), 'text/csv'); toast('Exported the cut list'); }, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, sheets: cmdSheets, quoteSettings: cmdQuoteSettings,
+  // catalogs: bring one in from a JSON file (checked first), save the current one, drop an imported one
+  importCatalog() { $('catalog-open').click(); },
+  exportCatalog() { download(`${catalog.vendor.id}-${catalog.revision}.catalog.json`, JSON.stringify(catalog, null, 1), 'application/json'); toast('Exported the catalog'); },
+  async removeCatalog() {
+    const entry = CATALOGS.find((c) => c.id === catalogId); if (!entry?.user) return;
+    if (!(await askForm('Remove this catalog?', [], { ok: `Remove ${entry.label}` }))) return;
+    removeUserCatalog(localStorage, entry.id); safe(() => localStorage.setItem('designapp.catalog', 'sample')); location.href = new URL(location.pathname, location.href).href;
+  },
+  // the list of keyboard shortcuts and gestures, grouped
+  shortcuts() { const groups = [...new Set(SHORTCUTS.map((s) => s.group))]; showInfo('Keyboard shortcuts', h('div', {}, ...groups.flatMap((g) => [h('h3', { style: 'margin:10px 0 4px' }, g), h('table', { class: 'list' }, ...SHORTCUTS.filter((s) => s.group === g).map((s) => h('tr', {}, h('td', { style: 'white-space:nowrap' }, h('kbd', {}, s.keys)), h('td', {}, s.what))))]))); }, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
   camPersp: () => cam('persp'), camIso: () => cam('iso'), camTop: () => cam('top'), camFront: () => cam('front'),
@@ -427,7 +452,7 @@ function drawTyped(text) {
 function flags() {
   const v = app.view, s = ui.selection;
   return {
-    hasHost: !!host, hasPhoto: app.references.length > 0, canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
+    hasHost: !!host, userCatalog: !!CATALOGS.find((c) => c.id === catalogId)?.user, hasPhoto: app.references.length > 0, canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
     canDelete: s?.type === 'item' || s?.type === 'opening', wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
     canAdd: !!ui.product && v.runs.length > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, shopSelected: s?.type === 'item' && isShopItem(itemOf(s)?.item), single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
   };
@@ -490,7 +515,9 @@ function renderPane(key) {
     if (!cur) { body.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, 'Draw a room to see wall elevations.')); return; }
     extra.append(h('label', {}, 'Wall ', h('select', { 'aria-label': 'Wall to show', onchange: (e) => { ui.elevationRun = e.target.value; ui.selection = { type: 'wall', id: runById(e.target.value).wallId }; render(); } },
       ...runs.map((r, i) => h('option', { value: r.id, selected: r.id === cur.id }, `${i + 1}: ${fmtIn(r.lengthIn)} long${r.items.length ? `, ${r.items.length} item(s)` : ''}`)))));
-    body.innerHTML = elevationSvg(cur, { scale: 4 });
+    body.innerHTML = elevationSvg(cur, { scale: 4, selectedId: ui.selection?.type === 'item' && ui.selection.runId === cur.id ? ui.selection.itemId : null });
+    // pointerdown, not click: the first press in a pane that is not active redraws it, which would swallow the click
+    body.onpointerdown = (e) => { if (e.button !== 0) return; const hit = e.target.closest('[data-item]'); if (hit) select({ type: 'item', runId: cur.id, itemId: hit.dataset.item }); };
     const svg = body.querySelector('svg'); svg.style.width = '100%'; svg.style.height = 'auto'; svg.style.maxHeight = '100%';
   } else if (kind === '3d') {
     if (!viewports[key]) {
@@ -560,7 +587,9 @@ function renderProps() {
       h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', onclick: () => run('addDoor') }, 'Add door'), h('button', { class: 'ghost', type: 'button', onclick: () => run('addWindow') }, 'Add window')));
   } else if (s?.type === 'opening') {
     const o = v.project.openings[s.id];
-    box.append(h('h3', {}, o.kind === 'door' ? 'Door' : 'Window'), h('div', { class: 'kv' }, ...field('Width', h('span', {}, fmt(o.width))), ...field('Height', h('span', {}, fmt(o.height))), ...field('Sill', h('span', {}, fmt(o.sill))), ...field('Offset', h('span', {}, fmt(o.offset)))),
+    const sizeInput = (label, now, key) => h('input', { type: 'text', value: formatLength(now, ui.units), 'aria-label': `${o.kind === 'door' ? 'Door' : 'Window'} ${label.toLowerCase()}`, onchange: (e) => run2(() => app.resizeOpening(o.id, { [key]: parseLength(e.target.value) })) });
+    box.append(h('h3', {}, o.kind === 'door' ? 'Door' : 'Window'), h('div', { class: 'kv' }, ...field('Width', sizeInput('Width', o.width, 'width')), ...field('Height', sizeInput('Height', o.height, 'height')), ...field('Sill', sizeInput('Sill', o.sill, 'sill')), ...field('Offset', h('span', {}, fmt(o.offset)))),
+      ...(o.verified === false ? [h('p', { class: 'muted', id: 'opening-unverified' }, 'Placed over a photo and not measured. Type its measured size above, or confirm it as it is.'), h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', id: 'opening-confirm', onclick: () => run2(() => app.confirmOpening(o.id)) }, 'Confirm measurement'))] : []),
       h('div', { class: 'btnrow' }, h('button', { class: 'danger', type: 'button', onclick: () => run('delete') }, 'Delete')));
   }
   if (ui.product) renderConfigurator(box);
@@ -583,7 +612,7 @@ function renderLists() {
       ...(sf.tops.length ? [] : [h('tr', {}, h('td', { colspan: 3, class: 'muted' }, 'No base cabinets to put a top on yet.'))])));
   }
   if (v.trim) {
-    const tr = v.trim, t = tr.totals, ft = (inches) => `${(inches / 12).toFixed(1)} ft`, priced = (c) => (c ? formatMoney(c, 'USD') : '');
+    const tr = v.trim, t = tr.totals, ft = (inches) => `${inchesToFeet(inches).toFixed(1)} ft`, priced = (c) => (c ? formatMoney(c, 'USD') : '');
     const sizes = new Map();
     for (const p of tr.endPanels) { const k = `${fmtIn(p.lengthIn)} x ${fmtIn(p.widthIn)} x ${fmtIn(p.thickness)}`; sizes.set(k, (sizes.get(k) ?? 0) + 1); }
     const mitres = tr.crown.boards.reduce((a, b) => a + b.mitres, 0);
@@ -596,7 +625,7 @@ function renderLists() {
   if (v.cutList) {
     const cl = v.cutList, t = cl.totals;
     $('itemlist').append(h('table', { class: 'list', style: 'margin-top:10px' }, h('tr', {}, h('th', { colspan: 3 }, 'Cut list')),
-      h('tr', { tabindex: '0', style: 'cursor:pointer', onclick: cmdCutList }, h('td', {}, `${t.cabinets} shop-built cabinet${t.cabinets === 1 ? '' : 's'}`, h('div', { class: 'muted' }, `${t.parts} parts, ${t.sheets} sheet${t.sheets === 1 ? '' : 's'}; click for the full list`)), h('td', { class: 'n' }, `${(t.bandingIn / 12).toFixed(0)} ft banding`), h('td', { class: 'n' }, t.cents ? formatMoney(t.cents, 'USD') : ''))));
+      h('tr', { tabindex: '0', style: 'cursor:pointer', onclick: cmdCutList }, h('td', {}, `${t.cabinets} shop-built cabinet${t.cabinets === 1 ? '' : 's'}`, h('div', { class: 'muted' }, `${t.parts} parts, ${t.sheets} sheet${t.sheets === 1 ? '' : 's'}; click for the full list`)), h('td', { class: 'n' }, `${inchesToFeet(t.bandingIn).toFixed(0)} ft banding`), h('td', { class: 'n' }, t.cents ? formatMoney(t.cents, 'USD') : ''))));
   }
   const warns = v.warnings;
   $('check-count').textContent = warns.length ? `${warns.length} to review` : '';
@@ -658,6 +687,7 @@ function render() {
   $('work').classList.toggle('single', ui.layout === 'single');
   renderRibbonNow(); renderCatalog(); renderBrowser(); renderTimeline(); renderPane('a'); if (ui.layout === 'split') renderPane('b'); else if (viewports.b) { viewports.b.dispose(); delete viewports.b; $('body-b').replaceChildren(); }
   renderProps(); renderLists(); renderStatus();
+  safe(() => localStorage.setItem(LAYOUT_KEY, JSON.stringify(pickLayout(ui))));      // the arrangement of the screen is remembered
   try { writeSafe(localStorage, autosaveKey(), app.save()); autosaveFailed = false; }
   catch (e) { if (!autosaveFailed && e?.name !== 'SecurityError') toast(`Autosave failed (${e.message}). Use File > Save to keep your work.`, true); autosaveFailed = true; }
 }
@@ -715,15 +745,32 @@ function bind() {
     });
     body.addEventListener('wheel', (e) => { if (ui.panes[key] === 'plan' && e.ctrlKey) { e.preventDefault(); run(e.deltaY < 0 ? 'zoomIn' : 'zoomOut'); } }, { passive: false });
     // ---- drag a cabinet along its wall, or onto another wall
-    let drag = null;
+    let drag = null, odrag = null;
     body.addEventListener('pointerdown', (e) => {
       if (ui.draw || e.button !== 0 || ui.panes[key] !== 'plan' || !body._toWorld) return;
+      const opHit = e.target.closest('[data-opening]');
+      if (opHit) {            // a door or window: slide it along its wall
+        const op = app.view.project.openings[opHit.dataset.opening], w = op && app.view.project.walls[op.wallId]; if (!w) return;
+        const L = wallLength(w), p = body._toWorld(e.clientX, e.clientY);
+        odrag = { id: op.id, w, L, dir: { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L }, width: op.width, offset0: op.offset, offset: op.offset, grab: ((p.x - w.start.x) * (w.end.x - w.start.x) + (p.y - w.start.y) * (w.end.y - w.start.y)) / L - op.offset, x: e.clientX, y: e.clientY, moved: false, pointerId: e.pointerId };
+        return;
+      }
       const hit = e.target.closest('[data-item]'); if (!hit) return;
       const run0 = runById(hit.dataset.run), item = run0?.items.find((i) => i.id === hit.dataset.item); if (!item) return;
       const n = nearestRun([run0], body._toWorld(e.clientX, e.clientY));
       drag = { runId: run0.id, itemId: item.id, x: e.clientX, y: e.clientY, grab: n.u - item.u, moved: false, state: null, pointerId: e.pointerId };
     });
+    const openingMove = (e) => {
+      const d = odrag; if (!d) return;
+      if (!d.moved) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return; d.moved = true; body.setPointerCapture?.(d.pointerId); }
+      const p = body._toWorld(e.clientX, e.clientY), u = ((p.x - d.w.start.x) * d.dir.x + (p.y - d.w.start.y) * d.dir.y) - d.grab;
+      d.offset = Math.min(Math.max(Math.round(u * 4) / 4, 0), d.L - d.width);                 // quarter-foot steps (3 in), kept on the wall
+      const el = body.querySelector(`[data-opening="${d.id}"]`);
+      if (el) { const a = body._plan.toScreen(d.w.start), b = body._plan.toScreen({ x: d.w.start.x + d.dir.x * (d.offset - d.offset0), y: d.w.start.y + d.dir.y * (d.offset - d.offset0) }); el.setAttribute('transform', `translate(${(b.x - a.x).toFixed(2)} ${(b.y - a.y).toFixed(2)})`); }
+      $('st-cursor').textContent = `${d.offset.toFixed(2)}' from the wall start`;
+    };
     const dragMove = (e) => {
+      if (odrag) return openingMove(e);
       const d = drag; if (!d) return;
       if (!d.moved) {
         if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
@@ -743,6 +790,14 @@ function bind() {
       $('st-cursor').textContent = s.valid ? `${fmtIn(s.u)} from the left${s.snap !== 'none' ? ` \u00b7 snapped to ${s.snap}` : ''}` : `Cannot drop here: ${s.reason}`;
     };
     const dragEnd = (e) => {
+      if (odrag) {
+        const o = odrag; odrag = null;
+        if (!o.moved) return;
+        body._suppressClick = true; setTimeout(() => { body._suppressClick = false; }, 0); body.releasePointerCapture?.(o.pointerId);
+        if (e.type === 'pointercancel' || Math.abs(o.offset - o.offset0) < 1e-9) return render();
+        try { app.moveOpening(o.id, o.offset); } catch (err) { toast(err.message, true); render(); }
+        return;
+      }
       const d = drag; drag = null;
       if (!d?.moved) return;
       body._suppressClick = true; setTimeout(() => { body._suppressClick = false; }, 0);
@@ -756,7 +811,7 @@ function bind() {
     };
     body.addEventListener('pointerup', dragEnd); body.addEventListener('pointercancel', dragEnd);
     body.addEventListener('pointermove', (e) => {
-      if (drag) return dragMove(e);
+      if (drag || odrag) return dragMove(e);
       if (ui.draw && ui.panes[key] === 'plan' && body._toWorld) {
         ui.draw.pointer = body._toWorld(e.clientX, e.clientY); refreshPreview(!e.shiftKey); updateOverlay(body);
         const pv = ui.draw.preview; $('st-cursor').textContent = pv?.length ? `${formatLength(pv.length, ui.units)} at ${Math.round(pv.angleDeg)}\u00b0` : `${fmt(pv?.end.x ?? 0)}, ${fmt(pv?.end.y ?? 0)}`;
@@ -785,6 +840,16 @@ function bind() {
       } catch (err) { toast(err.message, true); }
     });
   }
+  $('catalog-open').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const r = addUserCatalog(localStorage, await f.text());
+      safe(() => localStorage.setItem('designapp.catalog', r.id)); location.href = new URL(location.pathname, location.href).href;
+    } catch (err) {
+      const list = err.problems?.length ? h('ul', {}, ...err.problems.slice(0, 20).map((p) => h('li', {}, p)), err.problems.length > 20 ? h('li', { class: 'muted' }, `and ${err.problems.length - 20} more`) : null) : null;
+      showInfo(`Could not import ${f.name}`, h('div', {}, h('p', {}, err.message), list));
+    }
+  });
   $('photo-open').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try { const p = await readPhoto(f); app.addReference(p); toast(`Added ${f.name}. Set its scale (Room > Photo > Set scale), then draw walls over it.`); } catch (err) { toast(`Could not add the photo: ${err.message}`, true); }
@@ -803,6 +868,7 @@ function bind() {
     else if (ui.draw && e.key === 'Backspace' && !typing) { e.preventDefault(); ui.draw.points.pop(); refreshPreview(); render(); }
     else if (ui.draw && e.key === 'Enter' && !typing) { try { finishDraw(false); } catch (err) { toast(err.message, true); } }
     else if (ui.draw && !typing && !mod && /^[0-9'"./-]$/.test(e.key)) { $('draw-len')?.focus(); }
+    else if (!typing && !mod && e.key === '?') { e.preventDefault(); run('shortcuts'); }
     else if (!typing && (e.key === 'Delete' || e.key === 'Backspace') && flags().canDelete) { e.preventDefault(); run('delete'); }
     else if (e.key === 'Escape') { if (!$('ctx').hidden) hideContextMenu(); else if (!typing) select(null); }
   });
@@ -819,16 +885,19 @@ function start() {
 const fetchCatalog = async (entry) => importCatalog(await (await fetch(new URL(`../data/${entry.file}`, import.meta.url))).text());
 async function loadCatalog(id) {
   const entry = CATALOGS.find((c) => c.id === id);
+  if (entry.user) return importCatalog(readUserCatalog(localStorage, id));
   if (!entry.compose) return fetchCatalog(entry);
   const [a, b] = await Promise.all(entry.compose.map((cid) => fetchCatalog(CATALOGS.find((c) => c.id === cid))));
   return composeCatalogs(a, b, { id, name: entry.name });
 }
 async function boot() {
+  CATALOGS.push(...safe(() => listUserCatalogs(localStorage), []).map((c) => ({ id: c.id, label: `${c.label} (imported)`, user: true })));
   const wanted = new URLSearchParams(location.search).get('catalog') ?? safe(() => localStorage.getItem('designapp.catalog'));
   catalogId = CATALOGS.some((c) => c.id === wanted) ? wanted : 'sample';
   safe(() => localStorage.setItem('designapp.catalog', catalogId));
   catalog = await loadCatalog(catalogId);
   try { ({ createViewport } = await import('./viewport3d.js')); } catch (e) { console.warn('3D unavailable', e); }
+  Object.assign(ui, sanitizeLayout(safe(() => JSON.parse(localStorage.getItem(LAYOUT_KEY)), null)));
   bind(); app = createApp({ catalog });
   // the newest autosave that loads; an interrupted or damaged one falls back to the last good copy
   const saved = safe(() => readSafe(localStorage, autosaveKey(), { validate: (t) => { createApp({ catalog }).load(t); return true; } }), null);

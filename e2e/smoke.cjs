@@ -139,6 +139,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await p2.click('[data-tab=view]'); await p2.click('[data-cmd=layoutSingle]'); await p2.screenshot({ path: OUT + '/final-plan.png' });
   // ======== draw walls, drag cabinets, square resize, move wall (fresh browser profile) ========
   const ctx3 = await b.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx3.addInitScript(() => { try { if (!sessionStorage.getItem('keepLayout')) localStorage.removeItem('designapp.layout.v1'); } catch {} });     // each page starts with the default layout unless a test asks to keep it
   const q = await ctx3.newPage();
   q.on('console', (m) => { if (m.type() === 'error') errors.push('q: ' + m.text()); });
   q.on('pageerror', (e) => errors.push('q pageerror: ' + e.message));
@@ -510,6 +511,16 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await ph.waitForFunction(() => window.__app.view.unverified.length === 3);
   ok(true, 'typing a measured length clears that wall\'s flag');
   await ph.click('#props button:has-text("Confirm measurement")').catch(() => {});
+  // a door put on a photo-traced wall is flagged too, and typing its size confirms it
+  const wid2 = await ph.evaluate(() => Object.keys(window.__app.view.project.walls)[1]);
+  await ph.evaluate((w) => window.__app.addOpening(w, 'door', 2), wid2);
+  const oid = await ph.evaluate(() => Object.keys(window.__app.view.project.openings)[0]);
+  await ph.click(`#body-a svg [data-opening="${oid}"]`, { force: true });
+  ok(await ph.locator('#opening-unverified').count() === 1 && await ph.locator('#opening-confirm').count() === 1, 'a selected door over the photo says it has not been measured');
+  ok(await ph.evaluate(() => window.__app.view.warnings.some((w) => /placed over a photo/.test(w))), 'the unmeasured door is listed in the checks');
+  await ph.fill('#props input[aria-label="Door width"]', "2' 10\""); await ph.keyboard.press('Tab');
+  await ph.waitForFunction(() => window.__app.view.unverifiedOpenings.length === 0);
+  ok(await ph.evaluate(() => Math.abs(Object.values(window.__app.view.project.openings)[0].width - 34 / 12) < 1e-6), 'typing a measured door width sets it and clears the flag');
   await ph.click('[data-tab=room]'); await ph.click('[data-cmd=photoSettings]');
   await ph.fill('#f-opacity', '30'); await ph.selectOption('#f-locked', 'yes'); await ph.click('#dlg-ok');
   await ph.waitForFunction(() => window.__app.references[0].locked && window.__app.references[0].opacity === 0.3);
@@ -562,6 +573,70 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await ap.fill('#appliance-size', ''); await ap.keyboard.press('Tab');
   await ap.waitForFunction(() => window.__app.view.warnings.length === 0);
   ok(true, 'emptying the field forgets the appliance and clears the check');
+
+  // ---- wall elevation: click a cabinet
+  await qp.evaluate(() => { window.__ui.selection = null; });
+  ok(await qp.evaluate(() => document.querySelectorAll('#body-b svg [data-item]').length) >= 1, 'cabinets in the wall elevation can be clicked');
+  await qp.evaluate(() => { const a = window.__app; a.place(a.view.runs[0].id, 'B-STD', { width: 18, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } }, 60); window.__ui.selection = null; });
+  const elevTarget = await qp.evaluate(() => window.__app.view.runs[0].items.find((i) => i.u === 60).id);
+  await qp.click(`#body-b svg [data-item="${elevTarget}"]`);
+  ok(await qp.evaluate(() => window.__ui.selection?.itemId) === elevTarget && await qp.locator('#props h3:has-text("B-STD")').count() === 1, 'clicking a cabinet in the elevation selects it and shows its properties');
+  ok(await qp.evaluate(() => document.querySelectorAll('#body-b svg rect.selected').length) === 1, 'the selected cabinet is highlighted in the elevation');
+
+  // ---- import, export and remove a catalog
+  const cp = await ctx3.newPage(); await cp.setViewportSize({ width: 1400, height: 950 }); cp.on('console', (m) => { if (m.type() === 'error') errors.push('catalog: ' + m.text()); }); cp.on('pageerror', (e) => errors.push('catalog pageerror: ' + e.message));
+  await cp.goto(URL + '?catalog=sample'); await cp.evaluate(() => localStorage.removeItem('designapp.catalogs.v1')); await cp.reload(); await cp.waitForFunction(() => window.__app);
+  const mineCat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'sample-catalog.json'), 'utf8')); Object.assign(mineCat, { vendor: { id: 'acme', name: 'Acme Cabinets' }, collection: 'Test line', revision: '7' }); mineCat.products = mineCat.products.slice(0, 2);
+  await cp.click('[data-tab=file]'); ok(await cp.locator('[data-cmd=removeCatalog]').isDisabled(), 'Remove catalog is off for a built-in catalog');
+  await cp.setInputFiles('#catalog-open', { name: 'acme.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...mineCat, products: [{ ...mineCat.products[0], dims: { width: { min: 5 } } }] })) });
+  await cp.waitForSelector('#dlg[open]');
+  ok(/Could not import acme\.json/.test(await cp.textContent('#dlg-title')) && /problem/.test(await cp.textContent('#dlg-body')) && await cp.locator('#dlg-body li').count() >= 1, 'a file that is not a valid catalog is refused with the list of problems'); await cp.click('#dlg-ok');
+  await cp.setInputFiles('#catalog-open', { name: 'acme.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(mineCat)) });
+  await cp.waitForFunction(() => document.getElementById('catalog-select')?.selectedOptions[0]?.textContent.includes('Acme Cabinets'));
+  ok(/imported/.test(await cp.evaluate(() => document.getElementById('catalog-select').selectedOptions[0].textContent)) && await cp.locator('#catalog-list .prod').count() === 2, 'a valid catalog is imported, selected, and its two products are listed');
+  await cp.reload(); await cp.waitForFunction(() => window.__app);
+  ok(await cp.locator('#catalog-select option:has-text("Acme Cabinets")').count() === 1, 'the imported catalog is still in the list after a reload');
+  await cp.click('[data-tab=file]');
+  const [catDl] = await Promise.all([cp.waitForEvent('download'), cp.click('[data-cmd=exportCatalog]')]); const catPath = OUT + '/' + catDl.suggestedFilename(); await catDl.saveAs(catPath);
+  ok(JSON.parse(fs.readFileSync(catPath, 'utf8')).vendor.id === 'acme', 'the current catalog exports as JSON: ' + catDl.suggestedFilename());
+  await cp.click('[data-cmd=removeCatalog]'); await cp.click('#dlg-ok');
+  await cp.waitForFunction(() => document.getElementById('catalog-select')?.selectedOptions[0]?.textContent.startsWith('Sample'));
+  ok(await cp.locator('#catalog-select option:has-text("Acme Cabinets")').count() === 0, 'removing it takes it out of the list and goes back to the sample catalog');
+
+  // ---- keyboard shortcut list and the remembered layout
+  await qp.evaluate(() => { document.activeElement?.blur(); }); await qp.keyboard.press('Shift+Slash');
+  await qp.waitForSelector('#dlg[open]');
+  const sc = await qp.textContent('#dlg-body');
+  ok(/Keyboard shortcuts/.test(await qp.textContent('#dlg-title')) && /Ctrl\+Z/.test(sc) && /Undo/.test(sc) && /Drag a door or window/.test(sc), '? opens the list of keyboard shortcuts'); await qp.click('#dlg-ok');
+  await qp.evaluate(() => sessionStorage.setItem('keepLayout', '1'));
+  await qp.click('[data-tab=view]'); await qp.click('[data-cmd=layoutSingle]'); await qp.click('[data-cmd=toggleCatalog]');
+  await qp.reload(); await qp.waitForFunction(() => window.__app);
+  ok(await qp.evaluate(() => window.__ui.layout === 'single' && window.__ui.catalogOpen === false), 'a single-view layout with the catalog closed comes back after a reload');
+  await qp.evaluate(() => { localStorage.setItem('designapp.layout.v1', '{"layout":"banana","panes":{"a":"x"},"units":7}'); }); await qp.reload(); await qp.waitForFunction(() => window.__app);
+  ok(await qp.evaluate(() => window.__ui.layout === 'split' && window.__ui.units === 'imperial'), 'a damaged layout record is ignored');
+  await qp.evaluate(() => { sessionStorage.removeItem('keepLayout'); localStorage.removeItem('designapp.layout.v1'); }); await qp.reload(); await qp.waitForFunction(() => window.__app);
+
+  // ---- drag a door along its wall
+  await qp.evaluate(() => { const a = window.__app, w = a.view.runs[1].wallId; a.addOpening(w, 'door', 2, 3, 6.8, 0); window.__ui.selection = null; });
+  const opId = await qp.evaluate(() => Object.values(window.__app.view.project.openings)[0].id);
+  const box = await qp.evaluate((id) => { const r = document.querySelector(`#body-a svg [data-opening="${id}"]`).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, opId);
+  const wallDir = await qp.evaluate(() => { const w = window.__app.view.runs[1].link.dir; return w; });
+  await qp.mouse.move(box.x, box.y); await qp.mouse.down(); await qp.mouse.move(box.x + 40 * Math.abs(wallDir.x) , box.y - 40 * Math.abs(wallDir.y) * (wallDir.y > 0 ? 1 : -1), { steps: 6 }); await qp.mouse.up();
+  await qp.waitForFunction((id) => window.__app.view.project.openings[id].offset !== 2, opId);
+  ok(await qp.evaluate((id) => window.__app.history.labels.at(-1) + '|' + window.__app.view.project.openings[id].offset, opId).then((t) => t.startsWith('Move opening|')), 'dragging a door along the wall moves it, as one undoable step');
+  ok(await qp.evaluate((id) => { const o = window.__app.view.project.openings[id]; return o.offset >= 0 && Math.abs(o.offset * 4 - Math.round(o.offset * 4)) < 1e-9; }, opId), 'it lands on a quarter-foot step');
+  await qp.keyboard.press('Control+z');
+  ok(await qp.evaluate((id) => window.__app.view.project.openings[id].offset, opId) === 2, 'undo puts it back');
+
+  // ---- plan export: SVG, PNG, DXF
+  await qp.evaluate(() => { const a = window.__app; a.setSurfaces({ on: false }); });
+  const exp = async (cmd) => { await qp.click('[data-tab=file]'); const [d] = await Promise.all([qp.waitForEvent('download'), qp.click(`[data-cmd=${cmd}]`)]); const path = OUT + '/' + d.suggestedFilename(); await d.saveAs(path); return [d.suggestedFilename(), fs.readFileSync(path)]; };
+  const [svgName, svgBytes] = await exp('planSvg');
+  ok(/\.plan\.svg$|plan\.svg$/.test(svgName) && svgBytes.toString().startsWith('<svg ') && svgBytes.toString().includes('<style>') && !svgBytes.toString().includes('var(--'), 'the plan exports as a standalone SVG: ' + svgName);
+  const [dxfName, dxfBytes] = await exp('planDxf');
+  ok(/plan\.dxf$/.test(dxfName) && dxfBytes.toString().includes('ENTITIES') && dxfBytes.toString().trimEnd().endsWith('EOF') && dxfBytes.toString().includes('CAB-BASE'), 'the plan exports as a DXF with layers: ' + dxfName);
+  const [pngName, pngBytes] = await exp('planPng');
+  ok(/plan\.png$/.test(pngName) && pngBytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' && pngBytes.length > 2000, 'the plan exports as a PNG image (' + pngBytes.length + ' bytes)');
 
   // ---- the desktop shell's file bridge, with an in-memory stand-in for Electron
   const hp = await ctx3.newPage(); hp.on('console', (m) => { if (m.type() === 'error') errors.push('host: ' + m.text()); }); hp.on('pageerror', (e) => errors.push('host pageerror: ' + e.message));

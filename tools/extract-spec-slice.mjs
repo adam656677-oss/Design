@@ -230,10 +230,35 @@ for (const [page, prefix, title, sku, depths] of [[188, 'WMC', 'Wall Microwave C
 }
 products.push(...second);
 
+// ---- third slice: wall top hinge cabinets (PDF page 170) ----
+// WTHG (12 in deep) and WRTHG (refrigerator, 24 in deep) print an irregular grid: not every width exists at every height. So each height is its own product
+// and its widths are the codes printed for it. A code is WTHG + width + height (WTHG1512 = 15 wide, 12 high; 24 is the 23 1/2 in high cabinet). The doors lift
+// from the top, so there is no hand. The page says they cannot go directly against the ceiling; that is kept in the source note, not checked by the app yet.
+{
+  const text = pages(170), third = [];
+  const TOP_H = { 12: 12, 15: 15, 18: 18, 21: 21, 24: 23.5 }, TOP_HC = { '23.5': '24' };
+  const W15_48 = [15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 48], W30_48 = [30, 33, 36, 39, 42, 48];
+  const expected = { WTHG: { 12: W15_48, 15: W15_48, 18: W15_48, 21: [27, 30, 33, 36, 39, 42, 48], 24: W15_48 }, WRTHG: { 12: W30_48, 15: W30_48, 18: W30_48, 21: W30_48, 24: W30_48 } };
+  for (const [prefix, title, depth] of [['WTHG', 'Wall Top Hinge', 12], ['WRTHG', 'Wall Refrigerator Top Hinge', 24]]) {
+    needText(`page 170 ${prefix}`, text, new RegExp(`${title}(?: Cabinet)? ${depth}\u201d Deep`));
+    const codes = [...text.matchAll(new RegExp(`\\b${prefix}(\\d{2})(\\d{2})\\b`, 'g'))].map((m) => ({ width: +m[1], h: +m[2] }));
+    if (new Set(codes.map((c) => `${c.width}|${c.h}`)).size !== codes.length) throw new Error(`page 170 ${prefix}: a code is printed twice`);
+    const byHeight = groupBy(codes, (c) => c.h);
+    same(`page 170 ${prefix} heights`, [...byHeight.keys()].sort((a, b) => a - b), Object.keys(expected[prefix]).map(Number));
+    for (const [h, items] of [...byHeight].sort((a, b) => a[0] - b[0])) {
+      const widths = uniq(items.map((i) => i.width));
+      same(`page 170 ${prefix} ${h} widths`, widths, expected[prefix][h]);
+      third.push(prod(`${prefix}${h}`, `${title} Cabinet ${depth}" Deep, ${TOP_H[h] === 23.5 ? '23 1/2' : TOP_H[h]}" High`, 'wall', { width: v(...widths), height: v(TOP_H[h]), depth: v(depth) },
+        { heightCodes: TOP_HC, codePattern: `${prefix}{width}{height}` }));
+    }
+  }
+  products.push(...third);
+}
+
 const catalog = {
   format: 'designapp-catalog', formatVersion: 1,
   vendor: { id: 'kraftmaid', name: 'KraftMaid' },
-  collection: 'Specifications Guide 2022-2023 (corner, sink, base, wall, filler, tall utility, oven and vanity slice)',
+  collection: 'Specifications Guide 2022-2023 (corner, sink, base, wall, filler, tall utility, oven, vanity, wall microwave and top hinge slice)',
   revision: '2022-2023', effective: '2022-01-01', currency: 'USD', priced: false,
   source: { document: 'KraftMaid Specifications Guide 2022-2023', extractedBy: 'tools/extract-spec-slice.mjs',
     note: 'No prices: the Spec Book has none. Door styles, finishes and construction options are not included. Blind-corner width is the wall space A (cabinet plus the 3 in filler).' },
