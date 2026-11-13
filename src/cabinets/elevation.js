@@ -37,6 +37,12 @@ export function elevationSvg(run, opts = {}) {
   o.push(`<rect x="${X(0)}" y="${Y(d.wallHeight)}" width="${d.lengthIn * scale}" height="${d.wallHeight * scale}" fill="#fafafa" stroke="#333"/>`);
   for (const op of d.openings)
     o.push(`<rect class="opening" x="${X(op.x)}" y="${Y(op.y + op.h)}" width="${op.w * scale}" height="${op.h * scale}" fill="#cfe8ff" stroke="#369"/>`);
+  for (const op of d.openings) {            // its size, and how high the sill is when it is off the floor; skipped when the opening is too narrow to read
+    if (op.w * scale < 44) continue;
+    const cx = X(op.x + op.w / 2), cy = Y(op.y + op.h / 2);
+    o.push(`<text class="opening-size" x="${cx}" y="${cy}" text-anchor="middle" pointer-events="none" fill="#124">${esc(fmtIn(op.w))} x ${esc(fmtIn(op.h))}</text>`);
+    if (op.y > EPS) o.push(`<text class="opening-sill" x="${cx}" y="${cy + 12}" text-anchor="middle" pointer-events="none" fill="#124">sill ${esc(fmtIn(op.y))}</text>`);
+  }
   for (const it of d.items) {
     o.push(`<rect class="cabinet ${esc(it.kind)}${it.id === opts.selectedId ? ' selected' : ''}" data-item="${esc(it.id)}" style="cursor:pointer" x="${X(it.x)}" y="${Y(it.y + it.h)}" width="${it.w * scale}" height="${it.h * scale}" fill="#f1e4cc" stroke="#543"/>`);
     o.push(`<text x="${X(it.x + it.w / 2)}" y="${Y(it.y + it.h / 2)}" text-anchor="middle" pointer-events="none">${esc(it.label)}</text>`);
