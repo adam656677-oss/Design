@@ -272,6 +272,23 @@ products.push(...second);
     products.push(prod(`WHB-${depth}`, `Wall Hood Box ${depth}" nominal depth (${REAL_DEPTH[depth] === 19 ? '19' : '22 5/16'}" actual)`, 'wall', { width: v(...WIDTHS[depth]), height: v(...HEIGHTS.map((h) => HC[h] ?? h)), depth: v(REAL_DEPTH[depth]) },
       { heightCodes: { '23.5': '24' }, codePattern: `WHB{width}${depth}{height}` }));
   }
+  // with a cove (.CV) or straight (.ST) valance (page 174): the printed height already includes the valance, which adds 3 in to the box. The book also says a valance
+  // adds 5/32 in to each side of the width; that, the fillers and the component packages are not modelled.
+  const valance = pages(174);
+  needText('page 174 valances', valance, /Cove Valance/); needText('page 174 valances', valance, /Straight Valance/);
+  const VH = { 21: 21, 27: 26.5, 33: 33, 39: 39 }, VHC = { '26.5': '27' };
+  for (const [kind, label, tag] of [['CV', 'Cove', '.CV'], ['ST', 'Straight', '.ST']]) {
+    const vcodes = [...valance.matchAll(new RegExp(`\\bWHB(\\d{2})(\\d{2})(\\d{2}) ?\\${tag}\\b`, 'g'))].map((m) => ({ width: +m[1], depth: +m[2], h: +m[3] }));
+    if (new Set(vcodes.map((c) => `${c.width}|${c.depth}|${c.h}`)).size !== vcodes.length) throw new Error(`page 174 WHB ${kind}: a code is printed twice`);
+    for (const [depth, items] of groupBy(vcodes, (c) => c.depth)) {
+      same(`page 174 WHB ${kind} ${depth} widths`, uniq(items.map((i) => i.width)), WIDTHS[depth]);
+      same(`page 174 WHB ${kind} ${depth} heights`, uniq(items.map((i) => i.h)), Object.keys(VH).map(Number));
+      fullGrid(`page 174 WHB ${kind} ${depth}`, items, (w) => w, (h) => h);
+      products.push(prod(`WHB-${depth}-${kind}`, `Wall Hood Box ${depth}" nominal depth, ${label} Valance`, 'wall', { width: v(...WIDTHS[depth]), height: v(...Object.values(VH)), depth: v(REAL_DEPTH[depth]) },
+        { heightCodes: VHC, codePattern: `WHB{width}${depth}{height}${tag}` }));
+    }
+    same(`page 174 WHB ${kind} depths`, uniq(vcodes.map((c) => c.depth)), [18, 21]);
+  }
 }
 
 const catalog = {
