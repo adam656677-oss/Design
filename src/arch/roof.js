@@ -83,7 +83,7 @@ export function planRoof(input) {
     }
     ts.sort((x, y) => x - y);
     const top = ts.map((t) => { const pt = { x: e.p.x + (e.q.x - e.p.x) * t, y: e.p.y + (e.q.y - e.p.y) * t }; return { x: pt.x, y: pt.y, z: r3(heightAt(pt)) }; });
-    return { edge: i, length: r3(e.len), poly3: [{ x: e.p.x, y: e.p.y, z: z0 }, { x: e.q.x, y: e.q.y, z: z0 }, ...top.slice().reverse().slice(0, -0)].filter((v, k, arr) => k === 0 || Math.hypot(v.x - arr[k - 1].x, v.y - arr[k - 1].y, v.z - arr[k - 1].z) > 1e-7), rise: r3(Math.max(...top.map((p) => p.z)) - z0) };
+    return { edge: i, length: r3(e.len), poly3: top.filter((v, k, arr) => k === 0 || Math.hypot(v.x - arr[k - 1].x, v.y - arr[k - 1].y, v.z - arr[k - 1].z) > 1e-7), rise: r3(Math.max(...top.map((p) => p.z)) - z0) };
   });
 
   // ridges and hips: boundaries shared by two faces; eaves and rakes: the outline

@@ -53,3 +53,7 @@ test('faces tile the outline: their areas add up to the outline with the overhan
   }
 });
 test('normalizing', () => { const n = normalizeRoof({ type: 'dome', pitch: 'x', overhang: -5 }); assert.equal(n.type, 'gable'); assert.equal(n.pitch, 6); assert.equal(n.overhang, 0); });
+test('a gable end wall is a triangle: the plate line corners and the apex at the ridge height', () => {
+  const r = planRoof({ polygon: rect(30, 20), type: 'gable', pitch: 6, plateHeight: 9 }), g = r.gables[0].poly3;
+  assert.equal(g.length, 3); assert.equal(Math.max(...g.map((p) => p.z)), 14); assert.equal(g.filter((p) => p.z === 9).length, 2);
+});

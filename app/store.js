@@ -17,6 +17,7 @@ import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.j
 import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
 import { normalizeArch, buildArch, ARCH_KINDS } from '../src/arch/arch.js';
 import { normalizeSite } from '../src/arch/terrain.js';
+import { buildArchNodes } from '../src/arch/archMesh.js';
 import { installProblems } from '../src/cabinets/installChecks.js';
 import { doorSwingProblems, aisleProblems } from '../src/cabinets/doorChecks.js';
 import { applianceProblems } from '../src/cabinets/applianceCheck.js';
@@ -495,6 +496,6 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       timeline = [{ doc: next, view: nextView, label: 'Start' }]; show(0);
     },
 
-    exportGlb() { return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim }); },
+    exportGlb() { const w = Object.values(doc.project.walls); return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim, extraNodes: buildArchNodes(view.arch, { ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT }) }); },
   };
 }

@@ -1,0 +1,78 @@
+// Plan drawing of stairs, roofs, floor framing and the site (contours, survey points, building pad). Pure: takes the derived view and a feet-to-screen function, returns SVG text
+// and the plan points the drawing covers, so planView can include them in its extent. Classes are styled in styles.css.
+import { formatLength } from '../src/core/units.js';
+import { inchesToFeet } from '../src/core/scale.js';
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const f1 = (n) => n.toFixed(1);
+const pts = (a, S) => a.map((p) => { const q = S(p); return `${f1(q.x)},${f1(q.y)}`; }).join(' ');
+
+// local stair inches -> plan feet
+const stairToPlan = (s) => { const c = Math.cos((s.rotation * Math.PI) / 180), n = Math.sin((s.rotation * Math.PI) / 180); return (x, y) => ({ x: s.x + inchesToFeet(x * c - y * n), y: s.y + inchesToFeet(x * n + y * c) }); };
+const stairCorners = (p) => { const T = stairToPlan(p.stair); return p.rects.flatMap((r) => [T(r.x0, r.y0), T(r.x1, r.y0), T(r.x1, r.y1), T(r.x0, r.y1)]); };
+
+export function archExtent(view, show = {}) {
+  const arch = view.arch; if (!arch) return [];
+  const out = [];
+  if (show.stairs) for (const p of arch.stairs) out.push(...stairCorners(p));
+  if (show.roofs) for (const r of arch.roofs) out.push(...(r.outline ?? []));
+  if (show.framing) for (const f of arch.floors) if (f.rect) out.push({ x: f.rect.x0, y: f.rect.y0 }, { x: f.rect.x1, y: f.rect.y1 });
+  if (show.site) { out.push(...arch.site.terrain.points.map((p) => ({ x: p.x, y: p.y }))); if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon); }
+  return out;
+}
+
+export function archLayers(view, { show = {}, S, scale, units = 'imperial', selection = null } = {}) {
+  const arch = view.arch, o = []; if (!arch) return o;
+  const sel = (kind, id) => (selection?.type === 'arch' && selection.kind === kind && selection.id === id ? ' selected' : '');
+
+  if (show.site) {
+    const site = arch.site, t = site.terrain;
+    if (t.triangles.length) {
+      const maxLabel = site.contours.length;
+      site.contours.forEach((c, k) => {
+        const major = Math.round(c.level / t.site.interval) % 5 === 0;
+        for (const line of c.lines) {
+          o.push(`<polyline class="contour${major ? ' major' : ''}" points="${pts(line, S)}"/>`);
+          if (major || maxLabel <= 8) { const m = line[Math.floor(line.length / 2)], q = S(m); o.push(`<text class="contour-label" x="${f1(q.x)}" y="${f1(q.y)}" text-anchor="middle">${esc(c.level)}</text>`); }
+        }
+      });
+    }
+    for (const p of t.points) { const q = S(p); o.push(`<path class="survey-pt" d="M${f1(q.x - 3)},${f1(q.y)}h6M${f1(q.x)},${f1(q.y - 3)}v6"/>`); if (t.points.length <= 40) o.push(`<text class="survey-label" x="${f1(q.x + 4)}" y="${f1(q.y - 4)}">${esc(p.z)}</text>`); }
+    const pad = t.site.pad;
+    if (pad) {
+      const c = pad.polygon.reduce((a, p) => ({ x: a.x + p.x / pad.polygon.length, y: a.y + p.y / pad.polygon.length }), { x: 0, y: 0 }), q = S(c);
+      o.push(`<polygon class="pad${sel('site', 'pad')}" data-arch="site:pad" points="${pts(pad.polygon, S)}"/>`);
+      o.push(`<text class="pad-label" x="${f1(q.x)}" y="${f1(q.y)}" text-anchor="middle">Pad ${esc(pad.elevation)}</text>`);
+      for (const d of site.drainage) if (d.ok === false) { const m = S(d.midpoint); o.push(`<circle class="drain-bad" cx="${f1(m.x)}" cy="${f1(m.y)}" r="6"><title>Ground out from this edge falls only ${esc(d.percent)}%</title></circle>`); }
+    }
+  }
+
+  if (show.framing) for (const fl of arch.floors) {
+    if (!fl.rect) continue;
+    const r = fl.rect, id = fl.floor.id, c = S({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
+    o.push(`<rect class="framing-area${sel('floors', id)}" data-arch="floors:${esc(id)}" x="${f1(Math.min(S({ x: r.x0, y: r.y0 }).x, S({ x: r.x1, y: r.y1 }).x))}" y="${f1(Math.min(S({ x: r.x0, y: r.y0 }).y, S({ x: r.x1, y: r.y1 }).y))}" width="${f1(Math.abs(r.x1 - r.x0) * scale)}" height="${f1(Math.abs(r.y1 - r.y0) * scale)}"/>`);
+    for (const p of fl.pieces) { const a = S(p.from), b = S(p.to); o.push(`<line class="joist ${p.kind}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
+    if (fl.totals) o.push(`<text class="framing-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(fl.floor.size)} @ ${esc(fl.floor.spacing)} OC, ${esc(formatLength(fl.totals.spanOfJoists, units))} span</text>`);
+  }
+
+  if (show.roofs) for (const rf of arch.roofs) {
+    if (!rf.outline) continue;
+    const id = rf.roof.id, c = S(rf.outline.reduce((a, p) => ({ x: a.x + p.x / rf.outline.length, y: a.y + p.y / rf.outline.length }), { x: 0, y: 0 }));
+    o.push(`<polygon class="roof-outline${sel('roofs', id)}" data-arch="roofs:${esc(id)}" points="${pts(rf.outline, S)}"/>`);
+    for (const f of rf.faces) o.push(`<polygon class="roof-face" points="${pts(f.poly2, S)}"/>`);
+    for (const l of rf.lines) if (l.kind === 'ridge' || l.kind === 'hip') { const a = S(l.a), b = S(l.b); o.push(`<line class="roof-${l.kind}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
+    // an arrow down each roof plane, drawn from the middle of its eave edge
+    o.push(`<text class="roof-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(rf.roof.type)} ${esc(rf.roof.pitch)}:12</text>`);
+  }
+
+  if (show.stairs) for (const p of arch.stairs) {
+    const T = stairToPlan(p.stair), id = p.stair.id;
+    for (const r of p.rects) o.push(`<polygon class="stair${sel('stairs', id)}" data-arch="stairs:${esc(id)}" points="${pts([T(r.x0, r.y0), T(r.x1, r.y0), T(r.x1, r.y1), T(r.x0, r.y1)], S)}"/>`);
+    for (const [x0, y0, x1, y1] of p.treadLines) { const a = S(T(x0, y0)), b = S(T(x1, y1)); o.push(`<line class="stair-tread" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
+    // an arrow up the first flight and the count
+    const f0 = p.flights[0], mid = p.width / 2, a = S(T(mid, 2)), b = S(T(mid, Math.max(8, f0.run - 4))), lbl = S(T(mid, Math.max(8, f0.run) / 2));
+    o.push(`<line class="stair-arrow" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/><circle class="stair-start" cx="${f1(a.x)}" cy="${f1(a.y)}" r="3"/>`);
+    o.push(`<text class="stair-label" x="${f1(lbl.x + 10)}" y="${f1(lbl.y)}">UP ${p.risers} R</text>`);
+  }
+  return o;
+}

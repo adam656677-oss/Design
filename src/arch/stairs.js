@@ -52,7 +52,7 @@ export function planStair(input) {
     const treads = n - 1;
     rects.push(flightRect(0, 0, w, treads * T));
     lines(0, 0, 0, 1, treads, w);
-    flights.push({ risers: n, treads, startRise: 0, endRise: s.totalRise, run: treads * T, dir: [0, 1] });
+    flights.push({ risers: n, treads, startRise: 0, endRise: s.totalRise, run: treads * T, dir: [0, 1], start: { x: 0, y: 0 }, across: [1, 0] });
   } else {
     const t1 = a - 1, b = n - a, t2 = b - 1;                  // treads before the landing; risers and treads after it
     const y1 = t1 * T;
@@ -65,16 +65,16 @@ export function planStair(input) {
       const dir = left ? [-1, 0] : [1, 0];
       rects.push(flightRect(x2, y1, x2 + dir[0] * t2 * T, y1 + w));
       for (let k = 0; k <= t2; k++) { const px = x2 + dir[0] * k * T; treadLines.push([px, y1, px, y1 + w]); }
-      flights.push({ risers: a, treads: t1, startRise: 0, endRise: riserAt(a), run: t1 * T, dir: [0, 1] });
-      flights.push({ risers: b, treads: t2, startRise: riserAt(a), endRise: s.totalRise, run: t2 * T, dir });
+      flights.push({ risers: a, treads: t1, startRise: 0, endRise: riserAt(a), run: t1 * T, dir: [0, 1], start: { x: 0, y: 0 }, across: [1, 0] });
+      flights.push({ risers: b, treads: t2, startRise: riserAt(a), endRise: s.totalRise, run: t2 * T, dir, start: { x: x2, y: y1 }, across: [0, 1] });
     } else {                                                  // U: the landing is two flights wide and the second flight comes back beside the first
       const x0 = left ? -w : 0, x1 = left ? w : 2 * w;
       rects.push(flightRect(x0, y1, x1, y1 + w));
       const xb = left ? -w : w;                               // second flight's left edge
       rects.push(flightRect(xb, y1, xb + w, y1 - t2 * T));
       for (let k = 0; k <= t2; k++) { const py = y1 - k * T; treadLines.push([xb, py, xb + w, py]); }
-      flights.push({ risers: a, treads: t1, startRise: 0, endRise: riserAt(a), run: t1 * T, dir: [0, 1] });
-      flights.push({ risers: b, treads: t2, startRise: riserAt(a), endRise: s.totalRise, run: t2 * T, dir: [0, -1] });
+      flights.push({ risers: a, treads: t1, startRise: 0, endRise: riserAt(a), run: t1 * T, dir: [0, 1], start: { x: 0, y: 0 }, across: [1, 0] });
+      flights.push({ risers: b, treads: t2, startRise: riserAt(a), endRise: s.totalRise, run: t2 * T, dir: [0, -1], start: { x: xb, y: y1 }, across: [1, 0] });
     }
   }
 
@@ -145,3 +145,12 @@ export function stairBoxes(input) {
   return out;
 }
 
+
+// The opening the upper floor needs over the last flight, as a rectangle in local inches: from the upper floor's edge back along the flight by `openingLength`, as wide as the flight.
+export function stairOpening(plan) {
+  const f = plan.flights.at(-1), [dx, dy] = f.dir, [ax, ay] = f.across, w = plan.width;
+  const ex = f.start.x + dx * f.run, ey = f.start.y + dy * f.run;                      // where the flight ends, at the upper floor's edge
+  const bx = ex - dx * plan.openingLength, by = ey - dy * plan.openingLength;
+  const xs = [ex, bx, ex + ax * w, bx + ax * w], ys = [ey, by, ey + ay * w, by + ay * w];
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}

@@ -55,7 +55,7 @@ export function cornerExtensions(walls) {
 }
 
 export function buildProjectNodes(project, { registry = createCodeRegistry(), corners = true, floors = true, ceilings = false,
-  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts', cornerCheck = 'warn', surfaces, trim } = {}) {
+  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts', cornerCheck = 'warn', surfaces, trim, extraNodes = [] } = {}) {
   if (project.units && project.units !== 'imperial') throw new Error('Only imperial (feet) projects can be exported so far');
   if (!CORNER_CHECKS.includes(cornerCheck)) throw new Error(`cornerCheck must be one of ${CORNER_CHECKS.join(', ')}`);
   const warnings = [], nodes = [], unlabeled = new Set(), conflicts = [];
@@ -115,6 +115,7 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
   // end panels and crown from buildRoomTrim (options.trim)
   for (const n of buildTrimNodes(trim)) nodes.push({ name: n.name, mesh: n.mesh, color: n.color, extras: label(n.extras.kind, n.extras.id, n.extras) });
   if (!nodes.length) throw new Error('Project has nothing to export');
+  nodes.push(...extraNodes);                                   // stairs, roofs, framing and terrain, built by src/arch/archMesh.js
   return { nodes, warnings, unlabeled: [...unlabeled].sort(), conflicts };
 }
 

@@ -54,3 +54,12 @@ test('normalizing keeps bad input in range and ignores unknown shapes', () => {
   const s = normalizeStair({ shape: 'spiral', width: 'x', totalRise: 5000, turn: 'up' });
   assert.equal(s.shape, 'straight'); assert.equal(s.width, 36); assert.equal(s.totalRise, 300); assert.equal(s.turn, 'left');
 });
+import { stairOpening } from '../src/arch/stairs.js';
+test('the floor opening: straight stairs open back from the top by the opening length, as wide as the stair', () => {
+  const p = planStair({ totalRise: 108, width: 36 }), o = stairOpening(p);
+  near(o.x1 - o.x0, 36); near(o.y1, 130); near(o.y1 - o.y0, p.openingLength);
+});
+test('the opening of an L stair is over its second flight, to the side of the first', () => {
+  const p = planStair({ totalRise: 108, shape: 'L', width: 36, turn: 'left' }), o = stairOpening(p);
+  near(o.y1 - o.y0, 36); near(o.x0, -60); assert.ok(o.x1 - o.x0 <= p.openingLength + 0.01 && o.x1 - o.x0 > 0);
+});

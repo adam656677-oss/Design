@@ -23,6 +23,8 @@ import { addUserCatalog, listUserCatalogs, readUserCatalog, removeUserCatalog } 
 import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 import { REFERENCE_LIMITS } from '../src/core/references.js';
 import { composeCatalogs } from '../src/catalog/compose.js';
+import { createArchUi } from './archUi.js';
+import { buildArchNodes } from '../src/arch/archMesh.js';
 import { nearestRun } from '../src/cabinets/link.js';
 import { parseLength, formatLength } from '../src/core/units.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
@@ -342,7 +344,11 @@ function cmdQuote() {
     ...(app.quoteSettings.notes ? [h('p', {}, app.quoteSettings.notes)] : []),
     h('p', { class: 'muted' }, catalog.priced === false ? `${catalog.vendor.name} ${catalog.revision} has no prices, so this is a list of items only.` : `Prices from ${catalog.vendor.name}, revision ${catalog.revision}, effective ${catalog.effective}.`)));
 }
+let archNodesFor = null, archNodesCache = null;
+const archNodes = () => { const a = app.view.arch; if (a !== archNodesFor) { archNodesFor = a; const w = Object.values(app.view.project.walls); archNodesCache = buildArchNodes(a, { ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? 8)) : 8 }); } return archNodesCache; };
+const archUi = createArchUi({ getApp: () => app, ui, h, askForm, toast, parseLength, formatLength, render: () => render(), select: (x) => select(x), field: (l, c) => field(l, c), run2: (fn) => run2(fn), units: () => ui.units });
 const commands = {
+  ...archUi.commands,
   async new() { if (app.canUndo && !(await askForm('Start a new project?', [], { ok: 'Discard and start new' }))) return; start(); },
   // with the desktop shell (window.designHost) files are real files, written crash-safely; in a browser they are a download and a file picker
   async open() { if (!host) { $('file-open').click(); return; } adopt(await host.open()); },
@@ -369,7 +375,7 @@ const commands = {
   undo() { app.undo(); }, redo() { app.redo(); },
   delete() {
     const s = ui.selection; if (!s) return;
-    if (s.type === 'item') app.remove(s.runId, s.itemId); else if (s.type === 'opening') app.removeOpening(s.id);
+    if (s.type === 'item') app.remove(s.runId, s.itemId); else if (s.type === 'opening') app.removeOpening(s.id); else if (s.type === 'arch' && s.kind !== 'site') app.removeArch(s.kind, s.id);
     ui.selection = null;
   },
   newRoom: cmdNewRoom, wallLength: cmdWallLength, moveWall: cmdMoveWall,
@@ -453,7 +459,7 @@ function flags() {
   const v = app.view, s = ui.selection;
   return {
     hasHost: !!host, userCatalog: !!CATALOGS.find((c) => c.id === catalogId)?.user, hasPhoto: app.references.length > 0, canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
-    canDelete: s?.type === 'item' || s?.type === 'opening', wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
+    canDelete: s?.type === 'item' || s?.type === 'opening' || (s?.type === 'arch' && s.kind !== 'site'), hasRooms: v.rooms.length > 0, hasSurvey: app.arch.site.points.length > 0, wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
     canAdd: !!ui.product && v.runs.length > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, shopSelected: s?.type === 'item' && isShopItem(itemOf(s)?.item), single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
   };
 }
@@ -524,7 +530,7 @@ function renderPane(key) {
       if (!createViewport) { body.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, '3D view is not available: Three.js did not load.')); return; }
       body.replaceChildren(); viewports[key] = createViewport(body);
     }
-    viewports[key].update(app.view.project, app.view.runs, app.view.surfaces, app.view.trim);
+    viewports[key].update(app.view.project, app.view.runs, app.view.surfaces, app.view.trim, archNodes());
     viewports[key].select(ui.selection?.type === 'item' ? ui.selection.itemId : null);
   }
 }
@@ -592,7 +598,9 @@ function renderProps() {
       ...(o.verified === false ? [h('p', { class: 'muted', id: 'opening-unverified' }, 'Placed over a photo and not measured. Type its measured size above, or confirm it as it is.'), h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', id: 'opening-confirm', onclick: () => run2(() => app.confirmOpening(o.id)) }, 'Confirm measurement'))] : []),
       h('div', { class: 'btnrow' }, h('button', { class: 'danger', type: 'button', onclick: () => run('delete') }, 'Delete')));
   }
+  else if (s?.type === 'arch') archUi.renderProps(box, s);
   if (ui.product) renderConfigurator(box);
+  if (!box.children.length && !s) { const list = archUi.summary(); if (list) box.append(list); }
   if (!box.children.length) box.append(h('p', { class: 'muted' }, Object.keys(v.project.walls).length ? 'Click a wall, door, window or cabinet to edit it, or pick an item in the catalog.' : 'Start with Room > New room.'));
 }
 async function run2(fn) { try { fn(); } catch (e) { toast(e.message, true); renderProps(); } }
@@ -729,8 +737,10 @@ function bind() {
       if (ui.panes[key] !== 'plan' || body._suppressClick) return;
       if (ui.draw) { try { drawClick(e, body); } catch (err) { toast(err.message, true); } return; }
       if (ui.calib) { calibClick(e, body).catch((err) => { ui.calib = null; toast(err.message, true); render(); }); return; }
-      const hit = e.target.closest('[data-item]'), wall = e.target.closest('[data-wall]'), op = e.target.closest('[data-opening]');
-      if (hit) select({ type: 'item', runId: hit.dataset.run, itemId: hit.dataset.item });
+      if (ui.placing) { archUi.placeClick(body, e); return; }
+      const hit = e.target.closest('[data-item]'), wall = e.target.closest('[data-wall]'), op = e.target.closest('[data-opening]'), ar = e.target.closest('[data-arch]');
+      if (ar) { const [kind, id] = ar.dataset.arch.split(':'); select({ type: 'arch', kind, id }); }
+      else if (hit) select({ type: 'item', runId: hit.dataset.run, itemId: hit.dataset.item });
       else if (op) select({ type: 'opening', id: op.dataset.opening });
       else if (wall) select({ type: 'wall', id: wall.dataset.wall });
       else select(null);
@@ -850,6 +860,10 @@ function bind() {
       showInfo(`Could not import ${f.name}`, h('div', {}, h('p', {}, err.message), list));
     }
   });
+  $('survey-open').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { await archUi.readSurvey(f); } catch (err) { toast(err.message, true); }
+  });
   $('photo-open').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try { const p = await readPhoto(f); app.addReference(p); toast(`Added ${f.name}. Set its scale (Room > Photo > Set scale), then draw walls over it.`); } catch (err) { toast(`Could not add the photo: ${err.message}`, true); }
@@ -863,6 +877,7 @@ function bind() {
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); run(e.shiftKey ? 'redo' : 'undo'); }
     else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); run('redo'); }
     else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); run('save'); }
+    else if (ui.placing && e.key === 'Escape') { e.preventDefault(); ui.placing = null; toast('Left where it is'); }
     else if (ui.calib && e.key === 'Escape') { e.preventDefault(); ui.calib = null; toast('Stopped setting the photo scale'); render(); }
     else if (ui.draw && e.key === 'Escape') { e.preventDefault(); if (ui.draw.points.length) { ui.draw.points = []; ui.draw.preview = null; render(); } else toggleDraw(); }
     else if (ui.draw && e.key === 'Backspace' && !typing) { e.preventDefault(); ui.draw.points.pop(); refreshPreview(); render(); }
