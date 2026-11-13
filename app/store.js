@@ -20,6 +20,7 @@ import { normalizeArch, buildArch, ARCH_KINDS } from '../src/arch/arch.js';
 import { normalizeSite } from '../src/arch/terrain.js';
 import { normalizeMaterials, materialById } from '../src/core/materials.js';
 import { normalizeWallFraming } from '../src/arch/wallFraming.js';
+import { normalizeSizeTables } from '../src/arch/sizeTables.js';
 import { normalizeFoundation } from '../src/arch/foundation.js';
 import { stackLevels, nextElevation, basementElevation, splitElevation, normalizeLevel, DEFAULT_LEVEL_HEIGHT } from '../src/arch/levels.js';
 import { buildArchNodes } from '../src/arch/archMesh.js';
@@ -479,6 +480,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     },
     // Wall framing and the foundation: switch on and set the sizes. Partial changes are merged.
     setWallFraming(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Wall framing on' : 'Wall framing off') : 'Wall framing settings', (d) => { d.arch.wallFraming = normalizeWallFraming({ ...d.arch.wallFraming, ...change }); }); },
+    setSizeTables(change) { commit('Size tables', (d) => { d.arch.tables = normalizeSizeTables({ ...d.arch.tables, ...change }); }); },
     setFoundation(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Foundation on' : 'Foundation off') : 'Foundation settings', (d) => { d.arch.foundation = normalizeFoundation({ ...d.arch.foundation, ...change }); }); },
 
     // ---- levels (storeys). The level being drawn on is part of the view, not the document.

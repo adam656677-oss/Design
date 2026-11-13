@@ -71,14 +71,23 @@ export function ifcToModel(parsed, { fileName = 'model.ifc' } = {}) {
   const levels = storeyEnts.map((s) => ({ name: s.name, elevation: Math.round(s.elevation * 1000) / 1000 }));
   const storeyOf = new Map(); for (const r of rels) if (r.type === 'IFCRELCONTAINEDINSPATIALSTRUCTURE') { const s = get(r.args[5]); const k = storeyEnts.findIndex((x) => x.e === s); if (k >= 0) for (const q of r.args[4] ?? []) storeyOf.set(q.ref, k); }
   // an extruded rectangle of a product: its placement, size and height, in world feet
+  // the corner points of a straight-sided closed curve: a polyline, or an indexed poly curve with no arc segments
+  const curvePoints = (r) => { const c = get(r); if (c?.type === 'IFCPOLYLINE') return (c.args[0] ?? []).map((q) => pt(q)).filter(Boolean); if (c?.type === 'IFCINDEXEDPOLYCURVE' && !c.args[1]) { const l = get(c.args[0]); if (l?.type === 'IFCCARTESIANPOINTLIST2D') return (l.args[0] ?? []).map((q) => [q[0], q[1], 0]); } return null; };
   const solidOf = (prod) => {
     const rep = get(prod.args[6]); if (!rep) return null; const M0 = placement(prod.args[5]);
     for (const sr of rep.args[2] ?? []) {
       const s = get(sr); if (!s) continue; const kind = String(s.args[1] ?? '');
       for (const ir of s.args[3] ?? []) {
-        const it = get(ir); if (it?.type !== 'IFCEXTRUDEDAREASOLID') continue; const prof = get(it.args[0]); if (prof?.type !== 'IFCRECTANGLEPROFILEDEF') continue;
-        const M = mul(M0, mul(axis(it.args[1]), prof.args[2] ? axis(prof.args[2]) : I4())); void kind;
-        return { M, xdim: prof.args[3], ydim: prof.args[4], depth: it.args[3], dirz: dr(it.args[2]) ?? [0, 0, 1] };
+        const it = get(ir); if (it?.type !== 'IFCEXTRUDEDAREASOLID') continue; const prof = get(it.args[0]); let xdim, ydim, cx = 0, cy = 0;
+        if (prof?.type === 'IFCRECTANGLEPROFILEDEF') { xdim = prof.args[3]; ydim = prof.args[4]; }
+        else if (prof?.type === 'IFCARBITRARYCLOSEDPROFILEDEF' && curvePoints(prof.args[2])) {            // a closed outline that is a rectangle lying along the profile's axes
+          const P = curvePoints(prof.args[2]), uniq = P.filter((p, i) => i === 0 || Math.hypot(p[0] - P[0][0], p[1] - P[0][1]) > 1e-9 || i < P.length - 1);
+          const xs = [...new Set(uniq.map((p) => Math.round(p[0] * 1e6)))], ys = [...new Set(uniq.map((p) => Math.round(p[1] * 1e6)))];
+          if (xs.length !== 2 || ys.length !== 2) continue; xdim = Math.abs(xs[1] - xs[0]) / 1e6; ydim = Math.abs(ys[1] - ys[0]) / 1e6; cx = (xs[0] + xs[1]) / 2e6; cy = (ys[0] + ys[1]) / 2e6;
+        } else continue;
+        const T = [[1, 0, 0, cx], [0, 1, 0, cy], [0, 0, 1, 0], [0, 0, 0, 1]];
+        const M = mul(M0, mul(axis(it.args[1]), mul(prof.args[2] && prof.type === 'IFCRECTANGLEPROFILEDEF' ? axis(prof.args[2]) : I4(), T))); void kind;
+        return { M, xdim, ydim, depth: it.args[3], dirz: dr(it.args[2]) ?? [0, 0, 1] };
       }
     }
     return null;
@@ -87,11 +96,12 @@ export function ifcToModel(parsed, { fileName = 'model.ifc' } = {}) {
   for (const e of rels) {
     if (e.type !== 'IFCWALL' && e.type !== 'IFCWALLSTANDARDCASE') continue;
     const so = solidOf(e); if (!so) { skip('walls with geometry other than an extruded rectangle'); continue; }
-    const a = apply(so.M, [-so.xdim / 2, 0, 0]), b = apply(so.M, [so.xdim / 2, 0, 0]), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const alongY = so.ydim > so.xdim, L2 = alongY ? so.ydim : so.xdim, th = alongY ? so.xdim : so.ydim;                            // the wall runs along the longer side of its rectangle
+    const a = apply(so.M, alongY ? [0, -L2 / 2, 0] : [-L2 / 2, 0, 0]), b = apply(so.M, alongY ? [0, L2 / 2, 0] : [L2 / 2, 0, 0]), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (!(len > 1e-6) || Math.abs(so.M[2][2]) < 0.9) { skip('walls that are not upright'); continue; }
     const k = storeyOf.get(e.id) ?? 0;
     wallIndex.set(e.id, walls.length);
-    walls.push({ ifcId: e.id, level: storeyEnts.length ? k : 0, start: { x: round(a[0] * toFt), y: round(a[1] * toFt) }, end: { x: round(b[0] * toFt), y: round(b[1] * toFt) }, thickness: round(so.ydim * toFt), height: round(so.depth * toFt), z: round(a[2] * toFt) });
+    walls.push({ ifcId: e.id, level: storeyEnts.length ? k : 0, start: { x: round(a[0] * toFt), y: round(a[1] * toFt) }, end: { x: round(b[0] * toFt), y: round(b[1] * toFt) }, thickness: round(th * toFt), height: round(so.depth * toFt), z: round(a[2] * toFt) });
   }
   // doors and windows through the opening that cuts their wall
   const wallOfOpening = new Map(); for (const r of rels) if (r.type === 'IFCRELVOIDSELEMENT') wallOfOpening.set(r.args[5]?.ref, r.args[4]?.ref);
