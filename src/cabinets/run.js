@@ -38,6 +38,17 @@ export function placeCabinet(run, catalog, sku, selection, { u, mountHeight = DE
   return { ...run, nextId: run.nextId + 1, items: [...run.items, item].sort((a, b) => a.u - b.u || a.bottom - b.bottom) };
 }
 
+// Hang a wall cabinet at a new height above the floor (inches to its bottom edge). Floor cabinets stay on the floor.
+export const MIN_MOUNT = 12;
+export function mountCabinet(run, id, bottom, openings = []) {
+  const it = run.items.find((i) => i.id === id); if (!it) throw new Error(`No cabinet ${id}`);
+  if (!(it.bottom > 0)) throw new Error('Only wall cabinets can be hung at another height');
+  if (!Number.isFinite(bottom) || bottom < MIN_MOUNT) throw new Error(`A wall cabinet must hang at least ${MIN_MOUNT} in above the floor`);
+  const cand = { ...it, bottom, top: bottom + (it.top - it.bottom) };
+  checkFit(run, cand, openings, id);
+  return { ...run, items: run.items.map((i) => (i.id === id ? cand : i)).sort((a, b) => a.u - b.u || a.bottom - b.bottom) };
+}
+
 export function removeCabinet(run, id) {
   if (!run.items.some((i) => i.id === id)) throw new Error(`No cabinet ${id}`);
   return { ...run, items: run.items.filter((i) => i.id !== id) };

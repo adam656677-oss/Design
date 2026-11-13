@@ -540,6 +540,12 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(/Pat Lee/.test(await qp.textContent('#sheets')) && /Markup 20%/.test(await qp.textContent('#sheets')) && /Oak and Pine/.test(await qp.textContent('#sheets .sheet footer')) && /12 Mill Rd/.test(await qp.textContent('#sheets .sheet')), 'the cover and item list sheets carry the company, the customer and the totals'); await qp.click('#sheets-close');
   await qp.keyboard.press('Control+z');
   ok(await qp.evaluate(() => window.__app.quoteSettings.markupPct) === 0, 'undo takes the quote settings back');
+  await qp.evaluate(() => { const a = window.__app; a.place(a.view.runs[0].id, 'W-GLS', { width: 24, height: 30, depth: 12, options: { doorStyle: 'glass', finish: 'white' } }, 30); });
+  await qp.click('#itemlist tr:has(td:text-is("W-GLS"))');
+  ok(await qp.locator('#mount-height').count() === 1 && await qp.inputValue('#mount-height') === '54', 'a wall cabinet shows its mount height as an editable value');
+  await qp.fill('#mount-height', '48'); await qp.keyboard.press('Tab');
+  await qp.waitForFunction(() => window.__app.view.runs[0].items.find((i) => i.sku === 'W-GLS').bottom === 48);
+  ok(await qp.evaluate(() => window.__app.history.labels.at(-1)) === 'Mount height', 'typing 48 hangs the cabinet 48 in above the floor as one undoable step');
 
   // ---- the desktop shell's file bridge, with an in-memory stand-in for Electron
   const hp = await ctx3.newPage(); hp.on('console', (m) => { if (m.type() === 'error') errors.push('host: ' + m.text()); }); hp.on('pageerror', (e) => errors.push('host pageerror: ' + e.message));

@@ -541,7 +541,7 @@ function renderProps() {
       const pos = h('input', { type: 'text', value: formatLength(inchesToFeet(it.u)), 'aria-label': 'Position from the left end of the wall', onchange: (e) => run2(() => app.move(s.runId, s.itemId, feetToInches(parseLength(e.target.value)))) });
       box.append(h('h3', {}, `${it.code ?? it.sku} · ${it.snapshot.name}`),
         h('div', { class: 'kv' }, ...field('Size', h('span', {}, `${fmtIn(it.width)} x ${fmtIn(it.top - it.bottom)} x ${fmtIn(it.depth)}`)), ...field('Width', widthSel), ...(heightSel ? field('Height', heightSel) : []), ...(depthSel ? field('Depth', depthSel) : []), ...field('From left', pos),
-          ...field('Mount', h('span', {}, it.bottom > 0 ? `wall, ${fmtIn(it.bottom)} above floor` : 'floor')),
+          ...field('Mount', it.bottom > 0 ? h('input', { type: 'text', id: 'mount-height', value: fmtIn(it.bottom).replace('"', ''), 'aria-label': 'Mount height in inches, floor to the bottom of the cabinet', title: 'Inches from the floor to the bottom of the cabinet', onchange: (e) => run2(() => app.setMount(s.runId, s.itemId, toInches(e.target.value))) }) : h('span', {}, 'floor')),
           ...(it.corner ? field('Corner', h('span', {}, { blind: 'blind corner', lazySusan: 'lazy susan', diagonal: 'diagonal corner' }[it.corner.kind])) : []),
           ...(isShopItem(it) ? [] : Object.entries(it.snapshot.options).flatMap(([g, val]) => field(g, h('span', {}, optionName(g, val))))), ...field('Price', h('strong', {}, money(it.priceCents)))),
         ...(isShopItem(it) ? [shopDesignBlock(it)] : []),

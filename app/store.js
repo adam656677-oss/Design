@@ -9,7 +9,7 @@ import { createRunsForRoom } from '../src/cabinets/link.js';
 import { findProduct, configureProduct } from '../src/catalog/catalog.js';
 import { crossRunObstacles, blockedBy, freeStart, freeEnd, gapItems, cornerEndOf } from '../src/cabinets/crossrun.js';
 import { firstFit } from './dragMove.js';
-import { productBottom, createRun, placeCabinet, removeCabinet, moveCabinet, resizeCabinet, reshapeCabinet, packLeft, analyzeGaps, quote } from '../src/cabinets/run.js';
+import { productBottom, createRun, placeCabinet, removeCabinet, moveCabinet, resizeCabinet, reshapeCabinet, mountCabinet, packLeft, analyzeGaps, quote } from '../src/cabinets/run.js';
 import { planConflicts, describeConflict } from '../src/cabinets/planConflicts.js';
 import { cabinetSchedule, openingSchedule } from '../src/cabinets/schedule.js';
 import { exportProjectGlb } from '../src/export/projectExport.js';
@@ -349,6 +349,8 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         store(d, { ...run, items: run.items.map((i) => (i.id === itemId ? next : i)) });
       });
     },
+    // Hang a wall cabinet at another height (inches from the floor to its bottom edge)
+    setMount(runId, itemId, bottom) { commit('Mount height', (d) => { const run = runOf(d, runId); store(d, mountCabinet(run, itemId, bottom, run.openings)); }); },
     // Change a cabinet's width, height and/or depth in one step (sizes the catalog offers).
     reshape(runId, itemId, dims) { commit('Resize cabinet', (d) => { const run = runOf(d, runId); store(d, reshapeCabinet(run, catalog, itemId, dims, run.openings)); }); },
     resize(runId, itemId, width) { commit('Resize cabinet', (d) => { const run = runOf(d, runId); store(d, resizeCabinet(run, catalog, itemId, width, run.openings)); }); },
