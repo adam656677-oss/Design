@@ -5,6 +5,7 @@ import { createProject, migrate, newId } from '../src/core/project.js';
 import { detectRooms } from '../src/core/rooms.js';
 import { wallLength, openingFits } from '../src/core/geometry.js';
 import { OPENING_PRESETS } from '../src/core/openings.js';
+import { openingType, typeDefaults } from '../src/core/openingLibrary.js';
 import { createRunsForRoom } from '../src/cabinets/link.js';
 import { findProduct, configureProduct } from '../src/catalog/catalog.js';
 import { crossRunObstacles, blockedBy, freeStart, freeEnd, gapItems, cornerEndOf } from '../src/cabinets/crossrun.js';
@@ -246,13 +247,16 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       });
     },
 
-    addOpening(wallId, kind, offset, width, height, sill) {
+    // type: an id from the door and window library (src/core/openingLibrary.js); it gives the size to start from and how the opening is drawn
+    addOpening(wallId, kind, offset, width, height, sill, type) {
       commit(`Add ${kind}`, (d) => {
         const wall = d.project.walls[wallId];
         if (!wall) throw new Error(`No wall ${wallId}`);
-        const p = OPENING_PRESETS[kind];
+        const lib = type ? typeDefaults(type) : null;
+        if (type && (!lib || openingType(type).kind !== kind)) throw new Error(`"${type}" is not a ${kind} type`);
+        const p = lib ?? OPENING_PRESETS[kind];
         if (!p) throw new Error(`Unknown opening kind "${kind}"`);
-        const op = { id: newId('op'), wallId, kind, offset, width: width ?? p.width, height: height ?? p.height, sill: sill ?? p.sill, ...(wall.verified === false ? { source: 'photo', verified: false } : {}) };
+        const op = { id: newId('op'), wallId, kind, offset, ...(lib ? { type: lib.type } : {}), width: width ?? p.width, height: height ?? p.height, sill: sill ?? p.sill, ...(wall.verified === false ? { source: 'photo', verified: false } : {}) };
         if (!(op.width > 0 && op.height > 0)) throw new Error('Opening size must be positive');
         if (!openingFits(wall, op)) throw new Error('Opening does not fit wall');
         d.project.openings[op.id] = op;
@@ -278,6 +282,24 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         if (!openingFits(d.project.walls[op.wallId], next)) throw new Error('The opening would not fit the wall');
         for (const o of Object.values(d.project.openings)) if (o.id !== id && o.wallId === op.wallId && next.offset < o.offset + o.width - EPS && o.offset < next.offset + next.width - EPS) throw new Error(`The ${op.kind} would overlap another opening`);
         if (next.verified === false) next.verified = true;
+        d.project.openings[id] = next;
+      });
+    },
+    // Change a door or window to another library type (it takes the type's size) or set how it is drawn: hinge ('start' or 'end' of the wall), swing ('left' or 'right' of the wall's direction), mark.
+    updateOpening(id, change = {}) {
+      commit('Change opening', (d) => {
+        const op = d.project.openings[id]; if (!op) throw new Error(`No opening ${id}`);
+        const next = { ...op };
+        if (change.type !== undefined) {
+          const t = openingType(change.type); if (!t || t.kind !== op.kind) throw new Error(`"${change.type}" is not a ${op.kind} type`);
+          Object.assign(next, { type: t.id, width: t.width, height: t.height, sill: t.sill }); if (next.verified === false) next.verified = true;
+        }
+        if (change.hinge !== undefined) { if (!['start', 'end'].includes(change.hinge)) throw new Error('The hinge is at the start or the end of the wall'); next.hinge = change.hinge; }
+        if (change.swing !== undefined) { if (!['left', 'right'].includes(change.swing)) throw new Error('A door swings to the left or the right of the wall'); next.swing = change.swing; }
+        if (change.mark !== undefined) next.mark = String(change.mark).slice(0, 8);
+        const wall = d.project.walls[op.wallId];
+        if (!openingFits(wall, next)) throw new Error('The opening would not fit the wall');
+        for (const o of Object.values(d.project.openings)) if (o.id !== id && o.wallId === op.wallId && next.offset < o.offset + o.width - EPS && o.offset < next.offset + next.width - EPS) throw new Error(`The ${op.kind} would overlap another opening`);
         d.project.openings[id] = next;
       });
     },
@@ -561,6 +583,6 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       timeline = [{ doc: next, view: nextView, label: 'Start' }]; show(0);
     },
 
-    exportGlb() { const w = Object.values(doc.project.walls); return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim, materials: doc.materials, extraNodes: buildArchNodes(view.arch, { levels: doc.project.levels, ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT }) }); },
+    exportGlb() { const w = Object.values(doc.project.walls); return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim, materials: doc.materials, openingParts: true, extraNodes: buildArchNodes(view.arch, { levels: doc.project.levels, ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT }) }); },
   };
 }

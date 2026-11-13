@@ -24,6 +24,8 @@ import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 import { REFERENCE_LIMITS } from '../src/core/references.js';
 import { composeCatalogs } from '../src/catalog/compose.js';
 import { createArchUi } from './archUi.js';
+import { exteriorElevation, buildingSection, defaultSections, FACES } from '../src/arch/houseViews.js';
+import { houseSvg } from './houseSvg.js';
 import { traceWalls, grayFromRgba, segmentsToWalls, splitAtJunctions } from '../src/core/planTrace.js';
 import { imageToPlan } from '../src/core/references.js';
 import { buildArchNodes } from '../src/arch/archMesh.js';
@@ -31,6 +33,7 @@ import { nearestRun } from '../src/cabinets/link.js';
 import { parseLength, formatLength } from '../src/core/units.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
 import { OPENING_PRESETS } from '../src/core/openings.js';
+import { openingType, openingTypesFor, DEFAULT_TYPE } from '../src/core/openingLibrary.js';
 
 const $ = (id) => document.getElementById(id);
 const AUTOSAVE = 'designapp.autosave.v1';
@@ -68,7 +71,7 @@ async function saveToHost(existing) {
   const saved = await host.save({ text: app.save(), name: fileName('design.json'), path: existing ?? undefined });
   if (saved) { ui.file = saved; toast(`Saved ${saved.name}`); }
 }
-const ui = { tab: 'home', simple: false, layout: 'split', panes: { a: 'plan', b: 'elevation' }, active: 'a', units: 'imperial',
+const ui = { face: 'south', sectionId: null, tab: 'home', simple: false, layout: 'split', panes: { a: 'plan', b: 'elevation' }, active: 'a', units: 'imperial',
   catalogOpen: true, sideOpen: true, selection: null, product: null, config: null, search: '', elevationRun: null,
   ltab: 'catalog', planView: 'all', grid: true, zoom: 1, draw: null };
 let app, catalog;
@@ -125,9 +128,15 @@ async function cmdWallLength() {
 }
 async function cmdOpening(kind) {
   const w = app.view.project.walls[ui.selection?.id]; if (!w) return;
-  const p = OPENING_PRESETS[kind], len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
-  const r = await askForm(`Add ${kind}`, [feetField('Offset', formatLength(Math.max(0, (len - p.width) / 2)), 'Distance from the start of the wall to the left edge'), feetField('Width', formatLength(p.width))], { ok: 'Add' });
-  if (r) app.addOpening(w.id, kind, parseLength(r.Offset), parseLength(r.Width));
+  const len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
+  const types = openingTypesFor(kind), groups = [...new Set(types.map((x) => x.group ?? ''))];
+  const r = await askForm(`Add ${kind}`, [
+    { name: 'type', label: 'Type', type: 'select', value: DEFAULT_TYPE[kind], options: types.map((x) => [x.id, `${x.group ? `${x.group}: ` : ''}${x.name}`]), hint: groups.length > 1 ? 'The opening takes the type\'s size; change it afterwards in Properties' : '' },
+    feetField('Offset', '', 'Distance from the start of the wall to the left edge. Leave blank to centre it'),
+  ], { ok: 'Add' });
+  if (!r) return;
+  const t = openingType(r.type), off = String(r.Offset ?? '').trim() ? parseLength(r.Offset) : Math.max(0, (len - t.width) / 2);
+  app.addOpening(w.id, kind, off, undefined, undefined, undefined, r.type);
 }
 function cmdAddItem() {
   const run = targetRun();
@@ -415,7 +424,7 @@ const commands = {
   // the list of keyboard shortcuts and gestures, grouped
   shortcuts() { const groups = [...new Set(SHORTCUTS.map((s) => s.group))]; showInfo('Keyboard shortcuts', h('div', {}, ...groups.flatMap((g) => [h('h3', { style: 'margin:10px 0 4px' }, g), h('table', { class: 'list' }, ...SHORTCUTS.filter((s) => s.group === g).map((s) => h('tr', {}, h('td', { style: 'white-space:nowrap' }, h('kbd', {}, s.keys)), h('td', {}, s.what))))]))); }, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, traceWalls: cmdTraceWalls, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
-  showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
+  showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showExterior() { ui.panes[ui.active] = 'exterior'; render(); }, showSection() { ui.panes[ui.active] = 'section'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
   camPersp: () => cam('persp'), camIso: () => cam('iso'), camTop: () => cam('top'), camFront: () => cam('front'),
   zoomIn() { ui.zoom = Math.min(8, ui.zoom * 1.25); render(); }, zoomOut() { ui.zoom = Math.max(0.25, ui.zoom / 1.25); render(); },
   zoomFit() { ui.zoom = 1; render(); }, toggleGrid() { ui.grid = !ui.grid; render(); },
@@ -563,6 +572,14 @@ function renderPane(key) {
     // pointerdown, not click: the first press in a pane that is not active redraws it, which would swallow the click
     body.onpointerdown = (e) => { if (e.button !== 0) return; const hit = e.target.closest('[data-item]'); if (hit) select({ type: 'item', runId: cur.id, itemId: hit.dataset.item }); };
     const svg = body.querySelector('svg'); svg.style.width = '100%'; svg.style.height = 'auto'; svg.style.maxHeight = '100%';
+  } else if (kind === 'exterior') {
+    extra.append(h('label', {}, 'Side ', h('select', { 'aria-label': 'Side of the house', onchange: (e) => { ui.face = e.target.value; render(); } }, ...Object.entries(FACES).map(([k, v]) => h('option', { value: k, selected: k === ui.face }, v.label)))));
+    body.innerHTML = houseSvg(exteriorElevation(app.view, ui.face), { width: Math.max(400, body.clientWidth - 2), height: Math.max(260, body.clientHeight - 2), units: ui.units, uid: `ex${key}` });
+  } else if (kind === 'section') {
+    const stored = app.view.arch.sections.map((p) => p.section), list = stored.length ? stored : defaultSections(app.view), cur = list.find((s) => s.id === ui.sectionId) ?? list[0];
+    extra.append(...(list.length ? [h('label', {}, 'Section ', h('select', { 'aria-label': 'Section to show', onchange: (e) => { ui.sectionId = e.target.value; render(); } }, ...list.map((s) => h('option', { value: s.id, selected: s.id === cur?.id }, s.name))))] : []),
+      h('button', { type: 'button', title: 'Cut a new section through the house', onclick: () => run('addSection') }, '+ Section'));
+    body.innerHTML = houseSvg(cur ? buildingSection(app.view, cur) : null, { width: Math.max(400, body.clientWidth - 2), height: Math.max(260, body.clientHeight - 2), units: ui.units, uid: `se${key}` });
   } else if (kind === '3d') {
     if (!viewports[key]) {
       if (!createViewport) { body.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, '3D view is not available: Three.js did not load.')); return; }
@@ -632,7 +649,11 @@ function renderProps() {
   } else if (s?.type === 'opening') {
     const o = v.project.openings[s.id];
     const sizeInput = (label, now, key) => h('input', { type: 'text', value: formatLength(now, ui.units), 'aria-label': `${o.kind === 'door' ? 'Door' : 'Window'} ${label.toLowerCase()}`, onchange: (e) => run2(() => app.resizeOpening(o.id, { [key]: parseLength(e.target.value) })) });
-    box.append(h('h3', {}, o.kind === 'door' ? 'Door' : 'Window'), h('div', { class: 'kv' }, ...field('Width', sizeInput('Width', o.width, 'width')), ...field('Height', sizeInput('Height', o.height, 'height')), ...field('Sill', sizeInput('Sill', o.sill, 'sill')), ...field('Offset', h('span', {}, fmt(o.offset)))),
+    const typeSel = h('select', { 'aria-label': `${o.kind === 'door' ? 'Door' : 'Window'} type`, onchange: (e) => run2(() => app.updateOpening(o.id, { type: e.target.value })) }, ...(o.type ? [] : [h('option', { value: '', selected: true }, 'Custom size')]), ...openingTypesFor(o.kind).map((x) => h('option', { value: x.id, selected: x.id === o.type }, `${x.group ? `${x.group}: ` : ''}${x.name}`)));
+    const lib = openingType(o.type), swings = o.kind === 'door' && (!lib || lib.operation === 'swing' || lib.operation === 'double-swing');
+    const hingeSel = h('select', { 'aria-label': 'Hinge side', onchange: (e) => run2(() => app.updateOpening(o.id, { hinge: e.target.value })) }, ...[['start', 'At the start of the wall'], ['end', 'At the end of the wall']].map(([val, txt]) => h('option', { value: val, selected: (o.hinge ?? 'start') === val }, txt)));
+    const swingSel = h('select', { 'aria-label': 'Swing side', onchange: (e) => run2(() => app.updateOpening(o.id, { swing: e.target.value })) }, ...[['left', 'Left of the wall direction (into the room)'], ['right', 'Right of the wall direction']].map(([val, txt]) => h('option', { value: val, selected: (o.swing ?? 'left') === val }, txt)));
+    box.append(h('h3', {}, o.kind === 'door' ? 'Door' : 'Window'), h('div', { class: 'kv' }, ...field('Type', typeSel), ...(swings && lib?.operation !== 'double-swing' ? field('Hinge', hingeSel) : []), ...(swings ? field('Swings', swingSel) : []), ...field('Width', sizeInput('Width', o.width, 'width')), ...field('Height', sizeInput('Height', o.height, 'height')), ...field('Sill', sizeInput('Sill', o.sill, 'sill')), ...field('Offset', h('span', {}, fmt(o.offset)))),
       ...(o.verified === false ? [h('p', { class: 'muted', id: 'opening-unverified' }, 'Placed over a photo and not measured. Type its measured size above, or confirm it as it is.'), h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', id: 'opening-confirm', onclick: () => run2(() => app.confirmOpening(o.id)) }, 'Confirm measurement'))] : []),
       h('div', { class: 'btnrow' }, h('button', { class: 'danger', type: 'button', onclick: () => run('delete') }, 'Delete')));
   }
@@ -767,7 +788,7 @@ function bind() {
   });
   $('catalog-list').addEventListener('dragstart', (e) => { const b = e.target.closest('.prod'); if (b) { e.dataTransfer.setData('text/plain', b.dataset.sku); e.dataTransfer.effectAllowed = 'copy'; } });
   for (const key of ['a', 'b']) {
-    $(`view-${key}`).replaceChildren(...[['plan', 'Floor plan'], ['elevation', 'Elevation'], ['3d', '3D view']].map(([v, t]) => h('option', { value: v }, t)));
+    $(`view-${key}`).replaceChildren(...[['plan', 'Floor plan'], ['elevation', 'Cabinet wall elevation'], ['exterior', 'House elevation'], ['section', 'Building section'], ['3d', '3D view']].map(([v, t]) => h('option', { value: v }, t)));
     $(`view-${key}`).addEventListener('change', (e) => { ui.panes[key] = e.target.value; ui.active = key; render(); });
     const body = $(`body-${key}`);
     body.addEventListener('pointerdown', () => { if (ui.active !== key) { ui.active = key; renderPane('a'); if (ui.layout === 'split') renderPane('b'); } }, true);

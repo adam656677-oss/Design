@@ -20,15 +20,15 @@ const built = (extra = () => {}) => {
 test('an empty room is a cover and a floor plan', () => {
   const app = createApp({ catalog: mixed }); app.newRoom(12, 10);
   const pages = buildSheets(app.view, { catalog: mixed, date: '2026-11-12' });
-  assert.deepEqual(titles(pages), ['Cover', 'Floor plan']);
+  assert.deepEqual(titles(pages), ['Cover', 'Floor plan', 'Exterior elevations', 'Building sections']);
   assert.match(pages[1].html, /<svg/);
 });
 
 test('cabinets add elevations, an item list and (for shop-built ones) a cut list', () => {
   const app = built();
   const pages = buildSheets(app.view, { catalog: mixed, date: '2026-11-12' });
-  assert.deepEqual(titles(pages), ['Cover', 'Floor plan', 'Elevations', 'Item list', 'Cut list summary', 'Cut list parts']);
-  assert.match(pages[2].html, /Wall 1/); assert.match(pages[3].html, /CB24/); assert.match(pages[5].html, /Side/);
+  assert.deepEqual(titles(pages), ['Cover', 'Floor plan', 'Exterior elevations', 'Building sections', 'Elevations', 'Item list', 'Cut list summary', 'Cut list parts']);
+  assert.match(pages[4].html, /Wall 1/); assert.match(pages[5].html, /CB24/); assert.match(pages[7].html, /Side/);
   pages.forEach((p, i) => { assert.equal(p.number, i + 1); assert.equal(p.count, pages.length); assert.match(p.html, new RegExp(`Sheet ${i + 1} of ${pages.length}`)); assert.match(p.html, /2026-11-12/); });
 });
 

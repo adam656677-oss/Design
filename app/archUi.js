@@ -103,6 +103,21 @@ export function createArchUi(env) {
       app.setFoundation({ on: r.on === 'yes', type: r.type, footingWidth: num0(r.fw), footingDepth: num0(r.fd), stemHeight: num0(r.sh), frostDepth: num0(r.frost), interior: r.interior === 'yes' });
       if (r.on === 'yes') { ui.planView = 'foundation'; render(); toast('Foundation added. See the Foundation tab, the 3D view and Sheets. Sizes are typical, not engineered.'); } else render();
     },
+    // ---- building sections ----
+    async addSection() {
+      const app = getApp(), ws = Object.values(app.view.project.walls); if (!ws.length) throw new Error('Draw walls first (Room > New room), then cut a section through them');
+      const xs = ws.flatMap((w) => [w.start.x, w.end.x]), ys = ws.flatMap((w) => [w.start.y, w.end.y]), n = Object.keys(app.arch.sections).length;
+      const letter = String.fromCharCode(65 + (n % 26)), mid = (a) => (Math.min(...a) + Math.max(...a)) / 2;
+      const r = await askForm('Add a section', [
+        { name: 'name', label: 'Name', value: `Section ${letter}-${letter}` },
+        { name: 'axis', label: 'The cut runs', type: 'select', value: 'y', options: [['y', 'Left to right on the plan (across the house)'], ['x', 'Bottom to top on the plan (along the house)']] },
+        { name: 'at', label: 'Position', value: fmt(mid(ys)), hint: 'Feet from the plan origin: the y of a left-to-right cut, or the x of a bottom-to-top cut' },
+        { name: 'dir', label: 'Looking toward', type: 'select', value: '1', options: [['1', 'The top of the plan, or the right'], ['-1', 'The bottom of the plan, or the left']] },
+      ], { ok: 'Add section' });
+      if (!r) return;
+      const at = parseLength(r.at, units()), id = app.addArch('sections', { name: r.name, axis: r.axis, at, dir: Number(r.dir) });
+      ui.sectionId = id; ui.panes[ui.active] = 'section'; sel('sections', id); render(); toast('Section added: see it in the section view and on the Sections sheet. Stairs are not drawn in a section yet.');
+    },
     // ---- materials ----
     async materials() {
       const app = getApp(), cur = app.materials.defaults;
@@ -228,6 +243,15 @@ export function createArchUi(env) {
       ...field('Lumber', h('span', {}, `${p.lumber.map((l) => `${l.count} x ${l.size} x ${l.stock}'`).join(', ')}`)), ...field('Board feet', h('span', {}, String(t.boardFeet))))] : []),
     ...messages(p), del('floors', f.id)];
   }
+  function sectionProps(p) {
+    const s = p.section, up = (c) => getApp().updateArch('sections', s.id, c);
+    return [h('h3', {}, s.name), h('div', { class: 'kv' },
+      ...field('Name', input(s.name, (v) => up({ name: v }), 'Section name')),
+      ...field('Runs', pick(s.axis, [['y', 'Left to right'], ['x', 'Bottom to top']], (v) => up({ axis: v }), 'Direction of the cut')),
+      ...field('Position', input(fmt(s.at), (v) => up({ at: len(v) }), 'Position of the cut')),
+      ...field('Looking', pick(String(s.dir), [['1', 'Toward the top or right'], ['-1', 'Toward the bottom or left']], (v) => up({ dir: Number(v) }), 'Looking toward'))),
+    h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', onclick: () => { ui.sectionId = s.id; ui.panes[ui.active] = 'section'; render(); } }, 'Show this section')), del('sections', s.id)];
+  }
   function siteProps(site) {
     const t = site.terrain, up = (c) => getApp().setSite(c);
     const out = [h('h3', {}, 'Site and building pad'), h('div', { class: 'kv' }, ...field('Survey points', h('span', {}, String(t.points.length))), ...field('Contour interval (ft)', input(String(t.site.interval), (v) => up({ interval: num(v) }), 'Contour interval')))];
@@ -247,6 +271,7 @@ export function createArchUi(env) {
     if (s.kind === 'stairs') { const p = arch.stairs.find((x) => x.stair.id === s.id); if (p) kids = stairProps(p); }
     else if (s.kind === 'roofs') { const p = arch.roofs.find((x) => x.roof.id === s.id); if (p) kids = roofProps(p); }
     else if (s.kind === 'floors') { const p = arch.floors.find((x) => x.floor.id === s.id); if (p) kids = floorProps(p); }
+    else if (s.kind === 'sections') { const p = arch.sections.find((x) => x.section.id === s.id); if (p) kids = sectionProps(p); }
     else if (s.kind === 'site') kids = siteProps(arch.site);
     if (!kids) return false;
     box.append(...kids); return true;
@@ -258,6 +283,7 @@ export function createArchUi(env) {
     for (const p of arch.stairs) rows.push(['stairs', p.stair.id, p.stair.name, p.summary]);
     for (const p of arch.roofs) rows.push(['roofs', p.roof.id, p.roof.name, p.quantities ? `${p.roof.type} ${p.roof.pitch}:12, ${p.quantities.squares} squares` : 'needs a footprint']);
     for (const p of arch.floors) rows.push(['floors', p.floor.id, p.floor.name, p.totals ? `${p.totals.joists} x ${p.floor.size} @ ${p.floor.spacing}` : 'needs a rectangle']);
+    for (const p of arch.sections) rows.push(['sections', p.section.id, p.section.name, `${p.section.axis === 'y' ? 'left to right' : 'bottom to top'} at ${fmt(p.section.at)}`]);
     if (arch.site.terrain.points.length) rows.push(['site', 'pad', 'Site', `${arch.site.terrain.points.length} survey points${arch.site.terrain.site.pad ? ', pad set' : ''}`]);
     if (arch.wallFraming) rows.push([null, 'wallframing', 'Wall framing', `${arch.wallFraming.totals.studs} studs, ${arch.wallFraming.totals.boardFeet} board ft`]);
     if (arch.foundation?.quantities) rows.push([null, 'foundation', 'Foundation', `${arch.foundation.settings.type}, ${arch.foundation.quantities.totalYards} cu yd`]);

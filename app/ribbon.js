@@ -68,6 +68,7 @@ export const TABS = [
     { label: 'Levels', items: [{ id: 'addLevel', label: 'Add level', icon: 'stairs' }, { id: 'levelSettings', label: 'Level settings', icon: 'ruler' }] },
     { label: 'Stairs', items: [{ id: 'addStair', label: 'Add stairs', icon: 'stairs' }] },
     { label: 'Framing', items: [{ id: 'wallFramingSettings', label: 'Wall framing', icon: 'joists', when: 'hasRooms' }, { id: 'addFraming', label: 'Add joists', icon: 'joists', when: 'hasRooms' }] },
+    { label: 'Sections', items: [{ id: 'addSection', label: 'Add section', icon: 'elev', when: 'hasWalls' }] },
     { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'site', when: 'hasRooms' }] },
     { label: 'Roof', items: [{ id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' }] },
     { label: 'Site', items: [{ id: 'importSurvey', label: 'Import survey', icon: 'survey' }, { id: 'sitePad', label: 'Building pad', icon: 'site', when: 'hasSurvey' }, { id: 'clearSite', label: 'Clear survey', icon: 'trash', when: 'hasSurvey' }] },
@@ -86,7 +87,7 @@ export const TABS = [
   ] },
   { id: 'view', label: 'View', groups: [
     { label: 'Layout', items: [{ id: 'layoutSingle', label: 'One view', icon: 'single', toggle: 'single' }, { id: 'layoutSplit', label: 'Two views', icon: 'split', toggle: 'split' }] },
-    { label: 'Show in view', items: [{ id: 'showPlan', label: 'Plan', icon: 'plan' }, { id: 'showElevation', label: 'Elevation', icon: 'elev' }, { id: 'show3d', label: '3D', icon: 'cube' }] },
+    { label: 'Show in view', items: [{ id: 'showPlan', label: 'Plan', icon: 'plan' }, { id: 'showElevation', label: 'Cabinet elevation', icon: 'elev' }, { id: 'showExterior', label: 'House elevation', icon: 'elev' }, { id: 'showSection', label: 'Section', icon: 'elev' }, { id: 'show3d', label: '3D', icon: 'cube' }] },
     { label: '3D camera', items: [{ id: 'camPersp', label: 'Perspective', icon: 'persp' }, { id: 'camIso', label: 'Isometric', icon: 'iso' }, { id: 'camTop', label: 'Top', icon: 'top' }, { id: 'camFront', label: 'Front', icon: 'front' }] },
     { label: 'Panels', items: [{ id: 'toggleCatalog', label: 'Catalog', icon: 'panel', toggle: 'catalogOpen' }, { id: 'toggleSide', label: 'Properties', icon: 'panelr', toggle: 'sideOpen' }, { id: 'units', label: 'Units', icon: 'units' }, { id: 'shortcuts', label: 'Shortcuts (?)', icon: 'panel' }] },
   ] },

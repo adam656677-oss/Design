@@ -23,9 +23,9 @@ export function normalizeFoundation(raw = {}) {
   };
 }
 
-export function buildFoundation(walls, rooms, input) {
-  const s = normalizeFoundation(input), problems = [], notes = [];
-  // walls are cut where another wall ends on them; each piece is exterior if a room lies on only one side of it, interior if on both, and left out if on neither
+// Walls cut where another wall ends on them. Each piece is exterior if a room lies on only one side of it (outward is the unit vector away from that room), interior if on both,
+// and left out if on neither. Plan feet. Used by the foundation and by the exterior elevations.
+export function wallPieces(walls, rooms) {
   const inRoom = (pt) => rooms.some((r) => pointIn(pt, r.polygon)), tol = 0.02, list = [];
   for (const w of walls) {
     const dx = w.end.x - w.start.x, dy = w.end.y - w.start.y, len = Math.hypot(dx, dy); if (len < 1e-6) continue;
@@ -40,9 +40,15 @@ export function buildFoundation(walls, rooms, input) {
       const a2 = { x: w.start.x + dx * cuts[i], y: w.start.y + dy * cuts[i] }, b2 = { x: w.start.x + dx * cuts[i + 1], y: w.start.y + dy * cuts[i + 1] }, m = { x: (a2.x + b2.x) / 2, y: (a2.y + b2.y) / 2 };
       const th = w.thickness ?? 0.375, off = th / 2 + 0.1, nx = -dy / len, ny = dx / len, left = inRoom({ x: m.x + nx * off, y: m.y + ny * off }), right = inRoom({ x: m.x - nx * off, y: m.y - ny * off });
       if (!left && !right) continue;
-      list.push({ id: w.id, a: a2, b: b2, length: r3(Math.hypot(b2.x - a2.x, b2.y - a2.y)), thickness: th, exterior: left !== right });
+      list.push({ id: w.id, a: a2, b: b2, u0: cuts[i] * len, u1: cuts[i + 1] * len, length: r3(Math.hypot(b2.x - a2.x, b2.y - a2.y)), thickness: th, exterior: left !== right, outward: left === right ? null : left ? { x: -nx, y: -ny } : { x: nx, y: ny } });
     }
   }
+  return list;
+}
+
+export function buildFoundation(walls, rooms, input) {
+  const s = normalizeFoundation(input), problems = [], notes = [];
+  const list = wallPieces(walls, rooms);
   if (!list.length) return { settings: s, footings: [], quantities: null, problems: ['The foundation needs walls that make a room'], notes, ok: false };
   const footings = list.filter((w) => w.exterior || s.interior), exteriorLength = list.filter((w) => w.exterior).reduce((a, w) => a + w.length, 0), interiorLength = list.filter((w) => !w.exterior).reduce((a, w) => a + w.length, 0);
   const run = footings.reduce((a, w) => a + w.length, 0), W = inchesToFeet(s.footingWidth), cu = (cuft) => r2((cuft * (1 + s.waste)) / 27);

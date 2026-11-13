@@ -1,0 +1,166 @@
+// Drawings of the whole house from the model: exterior elevations (the four sides) and building sections (a vertical cut through the house along a line). Both come out as a list of
+// drawing items in feet (x across the sheet, z up) that app/houseSvg.js draws; nothing here draws. Plan x and y are feet, z is feet above the ground level's floor.
+//
+// An exterior elevation shows, for one side, the exterior wall pieces facing the viewer on every level (with their doors and windows), the roof faces and gable ends that face the viewer,
+// and the foundation up to the ground. A section cuts walls, floors, the roof, the slab, the stem wall and the footings along the line and fills what the line passes through; walls
+// beyond the cut are shown lighter. Stairs, plumbing and framing members are not drawn in a section yet.
+import { wallPieces } from './foundation.js';
+import { stackLevels } from './levels.js';
+import { materialFor } from '../core/materials.js';
+import { wallFootprint } from '../core/geometry.js';
+import { inchesToFeet } from '../core/scale.js';
+
+export const FACES = { south: { label: 'Front (south)', fwd: { x: 0, y: 1 } }, north: { label: 'Back (north)', fwd: { x: 0, y: -1 } }, east: { label: 'Right (east)', fwd: { x: -1, y: 0 } }, west: { label: 'Left (west)', fwd: { x: 1, y: 0 } } };
+const rightOf = (f) => ({ x: f.y, y: -f.x });                                   // screen right for a viewer looking along f, z up
+const r3 = (x) => Math.round(x * 1000) / 1000;
+const WALL = '#e6e1d6', ROOF = '#8a5a43', FOUND = '#b9b9b3';
+
+// shared setup: levels, which walls and rooms belong to each
+function context(view) {
+  const levels = stackLevels(view.project.levels ?? []), first = levels[0]?.id, walls = Object.values(view.project.walls), openings = Object.values(view.project.openings);
+  const perLevel = levels.map((lv) => ({ lv, walls: walls.filter((w) => (levels.some((l) => l.id === w.level) ? w.level : first) === lv.id), rooms: view.rooms.filter((r) => (r.levelId ?? first) === lv.id) }));
+  const elev = (id) => (levels.length > 1 && id ? levels.find((l) => l.id === id)?.elevation ?? 0 : 0);
+  return { levels, perLevel, openings, elev, arch: view.arch, materials: view.materials ?? null, fd: view.arch?.foundation ?? null };
+}
+const groundOf = (fd) => (fd?.footings?.length ? -inchesToFeet(fd.settings.aboveGrade) : 0);
+const hexOf = (materials, kind, id, fallback) => materialFor(materials, kind, id)?.hex ?? fallback;
+
+// the plane z = A x + B y + C through a face's 3D polygon
+function planeOf(poly3) {
+  const p = poly3[0];
+  for (let i = 1; i < poly3.length - 1; i++) {
+    const a = poly3[i], b = poly3[i + 1], ux = a.x - p.x, uy = a.y - p.y, uz = a.z - p.z, vx = b.x - p.x, vy = b.y - p.y, vz = b.z - p.z, nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (Math.abs(nz) > 1e-9) return { A: -nx / nz, B: -ny / nz, C: p.z + (nx * p.x + ny * p.y) / nz };
+  }
+  return { A: 0, B: 0, C: poly3[0].z };
+}
+
+export function exteriorElevation(view, face = 'south') {
+  const F = FACES[face]; if (!F) throw new Error(`Unknown side "${face}"`);
+  const f = F.fwd, r = rightOf(f), sx = (p) => p.x * r.x + p.y * r.y, dep = (p) => p.x * f.x + p.y * f.y;
+  const { levels, perLevel, openings, elev, arch, materials, fd } = context(view), items = [], groundZ = groundOf(fd);
+  for (const { lv, walls, rooms } of perLevel) {
+    for (const pc of wallPieces(walls, rooms)) {
+      if (!pc.exterior || pc.outward.x * f.x + pc.outward.y * f.y > -0.2) continue;
+      const w = view.project.walls[pc.id], mid = { x: (pc.a.x + pc.b.x) / 2, y: (pc.a.y + pc.b.y) / 2 }, d = dep(mid), x0 = sx(pc.a), x1 = sx(pc.b);
+      items.push({ kind: 'wall', id: w.id, x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: lv.elevation, z1: lv.elevation + w.height, fill: hexOf(materials, 'wall', w.id, WALL), depth: d, level: lv.name });
+      const L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y), dir = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L };
+      for (const op of openings) {
+        if (op.wallId !== w.id) continue; const m = op.offset + op.width / 2; if (m < pc.u0 - 1e-6 || m > pc.u1 + 1e-6) continue;
+        const pa = { x: w.start.x + dir.x * op.offset, y: w.start.y + dir.y * op.offset }, pb = { x: w.start.x + dir.x * (op.offset + op.width), y: w.start.y + dir.y * (op.offset + op.width) };
+        items.push({ kind: 'opening', id: op.id, openingKind: op.kind, type: op.type ?? null, x0: Math.min(sx(pa), sx(pb)), x1: Math.max(sx(pa), sx(pb)), z0: lv.elevation + op.sill, z1: lv.elevation + op.sill + op.height, depth: d - 0.01 });
+      }
+    }
+  }
+  for (const rp of arch.roofs ?? []) {
+    if (!rp.faces?.length) continue;
+    const e = elev(rp.roof.levelId), cen = rp.outline.reduce((a, p) => ({ x: a.x + p.x / rp.outline.length, y: a.y + p.y / rp.outline.length }), { x: 0, y: 0 });
+    const to = (q) => ({ x: sx(q), z: r3(q.z + e) });
+    for (const fc of rp.faces) {
+      const pl = fc.plane ?? planeOf(fc.poly3), up = pl.A * f.x + pl.B * f.y;
+      if (Math.abs(pl.A) + Math.abs(pl.B) < 1e-9) {                                   // a flat roof: its edge
+        const xs = fc.poly3.map(sx); items.push({ kind: 'roof', pts: [{ x: Math.min(...xs), z: fc.poly3[0].z + e }, { x: Math.max(...xs), z: fc.poly3[0].z + e }, { x: Math.max(...xs), z: fc.poly3[0].z + e - 0.4 }, { x: Math.min(...xs), z: fc.poly3[0].z + e - 0.4 }], fill: hexOf(materials, 'roof', rp.roof.id, ROOF), depth: Math.min(...fc.poly3.map(dep)) - 0.05 });
+        continue;
+      }
+      if (up < 1e-6) continue;
+      items.push({ kind: 'roof', id: rp.roof.id, pts: fc.poly3.map(to), fill: hexOf(materials, 'roof', rp.roof.id, ROOF), depth: Math.min(...fc.poly3.map(dep)) - 0.05 });
+    }
+    for (const g of rp.gables ?? []) {
+      const a = g.poly3[0], b = g.poly3[g.poly3.length - 1], m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      let n = { x: -(b.y - a.y) / len, y: (b.x - a.x) / len }; if (n.x * (m.x - cen.x) + n.y * (m.y - cen.y) < 0) n = { x: -n.x, y: -n.y };
+      if (n.x * f.x + n.y * f.y > -0.2) continue;
+      items.push({ kind: 'gable', pts: g.poly3.map(to), fill: hexOf(materials, 'gable', rp.roof.id, WALL), depth: dep(m) });
+    }
+  }
+  if (fd?.footings?.length) {
+    const s = fd.settings, ground = perLevel[0], pieces = wallPieces(ground.walls, ground.rooms);
+    for (const pc of pieces) {
+      if (!pc.exterior || pc.outward.x * f.x + pc.outward.y * f.y > -0.2) continue;
+      const x0 = Math.min(sx(pc.a), sx(pc.b)), x1 = Math.max(sx(pc.a), sx(pc.b)), top = 0, bot = s.type === 'slab' ? -inchesToFeet(s.footingDepth) : -inchesToFeet(s.stemHeight), d = dep({ x: (pc.a.x + pc.b.x) / 2, y: (pc.a.y + pc.b.y) / 2 }) + 0.02;
+      items.push({ kind: 'foundation', x0, x1, z0: Math.max(bot, groundZ), z1: top, depth: d });
+      if (bot < groundZ) items.push({ kind: 'foundation-below', x0, x1, z0: bot, z1: groundZ, depth: d });
+    }
+  }
+  items.sort((a, b) => b.depth - a.depth);
+  const xs = items.flatMap((i) => (i.pts ? i.pts.map((p) => p.x) : [i.x0, i.x1])), zs = items.flatMap((i) => (i.pts ? i.pts.map((p) => p.z) : [i.z0, i.z1]));
+  if (!items.length) return { face, label: F.label, items, empty: true, groundZ, extent: null, levels: [], width: 0, height: 0 };
+  return { face, label: `${F.label} elevation`, items, groundZ, extent: { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs, groundZ), z1: Math.max(...zs) }, levels: levels.map((l) => ({ name: l.name, z: l.elevation, height: l.height })), width: r3(Math.max(...xs) - Math.min(...xs)), height: r3(Math.max(...zs) - groundZ) };
+}
+
+// where a vertical cut line crosses a polygon: [s0, s1] pairs along the line (s is y for a line x = at, x for a line y = at)
+function crossings(poly, axis, at) {
+  const u = axis === 'y' ? 'y' : 'x', v = axis === 'y' ? 'x' : 'y', s = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if ((a[u] <= at) !== (b[u] <= at)) s.push(a[v] + ((at - a[u]) / (b[u] - a[u])) * (b[v] - a[v]));
+  }
+  s.sort((p, q) => p - q);
+  const out = []; for (let i = 0; i + 1 < s.length; i += 2) if (s[i + 1] - s[i] > 1e-6) out.push([s[i], s[i + 1]]);
+  return out;
+}
+
+export function buildingSection(view, { axis = 'y', at = 0, dir = 1, name = 'Section' } = {}) {
+  if (!['x', 'y'].includes(axis)) throw new Error('A section runs along x or along y');
+  const f = axis === 'y' ? { x: 0, y: dir >= 0 ? 1 : -1 } : { x: dir >= 0 ? 1 : -1, y: 0 }, r = rightOf(f), sx = (p) => p.x * r.x + p.y * r.y, dep = (p) => p.x * f.x + p.y * f.y;
+  const onLine = (s) => (axis === 'y' ? { x: s, y: at } : { x: at, y: s }), sAt = (s) => sx(onLine(s)), planeDepth = dep(onLine(0));
+  const { levels, perLevel, openings, elev, arch, materials, fd } = context(view), items = [], groundZ = groundOf(fd);
+  const cutRect = (s0, s1, z0, z1, what, id, extra = {}) => { if (z1 - z0 > 1e-6) items.push({ kind: 'cut', what, id, x0: Math.min(sAt(s0), sAt(s1)), x1: Math.max(sAt(s0), sAt(s1)), z0, z1, depth: -1e9, ...extra }); };
+  const cutWalls = [];
+  for (const { lv, walls } of perLevel) for (const w of walls) {
+    const L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y), dir2 = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L }, fill = hexOf(materials, 'wall', w.id, WALL);
+    const ivs = crossings(wallFootprint(w), axis, at);
+    if (ivs.length) for (const [s0, s1] of ivs) {
+      const mid = onLine((s0 + s1) / 2), u = (mid.x - w.start.x) * dir2.x + (mid.y - w.start.y) * dir2.y, op = openings.find((o) => o.wallId === w.id && u >= o.offset - 1e-9 && u <= o.offset + o.width + 1e-9);
+      const z0 = lv.elevation, z1 = lv.elevation + w.height;
+      if (op) { cutRect(s0, s1, z0, z0 + op.sill, 'wall', w.id, { fill }); cutRect(s0, s1, z0 + op.sill + op.height, z1, 'wall', w.id, { fill }); items.push({ kind: 'cut-opening', openingKind: op.kind, type: op.type ?? null, x0: Math.min(sAt(s0), sAt(s1)), x1: Math.max(sAt(s0), sAt(s1)), z0: z0 + op.sill, z1: z0 + op.sill + op.height, depth: -1e9 }); }
+      else cutRect(s0, s1, z0, z1, 'wall', w.id, { fill });
+      cutWalls.push({ wall: w, lv, s0, s1, u });
+    } else if (Math.min(dep(w.start), dep(w.end)) > planeDepth + 0.01) {              // wholly beyond the cut: shown lighter
+      const x0 = sx(w.start), x1 = sx(w.end); items.push({ kind: 'beyond', id: w.id, x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: lv.elevation, z1: lv.elevation + w.height, depth: dep({ x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 }) });
+    }
+  }
+  // floors between levels, and the slab on the ground level
+  perLevel.forEach(({ lv, rooms }, i) => {
+    if (i === 0) { if (fd?.settings && fd.settings.type !== 'crawl') for (const room of rooms) for (const [s0, s1] of crossings(room.footprint ?? room.polygon, axis, at)) cutRect(s0, s1, -inchesToFeet(fd.settings.slabThickness), 0, 'slab', 'slab', { fill: FOUND }); return; }
+    const lower = perLevel[i - 1].lv, z0 = lower.elevation + lower.height;
+    for (const room of rooms) for (const [s0, s1] of crossings(room.footprint ?? room.polygon, axis, at)) cutRect(s0, s1, z0, lv.elevation, 'floor', lv.id, { fill: '#c9b48a' });
+  });
+  // footings and stem under the walls the cut passes through on the ground level
+  if (fd?.footings?.length && perLevel[0]) {
+    const s = fd.settings, pieces = wallPieces(perLevel[0].walls, perLevel[0].rooms);
+    for (const c of cutWalls.filter((q) => q.lv.id === perLevel[0].lv.id)) {
+      const pc = pieces.find((p) => p.id === c.wall.id && c.u >= p.u0 - 1e-6 && c.u <= p.u1 + 1e-6); if (!pc || !(pc.exterior || s.interior)) continue;
+      const mid = (c.s0 + c.s1) / 2, half = (c.s1 - c.s0) / 2, th = c.wall.thickness ?? 0.375, k = (v) => (half * 2 * (v / 12)) / th / 2;
+      if (s.type === 'slab') cutRect(mid - k(s.footingWidth), mid + k(s.footingWidth), -inchesToFeet(s.footingDepth), -inchesToFeet(s.slabThickness), 'footing', c.wall.id, { fill: FOUND });
+      else {
+        cutRect(mid - k(s.stemThickness), mid + k(s.stemThickness), -inchesToFeet(s.stemHeight), 0, 'stem', c.wall.id, { fill: FOUND });
+        cutRect(mid - k(s.footingWidth), mid + k(s.footingWidth), -inchesToFeet(s.stemHeight + s.footingDepth), -inchesToFeet(s.stemHeight), 'footing', c.wall.id, { fill: FOUND });
+      }
+    }
+  }
+  // the roof cut by the line: each face's strip, a rafter and sheathing deep
+  for (const rp of arch.roofs ?? []) {
+    const e = elev(rp.roof.levelId), th = 0.6;
+    for (const fc of rp.faces ?? []) {
+      const pl = fc.plane ?? planeOf(fc.poly3);
+      let ivs = crossings(fc.poly2, axis, at);
+      if (!ivs.length) ivs = crossings(fc.poly2, axis, at - 1e-4);                   // nudged, so a cut exactly along a ridge or a hip still meets both faces
+      if (!ivs.length) ivs = crossings(fc.poly2, axis, at + 1e-4);
+      for (const [s0, s1] of ivs) {
+        const z = (s) => { const p = onLine(s); return pl.A * p.x + pl.B * p.y + pl.C + e; };
+        items.push({ kind: 'cut', what: 'roof', id: rp.roof.id, pts: [{ x: sAt(s0), z: r3(z(s0)) }, { x: sAt(s1), z: r3(z(s1)) }, { x: sAt(s1), z: r3(z(s1) - th) }, { x: sAt(s0), z: r3(z(s0) - th) }], fill: hexOf(materials, 'roof', rp.roof.id, ROOF), depth: -1e9 });
+      }
+    }
+  }
+  items.sort((a, b) => b.depth - a.depth);
+  const xs = items.flatMap((i) => (i.pts ? i.pts.map((p) => p.x) : [i.x0, i.x1])), zs = items.flatMap((i) => (i.pts ? i.pts.map((p) => p.z) : [i.z0, i.z1]));
+  if (!items.some((i) => i.kind === 'cut')) return { name, axis, at, dir, items, empty: true, groundZ, extent: null, levels: [], width: 0, height: 0 };
+  return { name, axis, at, dir, label: name, items, groundZ, extent: { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs, groundZ), z1: Math.max(...zs) }, levels: levels.map((l) => ({ name: l.name, z: l.elevation, height: l.height })), width: r3(Math.max(...xs) - Math.min(...xs)), height: r3(Math.max(...zs) - groundZ) };
+}
+
+// two sections to start from when none are set: across the middle each way
+export function defaultSections(view) {
+  const pts = Object.values(view.project.walls).flatMap((w) => [w.start, w.end]); if (!pts.length) return [];
+  const mx = (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, my = (Math.min(...pts.map((p) => p.y)) + Math.max(...pts.map((p) => p.y))) / 2;
+  return [{ id: 'auto-a', name: 'Section A-A', axis: 'y', at: r3(my), dir: 1 }, { id: 'auto-b', name: 'Section B-B', axis: 'x', at: r3(mx), dir: -1 }];
+}
