@@ -3790,6 +3790,9 @@
    "heightCodes": {
     "23.5": "24"
    },
+   "install": {
+    "notAtCeiling": true
+   },
    "codePattern": "WTHG{width}{height}"
   },
   {
@@ -3830,6 +3833,9 @@
    },
    "heightCodes": {
     "23.5": "24"
+   },
+   "install": {
+    "notAtCeiling": true
    },
    "codePattern": "WTHG{width}{height}"
   },
@@ -3872,6 +3878,9 @@
    "heightCodes": {
     "23.5": "24"
    },
+   "install": {
+    "notAtCeiling": true
+   },
    "codePattern": "WTHG{width}{height}"
   },
   {
@@ -3908,6 +3917,9 @@
    },
    "heightCodes": {
     "23.5": "24"
+   },
+   "install": {
+    "notAtCeiling": true
    },
    "codePattern": "WTHG{width}{height}"
   },
@@ -3950,6 +3962,9 @@
    "price": {
     "baseCents": 0
    },
+   "install": {
+    "notAtCeiling": true
+   },
    "codePattern": "WTHG{width}{height}"
   },
   {
@@ -3985,6 +4000,9 @@
    },
    "heightCodes": {
     "23.5": "24"
+   },
+   "install": {
+    "notAtCeiling": true
    },
    "codePattern": "WRTHG{width}{height}"
   },
@@ -4022,6 +4040,9 @@
    "heightCodes": {
     "23.5": "24"
    },
+   "install": {
+    "notAtCeiling": true
+   },
    "codePattern": "WRTHG{width}{height}"
   },
   {
@@ -4057,6 +4078,9 @@
    },
    "heightCodes": {
     "23.5": "24"
+   },
+   "install": {
+    "notAtCeiling": true
    },
    "codePattern": "WRTHG{width}{height}"
   },
@@ -4094,6 +4118,9 @@
    "heightCodes": {
     "23.5": "24"
    },
+   "install": {
+    "notAtCeiling": true
+   },
    "codePattern": "WRTHG{width}{height}"
   },
   {
@@ -4130,6 +4157,9 @@
    "price": {
     "baseCents": 0
    },
+   "install": {
+    "notAtCeiling": true
+   },
    "codePattern": "WRTHG{width}{height}"
   },
   {
@@ -4164,6 +4194,9 @@
    "options": {},
    "price": {
     "baseCents": 0
+   },
+   "install": {
+    "support": "between"
    },
    "codePattern": "WHB{width}18{height}"
   },
@@ -4200,6 +4233,9 @@
    "price": {
     "baseCents": 0
    },
+   "install": {
+    "support": "between"
+   },
    "codePattern": "WHB{width}21{height}"
   },
   {
@@ -4234,6 +4270,9 @@
    },
    "heightCodes": {
     "26.5": "27"
+   },
+   "install": {
+    "support": "between"
    },
    "codePattern": "WHB{width}18{height}.CV"
   },
@@ -4270,6 +4309,9 @@
    "heightCodes": {
     "26.5": "27"
    },
+   "install": {
+    "support": "between"
+   },
    "codePattern": "WHB{width}21{height}.CV"
   },
   {
@@ -4305,6 +4347,9 @@
    "heightCodes": {
     "26.5": "27"
    },
+   "install": {
+    "support": "between"
+   },
    "codePattern": "WHB{width}18{height}.ST"
   },
   {
@@ -4339,6 +4384,9 @@
    },
    "heightCodes": {
     "26.5": "27"
+   },
+   "install": {
+    "support": "between"
    },
    "codePattern": "WHB{width}21{height}.ST"
   }

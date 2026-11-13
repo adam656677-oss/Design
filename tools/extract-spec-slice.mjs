@@ -236,6 +236,7 @@ products.push(...second);
 // from the top, so there is no hand. The page says they cannot go directly against the ceiling; that is kept in the source note, not checked by the app yet.
 {
   const text = pages(170), third = [];
+  needText('page 170 ceiling note', text, /unable to be\s+installed directly against the\s+ceiling/);
   const TOP_H = { 12: 12, 15: 15, 18: 18, 21: 21, 24: 23.5 }, TOP_HC = { '23.5': '24' };
   const W15_48 = [15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 48], W30_48 = [30, 33, 36, 39, 42, 48];
   const expected = { WTHG: { 12: W15_48, 15: W15_48, 18: W15_48, 21: [27, 30, 33, 36, 39, 42, 48], 24: W15_48 }, WRTHG: { 12: W30_48, 15: W30_48, 18: W30_48, 21: W30_48, 24: W30_48 } };
@@ -249,18 +250,20 @@ products.push(...second);
       const widths = uniq(items.map((i) => i.width));
       same(`page 170 ${prefix} ${h} widths`, widths, expected[prefix][h]);
       third.push(prod(`${prefix}${h}`, `${title} Cabinet ${depth}" Deep, ${TOP_H[h] === 23.5 ? '23 1/2' : TOP_H[h]}" High`, 'wall', { width: v(...widths), height: v(TOP_H[h]), depth: v(depth) },
-        { heightCodes: TOP_HC, codePattern: `${prefix}{width}{height}` }));
+        { heightCodes: TOP_HC, install: { notAtCeiling: true }, codePattern: `${prefix}{width}{height}` }));
     }
   }
   products.push(...third);
 }
 
+// Page 173: "Wall Hoods must be installed between two (2) cabinets, a cabinet and a wall or anchored to the ceiling or wall."
+const HOOD_INSTALL = { support: 'between' };
 // wall hood boxes (PDF page 173): WHB + width + nominal depth + height. The 18 in nominal depth is 19 in and the 21 in nominal depth is 22 5/16 in in
 // real life; the product depth is the real one, the order code keeps the nominal one. 30 and 36 wide come in the shallow box, 36 and 42 in the deep one.
 // The valance, component packages and the other hood families on pages 174-186 are not read yet.
 {
   const text = pages(173);
-  needText('page 173 hoods', text, /Wall Hood Box/); needText('page 173 depths', text, /19˝, 22/);
+  needText('page 173 hoods', text, /Wall Hood Box/); needText('page 173 hood support', text, /installed between\s+two \(2\)\s+cabinets,\s+a cabinet and a wall/); needText('page 173 depths', text, /19˝, 22/);
   const codes = [...text.matchAll(/\bWHB(\d{2})(\d{2})(\d{2})\b/g)].map((m) => ({ width: +m[1], depth: +m[2], h: +m[3] }));
   if (new Set(codes.map((c) => `${c.width}|${c.depth}|${c.h}`)).size !== codes.length) throw new Error('page 173 WHB: a code is printed twice');
   const REAL_DEPTH = { 18: 19, 21: 22.3125 }, WIDTHS = { 18: [30, 36], 21: [36, 42] }, HEIGHTS = [18, 24, 30, 36], HC = { 24: 23.5 };
@@ -270,7 +273,7 @@ products.push(...second);
     same(`page 173 WHB ${depth} heights`, uniq(items.map((i) => i.h)), HEIGHTS);
     fullGrid(`page 173 WHB ${depth}`, items, (w) => w, (h) => h);
     products.push(prod(`WHB-${depth}`, `Wall Hood Box ${depth}" nominal depth (${REAL_DEPTH[depth] === 19 ? '19' : '22 5/16'}" actual)`, 'wall', { width: v(...WIDTHS[depth]), height: v(...HEIGHTS.map((h) => HC[h] ?? h)), depth: v(REAL_DEPTH[depth]) },
-      { heightCodes: { '23.5': '24' }, codePattern: `WHB{width}${depth}{height}` }));
+      { heightCodes: { '23.5': '24' }, install: HOOD_INSTALL, codePattern: `WHB{width}${depth}{height}` }));
   }
   // with a cove (.CV) or straight (.ST) valance (page 174): the printed height already includes the valance, which adds 3 in to the box. The book also says a valance
   // adds 5/32 in to each side of the width; that, the fillers and the component packages are not modelled.
@@ -285,7 +288,7 @@ products.push(...second);
       same(`page 174 WHB ${kind} ${depth} heights`, uniq(items.map((i) => i.h)), Object.keys(VH).map(Number));
       fullGrid(`page 174 WHB ${kind} ${depth}`, items, (w) => w, (h) => h);
       products.push(prod(`WHB-${depth}-${kind}`, `Wall Hood Box ${depth}" nominal depth, ${label} Valance`, 'wall', { width: v(...WIDTHS[depth]), height: v(...Object.values(VH)), depth: v(REAL_DEPTH[depth]) },
-        { heightCodes: VHC, codePattern: `WHB{width}${depth}{height}${tag}` }));
+        { heightCodes: VHC, install: HOOD_INSTALL, codePattern: `WHB{width}${depth}{height}${tag}` }));
     }
     same(`page 174 WHB ${kind} depths`, uniq(vcodes.map((c) => c.depth)), [18, 21]);
   }
