@@ -1,6 +1,7 @@
 // Floor plan as SVG text. Pure function of the app view, so it can be tested without a browser.
 // World units are feet (y up); the drawing flips y. Cabinets are drawn from the run's wall face into the room.
 import { wallFootprint, wallLength } from '../src/core/geometry.js';
+import { archExtent, archLayers } from './archPlan.js';
 import { formatLength } from '../src/core/units.js';
 import { inchesToFeet } from '../src/core/scale.js';
 import { cornerEndOf } from '../src/cabinets/crossrun.js';
@@ -11,12 +12,15 @@ import { doorLeaves } from '../src/cabinets/swing.js';
 const ARC_STEPS = 12;      // segments in a drawn door swing
 // What each plan tab shows. Tab names are this project's own.
 export const PLAN_VIEWS = {
-  all: { label: 'All', show: { dims: true, cabinets: true, openings: true, tops: true, trim: true } },
-  nodims: { label: 'No dimensions', show: { dims: false, cabinets: true, openings: true, tops: true, trim: true } },
+  all: { label: 'All', show: { dims: true, cabinets: true, openings: true, tops: true, trim: true, stairs: true, site: true } },
+  nodims: { label: 'No dimensions', show: { dims: false, cabinets: true, openings: true, tops: true, trim: true, stairs: true, site: true } },
   cabinets: { label: 'Cabinets', show: { dims: false, cabinets: true, openings: false, tops: false, trim: false } },
   countertops: { label: 'Countertops', show: { dims: true, cabinets: true, openings: true, tops: true, trim: false } },
   trim: { label: 'Trim', show: { dims: false, cabinets: true, openings: true, tops: false, trim: true } },
-  architecture: { label: 'Architecture', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false } },
+  architecture: { label: 'Architecture', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, stairs: true, roofs: true, framing: true, site: true } },
+  framing: { label: 'Framing', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, stairs: true, framing: true } },
+  roof: { label: 'Roof', show: { dims: true, cabinets: false, openings: false, tops: false, trim: false, roofs: true } },
+  site: { label: 'Site', show: { dims: false, cabinets: false, openings: false, tops: false, trim: false, site: true } },
 };
 const SHOW_ALL = PLAN_VIEWS.all.show;
 
@@ -67,10 +71,10 @@ export function cornerMarks(run, it, u = it.u) {
 export function planView(view, { scale = 40, margin = 70, selection = null, units = 'imperial', minWidth = 480, minHeight = 320, fit = null, show = SHOW_ALL, grid = false, zoom = 1, include = [], hint = true, marks = [] } = {}) {
   if (fit) { minWidth = fit.width; minHeight = fit.height; }
   const walls = Object.values(view.project.walls);
-  const empty = !walls.length;
+  const empty = !walls.length && !archExtent(view, show).length;
   // reference photos sit under the drawing (show.photo is on unless a view turns it off); they count towards the extent so you can see what you trace
   const photos = show.photo === false ? [] : (view.references ?? []).filter((r) => r.visible && r.dataUrl);
-  let feet = [...walls.flatMap((w) => wallFootprint(w)), ...include, ...photos.flatMap((r) => referenceCorners(r)), ...marks];
+  let feet = [...walls.flatMap((w) => wallFootprint(w)), ...include, ...photos.flatMap((r) => referenceCorners(r)), ...marks, ...archExtent(view, show)];
   if (!feet.length) feet = [{ x: -2, y: -2 }, { x: 26, y: 18 }];   // nothing drawn yet: a blank 28 x 20 ft sheet so there is something to draw on
   const minX = Math.min(...feet.map((p) => p.x)), maxX = Math.max(...feet.map((p) => p.x));
   const minY = Math.min(...feet.map((p) => p.y)), maxY = Math.max(...feet.map((p) => p.y));
@@ -150,6 +154,7 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
     for (const p of view.trim.endPanels) o.push(`<polygon class="endpanel" data-item="${esc(p.itemId)}" points="${S(p.polygon)}"/>`);
     for (const c of view.trim.crown.boards) o.push(`<polygon class="crown" points="${S(c.polygon)}"/>`);
   }
+  o.push(...archLayers(view, { show, S: toScreen, scale, units, selection }));
   if (show.dims) for (const w of walls) {
     const L = wallLength(w), d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L };
     const mid = toScreen({ x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 });

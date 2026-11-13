@@ -15,6 +15,9 @@ import { cabinetSchedule, openingSchedule } from '../src/cabinets/schedule.js';
 import { exportProjectGlb } from '../src/export/projectExport.js';
 import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.js';
 import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
+import { normalizeArch, buildArch, ARCH_KINDS } from '../src/arch/arch.js';
+import { normalizeSite } from '../src/arch/terrain.js';
+import { buildArchNodes } from '../src/arch/archMesh.js';
 import { installProblems } from '../src/cabinets/installChecks.js';
 import { doorSwingProblems, aisleProblems } from '../src/cabinets/doorChecks.js';
 import { applianceProblems } from '../src/cabinets/applianceCheck.js';
@@ -79,6 +82,9 @@ export function deriveView(doc, catalog) {
   for (const u of unverified) warnings.push(`A wall ${formatLength(u.lengthFt, 'imperial')} long was traced from a photo and has not been measured: measure it and type its length to confirm`);
   const unverifiedOpenings = Object.values(doc.project.openings).filter((o) => o.verified === false).map((o) => ({ openingId: o.id, kind: o.kind, widthFt: o.width }));
   for (const u of unverifiedOpenings) warnings.push(`A ${u.kind} ${formatLength(u.widthFt, 'imperial')} wide was placed over a photo and has not been measured: measure it and type its size to confirm`);
+  // stairs, roofs, framing and the site; their problems are checks like any other
+  const arch = buildArch(doc.arch ?? normalizeArch());
+  warnings.push(...arch.problems);
   const schedule = cabinetSchedule(runs);
   // cabinets made in the shop get a cut list; the marks tie its lines back to the item list
   let cutList = null;
@@ -89,7 +95,7 @@ export function deriveView(doc, catalog) {
   }
   const q = quote(runs);
   return {
-    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList, unverified, unverifiedOpenings, references: doc.references ?? [], quoteSettings: doc.quote ?? normalizeQuote(),
+    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList, unverified, unverifiedOpenings, references: doc.references ?? [], quoteSettings: doc.quote ?? normalizeQuote(), arch,
     schedule, openings: openingSchedule(doc.project.openings),
     gaps: Object.fromEntries(runs.map((r) => [r.id, analyzeGaps({ ...r, items: [...r.items, ...gapItems(r, runs)] })])),
   };
@@ -97,7 +103,7 @@ export function deriveView(doc, catalog) {
 
 export function createApp({ catalog, name = 'Untitled' } = {}) {
   if (!catalog) throw new Error('createApp needs a catalog');
-  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop(), references: [], quote: normalizeQuote() };
+  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop(), references: [], quote: normalizeQuote(), arch: normalizeArch() };
   // photo data URLs live here, not in the document, so the many snapshots of the undo history do not each copy megabytes
   const images = new Map();
   const derive = (d) => { const v = deriveView(d, catalog); return { ...v, references: v.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }; };
@@ -397,6 +403,23 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     },
 
     // Toe kick, end panel and crown settings (see TRIM_SETTINGS): partial changes are merged, nested parts included.
+    // Stairs, roofs, floor framing: add one, change it, remove it. A change is checked as a whole (the engines report problems as checks, they do not throw).
+    addArch(kind, props = {}) {
+      if (!ARCH_KINDS[kind]) throw new Error(`Unknown kind "${kind}"`);
+      const id = newId(kind.slice(0, -1));
+      commit(`Add ${ARCH_KINDS[kind].label.toLowerCase()}`, (d) => { d.arch[kind][id] = ARCH_KINDS[kind].normalize({ ...props, id }); });
+      return id;
+    },
+    updateArch(kind, id, change) {
+      commit(`Change ${ARCH_KINDS[kind]?.label.toLowerCase() ?? kind}`, (d) => {
+        const cur = d.arch[kind]?.[id]; if (!cur) throw new Error(`No ${kind.slice(0, -1)} ${id}`);
+        d.arch[kind][id] = ARCH_KINDS[kind].normalize({ ...cur, ...change, id });
+      });
+    },
+    removeArch(kind, id) { commit(`Delete ${ARCH_KINDS[kind]?.label.toLowerCase() ?? kind}`, (d) => { if (!d.arch[kind]?.[id]) throw new Error(`No ${kind.slice(0, -1)} ${id}`); delete d.arch[kind][id]; }); },
+    // The site: survey points, contour interval, building pad. Partial changes are merged.
+    setSite(change) { commit('Change site', (d) => { d.arch.site = normalizeSite({ ...d.arch.site, ...change }); }); },
+    get arch() { return doc.arch; },
     setTrim(change) {
       const part = (k) => ({ ...doc.trim[k], ...(change[k] ?? {}) });
       const merged = normalizeTrim({ ...doc.trim, ...change, toeKick: part('toeKick'), endPanels: part('endPanels'), crown: part('crown') });
@@ -461,18 +484,18 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // Jump to the state after `position` edits (0 = the starting state).
     goTo(position) { if (!Number.isInteger(position) || position < 0 || position > timeline.length - 1) throw new Error(`History position out of range: ${position}`); show(position); },
 
-    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop, quote: doc.quote, references: doc.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }, null, 2); },
+    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop, quote: doc.quote, arch: doc.arch, references: doc.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }, null, 2); },
     load(text) {
       const raw = JSON.parse(text);
       if (raw.format !== DOCUMENT_FORMAT) throw new Error('Not a Design app file');
       if (raw.version > DOCUMENT_VERSION) throw new Error('File is from a newer version of the app');
-      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}), references: [], quote: normalizeQuote(raw.quote ?? {}) };
+      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}), references: [], quote: normalizeQuote(raw.quote ?? {}), arch: normalizeArch(raw.arch ?? {}) };
       images.clear();
       for (const r of raw.references ?? []) { const { dataUrl, ...meta } = normalizeReference(r); images.set(meta.id, dataUrl); next.references.push(meta); }
       const nextView = derive(next);
       timeline = [{ doc: next, view: nextView, label: 'Start' }]; show(0);
     },
 
-    exportGlb() { return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim }); },
+    exportGlb() { const w = Object.values(doc.project.walls); return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim, extraNodes: buildArchNodes(view.arch, { ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT }) }); },
   };
 }

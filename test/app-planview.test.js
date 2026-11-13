@@ -117,7 +117,7 @@ test('grid lines are drawn only when asked for, and major lines are marked', () 
 });
 
 test('plan views filter what is drawn: All, No dimensions, Cabinets, Architecture', () => {
-  assert.deepEqual(Object.keys(PLAN_VIEWS), ['all', 'nodims', 'cabinets', 'countertops', 'trim', 'architecture']);
+  assert.deepEqual(Object.keys(PLAN_VIEWS), ['all', 'nodims', 'cabinets', 'countertops', 'trim', 'architecture', 'framing', 'roof', 'site']);
   const app = furnished();
   const draw = (k) => planView(app.view, { show: PLAN_VIEWS[k].show }).svg;
   const all = draw('all');
@@ -273,4 +273,20 @@ test('the plan makes room for a photo that sticks out, and draws calibration poi
   const svg = planView(app.view, { marks: [{ x: 1, y: 1 }, { x: 3, y: 2 }] }).svg;
   assert.equal(count(svg, /class="calib-pt"/g), 2); assert.equal(count(svg, /class="calib"/g), 1);
   assert.equal(count(planView(app.view, { marks: [{ x: 1, y: 1 }] }).svg, /class="calib"/g), 0);
+});
+
+test('stairs, roofs, framing and the site are drawn in the views that ask for them, and select by data-arch', () => {
+  const app = furnished();
+  app.addArch('stairs', { totalRise: 108, x: 2, y: 2 }); app.addArch('roofs', { polygon: [{ x: 0, y: 0 }, { x: 12, y: 0 }, { x: 12, y: 10 }, { x: 0, y: 10 }], type: 'hip' });
+  app.addArch('floors', { rect: { x0: 0, y0: 0, x1: 12, y1: 10 }, size: '2x8' });
+  app.setSite({ points: [{ x: 0, y: 0, z: 0 }, { x: 20, y: 0, z: 2 }, { x: 0, y: 20, z: 4 }, { x: 20, y: 20, z: 6 }], interval: 1, pad: { polygon: [{ x: 4, y: 4 }, { x: 8, y: 4 }, { x: 8, y: 8 }, { x: 4, y: 8 }], elevation: 3 } });
+  const draw = (k) => planView(app.view, { show: PLAN_VIEWS[k].show }).svg;
+  const count2 = (svg, re) => (svg.match(re) ?? []).length;
+  const all = draw('all'); assert.ok(count2(all, /class="stair/g) >= 1); assert.ok(count2(all, /class="contour/g) >= 5); assert.equal(count2(all, /class="roof-outline/g), 0); assert.equal(count2(all, /class="joist/g), 0);
+  assert.ok(/data-arch="stairs:/.test(all)); assert.ok(/data-arch="site:pad"/.test(all));
+  const roof = draw('roof'); assert.equal(count2(roof, /class="roof-outline/g), 1); assert.ok(count2(roof, /class="roof-hip/g) >= 4); assert.equal(count2(roof, /class="stair/g), 0);
+  const fr = draw('framing'); assert.ok(count2(fr, /class="joist/g) > 10); assert.ok(/2x8 @ 16 OC/.test(fr));
+  const arch = draw('architecture'); assert.ok(count2(arch, /class="roof-outline/g) === 1 && count2(arch, /class="joist/g) > 10 && count2(arch, /class="stair/g) >= 1);
+  const sel = planView(app.view, { show: PLAN_VIEWS.all.show, selection: { type: 'arch', kind: 'stairs', id: app.view.arch.stairs[0].stair.id } }).svg; assert.ok(/class="stair selected"/.test(sel));
+  assert.equal(count2(draw('cabinets'), /class="stair/g), 0);
 });

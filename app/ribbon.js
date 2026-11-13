@@ -38,6 +38,11 @@ export const ICONS = {
   panelr: I('<path d="M3 4h18v16H3z"/><path d="M15 4v16"/>'),
   units: I('<path d="M3 15 15 3l6 6L9 21z"/><path d="m7 11 2 2M10 8l2 2M13 5l2 2"/>'),
   fit: I('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'),
+  stairs: I('<path d="M3 20h5v-4h4v-4h4V8h5"/><path d="M3 20h18"/>'),
+  roof: I('<path d="M2 12 12 4l10 8"/><path d="M5 11v9h14v-9"/>'),
+  joists: I('<path d="M3 5h18v14H3z"/><path d="M3 9h18M3 13h18M3 17h18"/>'),
+  site: I('<path d="M3 17c4-8 8-8 18 0"/><path d="M3 20c4-5 8-5 18 0"/><path d="M3 14c4-8 8-8 18 0" opacity=".5"/>'),
+  survey: I('<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="4"/>'),
 };
 
 export const QUICK = [
@@ -56,8 +61,14 @@ export const TABS = [
   ] },
   { id: 'room', label: 'Room', groups: [
     { label: 'Walls', items: [{ id: 'drawWalls', label: 'Draw walls', icon: 'draw', toggle: 'drawing' }, { id: 'newRoom', label: 'New room', icon: 'room' }, { id: 'wallLength', label: 'Wall length', icon: 'ruler', when: 'wallSelected' }, { id: 'moveWall', label: 'Move wall', icon: 'move', when: 'wallSelected' }] },
-    { label: 'Photo', items: [{ id: 'addPhoto', label: 'Add photo', icon: 'plan' }, { id: 'calibratePhoto', label: 'Set scale', icon: 'ruler', when: 'hasPhoto' }, { id: 'photoSettings', label: 'Photo', icon: 'elev', when: 'hasPhoto' }] },
+    { label: 'Photo', items: [{ id: 'addPhoto', label: 'Add photo', icon: 'plan' }, { id: 'calibratePhoto', label: 'Set scale', icon: 'ruler', when: 'hasPhoto' }, { id: 'photoSettings', label: 'Photo', icon: 'elev', when: 'hasPhoto' }, { id: 'traceWalls', label: 'Trace walls', icon: 'draw', when: 'hasPhoto' }] },
     { label: 'Openings', items: [{ id: 'addDoor', label: 'Add door', icon: 'door', when: 'wallSelected' }, { id: 'addWindow', label: 'Add window', icon: 'window', when: 'wallSelected' }] },
+  ] },
+  { id: 'build', label: 'Build', groups: [
+    { label: 'Stairs', items: [{ id: 'addStair', label: 'Add stairs', icon: 'stairs' }] },
+    { label: 'Framing', items: [{ id: 'addFraming', label: 'Add joists', icon: 'joists', when: 'hasRooms' }] },
+    { label: 'Roof', items: [{ id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' }] },
+    { label: 'Site', items: [{ id: 'importSurvey', label: 'Import survey', icon: 'survey' }, { id: 'sitePad', label: 'Building pad', icon: 'site', when: 'hasSurvey' }, { id: 'clearSite', label: 'Clear survey', icon: 'trash', when: 'hasSurvey' }] },
   ] },
   { id: 'items', label: 'Items', groups: [
     { label: 'Place', items: [{ id: 'addItem', label: 'Add to run', icon: 'add', when: 'canAdd' }] },
