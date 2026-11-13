@@ -52,3 +52,9 @@ test('other files are refused with a reason: not IFC, wrong schema, DWG', () => 
   const m = ifcToModel(parseIfc("ISO-10303-21;HEADER;FILE_SCHEMA(('IFC2X3'));ENDSEC;DATA;#1=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);#2=IFCUNITASSIGNMENT((#1));#3=IFCSLAB('a',$,'s',$,$,$,$,$,.FLOOR.);ENDSEC;END-ISO-10303-21;"));
   assert.ok(Math.abs(m.unit - 0.001 / 0.3048) < 1e-9, 'millimetres'); assert.equal(m.walls.length, 0); assert.equal(m.skipped.slab, 1);
 });
+test('a file written by another program (ifcopenshell, metres, indexed poly curve profiles) is read: walls, a door in a wall, two storeys', () => {
+  const m = ifcToModel(parseIfc(readFileSync(new URL('./fixtures/ifcopenshell-walls.ifc', import.meta.url), 'utf8')));
+  assert.deepEqual(m.levels.map((l) => l.name), ['Ground', 'First']); assert.ok(Math.abs(m.levels[1].elevation - 3 / 0.3048) < 1e-2); assert.equal(m.walls.length, 3);
+  const w = m.walls[0]; assert.ok(Math.abs(Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y) - 8 / 0.3048) < 1e-2, 'an 8 m wall'); assert.ok(Math.abs(w.thickness - 0.2 / 0.3048) < 1e-2); assert.ok(Math.abs(w.height - 2.7 / 0.3048) < 1e-2);
+  assert.equal(m.walls[2].level, 1); assert.equal(m.openings.length, 1); const d = m.openings[0]; assert.equal(d.kind, 'door'); assert.ok(Math.abs(d.offset - 2 / 0.3048) < 1e-2); assert.ok(Math.abs(d.width - 0.9 / 0.3048) < 1e-2);
+});

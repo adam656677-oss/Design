@@ -34,7 +34,7 @@ export function recommendSize(span, mode, spacing, table = DEFAULT_SPAN_TABLE) {
   return Object.keys(LUMBER).find((s) => maxSpan(s, mode, spacing, table) >= span - TOL) ?? null;
 }
 
-export function layoutJoists(input, { spanTable = DEFAULT_SPAN_TABLE } = {}) {
+export function layoutJoists(input, { spanTable = DEFAULT_SPAN_TABLE, tableLabel = null } = {}) {
   const f = normalizeFloor(input), problems = [], notes = [];
   if (!f.rect) return { floor: f, ok: false, problems: ['The framing needs a rectangle to cover'], notes, pieces: [], lumber: [], totals: null };
   const { x0, y0, x1, y1 } = f.rect, W = x1 - x0, D = y1 - y0;
@@ -82,11 +82,12 @@ export function layoutJoists(input, { spanTable = DEFAULT_SPAN_TABLE } = {}) {
 
   if (worst > limit + TOL) {
     const better = recommendSize(worst, f.mode, f.spacing, spanTable);
-    problems.push(`The joists span ${worst} ft; a ${f.size} at ${f.spacing} in is good to about ${limit} ft in this table. ${better ? `Use ${better}, or add a beam` : 'Add a beam or use engineered joists'}`);
+    if (tableLabel && !limit) problems.push(`${tableLabel} has no entry for a ${f.size} ${f.mode} joist: enter one in Framing > Size tables, or choose a size it lists`);
+    else problems.push(`The joists span ${worst} ft; a ${f.size} at ${f.spacing} in is good to about ${limit} ft in ${tableLabel ?? 'this table'}. ${better ? `Use ${better}, or add a beam` : 'Add a beam or use engineered joists'}`);
   }
   if (spans.length > 1) notes.push(`${beams.length} beam${beams.length > 1 ? 's' : ''} shorten the span to ${worst} ft; size the beam${beams.length > 1 ? 's' : ''} separately`);
   if (stockLength(S) >= MAX_STOCK && S > MAX_STOCK) notes.push(`Joists longer than ${MAX_STOCK} ft are lapped over a beam or need engineered lumber`);
   if (depthIn / LUMBER[f.size].t > 6) notes.push('A joist more than six times as deep as it is thick needs blocking or bridging at the ends and at mid-span (the layout adds rim joists and, over 8 ft, mid-span blocking)');
-  notes.push('Span limits are placeholder values, not the code tables: confirm the size for your lumber and loads');
+  notes.push(tableLabel ? `Span limits come from ${tableLabel}: the species, grade, loads and deflection limit must match that table` : 'Span limits are placeholder values, not the code tables: confirm the size for your lumber and loads');
   return { floor: f, rect: f.rect, ok: problems.length === 0, problems, notes, pieces, lumber, totals, spans, bearings, maxSpan: limit, recommended: recommendSize(worst, f.mode, f.spacing, spanTable) };
 }
