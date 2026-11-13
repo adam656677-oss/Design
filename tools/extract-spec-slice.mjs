@@ -314,6 +314,33 @@ const HOOD_INSTALL = { support: 'between' };
   same('page 364 VW products', products.filter((x) => x.sku.startsWith('VW-')).map((x) => x.sku).sort(), ['VW-04-1D', 'VW-04-2D', 'VW-08-1D', 'VW-08-2D']);
 }
 
+// vanity linen cabinets (PDF pages 361 and 365): VLC + width + depth + height, then R or L for the hand, then .3 or .4 (three or four drawers) or .2 or .3 (two or three drawers in
+// the short cabinet). Each family prints its own grid, so each is checked on its own: the 88 1/2 in cabinet is 15, 18 and 21 wide in 12, 18 and 21 deep; its drawer versions are 15 and 18
+// wide in 18 and 21 deep; the 48 in cabinet is 15 and 18 wide in 12, 15, 18 and 21 deep; the 52 1/2 in drawer versions are 15 wide in those four depths. The hamper, roll-out tray and
+// towel storage cabinets on pages 361-363, and the families on pages 366-370, are not read yet.
+{
+  const VLC = /\bVLC(\d{2})(\d{2})(\d{2}) R or L(\.\d)?(?=\s|$)/gm;
+  const codesOf = (page) => [...pages(page).matchAll(VLC)].map((m) => ({ width: +m[1], depth: +m[2], h: +m[3], tag: m[4] ?? '' }));
+  const t361 = pages(361), t365 = pages(365);
+  needText('page 361 linen', t361, /Vanity Linen Cabinet 88 1\/2” H/); needText('page 361 linen', t361, /Three Drawer/); needText('page 361 linen', t361, /Four Drawer/);
+  needText('page 365 linen', t365, /Vanity Linen Cabinet 48” H/); needText('page 365 linen', t365, /Short Two Drawer/); needText('page 365 linen', t365, /Short Three Drawer/);
+  const families = [   // page, tag, height code, real height, widths, depths, sku, title
+    [361, '', 88, 88.5, [15, 18, 21], [12, 18, 21], 'VLC-88', 'Vanity Linen Cabinet 88 1/2" High'],
+    [361, '.3', 88, 88.5, [15, 18], [18, 21], 'VLC-88-3DR', 'Vanity Linen Cabinet 88 1/2" High, Three Drawer'],
+    [361, '.4', 88, 88.5, [15, 18], [18, 21], 'VLC-88-4DR', 'Vanity Linen Cabinet 88 1/2" High, Four Drawer'],
+    [365, '', 48, 48, [15, 18], [12, 15, 18, 21], 'VLC-48', 'Vanity Linen Cabinet 48" High'],
+    [365, '.2', 52, 52.5, [15], [12, 15, 18, 21], 'VLC-52-2DR', 'Vanity Linen Short Two Drawer, 52 1/2" High'],
+    [365, '.3', 52, 52.5, [15], [12, 15, 18, 21], 'VLC-52-3DR', 'Vanity Linen Short Three Drawer, 52 1/2" High'],
+  ];
+  for (const [page, tag, hc, real, widths, depths, sku, title] of families) {
+    const items = codesOf(page).filter((c) => c.tag === tag && c.h === hc);
+    if (new Set(items.map((c) => `${c.width}|${c.depth}`)).size !== items.length) throw new Error(`${sku}: a code is printed twice`);
+    same(`${sku} widths`, uniq(items.map((i) => i.width)), widths); same(`${sku} depths`, uniq(items.map((i) => i.depth)), depths);
+    fullGrid(`${sku}`, items.map((i) => ({ width: i.width, h: i.depth })), (w) => w, (h) => h);
+    products.push(prod(sku, title, 'tall', { width: v(...widths), height: v(real), depth: v(...depths) }, { hand: true, heightCodes: { [real]: String(hc) }, codePattern: `VLC{width}{depth}{height} {hand}${tag}` }));
+  }
+}
+
 const catalog = {
   format: 'designapp-catalog', formatVersion: 1,
   vendor: { id: 'kraftmaid', name: 'KraftMaid' },

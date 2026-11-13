@@ -4519,6 +4519,240 @@
     "baseCents": 0
    },
    "codePattern": "VW{width}08{height}"
+  },
+  {
+   "sku": "VLC-88",
+   "name": "Vanity Linen Cabinet 88 1/2\" High",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15,
+      18,
+      21
+     ]
+    },
+    "height": {
+     "values": [
+      88.5
+     ]
+    },
+    "depth": {
+     "values": [
+      12,
+      18,
+      21
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "88.5": "88"
+   },
+   "codePattern": "VLC{width}{depth}{height} {hand}"
+  },
+  {
+   "sku": "VLC-88-3DR",
+   "name": "Vanity Linen Cabinet 88 1/2\" High, Three Drawer",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15,
+      18
+     ]
+    },
+    "height": {
+     "values": [
+      88.5
+     ]
+    },
+    "depth": {
+     "values": [
+      18,
+      21
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "88.5": "88"
+   },
+   "codePattern": "VLC{width}{depth}{height} {hand}.3"
+  },
+  {
+   "sku": "VLC-88-4DR",
+   "name": "Vanity Linen Cabinet 88 1/2\" High, Four Drawer",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15,
+      18
+     ]
+    },
+    "height": {
+     "values": [
+      88.5
+     ]
+    },
+    "depth": {
+     "values": [
+      18,
+      21
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "88.5": "88"
+   },
+   "codePattern": "VLC{width}{depth}{height} {hand}.4"
+  },
+  {
+   "sku": "VLC-48",
+   "name": "Vanity Linen Cabinet 48\" High",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15,
+      18
+     ]
+    },
+    "height": {
+     "values": [
+      48
+     ]
+    },
+    "depth": {
+     "values": [
+      12,
+      15,
+      18,
+      21
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "48": "48"
+   },
+   "codePattern": "VLC{width}{depth}{height} {hand}"
+  },
+  {
+   "sku": "VLC-52-2DR",
+   "name": "Vanity Linen Short Two Drawer, 52 1/2\" High",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15
+     ]
+    },
+    "height": {
+     "values": [
+      52.5
+     ]
+    },
+    "depth": {
+     "values": [
+      12,
+      15,
+      18,
+      21
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "52.5": "52"
+   },
+   "codePattern": "VLC{width}{depth}{height} {hand}.2"
+  },
+  {
+   "sku": "VLC-52-3DR",
+   "name": "Vanity Linen Short Three Drawer, 52 1/2\" High",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15
+     ]
+    },
+    "height": {
+     "values": [
+      52.5
+     ]
+    },
+    "depth": {
+     "values": [
+      12,
+      15,
+      18,
+      21
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "52.5": "52"
+   },
+   "codePattern": "VLC{width}{depth}{height} {hand}.3"
   }
  ]
 }
