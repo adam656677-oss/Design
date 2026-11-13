@@ -511,6 +511,16 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await ph.waitForFunction(() => window.__app.view.unverified.length === 3);
   ok(true, 'typing a measured length clears that wall\'s flag');
   await ph.click('#props button:has-text("Confirm measurement")').catch(() => {});
+  // a door put on a photo-traced wall is flagged too, and typing its size confirms it
+  const wid2 = await ph.evaluate(() => Object.keys(window.__app.view.project.walls)[1]);
+  await ph.evaluate((w) => window.__app.addOpening(w, 'door', 2), wid2);
+  const oid = await ph.evaluate(() => Object.keys(window.__app.view.project.openings)[0]);
+  await ph.click(`#body-a svg [data-opening="${oid}"]`, { force: true });
+  ok(await ph.locator('#opening-unverified').count() === 1 && await ph.locator('#opening-confirm').count() === 1, 'a selected door over the photo says it has not been measured');
+  ok(await ph.evaluate(() => window.__app.view.warnings.some((w) => /placed over a photo/.test(w))), 'the unmeasured door is listed in the checks');
+  await ph.fill('#props input[aria-label="Door width"]', "2' 10\""); await ph.keyboard.press('Tab');
+  await ph.waitForFunction(() => window.__app.view.unverifiedOpenings.length === 0);
+  ok(await ph.evaluate(() => Math.abs(Object.values(window.__app.view.project.openings)[0].width - 34 / 12) < 1e-6), 'typing a measured door width sets it and clears the flag');
   await ph.click('[data-tab=room]'); await ph.click('[data-cmd=photoSettings]');
   await ph.fill('#f-opacity', '30'); await ph.selectOption('#f-locked', 'yes'); await ph.click('#dlg-ok');
   await ph.waitForFunction(() => window.__app.references[0].locked && window.__app.references[0].opacity === 0.3);

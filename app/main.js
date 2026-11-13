@@ -587,7 +587,9 @@ function renderProps() {
       h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', onclick: () => run('addDoor') }, 'Add door'), h('button', { class: 'ghost', type: 'button', onclick: () => run('addWindow') }, 'Add window')));
   } else if (s?.type === 'opening') {
     const o = v.project.openings[s.id];
-    box.append(h('h3', {}, o.kind === 'door' ? 'Door' : 'Window'), h('div', { class: 'kv' }, ...field('Width', h('span', {}, fmt(o.width))), ...field('Height', h('span', {}, fmt(o.height))), ...field('Sill', h('span', {}, fmt(o.sill))), ...field('Offset', h('span', {}, fmt(o.offset)))),
+    const sizeInput = (label, now, key) => h('input', { type: 'text', value: formatLength(now, ui.units), 'aria-label': `${o.kind === 'door' ? 'Door' : 'Window'} ${label.toLowerCase()}`, onchange: (e) => run2(() => app.resizeOpening(o.id, { [key]: parseLength(e.target.value) })) });
+    box.append(h('h3', {}, o.kind === 'door' ? 'Door' : 'Window'), h('div', { class: 'kv' }, ...field('Width', sizeInput('Width', o.width, 'width')), ...field('Height', sizeInput('Height', o.height, 'height')), ...field('Sill', sizeInput('Sill', o.sill, 'sill')), ...field('Offset', h('span', {}, fmt(o.offset)))),
+      ...(o.verified === false ? [h('p', { class: 'muted', id: 'opening-unverified' }, 'Placed over a photo and not measured. Type its measured size above, or confirm it as it is.'), h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', id: 'opening-confirm', onclick: () => run2(() => app.confirmOpening(o.id)) }, 'Confirm measurement'))] : []),
       h('div', { class: 'btnrow' }, h('button', { class: 'danger', type: 'button', onclick: () => run('delete') }, 'Delete')));
   }
   if (ui.product) renderConfigurator(box);

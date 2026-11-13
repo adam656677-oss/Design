@@ -76,6 +76,8 @@ export function deriveView(doc, catalog) {
   // walls traced over a photo stay flagged until their length is typed in from a measurement
   const unverified = Object.values(doc.project.walls).filter((w) => w.verified === false).map((w) => ({ wallId: w.id, lengthFt: wallLength(w) }));
   for (const u of unverified) warnings.push(`A wall ${formatLength(u.lengthFt, 'imperial')} long was traced from a photo and has not been measured: measure it and type its length to confirm`);
+  const unverifiedOpenings = Object.values(doc.project.openings).filter((o) => o.verified === false).map((o) => ({ openingId: o.id, kind: o.kind, widthFt: o.width }));
+  for (const u of unverifiedOpenings) warnings.push(`A ${u.kind} ${formatLength(u.widthFt, 'imperial')} wide was placed over a photo and has not been measured: measure it and type its size to confirm`);
   const schedule = cabinetSchedule(runs);
   // cabinets made in the shop get a cut list; the marks tie its lines back to the item list
   let cutList = null;
@@ -86,7 +88,7 @@ export function deriveView(doc, catalog) {
   }
   const q = quote(runs);
   return {
-    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList, unverified, references: doc.references ?? [], quoteSettings: doc.quote ?? normalizeQuote(),
+    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList, unverified, unverifiedOpenings, references: doc.references ?? [], quoteSettings: doc.quote ?? normalizeQuote(),
     schedule, openings: openingSchedule(doc.project.openings),
     gaps: Object.fromEntries(runs.map((r) => [r.id, analyzeGaps({ ...r, items: [...r.items, ...gapItems(r, runs)] })])),
   };
@@ -230,7 +232,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         if (!wall) throw new Error(`No wall ${wallId}`);
         const p = OPENING_PRESETS[kind];
         if (!p) throw new Error(`Unknown opening kind "${kind}"`);
-        const op = { id: newId('op'), wallId, kind, offset, width: width ?? p.width, height: height ?? p.height, sill: sill ?? p.sill };
+        const op = { id: newId('op'), wallId, kind, offset, width: width ?? p.width, height: height ?? p.height, sill: sill ?? p.sill, ...(wall.verified === false ? { source: 'photo', verified: false } : {}) };
         if (!(op.width > 0 && op.height > 0)) throw new Error('Opening size must be positive');
         if (!openingFits(wall, op)) throw new Error('Opening does not fit wall');
         d.project.openings[op.id] = op;
@@ -246,6 +248,21 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         for (const o of Object.values(d.project.openings)) if (o.id !== id && o.wallId === op.wallId && offset < o.offset + o.width - EPS && o.offset < offset + op.width - EPS) throw new Error(`The ${op.kind} would overlap another opening`);
         d.project.openings[id] = next;
       });
+    },
+    // A door or window put on a photo-traced wall stays flagged until it is measured: type its real size, or confirm it as it is.
+    resizeOpening(id, { width, height, sill } = {}) {
+      commit('Resize opening', (d) => {
+        const op = d.project.openings[id]; if (!op) throw new Error(`No opening ${id}`);
+        const next = { ...op, width: width ?? op.width, height: height ?? op.height, sill: sill ?? op.sill };
+        if (![next.width, next.height].every((n) => Number.isFinite(n) && n > 0) || !Number.isFinite(next.sill) || next.sill < 0) throw new Error('The size must be positive numbers');
+        if (!openingFits(d.project.walls[op.wallId], next)) throw new Error('The opening would not fit the wall');
+        for (const o of Object.values(d.project.openings)) if (o.id !== id && o.wallId === op.wallId && next.offset < o.offset + o.width - EPS && o.offset < next.offset + next.width - EPS) throw new Error(`The ${op.kind} would overlap another opening`);
+        if (next.verified === false) next.verified = true;
+        d.project.openings[id] = next;
+      });
+    },
+    confirmOpening(id) {
+      commit('Confirm opening measurement', (d) => { const o = d.project.openings[id]; if (!o) throw new Error(`No opening ${id}`); if (o.verified === false) o.verified = true; });
     },
     removeOpening(id) { commit('Delete opening', (d) => { if (!d.project.openings[id]) throw new Error(`No opening ${id}`); delete d.project.openings[id]; }); },
 
