@@ -3,6 +3,7 @@
 // Cabinet runs (from createRunsForRoom) are passed as options.runs or kept in project.runs; they are already in inches.
 // options.cornerCheck: 'warn' (default) reports cabinets from different runs that occupy the same floor space in warnings and conflicts,
 // 'error' throws instead, 'off' skips the check.
+import { buildOpeningParts } from './openingMesh.js';
 import { applyMaterials } from '../core/materials.js';
 import { detectRooms } from '../core/rooms.js';
 import { buildFloor, buildCeiling } from '../core/slabs.js';
@@ -56,7 +57,7 @@ export function cornerExtensions(walls) {
 }
 
 export function buildProjectNodes(project, { registry = createCodeRegistry(), corners = true, floors = true, ceilings = false,
-  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts', cornerCheck = 'warn', surfaces, trim, extraNodes = [], materials = null } = {}) {
+  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts', cornerCheck = 'warn', surfaces, trim, extraNodes = [], materials = null, openingParts = false } = {}) {
   if (project.units && project.units !== 'imperial') throw new Error('Only imperial (feet) projects can be exported so far');
   if (!CORNER_CHECKS.includes(cornerCheck)) throw new Error(`cornerCheck must be one of ${CORNER_CHECKS.join(', ')}`);
   const warnings = [], nodes = [], unlabeled = new Set(), conflicts = [];
@@ -81,6 +82,10 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
       const openings = ops.map((o) => ({ id: o.id ?? null, kind: o.kind, codeRefs: labelElement(registry, { kind: o.kind }).labels }));
       ops.forEach((o) => { if (!labelElement(registry, { kind: o.kind }).refs.length) unlabeled.add(o.kind); });
       nodes.push({ name: `Wall ${w.id}`, mesh: scaleMesh(mesh, FEET_TO_INCHES), color: [0.9, 0.9, 0.88, 1], extras: label('wall', w.id, { level: level.name, openings }) });
+      if (openingParts) for (const o of ops) for (const part of buildOpeningParts(w, o, level.elevation ?? 0)) {
+        const positions = [], indices = []; for (const m of part.mesh) { const base = positions.length / 3; positions.push(...m.positions); for (const i of m.indices) indices.push(i + base); }
+        nodes.push({ name: `${part.name} ${o.id ?? ''}`.trim(), mesh: scaleMesh({ positions, indices }, FEET_TO_INCHES), color: part.color, extras: { kind: `opening-${part.name}`, id: o.id ?? `${w.id}-${o.offset}`, wall: w.id, level: level.name } });
+      }
     }
     const levelRuns = allRuns.filter((r) => (r.levelId ?? levels[0].id) === level.id);
     for (const run of levelRuns) {

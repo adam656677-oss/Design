@@ -787,6 +787,31 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(['Floor plan: Level 1', 'Floor plan: Level 2', 'Foundation plan', 'Wall framing: Level 1', 'Roof plan'].every((n) => msTitles.includes(n)), 'the sheets carry a plan for each level, the foundation, wall framing and the roof: ' + msTitles.join(', '));
   await ms.click('#sheets-close');
 
+  // exterior elevations, building sections, the door and window library
+  await ms.click('[data-tab=room]'); await ms.evaluate(() => window.__app.setActiveLevel(window.__app.levels[0].id));
+  const wallsL1 = await ms.evaluate(() => Object.values(window.__app.view.project.walls).filter((w) => w.level === window.__app.levels[0].id)[0].id);
+  await ms.evaluate((id) => window.__app.addOpening(id, 'window', 4, undefined, undefined, undefined, 'win-dh-3660'), wallsL1);
+  await ms.evaluate((id) => { window.__ui.selection = { type: 'wall', id }; window.__app.setActiveLevel(window.__app.activeLevel); }, wallsL1); await ms.click('[data-tab=room]');
+  await ms.click('[data-cmd=addDoor]'); await ms.waitForSelector('#f-type'); ok((await ms.locator('#f-type option').count()) >= 15, 'Add door offers the door library: ' + await ms.locator('#f-type option').count() + ' types');
+  await ms.selectOption('#f-type', 'door-french-60'); await ms.fill('#f-Offset', "12'"); await ms.click('#dlg-ok');
+  await ms.waitForFunction(() => Object.values(window.__app.view.project.openings).some((o) => o.type === 'door-french-60'));
+  ok(await ms.evaluate(() => { const o = Object.values(window.__app.view.project.openings).find((x) => x.type === 'door-french-60'); return Math.abs(o.width - 5) < 1e-6; }), 'the opening takes the size of its type (French doors, 5 ft)');
+  await ms.evaluate(() => { window.__ui.planView = 'all'; window.__app.setActiveLevel(window.__app.activeLevel); });
+  ok(await ms.locator('#body-a svg .door-swing').count() >= 2, 'French doors are drawn with two swings in the plan');
+  await ms.click('[data-tab=view]'); await ms.click('[data-cmd=showExterior]'); await ms.waitForSelector('#body-a svg .h-wall');
+  ok(await ms.locator('#body-a svg .h-glass').count() >= 2 && await ms.locator('#body-a svg .h-roof').count() >= 1, 'the house elevation draws walls, windows, doors and the roof');
+  await ms.selectOption('#extra-a select', 'east'); ok(await ms.locator('#body-a svg .h-title').textContent().then((x) => /Right \(east\)/.test(x)), 'the side of the house can be changed');
+  await ms.click('[data-cmd=showSection]'); await ms.waitForSelector('#body-a svg .h-cut');
+  ok(await ms.locator('#body-a svg .h-cut').count() >= 4, 'the building section hatches what the cut passes through');
+  await ms.click('[data-tab=build]'); await ms.click('[data-cmd=addSection]'); await ms.waitForSelector('#dlg-ok'); await ms.click('#dlg-ok');
+  await ms.waitForFunction(() => window.__app.view.arch.sections.length === 1);
+  await ms.click('[data-tab=view]'); await ms.click('[data-cmd=showPlan]'); await ms.waitForSelector('#body-a svg');
+  ok(await ms.locator('#body-a svg .section-line').count() === 1, 'a section line with its name is drawn on the plan');
+  await ms.click('[data-tab=present]'); await ms.click('[data-cmd=sheets]'); await ms.waitForSelector('#sheets:not([hidden]) .sheet');
+  const hv = await ms.evaluate(() => [...document.querySelectorAll('#sheets .sheet header h2')].map((x) => x.textContent));
+  ok(['Exterior elevations', 'Building sections', 'Door and window schedule'].every((n) => hv.includes(n)), 'the sheets carry the exterior elevations, the building section and the door and window schedule');
+  await ms.click('#sheets-close');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

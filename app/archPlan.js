@@ -26,6 +26,18 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
   const arch = view.arch, o = []; if (!arch) return o;
   const sel = (kind, id) => (selection?.type === 'arch' && selection.kind === kind && selection.id === id ? ' selected' : '');
 
+  // section lines: a chain line across the house with the name at each end and arrows toward the side being looked at
+  if (show.sections && arch.sections?.length) {
+    const ws = Object.values(view.project.walls), pts2 = ws.flatMap((w) => [w.start, w.end]);
+    if (pts2.length) for (const sp of arch.sections) {
+      const s = sp.section, lo = (c) => Math.min(...pts2.map((p) => p[c])) - 3, hi = (c) => Math.max(...pts2.map((p) => p[c])) + 3;
+      const a = s.axis === 'y' ? { x: lo('x'), y: s.at } : { x: s.at, y: lo('y') }, b = s.axis === 'y' ? { x: hi('x'), y: s.at } : { x: s.at, y: hi('y') }, p1 = S(a), p2 = S(b);
+      const look = s.axis === 'y' ? { x: 0, y: s.dir } : { x: s.dir, y: 0 }, lx = look.x * 14, ly = -look.y * 14, tag = esc((s.name.match(/[A-Z](?=-)/) ?? [s.name.slice(0, 1)])[0]);
+      o.push(`<g class="section-line${sel('sections', s.id)}" data-arch="sections:${esc(s.id)}"><line class="section-hit" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/><line class="section-chain" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`
+        + [p1, p2].map((q) => `<line class="section-arrow" x1="${f1(q.x)}" y1="${f1(q.y)}" x2="${f1(q.x + lx)}" y2="${f1(q.y + ly)}"/><circle class="section-tag" cx="${f1(q.x + lx * 1.6)}" cy="${f1(q.y + ly * 1.6)}" r="8"/><text class="section-text" x="${f1(q.x + lx * 1.6)}" y="${f1(q.y + ly * 1.6 + 3.5)}" text-anchor="middle">${tag}</text>`).join('') + '</g>');
+    }
+  }
+
   if (show.site) {
     const site = arch.site, t = site.terrain;
     if (t.triangles.length) {

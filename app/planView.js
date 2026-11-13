@@ -3,6 +3,7 @@
 import { wallFootprint, wallLength } from '../src/core/geometry.js';
 import { archExtent, archLayers } from './archPlan.js';
 import { stackLevels } from '../src/arch/levels.js';
+import { openingType } from '../src/core/openingLibrary.js';
 import { formatLength } from '../src/core/units.js';
 import { inchesToFeet } from '../src/core/scale.js';
 import { cornerEndOf } from '../src/cabinets/crossrun.js';
@@ -13,12 +14,12 @@ import { doorLeaves } from '../src/cabinets/swing.js';
 const ARC_STEPS = 12;      // segments in a drawn door swing
 // What each plan tab shows. Tab names are this project's own.
 export const PLAN_VIEWS = {
-  all: { label: 'All', show: { dims: true, cabinets: true, openings: true, tops: true, trim: true, stairs: true, site: true } },
+  all: { label: 'All', show: { dims: true, cabinets: true, openings: true, tops: true, trim: true, stairs: true, site: true, sections: true } },
   nodims: { label: 'No dimensions', show: { dims: false, cabinets: true, openings: true, tops: true, trim: true, stairs: true, site: true } },
   cabinets: { label: 'Cabinets', show: { dims: false, cabinets: true, openings: false, tops: false, trim: false } },
   countertops: { label: 'Countertops', show: { dims: true, cabinets: true, openings: true, tops: true, trim: false } },
   trim: { label: 'Trim', show: { dims: false, cabinets: true, openings: true, tops: false, trim: true } },
-  architecture: { label: 'Architecture', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, stairs: true, roofs: true, framing: true, site: true } },
+  architecture: { label: 'Architecture', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, stairs: true, roofs: true, framing: true, site: true, sections: true } },
   framing: { label: 'Framing', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, stairs: true, framing: true } },
   roof: { label: 'Roof', show: { dims: true, cabinets: false, openings: false, tops: false, trim: false, roofs: true } },
   wallframing: { label: 'Wall framing', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, wallFraming: true } },
@@ -122,7 +123,28 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
     const w = view.project.walls[op.wallId]; if (!w || !wallIds.has(w.id)) continue;
     const L = wallLength(w), d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L }, n = { x: -d.y, y: d.x }, h = w.thickness / 2 + 0.02;
     const at = (u, v) => ({ x: w.start.x + d.x * u + n.x * v, y: w.start.y + d.y * u + n.y * v });
-    o.push(`<polygon class="opening ${esc(op.kind)}" data-opening="${esc(op.id)}" points="${S([at(op.offset, -h), at(op.offset + op.width, -h), at(op.offset + op.width, h), at(op.offset, h)])}"/>`);
+    const sel = selection?.type === 'opening' && selection.id === op.id ? ' selected' : '';
+    o.push(`<polygon class="opening ${esc(op.kind)}${sel}" data-opening="${esc(op.id)}" points="${S([at(op.offset, -h), at(op.offset + op.width, -h), at(op.offset + op.width, h), at(op.offset, h)])}"/>`);
+    // the symbol of its type: a window's glass line, a door's leaf and swing, a sliding door's two tracks
+    const lib = openingType(op.type), oper = lib?.operation ?? (op.kind === 'door' ? 'swing' : 'fixed'), line = (a, b, cls) => { const p1 = toScreen(a), p2 = toScreen(b); return `<line class="${cls}" x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}"/>`; };
+    if (op.kind === 'window') { o.push(line(at(op.offset, -h * 0.35), at(op.offset + op.width, -h * 0.35), 'win-glass'), line(at(op.offset, h * 0.35), at(op.offset + op.width, h * 0.35), 'win-glass')); }
+    else if (op.kind === 'door') {
+      const side = op.swing === 'right' ? -1 : 1, hingeAtEnd = op.hinge === 'end';
+      const leaf = (u0, u1, hingeEnd) => {                                     // one leaf from u0 to u1 along the wall, hinged at the end named, swung 90 degrees to `side`
+        const hu = hingeEnd ? u1 : u0, w2 = u1 - u0, free = hingeEnd ? -1 : 1, pts2 = [];
+        for (let k = 0; k <= ARC_STEPS; k++) { const a = (k / ARC_STEPS) * Math.PI / 2; pts2.push(toScreen(at(hu + free * w2 * Math.cos(a), side * (h + w2 * Math.sin(a))))); }
+        const hp = toScreen(at(hu, side * h)), op2 = toScreen(at(hu, side * (h + w2)));
+        o.push(`<polyline class="door-swing" points="${pts2.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')}"/><line class="door-leaf" x1="${hp.x.toFixed(1)}" y1="${hp.y.toFixed(1)}" x2="${op2.x.toFixed(1)}" y2="${op2.y.toFixed(1)}"/>`);
+      };
+      if (oper === 'swing') leaf(op.offset, op.offset + op.width, hingeAtEnd);
+      else if (oper === 'double-swing') { leaf(op.offset, op.offset + op.width / 2, false); leaf(op.offset + op.width / 2, op.offset + op.width, true); }
+      else if (oper === 'sliding') o.push(line(at(op.offset, -h * 0.4), at(op.offset + op.width * 0.55, -h * 0.4), 'door-leaf'), line(at(op.offset + op.width * 0.45, h * 0.4), at(op.offset + op.width, h * 0.4), 'door-leaf'));
+      else if (oper === 'pocket') o.push(line(at(op.offset, 0), at(op.offset + op.width, 0), 'door-leaf dashed'));
+      else if (oper === 'bifold') { const n = lib?.leaves ?? 2, step = op.width / n; for (let k = 0; k < n; k++) o.push(line(at(op.offset + k * step, 0), at(op.offset + (k + 0.5) * step, side * h * 2.2), 'door-leaf'), line(at(op.offset + (k + 0.5) * step, side * h * 2.2), at(op.offset + (k + 1) * step, 0), 'door-leaf')); }
+      else if (oper === 'garage') o.push(line(at(op.offset, side * h * 2), at(op.offset + op.width, side * h * 2), 'door-leaf dashed'));
+    }
+    const mark = view.openings?.marks?.[op.id];
+    if (show.dims && mark) { const m = toScreen(at(op.offset + op.width / 2, -(h + 0.55))); o.push(`<text class="mark-label" x="${m.x.toFixed(1)}" y="${(m.y + 3).toFixed(1)}" text-anchor="middle">${esc(mark)}</text>`); }
   }
   if (show.cabinets) for (const run of runs) {
     for (const it of run.items) {

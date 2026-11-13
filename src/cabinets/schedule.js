@@ -1,5 +1,6 @@
 
 // Cabinet and opening schedules with CSV output. Money in integer cents.
+import { openingType } from '../core/openingLibrary.js';
 import { fmtIn } from './elevation.js';
 import { feetToInches } from '../core/scale.js';
 const PREFIX = { base: 'B', wall: 'W', tall: 'T', corner: 'C', vanity: 'V', filler: 'F', panel: 'P' };
@@ -34,11 +35,11 @@ export function openingSchedule(openings) {
   const list = Array.isArray(openings) ? openings : Object.values(openings);
   const map = new Map();
   for (const o of list) {
-    const key = JSON.stringify([o.kind, o.width, o.height, o.sill]);
+    const key = JSON.stringify([o.kind, o.width, o.height, o.sill, o.type ?? '']);
     const wIn = feetToInches(o.width), hIn = feetToInches(o.height), sIn = feetToInches(o.sill);
-    const row = map.get(key) ?? { kind: o.kind, widthIn: wIn, heightIn: hIn, sillIn: sIn,
+    const row = map.get(key) ?? { kind: o.kind, type: o.type ?? null, name: openingType(o.type)?.name ?? (o.kind === 'door' ? 'Door' : o.kind === 'window' ? 'Window' : o.kind), ids: [], widthIn: wIn, heightIn: hIn, sillIn: sIn,
       size: `${fmtIn(wIn)} x ${fmtIn(hIn)}`, sill: fmtIn(sIn), qty: 0, walls: new Set() };
-    row.qty += 1; row.walls.add(o.wallId ?? '');
+    row.qty += 1; row.walls.add(o.wallId ?? ''); if (o.id) row.ids.push(o.id);
     map.set(key, row);
   }
   const rows = [...map.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.widthIn - b.widthIn);
@@ -47,6 +48,7 @@ export function openingSchedule(openings) {
     const p = r.kind === 'door' ? 'D' : r.kind === 'window' ? 'W' : (r.kind[0] ?? 'X').toUpperCase();
     n[p] = (n[p] ?? 0) + 1; r.mark = `${p}${n[p]}`; r.walls = [...r.walls].filter(Boolean).sort().join(' ');
   }
-  return { rows, totalQty: rows.reduce((s, r) => s + r.qty, 0) };
+  const marks = {}; for (const r of rows) for (const id of r.ids) marks[id] = r.mark;
+  return { rows, totalQty: rows.reduce((s, r) => s + r.qty, 0), marks };
 }
 export const OPENING_COLUMNS = ['mark', 'kind', 'size', 'sill', 'qty', 'walls'];
