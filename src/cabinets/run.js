@@ -33,7 +33,7 @@ export function placeCabinet(run, catalog, sku, selection, { u, mountHeight = DE
   const start = u ?? run.items.filter((i) => i.bottom === 0 === (bottom === 0)).reduce((m, i) => Math.max(m, i.u + i.width), 0);
   const item = { id: `${run.id}-${run.nextId}`, sku, type: prod.type, u: start, width: selection.width, bottom, top: bottom + selection.height,
     depth: selection.depth, snapshot: r.snapshot, priceCents: r.priceCents, warnings: r.warnings,
-    ...(prod.corner ? { corner: { ...prod.corner } } : {}), ...(prod.sink ? { sink: resolveSink(prod, selection.width) } : {}), ...(prod.design ? { design: structuredClone(prod.design) } : {}), ...(r.snapshot.code ? { code: r.snapshot.code } : {}) };
+    ...(prod.corner ? { corner: { ...prod.corner } } : {}), ...(prod.sink ? { sink: resolveSink(prod, selection.width) } : {}), ...(prod.design ? { design: structuredClone(prod.design) } : {}), ...(prod.appliance ? { appliance: structuredClone(prod.appliance) } : {}), ...(r.snapshot.code ? { code: r.snapshot.code } : {}) };
   checkFit(run, item, openings);
   return { ...run, nextId: run.nextId + 1, items: [...run.items, item].sort((a, b) => a.u - b.u || a.bottom - b.bottom) };
 }
@@ -47,6 +47,15 @@ export function mountCabinet(run, id, bottom, openings = []) {
   const cand = { ...it, bottom, top: bottom + (it.top - it.bottom) };
   checkFit(run, cand, openings, id);
   return { ...run, items: run.items.map((i) => (i.id === id ? cand : i)).sort((a, b) => a.u - b.u || a.bottom - b.bottom) };
+}
+
+// Record the size of the appliance that will go in a cabinet's cut-out ({ width, height } in inches), or null to forget it.
+export function setApplianceSize(run, id, size) {
+  const it = run.items.find((i) => i.id === id); if (!it) throw new Error(`No cabinet ${id}`);
+  if (!it.appliance) throw new Error('This cabinet has no appliance cut-out');
+  if (size !== null && !(size && Number.isFinite(size.width) && size.width > 0 && Number.isFinite(size.height) && size.height > 0)) throw new Error('Appliance width and height must be positive numbers');
+  const next = { ...it }; if (size) next.applianceSize = { width: size.width, height: size.height }; else delete next.applianceSize;
+  return { ...run, items: run.items.map((i) => (i.id === id ? next : i)) };
 }
 
 export function removeCabinet(run, id) {

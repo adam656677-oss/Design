@@ -547,6 +547,22 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await qp.waitForFunction(() => window.__app.view.runs[0].items.find((i) => i.sku === 'W-GLS').bottom === 48);
   ok(await qp.evaluate(() => window.__app.history.labels.at(-1)) === 'Mount height', 'typing 48 hangs the cabinet 48 in above the floor as one undoable step');
 
+  // ---- appliance size against the printed cut-out
+  const ap = await ctx3.newPage(); await ap.setViewportSize({ width: 1400, height: 950 }); ap.on('console', (m) => { if (m.type() === 'error') errors.push('appliance: ' + m.text()); }); ap.on('pageerror', (e) => errors.push('appliance pageerror: ' + e.message));
+  await ap.goto(URL + '?catalog=kraftmaid'); await ap.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.kraftmaid')).forEach((k) => localStorage.removeItem(k))); await ap.reload(); await ap.waitForFunction(() => window.__app);
+  await ap.evaluate(() => { const a = window.__app; a.newRoom(14, 10); a.place(a.view.runs[0].id, 'OC3S', { width: 27, height: 84, depth: 24, options: {} }, 0); });
+  await ap.click('#itemlist tr >> nth=1');
+  ok(await ap.locator('#appliance-size').count() === 1 && /21-25 x 21-33 13\/16/.test(await ap.getAttribute('#appliance-size', 'placeholder')), 'an oven cabinet shows the printed cut-out range as a hint: ' + await ap.getAttribute('#appliance-size', 'placeholder'));
+  await ap.fill('#appliance-size', '24 x 28'); await ap.keyboard.press('Tab');
+  await ap.waitForFunction(() => window.__app.view.runs[0].items[0].applianceSize?.width === 24);
+  ok(await ap.evaluate(() => window.__app.view.warnings.length) === 0, 'an appliance 24 x 28 fits');
+  await ap.fill('#appliance-size', '27 x 28'); await ap.keyboard.press('Tab');
+  await ap.waitForFunction(() => window.__app.view.warnings.length === 1);
+  ok(/does not fit the cut-out, width 27" is outside 21" to 25"/.test(await ap.evaluate(() => window.__app.view.warnings[0])) && /Checks|to review/.test(await ap.textContent('#check-count')), 'a 27 in appliance is a check');
+  await ap.fill('#appliance-size', ''); await ap.keyboard.press('Tab');
+  await ap.waitForFunction(() => window.__app.view.warnings.length === 0);
+  ok(true, 'emptying the field forgets the appliance and clears the check');
+
   // ---- the desktop shell's file bridge, with an in-memory stand-in for Electron
   const hp = await ctx3.newPage(); hp.on('console', (m) => { if (m.type() === 'error') errors.push('host: ' + m.text()); }); hp.on('pageerror', (e) => errors.push('host pageerror: ' + e.message));
   await hp.addInitScript(() => { const files = {}; window.__files = files; window.designHost = {
