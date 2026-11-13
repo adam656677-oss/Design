@@ -10,9 +10,9 @@ const code = (sku, width, height, hand) => { const p = findProduct(km, sku), d =
 
 test('the second slice adds tall utility, oven and vanity families and changes nothing already there', () => {
   assert.deepEqual(validateCatalog(km), []);
-  assert.equal(km.products.length, 93);
+  assert.equal(km.products.length, 99);
   for (const sku of ['B1D', 'SB2D', 'BBC', 'WBC24', 'EZR33', 'BF3']) assert.ok(findProduct(km, sku), sku);
-  assert.equal(km.products.filter((p) => p.type === 'tall').length, 18);
+  assert.equal(km.products.filter((p) => p.type === 'tall').length, 24);
   assert.equal(km.products.filter((p) => p.type === 'vanity').length, 8);
   assert.ok(km.products.every((p) => p.price.baseCents === 0));
 });
@@ -79,7 +79,7 @@ test('a kitchen with a tall oven cabinet, a utility pantry and a vanity sink bas
 test('the second slice composes with the shop catalog and does not clash with its option groups', () => {
   const shop = importCatalog(readFileSync(new URL('../data/shop-catalog.json', import.meta.url), 'utf8'));
   const mixed = composeCatalogs(km, shop);
-  assert.equal(mixed.products.length, 93 + shop.products.length);
+  assert.equal(mixed.products.length, 99 + shop.products.length);
 });
 
 test('wall microwave cabinets: 27 and 30 wide, 18-24 deep, 36-45 high; BUTT only on 30; the extended opening has its printed cut-out sizes', () => {
@@ -96,7 +96,7 @@ test('wall microwave cabinets: 27 and 30 wide, 18-24 deep, 36-45 high; BUTT only
 
 test('the third slice adds the wall top hinge cabinets; every code printed on the page is a code here and nothing else is', () => {
   assert.deepEqual(validateCatalog(km), []);
-  assert.equal(km.products.length, 93);
+  assert.equal(km.products.length, 99);
   const codes = (prefix) => km.products.filter((p) => p.sku.startsWith(prefix) && /\d$/.test(p.sku)).flatMap((p) => p.dims.width.values.map((w) => orderCode(p, { width: w, height: p.dims.height.values[0], depth: p.dims.depth.values[0], options: {} })));
   const thg = codes('WTHG'), rthg = km.products.filter((p) => p.sku.startsWith('WRTHG')).flatMap((p) => p.dims.width.values.map((w) => orderCode(p, { width: w, height: p.dims.height.values[0], depth: 24, options: {} })));
   assert.equal(thg.length, 51); assert.equal(rthg.length, 30);
@@ -139,4 +139,13 @@ test('vanity wall cabinets: single door 12 and 15 with a hand, double door 24 an
   const c = (p, width, height, hand) => orderCode(p, { width, height, depth: p.dims.depth.values[0], options: hand ? { hand } : {} });
   assert.equal(c(one, 12, 30, 'R'), 'VW120430 R'); assert.equal(c(one, 15, 36, 'L'), 'VW150436 L'); assert.equal(c(two, 24, 30), 'VW240830'); assert.equal(c(two, 27, 36), 'VW270836');
   assert.equal(configureProduct(km, 'VW-04-1D', { width: 24, height: 30, depth: 4.625, options: { hand: 'R' } }).valid, false);
+});
+
+test('vanity linen cabinets: each family keeps its own widths and depths, and the order code carries hand and drawer count', () => {
+  const c = (sku, width, depth, hand) => { const p = findProduct(km, sku); return orderCode(p, { width, height: p.dims.height.values[0], depth, options: { hand } }); };
+  assert.equal(c('VLC-88', 15, 12, 'R'), 'VLC151288 R'); assert.equal(c('VLC-88', 21, 21, 'L'), 'VLC212188 L');
+  assert.equal(c('VLC-88-3DR', 18, 18, 'R'), 'VLC181888 R.3'); assert.equal(c('VLC-88-4DR', 15, 21, 'L'), 'VLC152188 L.4');
+  assert.equal(c('VLC-48', 18, 15, 'R'), 'VLC181548 R'); assert.equal(c('VLC-52-2DR', 15, 12, 'L'), 'VLC151252 L.2'); assert.equal(c('VLC-52-3DR', 15, 21, 'R'), 'VLC152152 R.3');
+  assert.deepEqual(findProduct(km, 'VLC-88-3DR').dims.depth.values, [18, 21]); assert.deepEqual(findProduct(km, 'VLC-52-2DR').dims.width.values, [15]);
+  assert.equal(configureProduct(km, 'VLC-88-3DR', { width: 15, height: 88.5, depth: 12, options: { hand: 'R' } }).valid, false, 'no three-drawer linen 12 deep');
 });
