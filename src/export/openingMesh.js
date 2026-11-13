@@ -2,6 +2,7 @@
 // Types come from src/core/openingLibrary.js: glazing, leaves and operation decide what is drawn. A closed door is a slab; a window has a pane in its frame.
 import { openingType, casingById } from '../core/openingLibrary.js';
 import { inchesToFeet } from '../core/scale.js';
+import { shapeOutline, spandrels, hasShape, bayLayout } from '../core/openingShapes.js';
 
 const CUBE = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
 
@@ -37,6 +38,40 @@ export function buildOpeningParts(wall, op, baseElevation = 0) {
     }
     parts.push({ name: 'leaf', mesh: slabs, color: [0.62, 0.45, 0.3, 1] });
     if (g.length) parts.push({ name: 'glass', mesh: g, color: [0.66, 0.82, 0.92, 0.45] });
+  }
+  // shaped openings (arch, round): the glazing follows the shape, and the corners the shape leaves open are filled with wall, with the curved reveal between
+  const shaped = hasShape(lib);
+  if (shaped) {
+    const rise = lib.riseRatio ?? 0.5, W0 = u1 - u0, H0 = v1 - v0, two = (m) => ({ positions: m.positions, indices: [...m.indices, ...m.indices.map((v, i, a) => a[i - (i % 3) + (2 - (i % 3))])] });
+    const flat = (pts, s) => ({ positions: pts.flatMap((q) => [...P(u0 + q.u, v0 + q.v, s)]), indices: pts.flatMap((_, i) => (i >= 1 && i < pts.length - 1 ? [0, i, i + 1] : [])) });
+    const ring = (pts, s0b, s1b) => { const pos = [], idx = []; pts.forEach((q, i) => { const r = pts[(i + 1) % pts.length], base = pos.length / 3; pos.push(...P(u0 + q.u, v0 + q.v, s0b), ...P(u0 + r.u, v0 + r.v, s0b), ...P(u0 + r.u, v0 + r.v, s1b), ...P(u0 + q.u, v0 + q.v, s1b)); idx.push(base, base + 1, base + 2, base, base + 2, base + 3); }); return { positions: pos, indices: idx }; };
+    const outer = shapeOutline(lib.shape, W0, H0, rise), inner = shapeOutline(lib.shape, W0 - 2 * fw, H0 - 2 * fw, rise).map((q) => ({ u: q.u + fw, v: q.v + fw }));
+    // swap the plain frame and glass already made for rectangular ones
+    for (let i = parts.length - 1; i >= 0; i--) if (parts[i].name === 'frame' || parts[i].name === 'glass' || parts[i].name === 'sash' || parts[i].name === 'leaf') parts.splice(i, 1);
+    const frameBands = []; outer.forEach((q, i) => { const r = outer[(i + 1) % outer.length], qi = inner[i], ri = inner[(i + 1) % inner.length]; for (const s of [-depth / 2, depth / 2]) frameBands.push(two({ positions: [...P(u0 + q.u, v0 + q.v, s), ...P(u0 + r.u, v0 + r.v, s), ...P(u0 + ri.u, v0 + ri.v, s), ...P(u0 + qi.u, v0 + qi.v, s)], indices: [0, 1, 2, 0, 2, 3] })); });
+    frameBands.push(ring(outer, -depth / 2, depth / 2));
+    parts.push({ name: 'frame', mesh: frameBands, color: [0.94, 0.93, 0.9, 1] });
+    if (op.kind === 'window') parts.push({ name: 'glass', mesh: [two(flat(inner, 0))], color: [0.66, 0.82, 0.92, 0.35] });
+    else parts.push({ name: 'leaf', mesh: [two(flat(inner, -0.04)), two(flat(inner, 0.04)), ring(inner, -0.04, 0.04)], color: [0.62, 0.45, 0.3, 1] }, ...(lib.glazing > 0 ? [{ name: 'glass', mesh: [two(flat(inner.filter((q) => q.v > H0 - fw - (H0 * lib.glazing)), 0.06))], color: [0.66, 0.82, 0.92, 0.45] }] : []));
+    const fill = []; for (const poly of spandrels(lib.shape, W0, H0, rise)) { if (poly.length < 3) continue; fill.push(two(flat(poly, -t / 2)), two(flat(poly, t / 2)), ring(poly.slice(0, -1).length ? poly : poly, -t / 2, t / 2)); }
+    if (fill.length) parts.push({ name: 'spandrel', mesh: fill, color: [0.9, 0.9, 0.88, 1] });
+  }
+  // a bay window: seat, skirt, framed and glazed panels at the angle, and a flat roof, standing out from the wall
+  if (oper === 'bay') {
+    const lay = bayLayout(op.width, lib?.bay), out = op.outside === 'left' ? 1 : -1, W0 = op.width, sillZ = v0, headZ = v1, T = 0.15;
+    const Q = (uu, ss, vv) => P(u0 + uu, vv, out * ss);
+    const bandAlong = (a, b, z0, z1, th) => { const dx = b.u - a.u, ds = b.s - a.s, l = Math.hypot(dx, ds) || 1, nu = -ds / l * th / 2, ns = dx / l * th / 2, pos = []; for (const z of [z0, z1]) pos.push(...Q(a.u + nu, a.s + ns, z), ...Q(b.u + nu, b.s + ns, z), ...Q(b.u - nu, b.s - ns, z), ...Q(a.u - nu, a.s - ns, z)); return { positions: pos, indices: [...CUBE, ...CUBE.map((v, i, aa) => aa[i - (i % 3) + (2 - (i % 3))])] }; };
+    const polyPrism = (poly, z0, z1) => { const n = poly.length, pos = [], idx = []; for (const z of [z0, z1]) for (const q of poly) pos.push(...Q(q.u, q.s, z)); for (let i = 1; i < n - 1; i++) idx.push(0, i, i + 1, n, n + i + 1, n + i); for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(i, j, n + j, i, n + j, n + i); } return { positions: pos, indices: [...idx, ...idx.map((v, i, aa) => aa[i - (i % 3) + (2 - (i % 3))])] }; };
+    const frames = [], glassP = [], skirts = [];
+    for (const pn of lay.panels) {
+      frames.push(bandAlong(pn.a, pn.b, headZ - fw, headZ, T), bandAlong(pn.a, pn.b, sillZ, sillZ + fw * 1.4, T), bandAlong(pn.a, pn.a, sillZ, headZ, T * 1.4), bandAlong(pn.b, pn.b, sillZ, headZ, T * 1.4));
+      glassP.push(bandAlong(pn.a, pn.b, sillZ + fw * 1.4, headZ - fw, 0.024)); skirts.push(bandAlong(pn.a, pn.b, sillZ - 0.7, sillZ, T));
+    }
+    // the wall's own hole is the bay's way in: no frame or glass in it
+    for (let i = parts.length - 1; i >= 0; i--) if (['frame', 'glass', 'sash'].includes(parts[i].name)) parts.splice(i, 1);
+    parts.push({ name: 'bay-frame', mesh: frames, color: [0.94, 0.93, 0.9, 1] }, { name: 'glass', mesh: glassP, color: [0.66, 0.82, 0.92, 0.35] }, { name: 'bay-skirt', mesh: skirts, color: [0.88, 0.86, 0.8, 1] },
+      { name: 'bay-seat', mesh: [polyPrism(lay.outline, sillZ - 0.12, sillZ)], color: [0.78, 0.62, 0.42, 1] }, { name: 'bay-roof', mesh: [polyPrism(lay.outline.map((q, i, a) => { const c = a.reduce((m, r) => ({ u: m.u + r.u / a.length, s: m.s + r.s / a.length }), { u: 0, s: 0 }); const dx = q.u - c.u, ds = q.s - c.s, l = Math.hypot(dx, ds) || 1; return { u: q.u + (dx / l) * 0.2, s: q.s + (ds / l) * 0.2 }; }), headZ, headZ + 0.35)], color: [0.55, 0.3, 0.2, 1] });
+    void W0;
   }
   // casings: the inside one on the left of the wall's direction (the room side), the outside one on the right
   const casings = [];

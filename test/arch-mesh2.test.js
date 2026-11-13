@@ -15,7 +15,7 @@ test('wall framing and foundation are in the view when switched on, with 3D mesh
   assert.equal(nodes.filter((n) => n.extras.kind === 'wallFraming').length, 4);
   for (const k of ['footing', 'stem', 'slab']) assert.ok(nodes.some((n) => n.extras.kind === k), k);
   const stem = nodes.find((n) => n.extras.kind === 'stem'), z = stem.mesh.positions.filter((_, i) => i % 3 === 2);
-  assert.equal(Math.max(...z), 0); assert.equal(Math.min(...z), -24);
+  assert.equal(Math.max(...z), 0); assert.ok(Math.abs(Math.min(...z) + 24) < 1e-6);
   for (const n of nodes) { assert.ok(n.mesh.positions.every(Number.isFinite)); assert.ok(n.mesh.indices.every((i) => i < n.mesh.positions.length / 3)); }
 });
 

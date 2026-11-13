@@ -1,7 +1,7 @@
 // A maker's door and window catalog as a CSV, turned into library types. This app ships no maker's data: a catalog is something you bring (from a maker's price book or spec sheet, typed
 // in or exported to a spreadsheet), one product per row. Columns, by header name in any order and any case:
 //   maker, series, sku, name, kind (door or window), unit (a unit-size code like 3050, 3'0" x 5'0"), unit_width_in, unit_height_in, ro_width_in, ro_height_in (rough opening),
-//   sill_in, operation, leaves, grid_cols, grid_rows, glazing (0 to 1, doors).
+//   sill_in, operation, leaves, grid_cols, grid_rows, glazing (0 to 1, doors), shape (arch or round), rise_ratio (arch: rise over width, 0.5 is a half circle), bay_angle, bay_depth_in (operation bay).
 // Sizes: the rough opening is used if given, otherwise the unit size plus 1/2 in each way (a common rule, not any maker's figure: use the maker's rough opening when you have it).
 // Rows that cannot be used are skipped and reported by line, never guessed at. Pure: text in, plain objects out.
 import { normalizeOpeningType, OPERATIONS, openingType } from './openingLibrary.js';
@@ -41,7 +41,7 @@ export function parseOpeningCatalog(text) {
     const maker = col(row, 'maker'), series = col(row, 'series'), id = [slug(maker) || 'maker', slug(series), slug(sku)].filter(Boolean).join('-');
     if (seen.has(id) || openingType(id) && !openingType(id).maker) return skip(`"${sku}" is listed twice or clashes with a built-in type`);
     const t = normalizeOpeningType({ id, name: col(row, 'name') || `${maker} ${series} ${sku}`.trim(), kind, width: inchesToFeet(wIn), height: inchesToFeet(hIn), sill: kind === 'door' ? 0 : inchesToFeet(Number.isFinite(num(col(row, 'sill_in'))) ? num(col(row, 'sill_in')) : 36), operation: op,
-      leaves: num(col(row, 'leaves')) || 1, glazing: num(col(row, 'glazing')) || 0, grid: { cols: num(col(row, 'grid_cols')) || 1, rows: num(col(row, 'grid_rows')) || 1 }, group: [maker, series].filter(Boolean).join(' ') || 'Imported', maker, series, sku, unit: unit ? { width: inchesToFeet(unit.width), height: inchesToFeet(unit.height) } : undefined });
+      leaves: num(col(row, 'leaves')) || 1, glazing: num(col(row, 'glazing')) || 0, grid: { cols: num(col(row, 'grid_cols')) || 1, rows: num(col(row, 'grid_rows')) || 1 }, shape: col(row, 'shape').toLowerCase() || undefined, riseRatio: num(col(row, 'rise_ratio')) || undefined, bay: op === 'bay' ? { angle: num(col(row, 'bay_angle')) || 45, depth: inchesToFeet(num(col(row, 'bay_depth_in')) || 18) } : undefined, group: [maker, series].filter(Boolean).join(' ') || 'Imported', maker, series, sku, unit: unit ? { width: inchesToFeet(unit.width), height: inchesToFeet(unit.height) } : undefined });
     if (!t) return skip('the size is not a size a door or window can be (check the units: inches)');
     seen.add(id); types.push(t);
   });

@@ -9,7 +9,8 @@ import { stairBoxes } from './stairs.js';
 import { stackLevels } from './levels.js';
 import { materialFor } from '../core/materials.js';
 import { wallFootprint } from '../core/geometry.js';
-import { casingById } from '../core/openingLibrary.js';
+import { casingById, openingType } from '../core/openingLibrary.js';
+import { bayPlan } from '../core/openingShapes.js';
 import { inchesToFeet } from '../core/scale.js';
 
 export const FACES = { south: { label: 'Front (south)', fwd: { x: 0, y: 1 } }, north: { label: 'Back (north)', fwd: { x: 0, y: -1 } }, east: { label: 'Right (east)', fwd: { x: -1, y: 0 } }, west: { label: 'Left (west)', fwd: { x: 1, y: 0 } } };
@@ -41,27 +42,48 @@ function planeOf(poly3) {
 export function exteriorElevation(view, face = 'south') {
   const F = FACES[face]; if (!F) throw new Error(`Unknown side "${face}"`);
   const f = F.fwd, r = rightOf(f), sx = (p) => p.x * r.x + p.y * r.y, dep = (p) => p.x * f.x + p.y * f.y;
-  const { levels, perLevel, openings, elev, arch, materials, fd } = context(view), items = [], groundZ = groundOf(fd);
+  const { levels, perLevel, openings, elev, arch, materials, fd } = context(view), items = [], groundZ = groundOf(fd), grade = arch.grade ?? null, facing = [];
+  const gAt = (p) => (grade ? grade(p.x, p.y) ?? groundZ : groundZ);
   for (const { lv, walls, rooms } of perLevel) {
     for (const pc of wallPieces(walls, rooms)) {
       if (!pc.exterior || pc.outward.x * f.x + pc.outward.y * f.y > -0.2) continue;
       const w = view.project.walls[pc.id], mid = { x: (pc.a.x + pc.b.x) / 2, y: (pc.a.y + pc.b.y) / 2 }, d = dep(mid), x0 = sx(pc.a), x1 = sx(pc.b);
-      // a basement wall shows only above the ground; the rest is drawn dashed as below grade
+      // a wall below the ground shows only above it; the rest is drawn dashed as below grade. With a survey the ground slopes along the wall.
       const wx0 = Math.min(x0, x1), wx1 = Math.max(x0, x1), top = lv.elevation + w.height + (lv.kind === 'basement' ? lv.floorThickness : 0), wallFill = hexOf(materials, 'wall', w.id, lv.kind === 'basement' ? FOUND : WALL);
-      if (lv.elevation < groundZ - 1e-6) { items.push({ kind: 'foundation-below', x0: wx0, x1: wx1, z0: lv.elevation, z1: Math.min(top, groundZ), depth: d }); if (top > groundZ + 1e-6) items.push({ kind: 'wall', id: w.id, x0: wx0, x1: wx1, z0: groundZ, z1: top, fill: wallFill, depth: d, level: lv.name }); }
-      else items.push({ kind: 'wall', id: w.id, x0: wx0, x1: wx1, z0: lv.elevation, z1: top, fill: wallFill, depth: d, level: lv.name });
+      const ga = gAt(pc.a), gb = gAt(pc.b), gl = x0 <= x1 ? ga : gb, gr = x0 <= x1 ? gb : ga; facing.push({ a: pc.a, b: pc.b, d });
+      if (lv.elevation >= Math.max(gl, gr) - 1e-6) items.push({ kind: 'wall', id: w.id, x0: wx0, x1: wx1, z0: lv.elevation, z1: top, fill: wallFill, depth: d, level: lv.name });
+      else if (Math.abs(gl - gr) < 1e-6) { items.push({ kind: 'foundation-below', x0: wx0, x1: wx1, z0: lv.elevation, z1: Math.min(top, gl), depth: d }); if (top > gl + 1e-6) items.push({ kind: 'wall', id: w.id, x0: wx0, x1: wx1, z0: gl, z1: top, fill: wallFill, depth: d, level: lv.name }); }
+      else {
+        const bl = Math.max(lv.elevation, gl), br = Math.max(lv.elevation, gr);
+        items.push({ kind: 'foundation-below', pts: [{ x: wx0, z: lv.elevation }, { x: wx1, z: lv.elevation }, { x: wx1, z: Math.min(top, br) }, { x: wx0, z: Math.min(top, bl) }], depth: d });
+        if (top > Math.min(bl, br) + 1e-6) items.push({ kind: 'wall', id: w.id, pts: [{ x: wx0, z: Math.min(top, bl) }, { x: wx1, z: Math.min(top, br) }, { x: wx1, z: top }, { x: wx0, z: top }], fill: wallFill, depth: d, level: lv.name });
+      }
       const L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y), dir = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L };
       for (const op of openings) {
         if (op.wallId !== w.id) continue; const m = op.offset + op.width / 2; if (m < pc.u0 - 1e-6 || m > pc.u1 + 1e-6) continue;
         const pa = { x: w.start.x + dir.x * op.offset, y: w.start.y + dir.y * op.offset }, pb = { x: w.start.x + dir.x * (op.offset + op.width), y: w.start.y + dir.y * (op.offset + op.width) };
-        if (lv.elevation + op.sill + op.height <= groundZ + 1e-6) continue;
-        const cas = casingById(op.casingOut), ox0 = Math.min(sx(pa), sx(pb)), ox1 = Math.max(sx(pa), sx(pb)), oz0 = Math.max(groundZ, lv.elevation + op.sill), oz1 = lv.elevation + op.sill + op.height;
+        const gc = gAt({ x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 });
+        if (lv.elevation + op.sill + op.height <= gc + 1e-6) continue;
+        const cas = casingById(op.casingOut), ox0 = Math.min(sx(pa), sx(pb)), ox1 = Math.max(sx(pa), sx(pb)), oz0 = Math.max(gc, lv.elevation + op.sill), oz1 = lv.elevation + op.sill + op.height;
         if (cas) {                                                                          // exterior casing: head, jambs and, for a window with a stool and apron, the sill
           const cw = inchesToFeet(cas.width), aprons = op.kind === 'window' && cas.sill, bottom = aprons ? oz0 - cw : oz0, head = oz1 + cw + (cas.head ? 0.12 : 0);
           items.push({ kind: 'casing', x0: ox0 - cw, x1: ox1 + cw, z0: oz1, z1: head, depth: d - 0.005 }, { kind: 'casing', x0: ox0 - cw, x1: ox0, z0: bottom, z1: oz1, depth: d - 0.005 }, { kind: 'casing', x0: ox1, x1: ox1 + cw, z0: bottom, z1: oz1, depth: d - 0.005 });
           if (aprons) items.push({ kind: 'casing', x0: ox0 - cw, x1: ox1 + cw, z0: oz0 - cw, z1: oz0, depth: d - 0.005 });
         }
-        items.push({ kind: 'opening', id: op.id, openingKind: op.kind, type: op.type ?? null, x0: Math.min(sx(pa), sx(pb)), x1: Math.max(sx(pa), sx(pb)), z0: Math.max(groundZ, lv.elevation + op.sill), z1: lv.elevation + op.sill + op.height, depth: d - 0.01 });
+        const bayT = openingType(op.type), bay = bayT?.operation === 'bay' ? bayPlan(w, op) : null;
+        if (bay) {                                                                           // a bay stands out of the wall: the panels facing the viewer, a skirt under them and a roof over
+          const z0b = lv.elevation + op.sill, z1b = z0b + op.height, c = bay.outline.reduce((m, q) => ({ x: m.x + q.x / bay.outline.length, y: m.y + q.y / bay.outline.length }), { x: 0, y: 0 }), seen = [];
+          for (const pn of bay.panels) {
+            const pm = { x: (pn.a.x + pn.b.x) / 2, y: (pn.a.y + pn.b.y) / 2 }, l = Math.hypot(pn.b.x - pn.a.x, pn.b.y - pn.a.y) || 1; let nrm = { x: -(pn.b.y - pn.a.y) / l, y: (pn.b.x - pn.a.x) / l };
+            if (nrm.x * (pm.x - c.x) + nrm.y * (pm.y - c.y) < 0) nrm = { x: -nrm.x, y: -nrm.y };
+            if (nrm.x * f.x + nrm.y * f.y > -0.05) continue; const xa = sx(pn.a), xb = sx(pn.b); seen.push(xa, xb);
+            items.push({ kind: 'bay-panel', x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: z0b, z1: z1b, depth: dep(pm) - 0.02 });
+          }
+          if (seen.length) items.push({ kind: 'bay-skirt', x0: Math.min(...seen), x1: Math.max(...seen), z0: z0b - 0.7, z1: z0b, depth: dep(c) - 0.03 });
+          const allx = bay.outline.map(sx); items.push({ kind: 'bay-roof', x0: Math.min(...allx) - 0.2, x1: Math.max(...allx) + 0.2, z0: z1b, z1: z1b + 0.35, depth: dep(c) - 0.04 });
+          continue;
+        }
+        items.push({ kind: 'opening', id: op.id, openingKind: op.kind, type: op.type ?? null, x0: Math.min(sx(pa), sx(pb)), x1: Math.max(sx(pa), sx(pb)), z0: Math.max(gc, lv.elevation + op.sill), z1: lv.elevation + op.sill + op.height, depth: d - 0.01 });
       }
     }
   }
@@ -119,18 +141,33 @@ export function exteriorElevation(view, face = 'south') {
     if (d.railing.on && dp.railLines.length) items.push({ kind: 'deck-rail', x0, x1, z0: e, z1: e + inchesToFeet(d.railing.height), depth: nearest - 0.01 });
   }
   if (fd?.footings?.length && fd.settings.type !== 'basement') {
-    const s = fd.settings, ground = perLevel[0], pieces = wallPieces(ground.walls, ground.rooms);
-    for (const pc of pieces) {
+    const s = fd.settings, refFloor = perLevel[0].lv.elevation;
+    for (const pc of fd.footings) {
       if (!pc.exterior || pc.outward.x * f.x + pc.outward.y * f.y > -0.2) continue;
-      const x0 = Math.min(sx(pc.a), sx(pc.b)), x1 = Math.max(sx(pc.a), sx(pc.b)), top = 0, bot = s.type === 'slab' ? -inchesToFeet(s.footingDepth) : -inchesToFeet(s.stemHeight), d = dep({ x: (pc.a.x + pc.b.x) / 2, y: (pc.a.y + pc.b.y) / 2 }) + 0.02;
-      items.push({ kind: 'foundation', x0, x1, z0: Math.max(bot, groundZ), z1: top, depth: d });
-      if (bot < groundZ) items.push({ kind: 'foundation-below', x0, x1, z0: bot, z1: groundZ, depth: d });
+      const xa = sx(pc.a), xb = sx(pc.b), x0 = Math.min(xa, xb), x1 = Math.max(xa, xb), ga = gAt(pc.a), gb = gAt(pc.b), gl = xa <= xb ? ga : gb, gr = xa <= xb ? gb : ga;
+      const bot = s.type === 'slab' ? pc.bottom : pc.bottom + inchesToFeet(s.footingDepth), d = dep({ x: (pc.a.x + pc.b.x) / 2, y: (pc.a.y + pc.b.y) / 2 }) + 0.02, top = refFloor;
+      if (Math.abs(gl - gr) < 1e-6) {
+        items.push({ kind: 'foundation', x0, x1, z0: Math.max(bot, gl), z1: top, depth: d });
+        if (bot < gl) items.push({ kind: 'foundation-below', x0, x1, z0: bot, z1: gl, depth: d });
+      } else {
+        const hi = (z) => Math.max(bot, Math.min(top, z));
+        items.push({ kind: 'foundation', pts: [{ x: x0, z: hi(gl) }, { x: x1, z: hi(gr) }, { x: x1, z: top }, { x: x0, z: top }], depth: d }, { kind: 'foundation-below', pts: [{ x: x0, z: bot }, { x: x1, z: bot }, { x: x1, z: hi(gr) }, { x: x0, z: hi(gl) }], depth: d });
+      }
     }
+  }
+  // the ground along the nearest walls facing the viewer, when there is a survey and a pad
+  let ground = null;
+  if (grade && facing.length) {
+    const samples = new Map();
+    for (const w of facing) for (let i = 0; i <= 8; i++) { const q = { x: w.a.x + ((w.b.x - w.a.x) * i) / 8, y: w.a.y + ((w.b.y - w.a.y) * i) / 8 }, x = sx(q), k = Math.round(x * 4), cur = samples.get(k); if (!cur || w.d < cur.d) samples.set(k, { x: r3(x), z: r3(gAt(q)), d: w.d }); }
+    ground = [...samples.values()].sort((p, q) => p.x - q.x).map(({ x, z }) => ({ x, z }));
+    if (ground.length) ground = [{ x: ground[0].x - 4, z: ground[0].z }, ...ground, { x: ground.at(-1).x + 4, z: ground.at(-1).z }];
   }
   items.sort((a, b) => b.depth - a.depth);
   const xs = items.flatMap((i) => (i.pts ? i.pts.map((p) => p.x) : [i.x0, i.x1])), zs = items.flatMap((i) => (i.pts ? i.pts.map((p) => p.z) : [i.z0, i.z1]));
   if (!items.length) return { face, label: F.label, items, empty: true, groundZ, extent: null, levels: [], width: 0, height: 0 };
-  return { face, label: `${F.label} elevation`, items, groundZ, extent: { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs, groundZ), z1: Math.max(...zs) }, levels: levels.map((l) => ({ name: l.name, z: l.elevation, height: l.height })), width: r3(Math.max(...xs) - Math.min(...xs)), height: r3(Math.max(...zs) - groundZ) };
+  const lowGround = ground ? Math.min(...ground.map((q) => q.z)) : groundZ;
+  return { face, label: `${F.label} elevation`, items, groundZ: lowGround, ground, extent: { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs, lowGround), z1: Math.max(...zs) }, levels: levels.map((l) => ({ name: l.name, z: l.elevation, height: l.height })), width: r3(Math.max(...xs) - Math.min(...xs)), height: r3(Math.max(...zs) - lowGround) };
 }
 
 // where a vertical cut line crosses a polygon: [s0, s1] pairs along the line (s is y for a line x = at, x for a line y = at)
@@ -174,18 +211,17 @@ export function buildingSection(view, { axis = 'y', at = 0, dir = 1, name = 'Sec
     const lower = perLevel[i - 1].lv, z0 = lv.elevation - lower.floorThickness;     // the floor structure sits under this level's floor
     for (const room of rooms) for (const [s0, s1] of crossings(room.footprint ?? room.polygon, axis, at)) cutRect(s0, s1, z0, lv.elevation, 'floor', lv.id, { fill: '#c9b48a' });
   });
-  // footings and stem under the walls the cut passes through on the ground level
+  // footings and stem under the walls the cut passes through on the ground level, each as deep as its own piece of footing goes
   if (fd?.footings?.length && perLevel[0]) {
-    const s = fd.settings, pieces = wallPieces(perLevel[0].walls, perLevel[0].rooms);
+    const s = fd.settings, base0 = perLevel[0].lv.elevation, fdIn = inchesToFeet(s.footingDepth);
     for (const c of cutWalls.filter((q) => q.lv.id === perLevel[0].lv.id)) {
-      const pc = pieces.find((p) => p.id === c.wall.id && c.u >= p.u0 - 1e-6 && c.u <= p.u1 + 1e-6); if (!pc || !(pc.exterior || s.interior)) continue;
-      const mid = (c.s0 + c.s1) / 2, half = (c.s1 - c.s0) / 2, th = c.wall.thickness ?? 0.375, k = (v) => (half * 2 * (v / 12)) / th / 2;
-      const base0 = perLevel[0].lv.elevation;
-      if (s.type === 'basement') cutRect(mid - k(s.footingWidth), mid + k(s.footingWidth), base0 - inchesToFeet(s.slabThickness + s.footingDepth), base0 - inchesToFeet(s.slabThickness), 'footing', c.wall.id, { fill: FOUND });
-      else if (s.type === 'slab') cutRect(mid - k(s.footingWidth), mid + k(s.footingWidth), -inchesToFeet(s.footingDepth), -inchesToFeet(s.slabThickness), 'footing', c.wall.id, { fill: FOUND });
+      const pc = fd.footings.find((p) => p.id === c.wall.id && c.u >= p.u0 - 1e-6 && c.u <= p.u1 + 1e-6); if (!pc) continue;
+      const mid = (c.s0 + c.s1) / 2, half = (c.s1 - c.s0) / 2, th = c.wall.thickness ?? 0.375, k = (v) => (half * 2 * inchesToFeet(v)) / th / 2;
+      if (s.type === 'basement') cutRect(mid - k(s.footingWidth), mid + k(s.footingWidth), pc.bottom, pc.bottom + fdIn, 'footing', c.wall.id, { fill: FOUND });
+      else if (s.type === 'slab') cutRect(mid - k(s.footingWidth), mid + k(s.footingWidth), pc.bottom, base0 - inchesToFeet(s.slabThickness), 'footing', c.wall.id, { fill: FOUND });
       else {
-        cutRect(mid - k(s.stemThickness), mid + k(s.stemThickness), -inchesToFeet(s.stemHeight), 0, 'stem', c.wall.id, { fill: FOUND });
-        cutRect(mid - k(s.footingWidth), mid + k(s.footingWidth), -inchesToFeet(s.stemHeight + s.footingDepth), -inchesToFeet(s.stemHeight), 'footing', c.wall.id, { fill: FOUND });
+        cutRect(mid - k(s.stemThickness), mid + k(s.stemThickness), pc.bottom + fdIn, base0, 'stem', c.wall.id, { fill: FOUND });
+        cutRect(mid - k(s.footingWidth), mid + k(s.footingWidth), pc.bottom, pc.bottom + fdIn, 'footing', c.wall.id, { fill: FOUND });
       }
     }
   }
@@ -218,8 +254,15 @@ export function buildingSection(view, { axis = 'y', at = 0, dir = 1, name = 'Sec
   }
   items.sort((a, b) => b.depth - a.depth);
   const xs = items.flatMap((i) => (i.pts ? i.pts.map((p) => p.x) : [i.x0, i.x1])), zs = items.flatMap((i) => (i.pts ? i.pts.map((p) => p.z) : [i.z0, i.z1]));
+  // the ground along the cut line from the survey, when there is one
+  let ground = null; const grade = arch.grade ?? null;
+  if (grade && xs.length) {
+    const k = axis === 'y' ? r.x : r.y, c0 = axis === 'y' ? r.y * at : r.x * at, x0 = Math.min(...xs) - 3, x1 = Math.max(...xs) + 3; ground = [];
+    for (let i = 0; i <= 24; i++) { const x = x0 + ((x1 - x0) * i) / 24, s = (x - c0) / k, z = grade(...(axis === 'y' ? [s, at] : [at, s])); ground.push({ x: r3(x), z: r3(z ?? groundZ) }); }
+  }
+  const lowGround = ground ? Math.min(...ground.map((q) => q.z)) : groundZ;
   if (!items.some((i) => i.kind === 'cut')) return { name, axis, at, dir, items, empty: true, groundZ, extent: null, levels: [], width: 0, height: 0 };
-  return { name, axis, at, dir, label: name, items, groundZ, extent: { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs, groundZ), z1: Math.max(...zs) }, levels: levels.map((l) => ({ name: l.name, z: l.elevation, height: l.height })), width: r3(Math.max(...xs) - Math.min(...xs)), height: r3(Math.max(...zs) - groundZ) };
+  return { name, axis, at, dir, label: name, items, groundZ: lowGround, ground, extent: { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs, lowGround), z1: Math.max(...zs) }, levels: levels.map((l) => ({ name: l.name, z: l.elevation, height: l.height })), width: r3(Math.max(...xs) - Math.min(...xs)), height: r3(Math.max(...zs) - lowGround) };
 }
 
 // two sections to start from when none are set: across the middle each way

@@ -40,7 +40,7 @@ test('hanging a cabinet into another one, or into a window, is refused and chang
   app.setMount(run, app.view.runs[0].items[0].id, 60);                                   // beside, not in, the other: fine
   assert.equal(app.view.runs[0].items[0].bottom, 60);
   assert.equal(app.history.labels.length, n + 1);
-  app.addOpening(app.view.runs[0].wallId, 'window', 4, 3, 1, 7);                         // a high window: 4 ft along, 3 ft wide, 1 ft tall, sill at 7 ft (84 in)
+  app.addOpening(app.view.runs[0].wallId, 'window', 4, 3, 0.75, 7);                      // a high window: 4 ft along, 3 ft wide, 9 in tall, sill at 7 ft (84 in), with a header left above it
   app.place(run, 'W18', { ...defaultConfig(km, 'W18'), height: 30 }, 60);                // 54 to 84: just under it
   assert.throws(() => app.setMount(run, app.view.runs[0].items.find((i) => i.u === 60).id, 60), /collides with opening/);      // 60 to 90 reaches into it
   assert.equal(app.view.runs[0].items.find((i) => i.u === 60).bottom, 54);

@@ -4,6 +4,7 @@ import { wallFootprint, wallLength } from '../src/core/geometry.js';
 import { archExtent, archLayers } from './archPlan.js';
 import { stackLevels } from '../src/arch/levels.js';
 import { openingType } from '../src/core/openingLibrary.js';
+import { bayPlan } from '../src/core/openingShapes.js';
 import { formatLength } from '../src/core/units.js';
 import { inchesToFeet } from '../src/core/scale.js';
 import { cornerEndOf } from '../src/cabinets/crossrun.js';
@@ -126,6 +127,7 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
     const at = (u, v) => ({ x: w.start.x + d.x * u + n.x * v, y: w.start.y + d.y * u + n.y * v });
     const sel = selection?.type === 'opening' && selection.id === op.id ? ' selected' : '';
     o.push(`<polygon class="opening ${esc(op.kind)}${sel}" data-opening="${esc(op.id)}" points="${S([at(op.offset, -h), at(op.offset + op.width, -h), at(op.offset + op.width, h), at(op.offset, h)])}"/>`);
+    const bp = bayPlan(w, op); if (bp) o.push(`<polygon class="bay" points="${S(bp.outline)}"/>`, ...bp.panels.map((q) => { const p1 = toScreen(q.a), p2 = toScreen(q.b); return `<line class="bay-line" x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}"/>`; }));
     // the symbol of its type: a window's glass line, a door's leaf and swing, a sliding door's two tracks
     const lib = openingType(op.type), oper = lib?.operation ?? (op.kind === 'door' ? 'swing' : 'fixed'), line = (a, b, cls) => { const p1 = toScreen(a), p2 = toScreen(b); return `<line class="${cls}" x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}"/>`; };
     if (op.kind === 'window') { o.push(line(at(op.offset, -h * 0.35), at(op.offset + op.width, -h * 0.35), 'win-glass'), line(at(op.offset, h * 0.35), at(op.offset + op.width, h * 0.35), 'win-glass')); }

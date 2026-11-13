@@ -133,11 +133,13 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) 
       const a = { x: f.a.x * IN - d.x * h, y: f.a.y * IN - d.y * h }, b = { x: f.b.x * IN + d.x * h, y: f.b.y * IN + d.y * h };
       return prism([{ x: a.x - n2.x * h, y: a.y - n2.y * h }, { x: b.x - n2.x * h, y: b.y - n2.y * h }, { x: b.x + n2.x * h, y: b.y + n2.y * h }, { x: a.x + n2.x * h, y: a.y + n2.y * h }], z0 + base, z1 + base);
     };
-    if (s.type === 'basement') nodes.push({ name: 'Footings', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, -s.slabThickness - s.footingDepth, -s.slabThickness))), color: [0.58, 0.58, 0.56, 1], extras: { kind: 'footing', id: 'foundation' } });     // the basement walls are the level's own walls
-    else if (s.type === 'slab') nodes.push({ name: 'Slab edge', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, -s.footingDepth, -s.slabThickness))), color: [0.62, 0.62, 0.6, 1], extras: { kind: 'footing', id: 'foundation' } });
+    // every piece of footing at its own depth: with a survey the footings step down the slope
+    const rel = (ft) => ft * IN - base, fdIn = s.footingDepth;
+    if (s.type === 'basement') nodes.push({ name: 'Footings', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, rel(f.bottom), rel(f.bottom) + fdIn))), color: [0.58, 0.58, 0.56, 1], extras: { kind: 'footing', id: 'foundation' } });     // the basement walls are the level's own walls
+    else if (s.type === 'slab') nodes.push({ name: 'Slab edge', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, rel(f.bottom), -s.slabThickness))), color: [0.62, 0.62, 0.6, 1], extras: { kind: 'footing', id: 'foundation' } });
     else {
-      nodes.push({ name: 'Footings', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, -s.stemHeight - s.footingDepth, -s.stemHeight))), color: [0.58, 0.58, 0.56, 1], extras: { kind: 'footing', id: 'foundation' } });
-      nodes.push({ name: 'Stem wall', mesh: merge(fd.footings.map((f) => strip(f, s.stemThickness, -s.stemHeight, 0))), color: [0.68, 0.68, 0.66, 1], extras: { kind: 'stem', id: 'foundation' } });
+      nodes.push({ name: 'Footings', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, rel(f.bottom), rel(f.bottom) + fdIn))), color: [0.58, 0.58, 0.56, 1], extras: { kind: 'footing', id: 'foundation' } });
+      nodes.push({ name: 'Stem wall', mesh: merge(fd.footings.map((f) => strip(f, s.stemThickness, rel(f.bottom) + fdIn, 0))), color: [0.68, 0.68, 0.66, 1], extras: { kind: 'stem', id: 'foundation' } });
     }
     const slabs = (fd.slabs ?? []).filter((o) => o?.length >= 3).map((o) => { const m = buildSlabMesh({ outline: o, holes: [], topElevation: 0, bottomElevation: -inchesToFeet(s.slabThickness) }); return { positions: m.positions.map((v) => v * IN), indices: m.indices }; });
     if (slabs.length) nodes.push({ name: 'Slab', mesh: { positions: merge(slabs).positions.map((v, i) => (i % 3 === 2 ? v + base : v)), indices: merge(slabs).indices }, color: [0.72, 0.72, 0.7, 1], extras: { kind: 'slab', id: 'foundation' } });
@@ -146,7 +148,8 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) 
   const t = arch.site?.terrain;
   if (t?.triangles?.length) {
     const positions = [], indices = [];
-    t.triangles.forEach((tri, k) => { for (const v of tri) positions.push(v.x * IN, v.y * IN, v.z * IN); indices.push(k * 3, k * 3 + 1, k * 3 + 2); });
+    const off = t.site?.pad?.elevation ?? 0;                                           // the building pad is the main floor, so the ground is measured from it
+    t.triangles.forEach((tri, k) => { for (const v of tri) positions.push(v.x * IN, v.y * IN, (v.z - off) * IN); indices.push(k * 3, k * 3 + 1, k * 3 + 2); });
     // the triangles come counter-clockwise in plan; make sure they face up
     for (let k = 0; k < indices.length; k += 3) { const [a, b, c] = [indices[k], indices[k + 1], indices[k + 2]], cross = (positions[b * 3] - positions[a * 3]) * (positions[c * 3 + 1] - positions[a * 3 + 1]) - (positions[c * 3] - positions[a * 3]) * (positions[b * 3 + 1] - positions[a * 3 + 1]); if (cross < 0) { indices[k + 1] = c; indices[k + 2] = b; } }
     nodes.push({ name: 'Terrain', mesh: { positions, indices }, color: [0.45, 0.55, 0.3, 1], extras: { kind: 'terrain', id: 'site' } });
