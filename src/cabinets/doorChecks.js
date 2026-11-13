@@ -45,3 +45,25 @@ export function doorSwingProblems(runs) {
   });
   return problems;
 }
+
+// Clear walking width between two facing runs of floor cabinets: the gap between the fronts of the two where they stand opposite each other.
+// Only runs that face each other count (opposite directions), not the walls that meet at a corner; wall cabinets are above the aisle and do not.
+// 36 in is a common comfortable minimum for a one-cook kitchen, not a code value.
+export const MIN_AISLE = 36;
+export function aisleProblems(runs, { minAisle = MIN_AISLE } = {}) {
+  const wallNo = new Map(runs.map((r, n) => [r.id, n + 1])), byId = new Map(runs.map((r) => [r.id, r])), worst = new Map();
+  for (const run of runs) {
+    const floor = run.items.filter((i) => i.bottom === 0 && i.type !== 'panel');
+    if (!floor.length) continue;
+    for (const o of crossRunObstacles(run, runs)) {
+      const other = byId.get(o.runId);
+      if (!(o.bottom === 0) || run.link.dir.x * other.link.dir.x + run.link.dir.y * other.link.dir.y > -0.99) continue;        // not a facing wall
+      for (const c of floor) {
+        if (!(c.u < o.u1 - 1e-9 && o.u0 < c.u + c.width - 1e-9)) continue;
+        const aisle = o.v0 - c.depth, key = [run.id, o.runId].sort().join('|');
+        if (aisle < minAisle - 1e-9 && (!worst.has(key) || aisle < worst.get(key))) worst.set(key, aisle);
+      }
+    }
+  }
+  return [...worst].map(([key, aisle]) => { const [a, b] = key.split('|'); return `Aisle between wall ${wallNo.get(a)} and wall ${wallNo.get(b)} is ${Math.max(aisle, 0).toFixed(1)} in clear, ${minAisle} in wanted`; });
+}

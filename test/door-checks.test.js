@@ -91,3 +91,33 @@ test('the plan draws the open doors of the selected cabinet, only when its door 
   assert.equal(count(planView(app.view, { selection: { type: 'item', runId: run, itemId: b.id } }).svg, /class="swing"/g), 2);   // a double door: two leaves
   assert.equal(count(planView(app.view, { selection: { type: 'item', runId: run, itemId: a.id }, show: { cabinets: false } }).svg, /class="swing"/g), 0);
 });
+
+import { aisleProblems } from '../src/cabinets/doorChecks.js';
+test('facing runs of floor cabinets: the clear aisle is the gap between their fronts', () => {
+  const place = (heightFt, bases = 24) => {
+    const app = createApp({ catalog: km }); app.newRoom(14, heightFt);
+    const r = app.view.runs;
+    app.place(r[0].id, 'B2D', { ...defaultConfig(km, 'B2D'), width: 36 }, 60);
+    app.place(r[2].id, 'B2D', { ...defaultConfig(km, 'B2D'), width: 36 }, 60);
+    return app;
+  };
+  // the room is measured between wall centre lines; the walls are 4 1/2 in thick, so the clear space between them is 4 1/2 in less
+  assert.deepEqual(place(10).view.warnings, []);                                  // 115.5 - 48 = 67.5 in
+  assert.deepEqual(place(7.375).view.warnings, []);                               // 84 - 48 = 36: exactly the minimum
+  const tight = place(6.875);                                                     // 78 - 48 = 30
+  assert.equal(tight.view.warnings.length, 1);
+  assert.match(tight.view.warnings[0], /^Aisle between wall 1 and wall 3 is 30\.0 in clear, 36 in wanted$/);
+});
+
+test('cabinets that do not stand opposite each other, wall cabinets, and walls that meet at a corner do not count', () => {
+  const app = createApp({ catalog: km }); app.newRoom(14, 6.5);
+  const r = app.view.runs;
+  app.place(r[0].id, 'B2D', { ...defaultConfig(km, 'B2D'), width: 36 }, 0);
+  app.place(r[2].id, 'B2D', { ...defaultConfig(km, 'B2D'), width: 36 }, 0);       // opposite ends of their walls: never face each other
+  assert.deepEqual(app.view.warnings, []);
+  app.place(r[2].id, 'W12', { ...defaultConfig(km, 'W12'), height: 30 }, 100);   // a wall cabinet over the aisle
+  assert.deepEqual(app.view.warnings, []);
+  app.place(r[1].id, 'B2D', { ...defaultConfig(km, 'B2D'), width: 36 }, 0);       // a run at right angles to the others
+  assert.ok(!app.view.warnings.some((w) => /Aisle/.test(w)));
+  assert.deepEqual(aisleProblems([]), []);
+});

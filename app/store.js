@@ -15,7 +15,7 @@ import { cabinetSchedule, openingSchedule } from '../src/cabinets/schedule.js';
 import { exportProjectGlb } from '../src/export/projectExport.js';
 import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.js';
 import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
-import { doorSwingProblems } from '../src/cabinets/doorChecks.js';
+import { doorSwingProblems, aisleProblems } from '../src/cabinets/doorChecks.js';
 import { buildProjectCutList, normalizeShop, isShopItem, normalizeDesign, shopInput } from '../src/cabinets/shopCutList.js';
 import { buildManufacturing } from '../src/cabinets/manufacturing.js';
 import { normalizeQuote } from '../src/cabinets/quoteLines.js';
@@ -59,7 +59,7 @@ export function deriveView(doc, catalog) {
     if (end && (end === 'start' ? r.link.startKind : r.link.endKind) === 'inside' && hand !== (end === 'start' ? 'R' : 'L'))
       warnings.push(`${it.code ?? it.sku}: blind side faces away from the corner (use ${end === 'start' ? 'R' : 'L'} here)`);
   }
-  warnings.push(...doorSwingProblems(runs));
+  warnings.push(...doorSwingProblems(runs), ...aisleProblems(runs));
   // nothing may stand taller than its wall
   runs.forEach((r, n) => {
     const ceiling = (doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT) * 12;
