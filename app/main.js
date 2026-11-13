@@ -33,7 +33,8 @@ import { nearestRun } from '../src/cabinets/link.js';
 import { parseLength, formatLength } from '../src/core/units.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
 import { OPENING_PRESETS } from '../src/core/openings.js';
-import { openingType, openingTypesFor, DEFAULT_TYPE } from '../src/core/openingLibrary.js';
+import { openingType, openingTypesFor, DEFAULT_TYPE, CASINGS } from '../src/core/openingLibrary.js';
+import { parseOpeningCatalog, OPENING_CATALOG_TEMPLATE } from '../src/core/openingCatalog.js';
 
 const $ = (id) => document.getElementById(id);
 const AUTOSAVE = 'designapp.autosave.v1';
@@ -411,6 +412,7 @@ const commands = {
   },
   newRoom: cmdNewRoom, wallLength: cmdWallLength, moveWall: cmdMoveWall,
   drawWalls() { toggleDraw(); },
+  importOpeningCatalog() { $('opening-catalog-open').click(); }, openingCatalogTemplate() { download(fileName('door-window-catalog-template.csv'), OPENING_CATALOG_TEMPLATE, 'text/csv'); toast('Template saved: one product per row, sizes in inches. Fill it in from a maker\'s spec sheet, then File > Door and window catalog.'); },
   addDoor: () => cmdOpening('door'), addWindow: () => cmdOpening('window'),
   addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, cutList: cmdCutList, shopPrices: cmdShopPrices, designCabinet: cmdDesign, cutCsv() { download(fileName('cutlist.csv'), toCsv(cutListRows(app.view.cutList.cutList), CUT_LIST_COLUMNS), 'text/csv'); toast('Exported the cut list'); }, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, sheets: cmdSheets, quoteSettings: cmdQuoteSettings,
   // catalogs: bring one in from a JSON file (checked first), save the current one, drop an imported one
@@ -650,10 +652,11 @@ function renderProps() {
     const o = v.project.openings[s.id];
     const sizeInput = (label, now, key) => h('input', { type: 'text', value: formatLength(now, ui.units), 'aria-label': `${o.kind === 'door' ? 'Door' : 'Window'} ${label.toLowerCase()}`, onchange: (e) => run2(() => app.resizeOpening(o.id, { [key]: parseLength(e.target.value) })) });
     const typeSel = h('select', { 'aria-label': `${o.kind === 'door' ? 'Door' : 'Window'} type`, onchange: (e) => run2(() => app.updateOpening(o.id, { type: e.target.value })) }, ...(o.type ? [] : [h('option', { value: '', selected: true }, 'Custom size')]), ...openingTypesFor(o.kind).map((x) => h('option', { value: x.id, selected: x.id === o.type }, `${x.group ? `${x.group}: ` : ''}${x.name}`)));
+    const casingSel = (key, label, outside) => h('select', { 'aria-label': label, onchange: (e) => run2(() => app.updateOpening(o.id, { [key]: e.target.value })) }, ...CASINGS.filter((c) => outside || !c.exterior).map((c) => h('option', { value: c.id, selected: (o[key] ?? 'none') === c.id }, c.name)));
     const lib = openingType(o.type), swings = o.kind === 'door' && (!lib || lib.operation === 'swing' || lib.operation === 'double-swing');
     const hingeSel = h('select', { 'aria-label': 'Hinge side', onchange: (e) => run2(() => app.updateOpening(o.id, { hinge: e.target.value })) }, ...[['start', 'At the start of the wall'], ['end', 'At the end of the wall']].map(([val, txt]) => h('option', { value: val, selected: (o.hinge ?? 'start') === val }, txt)));
     const swingSel = h('select', { 'aria-label': 'Swing side', onchange: (e) => run2(() => app.updateOpening(o.id, { swing: e.target.value })) }, ...[['left', 'Left of the wall direction (into the room)'], ['right', 'Right of the wall direction']].map(([val, txt]) => h('option', { value: val, selected: (o.swing ?? 'left') === val }, txt)));
-    box.append(h('h3', {}, o.kind === 'door' ? 'Door' : 'Window'), h('div', { class: 'kv' }, ...field('Type', typeSel), ...(swings && lib?.operation !== 'double-swing' ? field('Hinge', hingeSel) : []), ...(swings ? field('Swings', swingSel) : []), ...field('Width', sizeInput('Width', o.width, 'width')), ...field('Height', sizeInput('Height', o.height, 'height')), ...field('Sill', sizeInput('Sill', o.sill, 'sill')), ...field('Offset', h('span', {}, fmt(o.offset)))),
+    box.append(h('h3', {}, o.kind === 'door' ? 'Door' : 'Window'), h('div', { class: 'kv' }, ...field('Type', typeSel), ...field('Casing inside', casingSel('casing', 'Casing on the inside', false)), ...field('Casing outside', casingSel('casingOut', 'Casing on the outside', true)), ...(swings && lib?.operation !== 'double-swing' ? field('Hinge', hingeSel) : []), ...(swings ? field('Swings', swingSel) : []), ...field('Width', sizeInput('Width', o.width, 'width')), ...field('Height', sizeInput('Height', o.height, 'height')), ...field('Sill', sizeInput('Sill', o.sill, 'sill')), ...field('Offset', h('span', {}, fmt(o.offset)))),
       ...(o.verified === false ? [h('p', { class: 'muted', id: 'opening-unverified' }, 'Placed over a photo and not measured. Type its measured size above, or confirm it as it is.'), h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', id: 'opening-confirm', onclick: () => run2(() => app.confirmOpening(o.id)) }, 'Confirm measurement'))] : []),
       h('div', { class: 'btnrow' }, h('button', { class: 'danger', type: 'button', onclick: () => run('delete') }, 'Delete')));
   }
@@ -918,6 +921,15 @@ function bind() {
       const list = err.problems?.length ? h('ul', {}, ...err.problems.slice(0, 20).map((p) => h('li', {}, p)), err.problems.length > 20 ? h('li', { class: 'muted' }, `and ${err.problems.length - 20} more`) : null) : null;
       showInfo(`Could not import ${f.name}`, h('div', {}, h('p', {}, err.message), list));
     }
+  });
+  $('opening-catalog-open').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const r = parseOpeningCatalog(await f.text()); if (!r.types.length) throw new Error(`No usable rows in ${f.name}${r.skipped.length ? `: ${r.skipped[0].reason} (line ${r.skipped[0].line})` : ''}`);
+      app.importOpeningTypes(r.types); render();
+      if (r.skipped.length) showInfo(`Imported ${r.types.length} types; ${r.skipped.length} rows skipped`, h('ul', {}, ...r.skipped.slice(0, 20).map((s) => h('li', {}, `Line ${s.line}: ${s.reason}`)), r.skipped.length > 20 ? h('li', { class: 'muted' }, `and ${r.skipped.length - 20} more`) : null));
+      else toast(`Imported ${r.types.length} door and window types from ${f.name}. Add door and Add window list them under the maker and series.`);
+    } catch (err) { toast(err.message, true); }
   });
   $('dxf-open').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;

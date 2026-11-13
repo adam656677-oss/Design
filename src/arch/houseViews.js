@@ -9,6 +9,7 @@ import { stairBoxes } from './stairs.js';
 import { stackLevels } from './levels.js';
 import { materialFor } from '../core/materials.js';
 import { wallFootprint } from '../core/geometry.js';
+import { casingById } from '../core/openingLibrary.js';
 import { inchesToFeet } from '../core/scale.js';
 
 export const FACES = { south: { label: 'Front (south)', fwd: { x: 0, y: 1 } }, north: { label: 'Back (north)', fwd: { x: 0, y: -1 } }, east: { label: 'Right (east)', fwd: { x: -1, y: 0 } }, west: { label: 'Left (west)', fwd: { x: 1, y: 0 } } };
@@ -54,6 +55,12 @@ export function exteriorElevation(view, face = 'south') {
         if (op.wallId !== w.id) continue; const m = op.offset + op.width / 2; if (m < pc.u0 - 1e-6 || m > pc.u1 + 1e-6) continue;
         const pa = { x: w.start.x + dir.x * op.offset, y: w.start.y + dir.y * op.offset }, pb = { x: w.start.x + dir.x * (op.offset + op.width), y: w.start.y + dir.y * (op.offset + op.width) };
         if (lv.elevation + op.sill + op.height <= groundZ + 1e-6) continue;
+        const cas = casingById(op.casingOut), ox0 = Math.min(sx(pa), sx(pb)), ox1 = Math.max(sx(pa), sx(pb)), oz0 = Math.max(groundZ, lv.elevation + op.sill), oz1 = lv.elevation + op.sill + op.height;
+        if (cas) {                                                                          // exterior casing: head, jambs and, for a window with a stool and apron, the sill
+          const cw = inchesToFeet(cas.width), aprons = op.kind === 'window' && cas.sill, bottom = aprons ? oz0 - cw : oz0, head = oz1 + cw + (cas.head ? 0.12 : 0);
+          items.push({ kind: 'casing', x0: ox0 - cw, x1: ox1 + cw, z0: oz1, z1: head, depth: d - 0.005 }, { kind: 'casing', x0: ox0 - cw, x1: ox0, z0: bottom, z1: oz1, depth: d - 0.005 }, { kind: 'casing', x0: ox1, x1: ox1 + cw, z0: bottom, z1: oz1, depth: d - 0.005 });
+          if (aprons) items.push({ kind: 'casing', x0: ox0 - cw, x1: ox1 + cw, z0: oz0 - cw, z1: oz0, depth: d - 0.005 });
+        }
         items.push({ kind: 'opening', id: op.id, openingKind: op.kind, type: op.type ?? null, x0: Math.min(sx(pa), sx(pb)), x1: Math.max(sx(pa), sx(pb)), z0: Math.max(groundZ, lv.elevation + op.sill), z1: lv.elevation + op.sill + op.height, depth: d - 0.01 });
       }
     }

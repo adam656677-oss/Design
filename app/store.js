@@ -5,7 +5,7 @@ import { createProject, migrate, newId } from '../src/core/project.js';
 import { detectRooms } from '../src/core/rooms.js';
 import { wallLength, openingFits } from '../src/core/geometry.js';
 import { OPENING_PRESETS } from '../src/core/openings.js';
-import { openingType, typeDefaults } from '../src/core/openingLibrary.js';
+import { openingType, typeDefaults, setCustomOpeningTypes, normalizeOpeningType, casingById } from '../src/core/openingLibrary.js';
 import { createRunsForRoom } from '../src/cabinets/link.js';
 import { findProduct, configureProduct } from '../src/catalog/catalog.js';
 import { crossRunObstacles, blockedBy, freeStart, freeEnd, gapItems, cornerEndOf } from '../src/cabinets/crossrun.js';
@@ -117,10 +117,10 @@ export function deriveView(doc, catalog) {
 
 export function createApp({ catalog, name = 'Untitled' } = {}) {
   if (!catalog) throw new Error('createApp needs a catalog');
-  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop(), references: [], quote: normalizeQuote(), arch: normalizeArch(), materials: normalizeMaterials() };
+  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop(), references: [], quote: normalizeQuote(), arch: normalizeArch(), materials: normalizeMaterials(), openingLibrary: [] };
   // photo data URLs live here, not in the document, so the many snapshots of the undo history do not each copy megabytes
   const images = new Map();
-  const derive = (d) => { const v = deriveView(d, catalog); return { ...v, references: v.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }; };
+  const derive = (d) => { setCustomOpeningTypes(d.openingLibrary); const v = deriveView(d, catalog); return { ...v, references: v.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }; };
   let view = derive(doc);
   // One linear timeline of snapshots; snapshot 0 is the starting state, every later one carries the label of the edit that made it.
   let timeline = [{ doc, view, label: 'Start' }], cursor = 0;
@@ -299,6 +299,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         if (change.hinge !== undefined) { if (!['start', 'end'].includes(change.hinge)) throw new Error('The hinge is at the start or the end of the wall'); next.hinge = change.hinge; }
         if (change.swing !== undefined) { if (!['left', 'right'].includes(change.swing)) throw new Error('A door swings to the left or the right of the wall'); next.swing = change.swing; }
         if (change.mark !== undefined) next.mark = String(change.mark).slice(0, 8);
+        for (const k of ['casing', 'casingOut']) if (change[k] !== undefined) { if (change[k] && change[k] !== 'none' && !casingById(change[k])) throw new Error(`Unknown casing "${change[k]}"`); if (!change[k] || change[k] === 'none') delete next[k]; else next[k] = change[k]; }
         const wall = d.project.walls[op.wallId];
         if (!openingFits(wall, next)) throw new Error('The opening would not fit the wall');
         for (const o of Object.values(d.project.openings)) if (o.id !== id && o.wallId === op.wallId && next.offset < o.offset + o.width - EPS && o.offset < next.offset + next.width - EPS) throw new Error(`The ${op.kind} would overlap another opening`);
@@ -457,6 +458,14 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // The site: survey points, contour interval, building pad. Partial changes are merged.
     setSite(change) { commit('Change site', (d) => { d.arch.site = normalizeSite({ ...d.arch.site, ...change }); }); },
     get arch() { return doc.arch; },
+    // Door and window types imported from a maker's catalog (CSV, see src/core/openingCatalog.js) are kept in the project file. Importing again replaces types with the same id.
+    get openingLibrary() { return doc.openingLibrary ?? []; },
+    importOpeningTypes(types) {
+      const clean = (types ?? []).map(normalizeOpeningType).filter(Boolean); if (!clean.length) throw new Error('There is nothing to import');
+      commit('Import door and window catalog', (d) => { const ids = new Set(clean.map((x) => x.id)); d.openingLibrary = [...(d.openingLibrary ?? []).filter((x) => !ids.has(x.id)), ...clean]; });
+      return clean.length;
+    },
+    removeOpeningCatalog(group) { commit('Remove door and window catalog', (d) => { const n = (d.openingLibrary ?? []).length; d.openingLibrary = (d.openingLibrary ?? []).filter((x) => x.group !== group); if (d.openingLibrary.length === n) throw new Error(`No catalog "${group}"`); }); },
     // Materials: a default for each kind of surface (categories: see MATERIAL_CATEGORIES) and a different one for a single wall, roof or stair. An empty id clears it.
     get materials() { return doc.materials; },
     setMaterialDefault(category, id) {
@@ -579,12 +588,12 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // Jump to the state after `position` edits (0 = the starting state).
     goTo(position) { if (!Number.isInteger(position) || position < 0 || position > timeline.length - 1) throw new Error(`History position out of range: ${position}`); show(position); },
 
-    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop, quote: doc.quote, arch: doc.arch, materials: doc.materials, references: doc.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }, null, 2); },
+    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop, quote: doc.quote, arch: doc.arch, materials: doc.materials, openingLibrary: doc.openingLibrary, references: doc.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }, null, 2); },
     load(text) {
       const raw = JSON.parse(text);
       if (raw.format !== DOCUMENT_FORMAT) throw new Error('Not a Design app file');
       if (raw.version > DOCUMENT_VERSION) throw new Error('File is from a newer version of the app');
-      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}), references: [], quote: normalizeQuote(raw.quote ?? {}), arch: normalizeArch(raw.arch ?? {}), materials: normalizeMaterials(raw.materials ?? {}) };
+      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}), references: [], quote: normalizeQuote(raw.quote ?? {}), arch: normalizeArch(raw.arch ?? {}), materials: normalizeMaterials(raw.materials ?? {}), openingLibrary: (raw.openingLibrary ?? []).map(normalizeOpeningType).filter(Boolean) };
       images.clear();
       for (const r of raw.references ?? []) { const { dataUrl, ...meta } = normalizeReference(r); images.set(meta.id, dataUrl); next.references.push(meta); }
       const nextView = derive(next);

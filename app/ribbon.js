@@ -52,7 +52,7 @@ export const QUICK = [
 export const TABS = [
   { id: 'file', label: 'File', groups: [
     { label: 'Project', items: [{ id: 'new', label: 'New', icon: 'new' }, { id: 'open', label: 'Open', icon: 'open' }, { id: 'save', label: 'Save', icon: 'save' }, { id: 'saveAs', label: 'Save as', icon: 'save', when: 'hasHost' }, { id: 'openRecent', label: 'Recent', icon: 'open', when: 'hasHost' }] },
-    { label: 'Import', items: [{ id: 'importDxf', label: 'Drawing (DXF)', icon: 'open' }] },
+    { label: 'Import', items: [{ id: 'importDxf', label: 'Drawing (DXF)', icon: 'open' }, { id: 'importOpeningCatalog', label: 'Door and window catalog (CSV)', icon: 'csv' }, { id: 'openingCatalogTemplate', label: 'Catalog template', icon: 'csv' }] },
     { label: 'Catalog', items: [{ id: 'importCatalog', label: 'Import catalog', icon: 'open' }, { id: 'exportCatalog', label: 'Export catalog', icon: 'save' }, { id: 'removeCatalog', label: 'Remove catalog', icon: 'trash', when: 'userCatalog' }] },
     { label: 'Export', items: [{ id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'planSvg', label: 'Plan (SVG)', icon: 'plan', when: 'hasWalls' }, { id: 'planPng', label: 'Plan (PNG)', icon: 'plan', when: 'hasWalls' }, { id: 'planDxf', label: 'Plan (DXF)', icon: 'plan', when: 'hasWalls' }] },
   ] },
