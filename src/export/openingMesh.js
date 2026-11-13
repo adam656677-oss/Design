@@ -2,7 +2,7 @@
 // Types come from src/core/openingLibrary.js: glazing, leaves and operation decide what is drawn. A closed door is a slab; a window has a pane in its frame.
 import { openingType, casingById } from '../core/openingLibrary.js';
 import { inchesToFeet } from '../core/scale.js';
-import { shapeOutline, spandrels, hasShape, bayLayout } from '../core/openingShapes.js';
+import { shapeOutline, spandrels, hasShape, bayLayout, bayRoof } from '../core/openingShapes.js';
 
 const CUBE = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
 
@@ -62,6 +62,9 @@ export function buildOpeningParts(wall, op, baseElevation = 0) {
     const Q = (uu, ss, vv) => P(u0 + uu, vv, out * ss);
     const bandAlong = (a, b, z0, z1, th) => { const dx = b.u - a.u, ds = b.s - a.s, l = Math.hypot(dx, ds) || 1, nu = -ds / l * th / 2, ns = dx / l * th / 2, pos = []; for (const z of [z0, z1]) pos.push(...Q(a.u + nu, a.s + ns, z), ...Q(b.u + nu, b.s + ns, z), ...Q(b.u - nu, b.s - ns, z), ...Q(a.u - nu, a.s - ns, z)); return { positions: pos, indices: [...CUBE, ...CUBE.map((v, i, aa) => aa[i - (i % 3) + (2 - (i % 3))])] }; };
     const polyPrism = (poly, z0, z1) => { const n = poly.length, pos = [], idx = []; for (const z of [z0, z1]) for (const q of poly) pos.push(...Q(q.u, q.s, z)); for (let i = 1; i < n - 1; i++) idx.push(0, i, i + 1, n, n + i + 1, n + i); for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(i, j, n + j, i, n + j, n + i); } return { positions: pos, indices: [...idx, ...idx.map((v, i, aa) => aa[i - (i % 3) + (2 - (i % 3))])] }; };
+    // a pitched roof over the bay: each face a thin slab on its own plane, above the head
+    const roof = bayRoof(lay, { pitch: lib?.bay?.pitch ?? 4 }), eave = headZ + 0.06, rt = 0.1, roofFaces = [];
+    for (const f of roof.faces) { const n = f.pts.length, pos = [], idx = []; for (const dz of [0, -rt]) for (const q of f.pts) pos.push(...Q(q.u, q.s, eave + q.h + dz)); for (let k = 1; k < n - 1; k++) idx.push(0, k, k + 1, n, n + k + 1, n + k); for (let k = 0; k < n; k++) { const m = (k + 1) % n; idx.push(k, m, n + m, k, n + m, n + k); } roofFaces.push({ positions: pos, indices: [...idx, ...idx.map((v, q, aa) => aa[q - (q % 3) + (2 - (q % 3))])] }); }
     const frames = [], glassP = [], skirts = [];
     for (const pn of lay.panels) {
       frames.push(bandAlong(pn.a, pn.b, headZ - fw, headZ, T), bandAlong(pn.a, pn.b, sillZ, sillZ + fw * 1.4, T), bandAlong(pn.a, pn.a, sillZ, headZ, T * 1.4), bandAlong(pn.b, pn.b, sillZ, headZ, T * 1.4));
@@ -70,7 +73,7 @@ export function buildOpeningParts(wall, op, baseElevation = 0) {
     // the wall's own hole is the bay's way in: no frame or glass in it
     for (let i = parts.length - 1; i >= 0; i--) if (['frame', 'glass', 'sash'].includes(parts[i].name)) parts.splice(i, 1);
     parts.push({ name: 'bay-frame', mesh: frames, color: [0.94, 0.93, 0.9, 1] }, { name: 'glass', mesh: glassP, color: [0.66, 0.82, 0.92, 0.35] }, { name: 'bay-skirt', mesh: skirts, color: [0.88, 0.86, 0.8, 1] },
-      { name: 'bay-seat', mesh: [polyPrism(lay.outline, sillZ - 0.12, sillZ)], color: [0.78, 0.62, 0.42, 1] }, { name: 'bay-roof', mesh: [polyPrism(lay.outline.map((q, i, a) => { const c = a.reduce((m, r) => ({ u: m.u + r.u / a.length, s: m.s + r.s / a.length }), { u: 0, s: 0 }); const dx = q.u - c.u, ds = q.s - c.s, l = Math.hypot(dx, ds) || 1; return { u: q.u + (dx / l) * 0.2, s: q.s + (ds / l) * 0.2 }; }), headZ, headZ + 0.35)], color: [0.55, 0.3, 0.2, 1] });
+      { name: 'bay-seat', mesh: [polyPrism(lay.outline, sillZ - 0.12, sillZ)], color: [0.78, 0.62, 0.42, 1] }, { name: 'bay-roof', mesh: roofFaces, color: [0.55, 0.3, 0.2, 1] });
     void W0;
   }
   // casings: the inside one on the left of the wall's direction (the room side), the outside one on the right

@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createApp } from '../app/store.js';
 import { importCatalog } from '../src/catalog/catalog.js';
-import { shapeOutline, spandrels, bayLayout, bayPlan, hasShape } from '../src/core/openingShapes.js';
+import { shapeOutline, spandrels, bayLayout, bayRoof, bayPlan, hasShape } from '../src/core/openingShapes.js';
 import { openingType, openingTypesFor, normalizeOpeningType } from '../src/core/openingLibrary.js';
 import { parseOpeningCatalog } from '../src/core/openingCatalog.js';
 import { buildOpeningParts } from '../src/export/openingMesh.js';
@@ -24,7 +24,7 @@ test('a segmental arch rises less, a round window fills its box with four corner
   assert.deepEqual(spandrels('rect', 3, 3), []);
 });
 test('the library has arched, round and bay windows, and bad shapes are cleaned', () => {
-  assert.ok(openingTypesFor('window').filter((t) => hasShape(t)).length >= 4); assert.ok(hasShape(openingType('door-arch-entry-36'))); assert.equal(openingTypesFor('window').filter((t) => t.operation === 'bay').length, 4);
+  assert.ok(openingTypesFor('window').filter((t) => hasShape(t)).length >= 4); assert.ok(hasShape(openingType('door-arch-entry-36'))); assert.equal(openingTypesFor('window').filter((t) => t.operation === 'bay').length, 6);
   assert.equal(normalizeOpeningType({ id: 'x', kind: 'window', width: 3, height: 3, shape: 'star' }).shape, undefined); assert.equal(normalizeOpeningType({ id: 'x', kind: 'window', width: 3, height: 3, shape: 'round' }).shape, 'round');
   const r = parseOpeningCatalog('maker,sku,kind,unit,shape,rise_ratio,operation,bay_angle,bay_depth_in\nM,A1,window,3050,arch,0.3,,,\nM,B1,window,5050,,,bay,30,24'); assert.equal(r.types.length, 2, JSON.stringify(r.skipped));
   assert.equal(r.types[0].shape, 'arch'); assert.equal(r.types[0].riseRatio, 0.3); assert.equal(r.types[1].bay.angle, 30); assert.ok(Math.abs(r.types[1].bay.depth - 2) < 1e-9);
@@ -70,4 +70,20 @@ test('the GLB carries the bay and the arched window as parts', () => {
   const { app, wid } = room(); app.addOpening(wid, 'window', 3, undefined, undefined, undefined, 'bay-45-7x5'); app.addOpening(wid, 'window', 13, undefined, undefined, undefined, 'win-arch-3660');
   const { glb } = app.exportGlb(), json = JSON.parse(Buffer.from(glb.slice(20, 20 + glb.readUInt32LE(12))).toString()); const names = json.meshes.map((m) => m.name);
   for (const n of ['bay-roof', 'bay-seat', 'spandrel']) assert.ok(names.some((x) => x.startsWith(n)), n);
+});
+
+test('a bow: equal panels on an arc through both ends, a pitched roof that hips at the corners, and the type survives the catalog and the document', () => {
+  const l = bayLayout(10, { bow: 5, depth: 2 }); assert.equal(l.panels.length, 5); assert.equal(l.bow, 5); assert.ok(Math.abs(l.radius - 7.25) < 1e-6);
+  const lens = l.panels.map((p) => Math.hypot(p.b.u - p.a.u, p.b.s - p.a.s)); assert.ok(Math.max(...lens) - Math.min(...lens) < 1e-3, 'panels are of equal width'); assert.ok(l.outline[0].s === 0 && l.outline.at(-1).s === 0 && Math.abs(l.outline[0].u) < 1e-9 && Math.abs(l.outline.at(-1).u - 10) < 1e-9);
+  assert.ok(l.outline.every((q) => q.s > -1e-9 && q.s <= 2 + 1e-9), 'inside the stated depth'); const mid = l.outline[2].s; assert.ok(mid > 1.8 && mid <= 2, `${mid}`);
+  const lay = bayLayout(7, { angle: 45, depth: 1.5 }), steep = bayRoof(lay, { pitch: 12 }), low = bayRoof(lay, { pitch: 4 }); assert.equal(low.faces.length, 3); assert.ok(Math.abs(low.top - (1.7 * 4) / 12) < 0.01, `${low.top}`); assert.ok(Math.abs(steep.top / low.top - 3) < 0.05);
+  assert.ok(low.faces.every((f) => f.pts.every((p) => p.s > -1e-9 && p.h > -1e-9)), 'everything on the outside of the wall and above the eave');
+  assert.equal(bayRoof(l, { pitch: 6 }).faces.length, 5);
+  const t = normalizeOpeningType({ id: 'b', kind: 'window', width: 6, height: 4, operation: 'bay', bay: { bow: 4.2, depth: 1, pitch: 99 } }); assert.equal(t.bay.bow, 4); assert.equal(t.bay.pitch, 12);
+  assert.equal(normalizeOpeningType({ id: 'b', kind: 'window', width: 6, height: 4, operation: 'bay', bay: { angle: 45, depth: 1 } }).bay.bow, undefined);
+  const r = parseOpeningCatalog('maker,sku,kind,unit,operation,bay_panels,bay_depth_in,bay_pitch\nM,B1,window,6040,bay,5,24,6'); assert.equal(r.types.length, 1, JSON.stringify(r.skipped)); assert.equal(r.types[0].bay.bow, 5); assert.equal(r.types[0].bay.pitch, 6);
+});
+test('a bow on a wall draws in the plan and the 3D model has a roof on its panels', () => {
+  const type = openingType('bow-5-10x5'); assert.equal(type.operation, 'bay'); assert.equal(type.bay.bow, 5);
+  const wall = { start: { x: 0, y: 0 }, end: { x: 20, y: 0 } }, bp = bayPlan(wall, { type: 'bow-5-10x5', width: 10, offset: 4, outside: 'left' }); assert.equal(bp.panels.length, 5); assert.ok(bp.outline.every((q) => q.y >= -1e-9), 'outside is the left of +x');
 });
