@@ -877,6 +877,7 @@ function bind() {
 function start() {
   app = createApp({ catalog });
   app.subscribe(render);
+  if (typeof window !== 'undefined') window.__app = app;      // the test and debugging hook follows File > New
   ui.selection = null;
   render();
 }

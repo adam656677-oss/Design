@@ -5,8 +5,8 @@
 Last updated 2026-11-13. Everything below is on `main` except the latest batch (plan export, clickable elevation, draggable doors and windows, shortcut list and saved layout, catalog import, feet/inches sweep, syntax and performance tests, photo-placed door and window flags, Spec Book third slice), which is in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 673 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 204 browser checks in headless Chromium and they pass.
-- **Not tested anywhere:** Electron (the shell files in `electron/` are only syntax-checked; the app side of the file bridge is tested with a stand-in), Windows, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
+- **Tests:** `npm test` shows 676 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 204 browser checks in headless Chromium and they pass.
+- **Not tested anywhere:** Windows (the Electron shell has been run and tested on Linux only), the installer build, auto-update, signing, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
 - **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall, tall utility and oven cabinets, vanity bases) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
 | Phase | Done | Partly | Not started |
@@ -41,10 +41,10 @@ Last updated 2026-11-13. Everything below is on `main` except the latest batch (
 2. **Prices:** the Spec Book has none. Do you have the matching price book?
 3. **More of the Spec Book:** which sections next? Read so far: base, wall, corners, sinks, fillers, tall utility, oven cabinets, vanity base and sink base, wall microwave, wall top hinge, wall refrigerator top hinge and wall hood boxes. Not read: door styles and finishes, hood component packages, fillers and the other hood families (pages 175-186), tall pantries and refrigerator enclosures, vanity tall, linen and mirror cabinets, peninsula and island, end-run cabinets, panels, moldings, accessories, office, Passport.
 4. **A cabinetmaker or countertop fabricator** to confirm the default dimensions listed under "Default dimension review" before any cut list is trusted, and the countertop assumptions: 1.5 in thickness, 1 in front and 1.5 in free-end overhang, 120 in longest piece, 3 in filler gap.
-5. **Platform (D4, D5):** go ahead with Electron, and move to TypeScript now or later? A Windows test machine and a code-signing certificate are needed for the installer.
+5. **Platform (D4, D5):** Electron is in (dev dependency) and runs; move to TypeScript now or later? A Windows test machine, `npm install --save-dev electron-builder` (refused by this environment's permission check, so it needs your go-ahead) and a code-signing certificate are needed for the installer.
 
 ### Recommended next
-1. Run and fix the Electron shell on Windows (needs a Windows test machine), then the installer.
+1. Run the Electron shell on Windows (needs a Windows test machine), then build and sign the installer (`npm run dist:win` after installing electron-builder).
 2. Photo tracing next steps: perspective photo match, tracing doors, windows and cabinets, several photos of one wall.
 3. More Spec Book sections (the rest of the wall hoods: component packages, canopy and chimney hoods; tall pantries and refrigerator enclosures, multi-storage pantries, vanity tall, linen and mirror cabinets, open-storage cabinets, then peninsula and island cabinets, panels and moldings).
 4. More of the designer: corner shop cabinets, drawer-box options, door profiles and glass.
@@ -58,8 +58,8 @@ Last updated 2026-11-13. Everything below is on `main` except the latest batch (
   - checked with a software renderer only; no picking or materials
 - [ ] Confirm v1 scope: shop drawings and cut lists, or design and quotes only (decision D1)
 - [~] Lint and typecheck: `test/syntax.test.js` parses every source file and `test/scale-adoption.test.js` scans them for hand-written feet/inches maths. ESLint and a TypeScript `tsconfig` check are not set up: installing them was refused by this environment's permission check and needs the owner's go-ahead (D5)
-- [~] Electron shell (`electron/main.cjs`, `preload.cjs`; `npm install --save-dev electron`, `npm run electron`): window on the app, File menu with Open, Open Recent, Save and Save As, crash-safe file writes and a recent-files list
-  - not run anywhere yet: Electron is not installed in the build environment, so only the syntax has been checked; no installer, auto-update or signing
+- [~] Electron shell (`electron/main.cjs`, `preload.cjs`; electron 45 is a dev dependency; `npm install`, `npm run electron`): window on the app, File menu with Open, Open Recent, Save and Save As, crash-safe file writes and a recent-files list. Run and tested on Linux under Xvfb with `npm run test:electron` (`e2e/electron.cjs`, 16 checks: menu, host bridge, no Node in the page, Save As, Save, Open, Open Recent, a non-project file refused, no temporary files left)
+  - not run on Windows; installer settings are in package.json (`build`, NSIS, x64) and checked only for consistency by `test/package-config.test.js`; electron-builder is not installed, so no installer has been built; no auto-update or signing; browser downloads (SVG, PNG, DXF, CSV, GLB) use Electron's default save dialog and are not tested
 
 ## Phase 1 - Editor core
 - [x] Data model, commands with undo/redo, snapping and typed-dimension math, feet/inches and metric units
@@ -246,7 +246,7 @@ Not verified by any source found:
 
 ## Known issues
 - Project coordinates are feet; cabinet items and cabinet code are inches (see Cross-cutting). Metric projects are stored in metres and the project export rejects them.
-- Only the interface in a browser has been exercised, in headless Chromium; Electron and Windows are untested.
+- The interface has been exercised in headless Chromium and in Electron on Linux; Windows is untested.
 - Corner cabinets and the sample catalog's corner products: the corner shape is a bounding square for checks and 3D; blind-corner wall-space ranges are stored but not checked.
 - Rooms and cabinet generation do not use junction polygons; nothing has been opened in Twinmotion.
 - Door gap: kept at 1/16 in for frameless cabinets (face-frame pairs keep 1/8 in); sources favour 1/8 in between doors, so check for rubbing doors on a built sample.
@@ -261,3 +261,4 @@ Not verified by any source found:
 - 2026-11-13 (later): Spec Book wall hood boxes (WHB) and their valances.
 - 2026-11-13 (later still): install rules for wall hoods and top hinge cabinets.
 - 2026-11-13 (last): dimensioned wall elevations (upper widths and a height chain).
+- 2026-11-13 (desktop): Electron installed and the shell run and tested on Linux; installer settings added (unbuilt).
