@@ -501,7 +501,9 @@ function renderPane(key) {
     if (!cur) { body.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, 'Draw a room to see wall elevations.')); return; }
     extra.append(h('label', {}, 'Wall ', h('select', { 'aria-label': 'Wall to show', onchange: (e) => { ui.elevationRun = e.target.value; ui.selection = { type: 'wall', id: runById(e.target.value).wallId }; render(); } },
       ...runs.map((r, i) => h('option', { value: r.id, selected: r.id === cur.id }, `${i + 1}: ${fmtIn(r.lengthIn)} long${r.items.length ? `, ${r.items.length} item(s)` : ''}`)))));
-    body.innerHTML = elevationSvg(cur, { scale: 4 });
+    body.innerHTML = elevationSvg(cur, { scale: 4, selectedId: ui.selection?.type === 'item' && ui.selection.runId === cur.id ? ui.selection.itemId : null });
+    // pointerdown, not click: the first press in a pane that is not active redraws it, which would swallow the click
+    body.onpointerdown = (e) => { if (e.button !== 0) return; const hit = e.target.closest('[data-item]'); if (hit) select({ type: 'item', runId: cur.id, itemId: hit.dataset.item }); };
     const svg = body.querySelector('svg'); svg.style.width = '100%'; svg.style.height = 'auto'; svg.style.maxHeight = '100%';
   } else if (kind === '3d') {
     if (!viewports[key]) {

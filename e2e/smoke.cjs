@@ -563,6 +563,15 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await ap.waitForFunction(() => window.__app.view.warnings.length === 0);
   ok(true, 'emptying the field forgets the appliance and clears the check');
 
+  // ---- wall elevation: click a cabinet
+  await qp.evaluate(() => { window.__ui.selection = null; });
+  ok(await qp.evaluate(() => document.querySelectorAll('#body-b svg [data-item]').length) >= 1, 'cabinets in the wall elevation can be clicked');
+  await qp.evaluate(() => { const a = window.__app; a.place(a.view.runs[0].id, 'B-STD', { width: 18, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } }, 60); window.__ui.selection = null; });
+  const elevTarget = await qp.evaluate(() => window.__app.view.runs[0].items.find((i) => i.u === 60).id);
+  await qp.click(`#body-b svg [data-item="${elevTarget}"]`);
+  ok(await qp.evaluate(() => window.__ui.selection?.itemId) === elevTarget && await qp.locator('#props h3:has-text("B-STD")').count() === 1, 'clicking a cabinet in the elevation selects it and shows its properties');
+  ok(await qp.evaluate(() => document.querySelectorAll('#body-b svg rect.selected').length) === 1, 'the selected cabinet is highlighted in the elevation');
+
   // ---- plan export: SVG, PNG, DXF
   await qp.evaluate(() => { const a = window.__app; a.setSurfaces({ on: false }); });
   const exp = async (cmd) => { await qp.click('[data-tab=file]'); const [d] = await Promise.all([qp.waitForEvent('download'), qp.click(`[data-cmd=${cmd}]`)]); const path = OUT + '/' + d.suggestedFilename(); await d.saveAs(path); return [d.suggestedFilename(), fs.readFileSync(path)]; };
