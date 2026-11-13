@@ -294,6 +294,26 @@ const HOOD_INSTALL = { support: 'between' };
   }
 }
 
+// vanity wall cabinets (PDF page 364): VW + width + depth code + height. Single door (12 and 15 wide, hand R or L printed) and double door (24 and 27 wide, butt doors,
+// nothing added to the code); 4 5/8 in deep (code 04) or 8 in deep (code 08); 30 or 36 in high. One product for each depth and door count. The boutique and the
+// other families on pages 364-370 (linen, lift door, mirrors) are not read yet.
+{
+  const text = pages(364);
+  needText('page 364 vanity wall', text, /Vanity Wall Cabinet\s*\n\s*4 5\/8”\s+Deep\s+8” Deep/);
+  const codes = [...text.matchAll(/\bVW(\d{2})(\d{2})(\d{2})( R or L)?(?=\s|$)/gm)].map((m) => ({ width: +m[1], depth: m[2], h: +m[3], single: !!m[4] }));
+  if (new Set(codes.map((c) => `${c.width}|${c.depth}|${c.h}`)).size !== codes.length) throw new Error('page 364 VW: a code is printed twice');
+  const REAL = { '04': 4.625, '08': 8 }, DOORS = { true: [12, 15], false: [24, 27] };
+  same('page 364 VW depths', uniq(codes.map((c) => +c.depth)), [4, 8]);
+  for (const [key, items] of groupBy(codes, (c) => `${c.depth}|${c.single}`)) {
+    const [depth, single] = key.split('|'), isSingle = single === 'true', label = `page 364 VW ${key}`;
+    same(`${label} widths`, uniq(items.map((i) => i.width)), DOORS[isSingle]); same(`${label} heights`, uniq(items.map((i) => i.h)), [30, 36]);
+    fullGrid(label, items, (w) => w, (h) => h);
+    products.push(prod(`VW-${depth}-${isSingle ? '1D' : '2D'}`, `Vanity Wall Cabinet ${depth === '04' ? '4 5/8' : '8'}" Deep, ${isSingle ? 'Single' : 'Double'} Door`, 'wall',
+      { width: v(...DOORS[isSingle]), height: v(30, 36), depth: v(REAL[depth]) }, isSingle ? { hand: true, codePattern: `VW{width}${depth}{height} {hand}` } : { codePattern: `VW{width}${depth}{height}` }));
+  }
+  same('page 364 VW products', products.filter((x) => x.sku.startsWith('VW-')).map((x) => x.sku).sort(), ['VW-04-1D', 'VW-04-2D', 'VW-08-1D', 'VW-08-2D']);
+}
+
 const catalog = {
   format: 'designapp-catalog', formatVersion: 1,
   vendor: { id: 'kraftmaid', name: 'KraftMaid' },
