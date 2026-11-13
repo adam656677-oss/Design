@@ -54,3 +54,13 @@ test('opening schedule', () => {
   assert.equal(s.rows.find((r) => r.kind === 'window').sill, '36"');
   assert.ok(toCsv(s.rows, OPENING_COLUMNS).includes('D1,door'));
 });
+test('elevation dimensions: heights chain up the wall and wall cabinets get their own widths', () => {
+  const d = elevationData(run);
+  assert.equal(d.heightChain[0].v0, 0); assert.equal(d.heightChain.at(-1).v1, d.wallHeight);
+  assert.equal(d.heightChain.reduce((a, c) => a + (c.v1 - c.v0), 0), d.wallHeight);
+  const svg = elevationSvg(run);
+  assert.equal((svg.match(/class="dim-height"/g) ?? []).length, d.heightChain.length);
+  assert.ok((svg.match(/class="dim-wall"/g) ?? []).length >= 1);
+  const flat = elevationSvg({ ...run, items: run.items.filter((i) => i.bottom === 0) });
+  assert.ok(!/dim-wall/.test(flat), 'no wall cabinets, no upper chain');
+});
