@@ -5,7 +5,7 @@
 Last updated 2026-11-13. Everything below is on `main` except the latest batch (plan export, clickable elevation, draggable doors and windows, shortcut list and saved layout, catalog import, feet/inches sweep, syntax and performance tests, photo-placed door and window flags, Spec Book third slice), which is in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 670 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 204 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 671 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 204 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** Electron (the shell files in `electron/` are only syntax-checked; the app side of the file bridge is tested with a stand-in), Windows, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
 - **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall, tall utility and oven cabinets, vanity bases) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
@@ -48,7 +48,7 @@ Last updated 2026-11-13. Everything below is on `main` except the latest batch (
 2. Photo tracing next steps: perspective photo match, tracing doors, windows and cabinets, several photos of one wall.
 3. More Spec Book sections (the rest of the wall hoods: component packages, canopy and chimney hoods; tall pantries and refrigerator enclosures, multi-storage pantries, vanity tall and wall cabinets, open-storage cabinets, then peninsula and island cabinets, panels and moldings).
 4. More of the designer: corner shop cabinets, drawer-box options, door profiles and glass.
-5. Sheets: a chosen scale and paper size, door and window dimensions on the elevations, cut-list labels, a logo.
+5. Sheets: a chosen scale and paper size, cut-list labels, a logo.
 6. Checks to add: clearance in front of the range and sink; work triangle; an island or peninsula (not placeable yet). Door swings, aisle width and appliance size are done.
 
 ## Phase 0 - Foundation
@@ -181,7 +181,7 @@ Cabinets
   - checked only where the door layout is known (vendor single door with its hand, vendor double door, shop-built one or two doors; a shop single door counts only if both hinge sides are blocked); drawers, corner and appliance cabinets are not checked; doors open 90 degrees only; no check against walls, door openings or appliances; aisle width is not checked in the app yet
 - [~] Moldings, toe kicks, end panels (`trim.js`): straight runs only; no corner miters or pricing. The interface uses the room-level `roomTrim.js` instead (see Phase 2b); `trim.js` is kept with its tests
 - [~] Link runs to walls and rooms (`link.js`): straight walls only; marks inside and outside corners
-- [~] Elevations and schedules (`elevation.js`, `schedule.js`): widths of the floor cabinets below, widths of the wall cabinets above, heights up the right side (floor, cabinet bottoms and tops, ceiling) and the overall length; no door and window dimensions, no line weights (the title block is on the sheet)
+- [~] Elevations and schedules (`elevation.js`, `schedule.js`): widths of the floor cabinets below, widths of the wall cabinets above, heights up the right side (floor, cabinet bottoms and tops, ceiling) and the overall length; door and window sizes and sills are written inside them; no line weights (the title block is on the sheet)
 - [~] Custom cabinet construction (`custom.js`, `faceframe.js`): frameless and face-frame, cut list, hardware, cost, false fronts, door mullions
   - defaults compared with published sources, not checked against any shop (see Default dimension review)
 - [~] Joinery (`joinery.js`) and manufacturing output (`manufacturing.js`): joinery-adjusted cut list, opt-in fastener pricing; all dimensions are assumed defaults

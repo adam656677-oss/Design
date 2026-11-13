@@ -64,3 +64,10 @@ test('elevation dimensions: heights chain up the wall and wall cabinets get thei
   const flat = elevationSvg({ ...run, items: run.items.filter((i) => i.bottom === 0) });
   assert.ok(!/dim-wall/.test(flat), 'no wall cabinets, no upper chain');
 });
+test('openings are labelled with their size and sill, and a narrow one is left unlabelled', () => {
+  const svg = elevationSvg(run, { scale: 3.2 });
+  assert.match(svg, /class="opening-size"[^>]*>30&quot; x 36&quot;</); assert.match(svg, /class="opening-sill"[^>]*>sill 42&quot;</);
+  const door = elevationSvg({ ...run, openings: [{ id: 'd', u: 70, width: 36, bottom: 0, top: 80 }] }, { scale: 3.2 });
+  assert.match(door, /36&quot; x 80&quot;/); assert.ok(!/opening-sill/.test(door), 'a door on the floor has no sill');
+  assert.ok(!/opening-size/.test(elevationSvg({ ...run, openings: [{ id: 'n', u: 70, width: 8, bottom: 0, top: 80 }] }, { scale: 3.2 })), 'too narrow to read');
+});
