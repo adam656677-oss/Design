@@ -1,0 +1,37 @@
+name: Windows desktop app
+
+# Runs the Electron shell on a real Windows machine and builds the installer. Start it by hand (Actions > Windows desktop app > Run workflow) or by pushing a tag like v0.7.0.
+# The installer is unsigned until a code-signing certificate is added as a secret (see docs in CHECKLIST.md).
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['electron/**', 'e2e/electron.cjs', 'package.json', 'package-lock.json', '.github/workflows/windows.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm install --no-save playwright   # only the Electron driver is used; no browsers are downloaded
+      - name: Test the Electron shell on Windows
+        run: node e2e/electron.cjs
+      - name: Build the installer
+        run: npm run dist:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: design-windows-installer
+          path: |
+            dist/*.exe
+            dist/*.blockmap
+          if-no-files-found: error
