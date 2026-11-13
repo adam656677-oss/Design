@@ -4201,6 +4201,146 @@
     "baseCents": 0
    },
    "codePattern": "WHB{width}21{height}"
+  },
+  {
+   "sku": "WHB-18-CV",
+   "name": "Wall Hood Box 18\" nominal depth, Cove Valance",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      30,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      21,
+      26.5,
+      33,
+      39
+     ]
+    },
+    "depth": {
+     "values": [
+      19
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "26.5": "27"
+   },
+   "codePattern": "WHB{width}18{height}.CV"
+  },
+  {
+   "sku": "WHB-21-CV",
+   "name": "Wall Hood Box 21\" nominal depth, Cove Valance",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36,
+      42
+     ]
+    },
+    "height": {
+     "values": [
+      21,
+      26.5,
+      33,
+      39
+     ]
+    },
+    "depth": {
+     "values": [
+      22.3125
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "26.5": "27"
+   },
+   "codePattern": "WHB{width}21{height}.CV"
+  },
+  {
+   "sku": "WHB-18-ST",
+   "name": "Wall Hood Box 18\" nominal depth, Straight Valance",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      30,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      21,
+      26.5,
+      33,
+      39
+     ]
+    },
+    "depth": {
+     "values": [
+      19
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "26.5": "27"
+   },
+   "codePattern": "WHB{width}18{height}.ST"
+  },
+  {
+   "sku": "WHB-21-ST",
+   "name": "Wall Hood Box 21\" nominal depth, Straight Valance",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36,
+      42
+     ]
+    },
+    "height": {
+     "values": [
+      21,
+      26.5,
+      33,
+      39
+     ]
+    },
+    "depth": {
+     "values": [
+      22.3125
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "26.5": "27"
+   },
+   "codePattern": "WHB{width}21{height}.ST"
   }
  ]
 }

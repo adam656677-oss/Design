@@ -10,7 +10,7 @@ const code = (sku, width, height, hand) => { const p = findProduct(km, sku), d =
 
 test('the second slice adds tall utility, oven and vanity families and changes nothing already there', () => {
   assert.deepEqual(validateCatalog(km), []);
-  assert.equal(km.products.length, 85);
+  assert.equal(km.products.length, 89);
   for (const sku of ['B1D', 'SB2D', 'BBC', 'WBC24', 'EZR33', 'BF3']) assert.ok(findProduct(km, sku), sku);
   assert.equal(km.products.filter((p) => p.type === 'tall').length, 18);
   assert.equal(km.products.filter((p) => p.type === 'vanity').length, 8);
@@ -79,7 +79,7 @@ test('a kitchen with a tall oven cabinet, a utility pantry and a vanity sink bas
 test('the second slice composes with the shop catalog and does not clash with its option groups', () => {
   const shop = importCatalog(readFileSync(new URL('../data/shop-catalog.json', import.meta.url), 'utf8'));
   const mixed = composeCatalogs(km, shop);
-  assert.equal(mixed.products.length, 85 + shop.products.length);
+  assert.equal(mixed.products.length, 89 + shop.products.length);
 });
 
 test('wall microwave cabinets: 27 and 30 wide, 18-24 deep, 36-45 high; BUTT only on 30; the extended opening has its printed cut-out sizes', () => {
@@ -96,7 +96,7 @@ test('wall microwave cabinets: 27 and 30 wide, 18-24 deep, 36-45 high; BUTT only
 
 test('the third slice adds the wall top hinge cabinets; every code printed on the page is a code here and nothing else is', () => {
   assert.deepEqual(validateCatalog(km), []);
-  assert.equal(km.products.length, 85);
+  assert.equal(km.products.length, 89);
   const codes = (prefix) => km.products.filter((p) => p.sku.startsWith(prefix) && /\d$/.test(p.sku)).flatMap((p) => p.dims.width.values.map((w) => orderCode(p, { width: w, height: p.dims.height.values[0], depth: p.dims.depth.values[0], options: {} })));
   const thg = codes('WTHG'), rthg = km.products.filter((p) => p.sku.startsWith('WRTHG')).flatMap((p) => p.dims.width.values.map((w) => orderCode(p, { width: w, height: p.dims.height.values[0], depth: 24, options: {} })));
   assert.equal(thg.length, 51); assert.equal(rthg.length, 30);
@@ -122,4 +122,12 @@ test('wall hood boxes: shallow box 30 and 36 wide, deep box 36 and 42 wide, real
   assert.equal(c(a, 30, 18), 'WHB301818'); assert.equal(c(a, 36, 23.5), 'WHB361824'); assert.equal(c(b, 42, 36), 'WHB422136'); assert.equal(c(b, 36, 30), 'WHB362130');
   const sel = (p, width) => ({ width, height: 18, depth: p.dims.depth.values[0], options: {} });
   assert.equal(configureProduct(km, 'WHB-18', sel(a, 36)).valid, true); assert.equal(configureProduct(km, 'WHB-18', sel(a, 42)).valid, false);
+});
+
+test('wall hood boxes with a valance: height includes the valance, .CV or .ST ends the code', () => {
+  const cv = findProduct(km, 'WHB-18-CV'), st = findProduct(km, 'WHB-21-ST');
+  assert.deepEqual(cv.dims.height.values, [21, 26.5, 33, 39]); assert.deepEqual(st.dims.width.values, [36, 42]);
+  const c = (p, width, height) => orderCode(p, { width, height, depth: p.dims.depth.values[0], options: {} });
+  assert.equal(c(cv, 30, 21), 'WHB301821.CV'); assert.equal(c(cv, 36, 26.5), 'WHB361827.CV'); assert.equal(c(st, 42, 39), 'WHB422139.ST'); assert.equal(c(st, 36, 33), 'WHB362133.ST');
+  assert.equal(configureProduct(km, 'WHB-21-ST', { width: 30, height: 33, depth: 22.3125, options: {} }).valid, false);
 });
