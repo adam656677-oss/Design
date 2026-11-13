@@ -341,6 +341,77 @@ const HOOD_INSTALL = { support: 'between' };
   }
 }
 
+// vanity utility (tall) cabinets with an extended top (PDF pages 357-360): VU + width + depth + height, then R or L (single door) or BUTT (double door; 27 in prints "(Butt)" and
+// adds nothing to the code), then .ET.SH (shelves) or .ET.4DXROT (four deluxe roll-out trays). 84 to 96 in high, 18 or 21 in deep. Every family is a full grid.
+// The other families of pages 357-362 (linen, hamper, wastebasket) are handled above or not read yet.
+{
+  const VU = /\bVU(?<digits>\d{5,6})(?<door> R or L| BUTT| \(Butt\))(?<tag>\.ET\.(?:SH|4DXROT))(?=\s|$)/g;
+  const FAMILIES = [[357, 21, '.ET.4DXROT', 'Roll-out Trays', 'ROT', [15, 18, 21, 24]], [358, 18, '.ET.4DXROT', 'Roll-out Trays', 'ROT', [15, 18, 21, 24]],
+    [359, 21, '.ET.SH', 'Shelves', 'SH', [9, 12, 15, 18, 21, 24]], [360, 18, '.ET.SH', 'Shelves', 'SH', [9, 12, 15, 18, 21, 24]]];
+  for (const [page, depth, tagText, what, short, singleWidths] of FAMILIES) {
+    const text = pages(page);
+    needText(`page ${page} vanity utility`, text, /Vanity Utility Extended Top/);
+    const items = collect(text, VU);
+    same(`page ${page} VU depths`, uniq(items.map((i) => i.depth)), [depth]);
+    for (const [isSingle, widths, door] of [[true, singleWidths, 'Single Door'], [false, [24, 27, 30, 33, 36], 'Double Door']]) {
+      const group = items.filter((i) => i.single === isSingle && i.tag === tagText);
+      const { widths: got, hs } = fullGrid(`page ${page} VU ${door}`, group, (w) => w, (h) => h);
+      same(`page ${page} VU ${door} widths`, got, widths); same(`page ${page} VU ${door} heights`, hs, [84, 87, 90, 93, 96]);
+      products.push(prod(`VU-${depth}-${short}-${isSingle ? '1D' : '2D'}`, `Vanity Utility Extended Top w/${what} ${depth}" Deep, ${door}`, 'tall', { width: v(...got), height: v(...hs), depth: v(depth) },
+        isSingle ? { hand: true, codePattern: `VU{width}${depth}{height} {hand}${tagText}` } : { codePattern: `VU{width}${depth}{height}{suffix}${tagText}`, codeSuffix: suffixMap(group, (w) => w) }));
+    }
+  }
+}
+
+// tall stack, pantry and walk-through cabinets (PDF pages 295-303): PREFIX + width + depth + height, then R or L (single door) or BUTT (double door; 27 in prints "(Butt)" and adds
+// nothing), then a tag: .ET.SH / .EB.SH (utility stack, extended top or bottom, shelves), .ET / .EB (multi storage pantry, tall pantry pull-out), .2 / .3 / .4 (pantry storage with
+// two, three or four drawers), none (walk-through pantry). All 84 to 96 in high. Every code on these pages must be read (the count is checked) and every family must be a full grid.
+// The corner and end angle cabinets, message center and walk-in pantry corner on pages 304-309 have angled shapes and are not read.
+{
+  const KINDS = [   // prefix, pages, title, single widths, double widths
+    ['UST', [295, 296, 297, 298], 'Utility Stack w/Shelves', [9, 12, 15, 18, 21, 24], [24, 27, 30, 33, 36]], ['PS', [301, 302], 'Pantry Storage', [15, 18, 21, 24], [24, 27, 30, 33, 36]],
+    ['MSP', [299, 300], 'Multi Storage Pantry', [24], [36]], ['TPP', [302, 303], 'Tall Pantry Pull-Out', [9, 12, 15], []], ['WTP', [303], 'Walk Through Pantry', [], [33, 36]],
+  ];
+  const TAGS = { '.ET.SH': 'Extended Top', '.EB.SH': 'Extended Bottom', '.ET': 'Extended Top', '.EB': 'Extended Bottom', '.2': '2 Drawer', '.3': '3 Drawer', '.4': '4 Drawer', '': '' };
+  for (const [prefix, pageList, title, singles, doubles] of KINDS) {
+    const items = [];
+    for (const page of pageList) {
+      const text = pages(page);
+      const want = [...text.matchAll(new RegExp(`\\b${prefix}\\d{5,6}\\b`, 'g'))].length;
+      const got = collect(text, new RegExp(`\\b${prefix}(?<digits>\\d{5,6})(?<door> R or L| BUTT| \\(Butt\\))?(?<tag>(?:\\.[A-Z0-9]+)*)(?=\\s|$)`, 'gm'));
+      if (want !== got.length) throw new Error(`page ${page} ${prefix}: ${want} codes are printed but ${got.length} were read`);
+      items.push(...got.filter((i) => i.tag in TAGS));
+    }
+    for (const [key, group] of groupBy(items, (i) => `${i.tag}|${i.depth}|${i.single}`)) {
+      const [tag, depth, single] = key.split('|'), isSingle = single === 'true', label = `${prefix} ${key}`;
+      const { widths, hs } = fullGrid(label, group, (w) => w, (h) => h);
+      same(`${label} widths`, widths, isSingle ? singles : doubles); same(`${label} heights`, hs, [84, 87, 90, 93, 96]);
+      const sku = `${prefix}-${depth}${tag ? `-${tag.slice(1).replace(/\./g, '')}` : ''}-${isSingle ? '1D' : '2D'}`;
+      products.push(prod(sku, `${title}${TAGS[tag] ? ` ${TAGS[tag]}` : ''} ${depth}" Deep, ${isSingle ? 'Single' : 'Double'} Door`, 'tall', { width: v(...widths), height: v(...hs), depth: v(+depth) },
+        isSingle ? { hand: true, codePattern: `${prefix}{width}${depth}{height} {hand}${tag}` } : { codePattern: `${prefix}{width}${depth}{height}{suffix}${tag}`, codeSuffix: suffixMap(group, (w) => w) }));
+    }
+    for (const [isSingle, list] of [[true, singles], [false, doubles]]) if (list.length && !items.some((i) => i.single === isSingle)) throw new Error(`${prefix}: no ${isSingle ? 'single' : 'double'} door codes were read`);
+  }
+}
+
+// single-code vanity cabinets (PDF pages 361-363 and 366): the hamper linen cabinet (VHLC), the top mount hamper (VHLCT), the towel storage (VTL), the top mount double wastebasket
+// linen cabinet (VLCWBT.2) and the vertical lift door wall cabinet (VV, 18 wide, 52 1/2 in high, 12, 15, 18 or 21 deep). Each code is checked on its page. The recessed wall
+// cabinet (VWR), the mirror cabinets and the framed mirrors are not read: they are not box cabinets this app places.
+{
+  const one = (page, rx, name) => { const m = [...pages(page).matchAll(rx)]; if (m.length !== 1) throw new Error(`page ${page}: expected one ${name} code, found ${m.length}`); return m[0]; };
+  const lin = [[361, /\bVHLC(\d{2})(\d{2})(\d{2}) R or L(?=\s|$)/g, 'VHLC', 'Vanity Hamper Linen Cabinet', ' {hand}'], [362, /\bVHLCT(\d{2})(\d{2})(\d{2}) R or L(?=\s|$)/g, 'VHLCT', 'Vanity Hamper Linen Cabinet Top Mount', ' {hand}'],
+    [362, /\bVTL(\d{2})(\d{2})(\d{2})(?=\s|$)/g, 'VTL', 'Vanity Linen Towel Storage', ''], [363, /\bVLCWBT(\d{2})(\d{2})(\d{2}) R or L\.2(?=\s|$)/g, 'VLCWBT', 'Vanity Linen Cabinet Top Mount Wastebasket, Double', ' {hand}.2']];
+  for (const [page, rx, prefix, name, tail] of lin) {
+    const m = one(page, rx, prefix), [w, d, h] = [+m[1], +m[2], +m[3]];
+    same(`${prefix} size code`, [w, d, h], prefix === 'VTL' ? [24, 21, 88] : prefix === 'VLCWBT' ? [15, 21, 88] : [18, 21, 88]);
+    products.push(prod(prefix, name, 'tall', { width: v(w), height: v(88.5), depth: v(d) }, { ...(tail.includes('{hand}') ? { hand: true } : {}), heightCodes: { '88.5': '88' }, codePattern: `${prefix}{width}{depth}{height}${tail}` }));
+  }
+  needText('page 366 lift door height', pages(366), /52 ½˝/); for (const pg of [361, 362, 363]) needText(`page ${pg} linen height`, pages(pg), /88 (?:1\/2”|½˝)/);
+  const vv = [...pages(366).matchAll(/\bVV(\d{2})(\d{2})(\d{2}) R or L(?=\s|$)/g)].map((m) => ({ width: +m[1], depth: +m[2], h: +m[3] }));
+  same('VV codes', vv.map((c) => [c.width, c.depth, c.h]), [[18, 12, 52], [18, 15, 52], [18, 18, 52], [18, 21, 52]]);
+  products.push(prod('VV', 'Vanity Vertical Lift Door Wall Cabinet', 'wall', { width: v(18), height: v(52.5), depth: v(12, 15, 18, 21) }, { hand: true, heightCodes: { '52.5': '52' }, codePattern: 'VV{width}{depth}{height} {hand}' }));
+}
+
 const catalog = {
   format: 'designapp-catalog', formatVersion: 1,
   vendor: { id: 'kraftmaid', name: 'KraftMaid' },
