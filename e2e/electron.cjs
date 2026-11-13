@@ -14,7 +14,11 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); if (!c) faile
   const app = await _electron.launch({ executablePath: packaged || electronPath, args: ['--no-sandbox', `--user-data-dir=${path.join(dir, 'profile')}`, ...(packaged ? [] : [path.join(__dirname, '..', 'electron', 'main.cjs')])], timeout: 60000 });
   const win = await app.firstWindow(); const errors = [];
   win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); win.on('pageerror', (e) => errors.push(e.message));
-  await win.waitForFunction(() => window.__app, null, { timeout: 30000 });
+  try { await win.waitForFunction(() => window.__app, null, { timeout: 30000 }); }
+  catch (e) {                                                           // say what the window shows, so a failure on another machine can be read from its log
+    console.log('The app did not start. URL:', win.url(), '\nConsole errors:', errors.join(' | '), '\nPage text:', (await win.evaluate(() => document.body?.innerText?.slice(0, 300)).catch(() => '?')));
+    await app.close().catch(() => {}); throw e;
+  }
 
   ok((await win.title()) === 'Design', 'the window opens the app');
   ok(await win.evaluate(() => typeof window.designHost === 'object' && ['open', 'openRecent', 'recent', 'save', 'onCommand'].every((k) => typeof window.designHost[k] === 'function')), 'the page gets the host bridge');
