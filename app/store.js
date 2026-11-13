@@ -21,7 +21,7 @@ import { normalizeSite } from '../src/arch/terrain.js';
 import { normalizeMaterials, materialById } from '../src/core/materials.js';
 import { normalizeWallFraming } from '../src/arch/wallFraming.js';
 import { normalizeFoundation } from '../src/arch/foundation.js';
-import { stackLevels, nextElevation, normalizeLevel, DEFAULT_LEVEL_HEIGHT } from '../src/arch/levels.js';
+import { stackLevels, nextElevation, basementElevation, splitElevation, normalizeLevel, DEFAULT_LEVEL_HEIGHT } from '../src/arch/levels.js';
 import { buildArchNodes } from '../src/arch/archMesh.js';
 import { installProblems } from '../src/cabinets/installChecks.js';
 import { doorSwingProblems, aisleProblems } from '../src/cabinets/doorChecks.js';
@@ -476,12 +476,17 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     get activeLevel() { return levelIn(doc); },
     setActiveLevel(id) { if (!doc.project.levels.some((l) => l.id === id)) throw new Error(`No level ${id}`); activeId = id; emit(); },
     // A new level goes on top of the highest. copyWalls puts a copy of the walls (not the doors, windows or cabinets) of the level below on it, which is how most houses are drawn.
-    addLevel({ name, height, copyWalls = false } = {}) {
+    addLevel({ name, height, copyWalls = false, position = 'above' } = {}) {
+      if (!['above', 'basement', 'split'].includes(position)) throw new Error('A level goes above, below (a basement) or half a storey above (a split level)');
       const id = newId('lvl');
       commit('Add level', (d) => {
-        const stack = stackLevels(d.project.levels), below = stack.at(-1);
-        d.project.levels.push(normalizeLevel({ id, name: name || `Level ${stack.length + 1}`, elevation: nextElevation(d.project.levels), height: height ?? below?.height ?? DEFAULT_LEVEL_HEIGHT, floorThickness: below?.floorThickness }));
-        if (copyWalls && below) for (const w of Object.values(d.project.walls).filter((x) => (x.level ?? d.project.levels[0].id) === below.id)) { const wid = newId('wall'); d.project.walls[wid] = { ...structuredClone(w), id: wid, level: id, height: height ?? below.height }; }
+        const stack = stackLevels(d.project.levels), below = stack.at(-1), lowest = stack[0], ref = position === 'basement' ? lowest : below;
+        const h = height ?? ref?.height ?? DEFAULT_LEVEL_HEIGHT, ft = ref?.floorThickness;
+        const elevation = position === 'basement' ? basementElevation(d.project.levels, h, ft) : position === 'split' ? splitElevation(d.project.levels) : nextElevation(d.project.levels);
+        const count = stack.length + 1;
+        d.project.levels.push(normalizeLevel({ id, name: name || (position === 'basement' ? 'Basement' : position === 'split' ? `Split level ${count}` : `Level ${count}`), elevation, height: h, floorThickness: ft, kind: position === 'basement' ? 'basement' : 'floor' }));
+        const from = position === 'basement' ? lowest : below;
+        if (copyWalls && from) for (const w of Object.values(d.project.walls).filter((x) => (x.level ?? d.project.levels[0].id) === from.id)) { const wid = newId('wall'); d.project.walls[wid] = { ...structuredClone(w), id: wid, level: id, height: h }; }
       });
       activeId = id; emit();
       return id;

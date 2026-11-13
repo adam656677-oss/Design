@@ -7,7 +7,7 @@
 // An exterior wall is one that bounds only one room. Plan feet in, inches for the sizes, cubic yards out. Pure: no document, no drawing.
 import { feetToInches, inchesToFeet } from '../core/scale.js';
 
-export const FOUNDATION_TYPES = ['slab', 'stem', 'crawl'];
+export const FOUNDATION_TYPES = ['slab', 'stem', 'crawl', 'basement'];
 const r2 = (x) => Math.round(x * 100) / 100, r3 = (x) => Math.round(x * 1000) / 1000;
 const pointIn = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const p = poly[i], q = poly[j]; if ((p.y > pt.y) !== (q.y > pt.y) && pt.x < ((q.x - p.x) * (pt.y - p.y)) / (q.y - p.y) + p.x) c = !c; } return c; };
 const polyArea = (poly) => Math.abs(poly.reduce((a, p, i) => { const q = poly[(i + 1) % poly.length]; return a + (p.x * q.y - q.x * p.y); }, 0)) / 2;
@@ -46,8 +46,10 @@ export function wallPieces(walls, rooms) {
   return list;
 }
 
-export function buildFoundation(walls, rooms, input) {
+export function buildFoundation(walls, rooms, input, { level = null } = {}) {
   const s = normalizeFoundation(input), problems = [], notes = [];
+  // a basement: the foundation wall is the basement's own wall, from its slab up to the floor above
+  if (s.type === 'basement' && level) s.stemHeight = Math.round(feetToInches(level.height + level.floorThickness) * 100) / 100;
   const list = wallPieces(walls, rooms);
   if (!list.length) return { settings: s, footings: [], quantities: null, problems: ['The foundation needs walls that make a room'], notes, ok: false };
   const footings = list.filter((w) => w.exterior || s.interior), exteriorLength = list.filter((w) => w.exterior).reduce((a, w) => a + w.length, 0), interiorLength = list.filter((w) => !w.exterior).reduce((a, w) => a + w.length, 0);
@@ -71,6 +73,12 @@ export function buildFoundation(walls, rooms, input) {
   if (s.type !== 'slab' && s.footingWidth < s.stemThickness * 1.5) problems.push(`The footing (${s.footingWidth} in) is narrow for a ${s.stemThickness} in stem wall`);
   const wallT = Math.max(...footings.map((w) => feetToInches(w.thickness)));
   if (s.type === 'slab' && s.footingWidth < wallT) problems.push('The slab edge is narrower than the wall that stands on it');
+  if (s.type === 'basement') {
+    const perim = footings.filter((f) => f.exterior).reduce((a, f) => a + f.length, 0), depthFt = inchesToFeet(Math.max(0, belowGrade)), footprint = rooms.reduce((a, r) => a + polyArea(r.footprint ?? r.polygon), 0);
+    Object.assign(quantities, { wallArea: r2(perim * inchesToFeet(s.stemHeight)), dampproofSqft: r2(perim * Math.max(0, depthFt)), drainTileFeet: r2(perim + 8), excavationYards: r2(((footprint + perim * 4 + 16) * depthFt) / 27), basementCeiling: level ? r2(level.height) : null });
+    if (level && level.height < 7) problems.push(`The basement ceiling is ${r2(level.height)} ft: 7 ft is the usual minimum for a room you live in`);
+    notes.push('A basement wall holds back the soil: its thickness and steel are an engineer\'s job. Waterproofing, drain tile, a sump and egress windows for any bedroom are not designed here.');
+  }
   notes.push('Footing and stem sizes are typical values, not a design: confirm them with the soil, the load, the frost depth and the code before pouring.');
   if (s.type === 'crawl') notes.push('A crawl space needs ventilation or a sealed vapor barrier, and the floor framing (Build > Add joists) bears on the sill plate.');
   return { settings: s, footings, slabs: s.type === 'crawl' ? [] : rooms.map((r) => r.footprint ?? r.polygon), exteriorWalls: [...new Set(list.filter((w) => w.exterior).map((w) => w.id))], quantities, problems, notes, ok: problems.length === 0 };

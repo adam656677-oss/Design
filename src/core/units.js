@@ -3,6 +3,7 @@ const N = "(\\d+(?:\\.\\d+)?)";
 export function parseLength(input, units = "imperial") {
   const s = String(input).trim().toLowerCase().replace(/\s+/g, " ");
   if (!s) throw new Error("Empty length");
+  if (/^-\s*\d/.test(s)) return -parseLength(s.replace(/^-\s*/, ""), units);        // below zero, for a basement floor and the like
   let m;
   if (units === "metric") {
     if ((m = s.match(new RegExp(`^${N}\\s*mm$`)))) return +m[1] / 1000;
@@ -27,6 +28,7 @@ export function parseLength(input, units = "imperial") {
 }
 
 export function formatLength(value, units = "imperial", denom = 16) {
+  if (value < 0 && Math.round(Math.abs(value) * 12 * denom) > 0) return `-${formatLength(-value, units, denom)}`;
   if (units === "metric") return `${Math.round(value * 1000)} mm`;
   const totalIn = Math.round(value * 12 * denom) / denom;
   let ft = Math.floor(totalIn / 12 + 1e-9);

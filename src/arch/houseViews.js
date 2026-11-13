@@ -45,12 +45,16 @@ export function exteriorElevation(view, face = 'south') {
     for (const pc of wallPieces(walls, rooms)) {
       if (!pc.exterior || pc.outward.x * f.x + pc.outward.y * f.y > -0.2) continue;
       const w = view.project.walls[pc.id], mid = { x: (pc.a.x + pc.b.x) / 2, y: (pc.a.y + pc.b.y) / 2 }, d = dep(mid), x0 = sx(pc.a), x1 = sx(pc.b);
-      items.push({ kind: 'wall', id: w.id, x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: lv.elevation, z1: lv.elevation + w.height, fill: hexOf(materials, 'wall', w.id, WALL), depth: d, level: lv.name });
+      // a basement wall shows only above the ground; the rest is drawn dashed as below grade
+      const wx0 = Math.min(x0, x1), wx1 = Math.max(x0, x1), top = lv.elevation + w.height + (lv.kind === 'basement' ? lv.floorThickness : 0), wallFill = hexOf(materials, 'wall', w.id, lv.kind === 'basement' ? FOUND : WALL);
+      if (lv.elevation < groundZ - 1e-6) { items.push({ kind: 'foundation-below', x0: wx0, x1: wx1, z0: lv.elevation, z1: Math.min(top, groundZ), depth: d }); if (top > groundZ + 1e-6) items.push({ kind: 'wall', id: w.id, x0: wx0, x1: wx1, z0: groundZ, z1: top, fill: wallFill, depth: d, level: lv.name }); }
+      else items.push({ kind: 'wall', id: w.id, x0: wx0, x1: wx1, z0: lv.elevation, z1: top, fill: wallFill, depth: d, level: lv.name });
       const L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y), dir = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L };
       for (const op of openings) {
         if (op.wallId !== w.id) continue; const m = op.offset + op.width / 2; if (m < pc.u0 - 1e-6 || m > pc.u1 + 1e-6) continue;
         const pa = { x: w.start.x + dir.x * op.offset, y: w.start.y + dir.y * op.offset }, pb = { x: w.start.x + dir.x * (op.offset + op.width), y: w.start.y + dir.y * (op.offset + op.width) };
-        items.push({ kind: 'opening', id: op.id, openingKind: op.kind, type: op.type ?? null, x0: Math.min(sx(pa), sx(pb)), x1: Math.max(sx(pa), sx(pb)), z0: lv.elevation + op.sill, z1: lv.elevation + op.sill + op.height, depth: d - 0.01 });
+        if (lv.elevation + op.sill + op.height <= groundZ + 1e-6) continue;
+        items.push({ kind: 'opening', id: op.id, openingKind: op.kind, type: op.type ?? null, x0: Math.min(sx(pa), sx(pb)), x1: Math.max(sx(pa), sx(pb)), z0: Math.max(groundZ, lv.elevation + op.sill), z1: lv.elevation + op.sill + op.height, depth: d - 0.01 });
       }
     }
   }
@@ -97,7 +101,7 @@ export function exteriorElevation(view, face = 'south') {
     items.push({ kind: 'deck-fascia', x0, x1, z0: e - fascia, z1: e, depth: nearest });
     if (d.railing.on && dp.railLines.length) items.push({ kind: 'deck-rail', x0, x1, z0: e, z1: e + inchesToFeet(d.railing.height), depth: nearest - 0.01 });
   }
-  if (fd?.footings?.length) {
+  if (fd?.footings?.length && fd.settings.type !== 'basement') {
     const s = fd.settings, ground = perLevel[0], pieces = wallPieces(ground.walls, ground.rooms);
     for (const pc of pieces) {
       if (!pc.exterior || pc.outward.x * f.x + pc.outward.y * f.y > -0.2) continue;
@@ -144,10 +148,13 @@ export function buildingSection(view, { axis = 'y', at = 0, dir = 1, name = 'Sec
       const x0 = sx(w.start), x1 = sx(w.end); items.push({ kind: 'beyond', id: w.id, x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: lv.elevation, z1: lv.elevation + w.height, depth: dep({ x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 }) });
     }
   }
+  // rooms below the ground are hollows in the earth
+  for (const { lv, rooms } of perLevel) if (lv.elevation < groundZ - 1e-6) for (const room of rooms) for (const [s0, s1] of crossings(room.footprint ?? room.polygon, axis, at))
+    items.push({ kind: 'void', x0: Math.min(sAt(s0), sAt(s1)), x1: Math.max(sAt(s0), sAt(s1)), z0: lv.elevation, z1: Math.min(lv.elevation + lv.height, groundZ + 40), depth: 1e9 });
   // floors between levels, and the slab on the ground level
   perLevel.forEach(({ lv, rooms }, i) => {
-    if (i === 0) { if (fd?.settings && fd.settings.type !== 'crawl') for (const room of rooms) for (const [s0, s1] of crossings(room.footprint ?? room.polygon, axis, at)) cutRect(s0, s1, -inchesToFeet(fd.settings.slabThickness), 0, 'slab', 'slab', { fill: FOUND }); return; }
-    const lower = perLevel[i - 1].lv, z0 = lower.elevation + lower.height;
+    if (i === 0) { if (fd?.settings && fd.settings.type !== 'crawl') for (const room of rooms) for (const [s0, s1] of crossings(room.footprint ?? room.polygon, axis, at)) cutRect(s0, s1, lv.elevation - inchesToFeet(fd.settings.slabThickness), lv.elevation, 'slab', 'slab', { fill: FOUND }); return; }
+    const lower = perLevel[i - 1].lv, z0 = lv.elevation - lower.floorThickness;     // the floor structure sits under this level's floor
     for (const room of rooms) for (const [s0, s1] of crossings(room.footprint ?? room.polygon, axis, at)) cutRect(s0, s1, z0, lv.elevation, 'floor', lv.id, { fill: '#c9b48a' });
   });
   // footings and stem under the walls the cut passes through on the ground level
@@ -156,7 +163,9 @@ export function buildingSection(view, { axis = 'y', at = 0, dir = 1, name = 'Sec
     for (const c of cutWalls.filter((q) => q.lv.id === perLevel[0].lv.id)) {
       const pc = pieces.find((p) => p.id === c.wall.id && c.u >= p.u0 - 1e-6 && c.u <= p.u1 + 1e-6); if (!pc || !(pc.exterior || s.interior)) continue;
       const mid = (c.s0 + c.s1) / 2, half = (c.s1 - c.s0) / 2, th = c.wall.thickness ?? 0.375, k = (v) => (half * 2 * (v / 12)) / th / 2;
-      if (s.type === 'slab') cutRect(mid - k(s.footingWidth), mid + k(s.footingWidth), -inchesToFeet(s.footingDepth), -inchesToFeet(s.slabThickness), 'footing', c.wall.id, { fill: FOUND });
+      const base0 = perLevel[0].lv.elevation;
+      if (s.type === 'basement') cutRect(mid - k(s.footingWidth), mid + k(s.footingWidth), base0 - inchesToFeet(s.slabThickness + s.footingDepth), base0 - inchesToFeet(s.slabThickness), 'footing', c.wall.id, { fill: FOUND });
+      else if (s.type === 'slab') cutRect(mid - k(s.footingWidth), mid + k(s.footingWidth), -inchesToFeet(s.footingDepth), -inchesToFeet(s.slabThickness), 'footing', c.wall.id, { fill: FOUND });
       else {
         cutRect(mid - k(s.stemThickness), mid + k(s.stemThickness), -inchesToFeet(s.stemHeight), 0, 'stem', c.wall.id, { fill: FOUND });
         cutRect(mid - k(s.footingWidth), mid + k(s.footingWidth), -inchesToFeet(s.stemHeight + s.footingDepth), -inchesToFeet(s.stemHeight), 'footing', c.wall.id, { fill: FOUND });

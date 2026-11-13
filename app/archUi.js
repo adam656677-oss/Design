@@ -95,7 +95,7 @@ export function createArchUi(env) {
       if (!Object.keys(app.view.project.walls).length) throw new Error('Draw walls first (Room > New room)');
       const r = await askForm('Foundation', [
         { name: 'on', label: 'Foundation', type: 'select', value: 'yes', options: [['yes', 'Add a foundation under the ground floor'], ['no', 'Turn it off']] },
-        { name: 'type', label: 'Type', type: 'select', value: cur.type, options: [['stem', 'Footing, stem wall and slab'], ['slab', 'Slab on grade with a thickened edge'], ['crawl', 'Footing and stem wall, crawl space']] },
+        { name: 'type', label: 'Type', type: 'select', value: cur.type, options: [['basement', 'Basement (for a level added as a basement)'], ['stem', 'Footing, stem wall and slab'], ['slab', 'Slab on grade with a thickened edge'], ['crawl', 'Footing and stem wall, crawl space']] },
         { name: 'fw', label: 'Footing width (in)', value: String(cur.footingWidth), hint: 'Typical 16 to 24 in. The soil and the load decide: this is not an engineered size.' },
         { name: 'fd', label: 'Footing depth (in)', value: String(cur.footingDepth) },
         { name: 'sh', label: 'Stem wall height (in)', value: String(cur.stemHeight), hint: 'From the top of the footing to the top of the stem' },
@@ -181,25 +181,28 @@ export function createArchUi(env) {
     async addLevel() {
       const app = getApp(), top = app.levels.at(-1);
       const r = await askForm('Add a level', [
-        { name: 'name', label: 'Name', value: `Level ${app.levels.length + 1}` },
+        { name: 'position', label: 'Where', type: 'select', value: 'above', options: [['above', 'A storey on top'], ['basement', 'A basement under the house'], ['split', 'A split level, half a storey up']], hint: 'A basement has poured concrete walls, and its foundation is worked out from them' },
+        { name: 'name', label: 'Name', value: `Level ${app.levels.length + 1}`, hint: 'Leave it as is for Basement or Split level' },
         { name: 'height', label: 'Wall height', value: fmt(top?.height ?? 8), hint: 'Floor to ceiling on the new level' },
         { name: 'copy', label: 'Start with', type: 'select', value: 'copy', options: [['copy', 'A copy of the walls below'], ['empty', 'An empty level']] },
       ], { ok: 'Add level' });
       if (!r) return;
-      app.addLevel({ name: r.name, height: parseLength(r.height, units()), copyWalls: r.copy === 'copy' });
-      ui.selection = null; render(); toast(`${r.name} added and ready to draw on. Stairs can now connect the levels (Build > Add stairs).`);
+      const nm = r.position !== 'above' && /^Level \d+$/.test(r.name) ? '' : r.name;
+      app.addLevel({ name: nm, height: parseLength(r.height, units()), copyWalls: r.copy === 'copy', position: r.position });
+      ui.selection = null; render(); toast(`${nm || (r.position === 'basement' ? 'Basement' : 'Split level')} added and ready to draw on. Stairs can now connect the levels (Build > Add stairs).`);
     },
     async levelSettings() {
       const app = getApp(), lv = app.levels.find((l) => l.id === app.activeLevel);
       const r = await askForm('Level settings', [
         { name: 'name', label: 'Name', value: lv.name },
+        { name: 'elevation', label: 'Floor elevation', value: fmt(lv.elevation), hint: 'Height of this floor above the lowest main floor; negative for a basement. Change it to make a split level' },
         { name: 'height', label: 'Wall height', value: fmt(lv.height) },
         { name: 'floor', label: 'Floor thickness', value: fmt(lv.floorThickness), hint: 'The floor structure above this level: joists and subfloor' },
         ...(app.levels.length > 1 ? [{ name: 'del', label: 'Delete this level', type: 'select', value: 'no', options: [['no', 'No'], ['yes', 'Yes: with its walls, cabinets, stairs and framing']] }] : []),
       ], { ok: 'Save' });
       if (!r) return;
       if (r.del === 'yes') { app.removeLevel(lv.id); ui.selection = null; render(); toast(`${lv.name} deleted`); return; }
-      app.updateLevel(lv.id, { name: r.name, height: parseLength(r.height, units()), floorThickness: parseLength(r.floor, units()) });
+      app.updateLevel(lv.id, { name: r.name, elevation: parseLength(r.elevation, units()), height: parseLength(r.height, units()), floorThickness: parseLength(r.floor, units()) });
       render();
     },
     async importDxf() { document.getElementById('dxf-open').click(); },

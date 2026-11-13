@@ -123,7 +123,8 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) 
       const a = { x: f.a.x * IN - d.x * h, y: f.a.y * IN - d.y * h }, b = { x: f.b.x * IN + d.x * h, y: f.b.y * IN + d.y * h };
       return prism([{ x: a.x - n2.x * h, y: a.y - n2.y * h }, { x: b.x - n2.x * h, y: b.y - n2.y * h }, { x: b.x + n2.x * h, y: b.y + n2.y * h }, { x: a.x + n2.x * h, y: a.y + n2.y * h }], z0 + base, z1 + base);
     };
-    if (s.type === 'slab') nodes.push({ name: 'Slab edge', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, -s.footingDepth, -s.slabThickness))), color: [0.62, 0.62, 0.6, 1], extras: { kind: 'footing', id: 'foundation' } });
+    if (s.type === 'basement') nodes.push({ name: 'Footings', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, -s.slabThickness - s.footingDepth, -s.slabThickness))), color: [0.58, 0.58, 0.56, 1], extras: { kind: 'footing', id: 'foundation' } });     // the basement walls are the level's own walls
+    else if (s.type === 'slab') nodes.push({ name: 'Slab edge', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, -s.footingDepth, -s.slabThickness))), color: [0.62, 0.62, 0.6, 1], extras: { kind: 'footing', id: 'foundation' } });
     else {
       nodes.push({ name: 'Footings', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, -s.stemHeight - s.footingDepth, -s.stemHeight))), color: [0.58, 0.58, 0.56, 1], extras: { kind: 'footing', id: 'foundation' } });
       nodes.push({ name: 'Stem wall', mesh: merge(fd.footings.map((f) => strip(f, s.stemThickness, -s.stemHeight, 0))), color: [0.68, 0.68, 0.66, 1], extras: { kind: 'stem', id: 'foundation' } });

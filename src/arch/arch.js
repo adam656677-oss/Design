@@ -50,10 +50,14 @@ export function buildArch(arch, levels = [], project = {}) {
   for (const kind of Object.keys(ARCH_KINDS)) for (const p of out[kind]) { const name = (p.stair ?? p.roof ?? p.floor ?? p.section ?? p.deck ?? p.dormer).name; out.problems.push(...p.problems.map((t) => `${name}: ${t}`)); }
   // wall framing and the foundation, when switched on; they read the walls and rooms of the project
   const walls = Object.values(project.walls ?? {}), ground = stack[0]?.id;
-  out.wallFraming = arch.wallFraming?.on && walls.length ? frameProject(project.walls, project.openings ?? {}, arch.wallFraming) : null;
+  const concrete = new Set(stack.filter((l) => l.kind === 'basement').map((l) => l.id));                      // basement walls are poured, not stud framed
+  const framed = Object.fromEntries(Object.entries(project.walls ?? {}).filter(([, w]) => !concrete.has(w.level)));
+  out.wallFraming = arch.wallFraming?.on && Object.keys(framed).length ? frameProject(framed, project.openings ?? {}, arch.wallFraming) : null;
   if (out.wallFraming) out.problems.push(...out.wallFraming.problems);
   const groundWalls = walls.filter((w) => !ground || (w.level ?? ground) === ground), groundRooms = (project.rooms ?? []).filter((r) => !ground || (r.levelId ?? ground) === ground);
-  out.foundation = arch.foundation?.on ? buildFoundation(groundWalls, groundRooms, arch.foundation) : null;
+  const groundLevel = stack[0] ?? null, basement = groundLevel?.kind === 'basement';
+  out.foundation = arch.foundation?.on ? buildFoundation(groundWalls, groundRooms, basement ? { ...arch.foundation, type: 'basement' } : arch.foundation, { level: groundLevel }) : null;
+  if (arch.foundation?.on && !basement && arch.foundation.type === 'basement') out.problems.push('Foundation: the type is Basement but no level is a basement: add one with Build > Add level, or choose another type');
   if (out.foundation) out.problems.push(...out.foundation.problems.map((t) => `Foundation: ${t}`));
   out.site = buildSite(arch.site);
   if (arch.site.points.length || arch.site.pad) out.problems.push(...out.site.problems.map((t) => `Site: ${t}`));     // an empty site is not a problem
