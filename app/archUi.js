@@ -3,6 +3,7 @@
 import { planRoof } from '../src/arch/roof.js';
 import { planeOf } from '../src/arch/dormers.js';
 import { openingTypesFor } from '../src/core/openingLibrary.js';
+import { TEMPLATES, FINISHES } from '../src/furniture/furniture.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
 import { parseDxf, dxfToWalls, dxfToPoints, feetPerUnit, DXF_UNITS } from '../src/core/dxf.js';
 import { MATERIALS, MATERIAL_CATEGORIES } from '../src/core/materials.js';
@@ -175,6 +176,20 @@ export function createArchUi(env) {
       const opposite = { south: 'north', north: 'south', east: 'west', west: 'east' }[r.side];
       const id = app.addArch('decks', { kind: r.kind, rect, ledger: opposite, groundDrop: parseLength(r.drop, units()), railing: { on: r.rail === 'on' } });
       sel('decks', id); ui.planView = 'decks'; render(); toast(`${r.kind === 'porch' ? 'Porch' : 'Deck'} added: see the Decks tab and the 3D view. Sizes and spans use placeholder values: have it checked.`);
+    },
+    // ---- furniture ----
+    async addFurniture() {
+      const app = getApp(), r = await askForm('Add furniture', [
+        { name: 'template', label: 'Piece', type: 'select', value: 'table', options: Object.entries(TEMPLATES).map(([k, v]) => [k, v.label]) },
+        { name: 'finish', label: 'Wood or finish', type: 'select', value: 'oak', options: Object.keys(FINISHES).map((k) => [k, k]) },
+        { name: 'size', label: 'Size (width x depth x height)', value: '', hint: "Empty uses the usual size for the piece. Example: 6' x 3' x 30\"" },
+      ], { ok: 'Add' });
+      if (!r) return;
+      const T = TEMPLATES[r.template]; let w = inchesToFeet(T.w), d = inchesToFeet(T.d), hh = inchesToFeet(T.h);
+      if (String(r.size).trim()) { const parts = String(r.size).split(/\s*[x×]\s*/i); if (parts.length !== 3) throw new Error('Type three sizes, for example 6\' x 3\' x 30"'); [w, d, hh] = parts.map((q) => parseLength(q, units())); }
+      const ws = Object.values(app.view.project.walls), cx = ws.length ? ws.reduce((a, q) => a + q.start.x + q.end.x, 0) / (2 * ws.length) : 0, cy = ws.length ? ws.reduce((a, q) => a + q.start.y + q.end.y, 0) / (2 * ws.length) : 0;
+      const id = app.addArch('furniture', { template: r.template, finish: r.finish, w: feetToInches(w), d: feetToInches(d), h: feetToInches(hh), x: Math.round((cx - w / 2) * 4) / 4, y: Math.round((cy - d / 2) * 4) / 4 });
+      sel('furniture', id); ui.planView = 'furniture'; render(); toast('Added. Move it with its Position boxes; edit its parts in the properties panel. Heights and spans are rough woodworking rules, not engineering.');
     },
     // ---- retaining walls ----
     async addRetainingWall() {
@@ -406,6 +421,23 @@ export function createArchUi(env) {
       ...field('Concrete', h('span', {}, `${q.totalYards} cu yd (stem ${q.stemYards}, footing ${q.footingYards})`)), ...field('Behind the wall', h('span', {}, `${fmt(q.drainFeet)} drain tile, ${q.gravelYards} cu yd gravel`)), ...field('Digging', h('span', {}, `${q.excavationYards} cu yd`)))] : []),
     ...messages(p), del('retainingWalls', w.id)];
   }
+  function furnitureProps(p) {
+    const f = p.piece, up = (c) => getApp().updateArch('furniture', f.id, c), B = p.bom, partsNow = () => p.parts.map((q) => ({ id: q.id, name: q.name, kind: q.kind, w: q.w, d: q.d, h: q.h, x: q.x, y: q.y, z: q.z, finish: q.finish }));
+    const inch = (v) => feetToInches(len(v)), fmtIn = (v) => fmt(inchesToFeet(v));
+    const setPart = (i, change) => up({ parts: partsNow().map((q, k) => (k === i ? { ...q, ...change } : q)) });
+    const partRow = (q, i) => h('tr', {}, h('td', {}, input(q.name, (v) => setPart(i, { name: v }), 'Part name')), ...['w', 'd', 'h', 'x', 'y', 'z'].map((k) => h('td', {}, input(fmtIn(q[k]), (v) => setPart(i, { [k]: inch(v) }), `${q.name} ${k}`))), h('td', {}, h('button', { type: 'button', class: 'danger', 'aria-label': `Delete ${q.name}`, onclick: () => run2(() => up({ parts: partsNow().filter((_, k) => k !== i) })) }, 'x')));
+    return [h('h3', {}, f.name), h('div', { class: 'kv' },
+      ...field('Name', input(f.name, (v) => up({ name: v }), 'Name')),
+      ...field('Piece', h('span', {}, f.parts ? `${TEMPLATES[f.template].label.replace(/ \(.*/, '')}, edited parts` : TEMPLATES[f.template].label)),
+      ...field('Wood or finish', pick(f.finish, Object.keys(FINISHES).map((k) => [k, k]), (v) => up({ finish: v }), 'Finish')),
+      ...(!f.parts ? [...field('Width', input(fmtIn(f.w), (v) => up({ w: inch(v) }), 'Width')), ...field('Depth', input(fmtIn(f.d), (v) => up({ d: inch(v) }), 'Depth')), ...field('Height', input(fmtIn(f.h), (v) => up({ h: inch(v) }), 'Height')), ...(f.template === 'bookcase' ? field('Shelves', input(String(f.shelves), (v) => up({ shelves: num(v) }), 'Shelves')) : [])] : []),
+      ...field('Position x', input(fmt(f.x), (v) => up({ x: len(v) }), 'Position x')), ...field('Position y', input(fmt(f.y), (v) => up({ y: len(v) }), 'Position y')), ...field('Turn (degrees)', input(String(f.rotation), (v) => up({ rotation: num(v) }), 'Rotation'))),
+    h('div', { class: 'kv result' }, ...field('Size', h('strong', {}, `${fmtIn(p.bounds.w)} x ${fmtIn(p.bounds.d)} x ${fmtIn(p.bounds.h)}`)), ...field('Parts', h('span', {}, String(B.parts))), ...field('Lumber', h('span', {}, `${B.boardFeet} board feet with 15% waste`)), ...field('Sheets', h('span', {}, B.sheets.length ? B.sheets.map((s) => `${s.count} x ${s.stock}`).join(', ') : 'none'))),
+    h('h4', {}, 'Cut list'), h('table', { class: 'list' }, h('tr', {}, ...['Part', 'Qty', 'Length', 'Width', 'Thick', 'Stock'].map((x) => h('th', {}, x))), ...p.cutList.map((c) => h('tr', {}, h('td', {}, c.name), h('td', {}, String(c.qty)), h('td', {}, `${c.length}"`), h('td', {}, `${c.width}"`), h('td', {}, `${c.thickness}"`), h('td', {}, c.stock)))),
+    h('h4', {}, 'Parts (feet and inches: width, depth, height, then position from the front left bottom corner)'), h('table', { class: 'list' }, h('tr', {}, ...['Name', 'W', 'D', 'H', 'X', 'Y', 'Z', ''].map((x) => h('th', {}, x))), ...p.parts.map(partRow)),
+    h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: () => run2(() => up({ parts: [...partsNow(), { name: `Part ${p.parts.length + 1}`, kind: 'board', w: 12, d: 3.5, h: 0.75, x: 0, y: 0, z: 0 }] })) }, 'Add a part'), ...(f.parts ? [h('button', { type: 'button', onclick: () => run2(() => up({ parts: null })) }, 'Back to the template')] : [])),
+    ...messages(p), del('furniture', f.id)];
+  }
   function sectionProps(p) {
     const s = p.section, up = (c) => getApp().updateArch('sections', s.id, c);
     return [h('h3', {}, s.name), h('div', { class: 'kv' },
@@ -438,6 +470,7 @@ export function createArchUi(env) {
     else if (s.kind === 'skylights') { const p = arch.skylights.find((x) => x.skylight.id === s.id); if (p) kids = penetrationProps('skylights', p); }
     else if (s.kind === 'dormers') { const p = arch.dormers.find((x) => x.dormer.id === s.id); if (p) kids = dormerProps(p); }
     else if (s.kind === 'decks') { const p = arch.decks.find((x) => x.deck.id === s.id); if (p) kids = deckProps(p); }
+    else if (s.kind === 'furniture') { const p = arch.furniture.find((x) => x.piece.id === s.id); if (p) kids = furnitureProps(p); }
     else if (s.kind === 'retainingWalls') { const p = arch.retainingWalls.find((x) => x.wall.id === s.id); if (p) kids = retainingProps(p); }
     else if (s.kind === 'sections') { const p = arch.sections.find((x) => x.section.id === s.id); if (p) kids = sectionProps(p); }
     else if (s.kind === 'site') kids = siteProps(arch.site);
@@ -455,6 +488,7 @@ export function createArchUi(env) {
     for (const p of arch.skylights) rows.push(['skylights', p.skylight.id, p.skylight.name, p.quantities ? `${p.quantities.area} sq ft` : 'not on a roof']);
     for (const p of arch.dormers) rows.push(['dormers', p.dormer.id, p.dormer.name, p.quantities ? `ridge ${fmt(p.quantities.ridgeHeight)}, ${p.quantities.roofArea} sq ft` : 'not on a roof']);
     for (const p of arch.decks) rows.push(['decks', p.deck.id, p.deck.name, p.totals ? `${p.totals.area} sq ft, ${p.totals.joists} x ${p.deck.joistSize}` : 'needs a rectangle']);
+    for (const p of arch.furniture ?? []) rows.push(['furniture', p.piece.id, p.piece.name, `${fmt(inchesToFeet(p.bounds.w))} x ${fmt(inchesToFeet(p.bounds.d))} x ${fmt(inchesToFeet(p.bounds.h))}, ${p.bom.parts} parts`]);
     for (const p of arch.retainingWalls ?? []) rows.push(['retainingWalls', p.wall.id, p.wall.name, p.quantities ? `${fmt(p.quantities.maxHeight)} high, ${p.quantities.totalYards} cu yd${p.quantities.engineer ? ', engineer' : ''}` : 'needs two ends']);
     for (const p of arch.sections) rows.push(['sections', p.section.id, p.section.name, `${p.section.axis === 'y' ? 'left to right' : 'bottom to top'} at ${fmt(p.section.at)}`]);
     if (arch.site.terrain.points.length) rows.push(['site', 'pad', 'Site', `${arch.site.terrain.points.length} survey points${arch.site.terrain.site.pad ? ', pad set' : ''}`]);

@@ -6,6 +6,7 @@ import { feetToInches, inchesToFeet } from '../core/scale.js';
 import { levelOf, stackLevels } from './levels.js';
 import { STUD_SIZES } from './wallFraming.js';
 import { buildSlabMesh } from '../export/slabMesh.js';
+import { FINISHES } from '../furniture/furniture.js';
 
 const box = (x0, y0, z0, x1, y1, z1) => ({
   positions: [x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1],
@@ -35,7 +36,7 @@ const slab = (poly3, thickness) => {                                            
   return merge([top, { positions: bottom.positions, indices: [...bottom.indices].reverse() }]);
 };
 
-export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) {
+export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode = 0 } = {}) {
   const nodes = [], IN = feetToInches(1);
   if (!arch) return nodes;
   const lvl = (id) => (levels.length > 1 && id ? levelOf(levels, id) : null), elev = (id) => lvl(id)?.elevation ?? 0;      // feet
@@ -135,6 +136,18 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) 
       nodes.push({ name: `${d.name} stairs`, mesh: merge(st), color: [0.72, 0.56, 0.38, 1], extras: { kind: 'deck-stairs', id: d.id } });
     }
     if (rail.length) nodes.push({ name: `${d.name} railing`, mesh: merge(rail), color: [0.92, 0.9, 0.85, 1], extras: { kind: 'deck-railing', id: d.id } });
+  }
+
+  // furniture: every part a box in the piece's frame, turned about the piece's corner and lifted to its level; explode pushes the parts apart from the middle of the piece
+  for (const fp of arch.furniture ?? []) {
+    const pc = fp.piece, up = elev(pc.levelId) * IN, c = Math.cos((pc.rotation * Math.PI) / 180), s = Math.sin((pc.rotation * Math.PI) / 180), ox = pc.x * IN, oy = pc.y * IN, mid = { x: fp.bounds.w / 2, y: fp.bounds.d / 2, z: fp.bounds.h / 2 };
+    const groups = new Map();
+    for (const q of fp.parts) {
+      const cx = q.x + q.w / 2 - mid.x, cy = q.y + q.d / 2 - mid.y, cz = q.z + q.h / 2 - mid.z, dx = cx * explode, dy = cy * explode, dz = cz * explode * 0.6;
+      const loc = [[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.d], [q.x, q.y + q.d]].map(([lx, ly]) => ({ x: ox + (lx + dx) * c - (ly + dy) * s, y: oy + (lx + dx) * s + (ly + dy) * c }));
+      const list = groups.get(q.finish) ?? []; list.push(prism(loc, up + q.z + dz, up + q.z + dz + q.h)); groups.set(q.finish, list);
+    }
+    for (const [finish, list] of groups) { const [r, g, b] = FINISHES[finish] ?? [0.7, 0.55, 0.38]; nodes.push({ name: `${pc.name} (${finish})`, mesh: merge(list), color: [r, g, b, 1], extras: { kind: 'furniture', id: pc.id } }); }
   }
 
   // retaining walls: a stem that follows the ground on the low side up to the retained ground, on a footing below the frost line
