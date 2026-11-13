@@ -117,7 +117,7 @@ test('grid lines are drawn only when asked for, and major lines are marked', () 
 });
 
 test('plan views filter what is drawn: All, No dimensions, Cabinets, Architecture', () => {
-  assert.deepEqual(Object.keys(PLAN_VIEWS), ['all', 'nodims', 'cabinets', 'countertops', 'trim', 'architecture', 'framing', 'roof', 'wallframing', 'foundation', 'site']);
+  assert.deepEqual(Object.keys(PLAN_VIEWS), ['all', 'nodims', 'cabinets', 'countertops', 'trim', 'architecture', 'framing', 'roof', 'decks', 'wallframing', 'foundation', 'site']);
   const app = furnished();
   const draw = (k) => planView(app.view, { show: PLAN_VIEWS[k].show }).svg;
   const all = draw('all');

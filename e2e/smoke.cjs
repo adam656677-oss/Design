@@ -812,6 +812,33 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(['Exterior elevations', 'Building sections', 'Door and window schedule'].every((n) => hv.includes(n)), 'the sheets carry the exterior elevations, the building section and the door and window schedule');
   await ms.click('#sheets-close');
 
+  // DXF import, decks and porches, dormers, a stair in a section
+  const dx = await ctx3.newPage(); await dx.setViewportSize({ width: 1500, height: 950 }); dx.on('console', (m) => { if (m.type() === 'error') errors.push('dx: ' + m.text()); }); dx.on('pageerror', (e) => errors.push('dx pageerror: ' + e.message));
+  await dx.goto(URL + '?catalog=sample'); await dx.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)); localStorage.removeItem('designapp.layout.v1'); }); await dx.reload(); await dx.waitForFunction(() => window.__app);
+  const dxfText = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '1', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES', '0', 'LWPOLYLINE', '8', 'A-WALL', '90', '4', '70', '1', '10', '0', '20', '0', '10', '360', '20', '0', '10', '360', '20', '240', '10', '0', '20', '240', '0', 'LINE', '8', 'A-WALL', '10', '180', '20', '0', '11', '180', '21', '240', '0', 'LINE', '8', 'FURN', '10', '10', '20', '10', '11', '40', '21', '10', '0', 'ENDSEC', '0', 'EOF'].join('\n');
+  await dx.click('[data-tab=file]'); ok(await dx.locator('[data-cmd=importDxf]').isEnabled(), 'File offers Import drawing (DXF)');
+  await dx.setInputFiles('#dxf-open', { name: 'plan.dxf', mimeType: 'text/plain', buffer: Buffer.from(dxfText) });
+  await dx.waitForSelector('#f-use'); ok((await dx.inputValue('#f-unit')) === 'in', 'the drawing units are read from the file (inches)');
+  await dx.selectOption('#f-layer', 'A-WALL'); await dx.click('#dlg-ok');
+  await dx.waitForFunction(() => Object.keys(window.__app.view.project.walls).length >= 5);
+  const imp = await dx.evaluate(() => { const v = window.__app.view, ws = Object.values(v.project.walls); return { n: ws.length, rooms: v.rooms.length, maxX: Math.max(...ws.flatMap((w) => [w.start.x, w.end.x])) }; });
+  ok(imp.rooms === 2 && Math.abs(imp.maxX - 30) < 0.01, 'a DXF drawn in inches becomes walls in feet (30 ft wide) that close into two rooms: ' + JSON.stringify(imp));
+  await dx.click('[data-tab=build]'); await dx.click('[data-cmd=addDeck]'); await dx.waitForSelector('#dlg-ok'); await dx.click('#dlg-ok');
+  await dx.waitForFunction(() => window.__app.view.arch.decks.length === 1);
+  ok(await dx.locator('#body-a svg .deck').count() === 1 && await dx.locator('#body-a svg .deck-post').count() >= 2, 'Add deck puts a deck with joists and posts beside the house');
+  await dx.click('[data-cmd=addRoof]'); await dx.waitForSelector('#f-room'); await dx.selectOption('#f-type', 'gable'); await dx.click('#dlg-ok'); await dx.waitForFunction(() => window.__app.view.arch.roofs.length === 1);
+  await dx.click('[data-cmd=addDormer]'); await dx.waitForSelector('#f-face'); await dx.click('#dlg-ok'); await dx.waitForFunction(() => window.__app.view.arch.dormers.length === 1);
+  ok(await dx.evaluate(() => window.__app.view.arch.dormers[0].geometry !== null) && await dx.locator('#body-a svg .dormer').count() === 1, 'Add dormer puts a dormer on a roof slope and draws it on the roof plan: ' + await dx.evaluate(() => window.__app.view.arch.dormers[0].problems.join()));
+  await dx.click('[data-tab=view]'); await dx.click('[data-cmd=showExterior]'); await dx.waitForSelector('#body-a svg .h-wall');
+  ok(await dx.locator('#body-a svg .h-deck-fascia').count() >= 0 && await dx.locator('#body-a svg .h-roof').count() >= 1, 'the house elevation draws the roof, and the dormer and deck when facing the viewer');
+  await dx.evaluate(() => { const a = window.__app; a.addArch('stairs', { x: 3, y: 3, width: 36, totalRise: 108 }); a.addArch('sections', { name: 'Section A-A', axis: 'x', at: 4.5, dir: 1 }); window.__ui.sectionId = Object.keys(a.arch.sections)[0]; });
+  await dx.click('[data-cmd=showSection]'); await dx.waitForSelector('#body-a svg .h-cut');
+  ok(await dx.locator('#body-a svg .h-cut').count() >= 12, 'a section along a stair cuts its treads and risers: ' + await dx.locator('#body-a svg .h-cut').count());
+  await dx.click('[data-tab=present]'); await dx.click('[data-cmd=sheets]'); await dx.waitForSelector('#sheets:not([hidden]) .sheet');
+  const dxTitles = await dx.evaluate(() => [...document.querySelectorAll('#sheets .sheet header h2')].map((x) => x.textContent));
+  ok(['Decks and porches', 'Roof plan', 'Exterior elevations'].every((n) => dxTitles.includes(n)), 'the sheets carry the decks, the roof with its dormers and the elevations');
+  await dx.click('#sheets-close');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

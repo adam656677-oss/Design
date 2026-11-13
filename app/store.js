@@ -36,6 +36,8 @@ import { feetToInches } from '../src/core/scale.js';
 export const DOCUMENT_FORMAT = 'designapp-document';
 export const DOCUMENT_VERSION = 1;
 const WALL_THICKNESS = 0.375, WALL_HEIGHT = 8, EPS = 1e-6;
+// dormers stand on a roof: when the roof goes, they go
+const dropOrphanDormers = (d) => { for (const [id, x] of Object.entries(d.arch.dormers ?? {})) if (!d.arch.roofs[x.roofId]) delete d.arch.dormers[id]; };
 const levelHeight = (d, id) => d.project.levels.find((l) => l.id === id)?.height ?? WALL_HEIGHT;
 const sameLevelWalls = (d, w) => Object.values(d.project.walls).filter((n) => (n.level ?? d.project.levels[0].id) === (w.level ?? d.project.levels[0].id));
 const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < EPS;
@@ -451,7 +453,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         d.arch[kind][id] = ARCH_KINDS[kind].normalize({ ...cur, ...change, id });
       });
     },
-    removeArch(kind, id) { commit(`Delete ${ARCH_KINDS[kind]?.label.toLowerCase() ?? kind}`, (d) => { if (!d.arch[kind]?.[id]) throw new Error(`No ${kind.slice(0, -1)} ${id}`); delete d.arch[kind][id]; }); },
+    removeArch(kind, id) { commit(`Delete ${ARCH_KINDS[kind]?.label.toLowerCase() ?? kind}`, (d) => { if (!d.arch[kind]?.[id]) throw new Error(`No ${kind.slice(0, -1)} ${id}`); delete d.arch[kind][id]; dropOrphanDormers(d); }); },
     // The site: survey points, contour interval, building pad. Partial changes are merged.
     setSite(change) { commit('Change site', (d) => { d.arch.site = normalizeSite({ ...d.arch.site, ...change }); }); },
     get arch() { return doc.arch; },
@@ -502,6 +504,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         for (const wid of gone) { delete d.project.walls[wid]; delete d.placements[wid]; }
         for (const [oid, o] of Object.entries(d.project.openings)) if (gone.has(o.wallId)) delete d.project.openings[oid];
         for (const kind of Object.keys(ARCH_KINDS)) for (const [aid, a] of Object.entries(d.arch[kind])) if (a.levelId === id) delete d.arch[kind][aid];
+        dropOrphanDormers(d);
         d.project.levels.splice(i, 1);
         if (!d.project.levels.some((l) => l.id === first)) throw new Error('No level left');
       });

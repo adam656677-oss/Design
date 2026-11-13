@@ -490,7 +490,7 @@ function flags() {
   const v = app.view, s = ui.selection;
   return {
     hasHost: !!host, userCatalog: !!CATALOGS.find((c) => c.id === catalogId)?.user, hasPhoto: app.references.length > 0, canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
-    canDelete: s?.type === 'item' || s?.type === 'opening' || (s?.type === 'arch' && s.kind !== 'site'), hasRooms: v.rooms.length > 0, materialTarget: s?.type === 'wall' || (s?.type === 'arch' && (s.kind === 'roofs' || s.kind === 'stairs')), hasSurvey: app.arch.site.points.length > 0, wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
+    canDelete: s?.type === 'item' || s?.type === 'opening' || (s?.type === 'arch' && s.kind !== 'site'), hasRooms: v.rooms.length > 0, hasRoof: v.arch.roofs.length > 0, materialTarget: s?.type === 'wall' || (s?.type === 'arch' && (s.kind === 'roofs' || s.kind === 'stairs')), hasSurvey: app.arch.site.points.length > 0, wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
     canAdd: !!ui.product && v.runs.length > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, shopSelected: s?.type === 'item' && isShopItem(itemOf(s)?.item), single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
   };
 }
@@ -918,6 +918,10 @@ function bind() {
       const list = err.problems?.length ? h('ul', {}, ...err.problems.slice(0, 20).map((p) => h('li', {}, p)), err.problems.length > 20 ? h('li', { class: 'muted' }, `and ${err.problems.length - 20} more`) : null) : null;
       showInfo(`Could not import ${f.name}`, h('div', {}, h('p', {}, err.message), list));
     }
+  });
+  $('dxf-open').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { await archUi.readDxf(f); } catch (err) { toast(err.message, true); }
   });
   $('survey-open').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;

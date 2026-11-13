@@ -16,6 +16,7 @@ export function archExtent(view, show = {}) {
   const arch = view.arch; if (!arch) return [];
   const out = [];
   if (show.stairs) for (const p of arch.stairs) out.push(...stairCorners(p));
+  if (show.decks) for (const dp of arch.decks ?? []) if (dp.rect) out.push({ x: dp.rect.x0, y: dp.rect.y0 }, { x: dp.rect.x1, y: dp.rect.y1 });
   if (show.roofs) for (const r of arch.roofs) out.push(...(r.outline ?? []));
   if (show.framing) for (const f of arch.floors) if (f.rect) out.push({ x: f.rect.x0, y: f.rect.y0 }, { x: f.rect.x1, y: f.rect.y1 });
   if (show.site) { out.push(...arch.site.terrain.points.map((p) => ({ x: p.x, y: p.y }))); if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon); }
@@ -25,6 +26,18 @@ export function archExtent(view, show = {}) {
 export function archLayers(view, { show = {}, S, scale, units = 'imperial', selection = null, levelId = null, stack = [] } = {}) {
   const arch = view.arch, o = []; if (!arch) return o;
   const sel = (kind, id) => (selection?.type === 'arch' && selection.kind === kind && selection.id === id ? ' selected' : '');
+
+  // decks and porches: the surface, the joists faintly, the beam, the posts, the railing and a label
+  if (show.decks) for (const dp of arch.decks ?? []) {
+    if (!dp.rect || (levelId && dp.deck.levelId && dp.deck.levelId !== levelId)) continue;
+    const r = dp.rect, id = dp.deck.id, A = S({ x: r.x0, y: r.y1 }), B = S({ x: r.x1, y: r.y0 });
+    o.push(`<rect class="deck${sel('decks', id)}" data-arch="decks:${esc(id)}" x="${f1(A.x)}" y="${f1(A.y)}" width="${f1(B.x - A.x)}" height="${f1(B.y - A.y)}"/>`);
+    for (const pc of dp.pieces) { const a = S(pc.from), b = S(pc.to); o.push(`<line class="deck-${pc.kind === 'joist' ? 'joist' : 'beam'}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
+    for (const q of dp.posts) { const c = S(q); o.push(`<rect class="deck-post" x="${f1(c.x - 3)}" y="${f1(c.y - 3)}" width="6" height="6"/>`); }
+    for (const l of dp.railLines) { const a = S(l.a), b = S(l.b); o.push(`<line class="deck-rail" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
+    const c = S({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
+    o.push(`<text class="framing-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(dp.deck.name)} ${esc(formatLength(r.x1 - r.x0, units))} x ${esc(formatLength(r.y1 - r.y0, units))}, ${esc(dp.deck.joistSize)} @ ${esc(dp.deck.spacing)}</text>`);
+  }
 
   // section lines: a chain line across the house with the name at each end and arrows toward the side being looked at
   if (show.sections && arch.sections?.length) {
@@ -106,6 +119,11 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
     o.push(`<text class="roof-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(rf.roof.type)} ${esc(rf.roof.pitch)}:12</text>`);
   }
 
+  if (show.roofs) for (const dm of arch.dormers ?? []) {
+    const g = dm.geometry; if (!g) continue;
+    const id = dm.dormer.id, poly = (arr) => arr.map((q) => { const s = S(q); return `${f1(s.x)},${f1(s.y)}`; }).join(' '), line = (a, b, cls) => { const p1 = S(a), p2 = S(b); return `<line class="${cls}" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`; };
+    o.push(`<polygon class="dormer${sel('dormers', id)}" data-arch="dormers:${esc(id)}" points="${poly(g.outline)}"/>`, line(g.ridge[0], g.ridge[1], 'roof-ridge'), ...g.valleys.map(([a, b]) => line(a, b, 'roof-valley')), line(g.eave[0], g.eave[1], 'dormer-front'));
+  }
   if (show.stairs) for (const p of arch.stairs) {
     // with levels: a stair is drawn going up on the level it starts from and as an opening going down on the level it reaches
     const from = p.stair.levelId, upIdx = stack.findIndex((l) => l.id === from), arrives = upIdx >= 0 && stack[upIdx + 1]?.id === levelId;

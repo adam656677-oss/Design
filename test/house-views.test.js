@@ -83,3 +83,13 @@ test('floors between levels are cut at the height of the floor structure, and th
   assert.equal(buildingSection(app.view, { axis: 'y', at: 500 }).empty, true, 'a cut that misses the house says so');
   assert.throws(() => buildingSection(app.view, { axis: 'z' }), /along x or along y/);
 });
+
+test('a section through a stair shows its treads and risers as steps, lifted to the level it climbs from', () => {
+  const { app } = house(); app.updateLevel(app.levels[0].id, { height: 9, floorThickness: 1 }); app.addLevel({ name: 'Upper', copyWalls: true });
+  app.addArch('stairs', { levelId: app.levels[0].id, x: 4, y: 3, width: 36, rotation: 0 });
+  const s = buildingSection(app.view, { axis: 'x', at: 5, dir: 1 }), st = s.items.filter((i) => i.what === 'stair');          // along the run: the line x = 5 runs up the stair
+  assert.ok(st.length >= 14, `each tread and riser the line crosses: ${st.length}`);
+  const top = Math.max(...st.map((i) => i.z1)); assert.ok(top > 8.5 && top <= 10 + 1e-6, `the steps climb to the next floor: ${top}`);
+  assert.ok(Math.min(...st.map((i) => i.z0)) >= 0 - 1e-6);
+  assert.equal(buildingSection(app.view, { axis: 'x', at: 15, dir: 1 }).items.filter((i) => i.what === 'stair').length, 0, 'a cut that misses the stair shows none');
+});

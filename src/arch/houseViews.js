@@ -5,6 +5,7 @@
 // and the foundation up to the ground. A section cuts walls, floors, the roof, the slab, the stem wall and the footings along the line and fills what the line passes through; walls
 // beyond the cut are shown lighter. Stairs, plumbing and framing members are not drawn in a section yet.
 import { wallPieces } from './foundation.js';
+import { stairBoxes } from './stairs.js';
 import { stackLevels } from './levels.js';
 import { materialFor } from '../core/materials.js';
 import { wallFootprint } from '../core/geometry.js';
@@ -13,6 +14,7 @@ import { inchesToFeet } from '../core/scale.js';
 export const FACES = { south: { label: 'Front (south)', fwd: { x: 0, y: 1 } }, north: { label: 'Back (north)', fwd: { x: 0, y: -1 } }, east: { label: 'Right (east)', fwd: { x: -1, y: 0 } }, west: { label: 'Left (west)', fwd: { x: 1, y: 0 } } };
 const rightOf = (f) => ({ x: f.y, y: -f.x });                                   // screen right for a viewer looking along f, z up
 const r3 = (x) => Math.round(x * 1000) / 1000;
+const LUMBER_DEPTH = { '2x6': 5.5, '2x8': 7.25, '2x10': 9.25, '2x12': 11.25 };
 const WALL = '#e6e1d6', ROOF = '#8a5a43', FOUND = '#b9b9b3';
 
 // shared setup: levels, which walls and rooms belong to each
@@ -71,6 +73,29 @@ export function exteriorElevation(view, face = 'south') {
       if (n.x * f.x + n.y * f.y > -0.2) continue;
       items.push({ kind: 'gable', pts: g.poly3.map(to), fill: hexOf(materials, 'gable', rp.roof.id, WALL), depth: dep(m) });
     }
+  }
+  // dormers: front wall with its window, the gable above it, the cheeks and the two roof planes that face the viewer; drawn just after the roof face they stand on
+  for (const dm of arch.dormers ?? []) {
+    const g = dm.geometry; if (!g) continue;
+    const e = elev(dm.levelId), rp = (arch.roofs ?? []).find((r) => r.roof.id === dm.roofId), face = rp?.faces.find((x) => x.edge === dm.faceEdge);
+    const d0 = (face ? Math.min(...face.poly3.map(dep)) : dep(dm.geometry.front[0])) - 0.1, to = (q) => ({ x: sx(q), z: r3(q.z + e) }), wallFill = hexOf(materials, 'gable', dm.roofId, WALL), roofFill = hexOf(materials, 'roof', dm.roofId, ROOF);
+    if (g.frontDir.x * f.x + g.frontDir.y * f.y < -0.3) {
+      items.push({ kind: 'gable', pts: g.front.map(to), fill: wallFill, depth: d0 - 0.2 }, { kind: 'gable', pts: g.gable.map(to), fill: wallFill, depth: d0 - 0.2 });
+      const b = g.front[0], w = g.window, pa = { x: b.x + g.right.x * w.u0, y: b.y + g.right.y * w.u0 }, pb = { x: b.x + g.right.x * w.u1, y: b.y + g.right.y * w.u1 };
+      items.push({ kind: 'opening', id: `${dm.dormer.id}-win`, openingKind: 'window', type: w.type, x0: Math.min(sx(pa), sx(pb)), x1: Math.max(sx(pa), sx(pb)), z0: w.z0 + e, z1: w.z1 + e, depth: d0 - 0.21 });
+    }
+    g.cheeks.forEach((c, k) => { const out = k === 0 ? { x: -g.right.x, y: -g.right.y } : g.right; if (out.x * f.x + out.y * f.y < -0.3) items.push({ kind: 'gable', pts: c.map(to), fill: wallFill, depth: d0 - 0.1 }); });
+    for (const q of g.roofs) { const pl = planeOf(q); if (pl.A * f.x + pl.B * f.y > 1e-6) items.push({ kind: 'roof', pts: q.map(to), fill: roofFill, depth: d0 - 0.15 }); }
+  }
+  // decks: the edge of the surface and its fascia, posts under it, and a railing seen as a screen of balusters
+  for (const dp of arch.decks ?? []) {
+    if (!dp.rect) continue;
+    const d = dp.deck, e = elev(d.levelId) + d.top, cs = [{ x: dp.rect.x0, y: dp.rect.y0 }, { x: dp.rect.x1, y: dp.rect.y0 }, { x: dp.rect.x1, y: dp.rect.y1 }, { x: dp.rect.x0, y: dp.rect.y1 }], xs = cs.map(sx), nearest = Math.min(...cs.map(dep)) - 0.02;
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), fascia = inchesToFeet(7.25 + d.boardThickness);
+    for (const q of dp.posts) { const px = sx(q); items.push({ kind: 'deck-post', x0: px - 0.23, x1: px + 0.23, z0: e - d.groundDrop, z1: e - fascia, depth: dep(q) + 0.01 });
+    }
+    items.push({ kind: 'deck-fascia', x0, x1, z0: e - fascia, z1: e, depth: nearest });
+    if (d.railing.on && dp.railLines.length) items.push({ kind: 'deck-rail', x0, x1, z0: e, z1: e + inchesToFeet(d.railing.height), depth: nearest - 0.01 });
   }
   if (fd?.footings?.length) {
     const s = fd.settings, ground = perLevel[0], pieces = wallPieces(ground.walls, ground.rooms);
@@ -137,6 +162,19 @@ export function buildingSection(view, { axis = 'y', at = 0, dir = 1, name = 'Sec
         cutRect(mid - k(s.footingWidth), mid + k(s.footingWidth), -inchesToFeet(s.stemHeight + s.footingDepth), -inchesToFeet(s.stemHeight), 'footing', c.wall.id, { fill: FOUND });
       }
     }
+  }
+  // stairs the line passes through: every tread, riser and landing box the line crosses, so the steps show as a stepped cut
+  for (const sp of arch.stairs ?? []) {
+    const s = sp.stair, c = Math.cos((s.rotation * Math.PI) / 180), sn = Math.sin((s.rotation * Math.PI) / 180), e = elev(s.levelId);
+    const to = (x, y) => ({ x: s.x + inchesToFeet(x * c - y * sn), y: s.y + inchesToFeet(x * sn + y * c) });
+    for (const b of stairBoxes(s)) for (const [s0, s1] of crossings([to(b.x0, b.y0), to(b.x1, b.y0), to(b.x1, b.y1), to(b.x0, b.y1)], axis, at))
+      cutRect(s0, s1, e + inchesToFeet(b.z0), e + inchesToFeet(b.z1), 'stair', s.id, { fill: '#c9a070' });
+  }
+  // decks the line passes through: the surface and framing as one block
+  for (const dp of arch.decks ?? []) {
+    if (!dp.rect) continue;
+    const d = dp.deck, e = elev(d.levelId) + d.top, poly = [{ x: dp.rect.x0, y: dp.rect.y0 }, { x: dp.rect.x1, y: dp.rect.y0 }, { x: dp.rect.x1, y: dp.rect.y1 }, { x: dp.rect.x0, y: dp.rect.y1 }];
+    for (const [s0, s1] of crossings(poly, axis, at)) cutRect(s0, s1, e - inchesToFeet(LUMBER_DEPTH[d.joistSize] + d.boardThickness), e, 'deck', d.id, { fill: '#c9a070' });
   }
   // the roof cut by the line: each face's strip, a rafter and sheathing deep
   for (const rp of arch.roofs ?? []) {
