@@ -44,15 +44,16 @@ export function houseSvg(d, { width = 760, height = 460, units = 'imperial', uid
   const sc = Math.min((width - 2 * m) / (x1 - x0), (height - 2 * m - 18) / (z1 - z0)), X = (x) => m + (x - x0) * sc + ((width - 2 * m) - (x1 - x0) * sc) / 2, Z = (z) => height - m - 10 - (z - z0) * sc;
   o.push(`<defs><pattern id="${uid}-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#d9d9d4"/><line x1="0" y1="0" x2="0" y2="6" stroke="#555" stroke-width="1.2"/></pattern></defs>`);
   // ground: earth under the ground line, a line along it
-  o.push(`<rect class="h-earth" x="${f1(X(x0))}" y="${f1(Z(d.groundZ))}" width="${f1((x1 - x0) * sc)}" height="${f1(Math.max(0, Z(z0) - Z(d.groundZ)))}"/>`);
+  const gp = d.ground && d.ground.length > 1 ? d.ground : [{ x: x0, z: d.groundZ }, { x: x1, z: d.groundZ }], clampX = (v) => Math.min(x1, Math.max(x0, v));
+  o.push(`<polygon class="h-earth" points="${[...gp.map((q) => `${f1(X(clampX(q.x)))},${f1(Z(q.z))}`), `${f1(X(clampX(gp.at(-1).x)))},${f1(Z(z0))}`, `${f1(X(clampX(gp[0].x)))},${f1(Z(z0))}`].join(' ')}"/>`);
   for (const i of d.items) {
-    if (i.pts) { const pts = i.pts.map((p) => `${f1(X(p.x))},${f1(Z(p.z))}`).join(' '); o.push(i.kind === 'cut' ? `<polygon class="h-cut" fill="url(#${uid}-hatch)" points="${pts}"/>` : `<polygon class="h-${i.kind}" style="fill:${i.fill}" points="${pts}"/>`); continue; }
+    if (i.pts) { const pts = i.pts.map((p) => `${f1(X(p.x))},${f1(Z(p.z))}`).join(' '); o.push(i.kind === 'cut' ? `<polygon class="h-cut" fill="url(#${uid}-hatch)" points="${pts}"/>` : `<polygon class="h-${i.kind}" ${i.fill ? `style="fill:${i.fill}" ` : ''}points="${pts}"/>`); continue; }
     const rx = X(i.x0), ry = Z(i.z1), rw = (i.x1 - i.x0) * sc, rh = (i.z1 - i.z0) * sc;
     if (i.kind === 'opening' || i.kind === 'cut-opening') o.push(i.kind === 'opening' ? openingGlyph(i, rx, ry, rw, rh) : `<rect class="h-glass" x="${f1(rx)}" y="${f1(ry)}" width="${f1(rw)}" height="${f1(rh)}"/>`);
     else if (i.kind === 'cut') o.push(`<rect class="h-cut" fill="${i.fill && i.what !== 'wall' && i.what !== 'floor' ? 'url(#' + uid + '-hatch)' : 'url(#' + uid + '-hatch)'}" x="${f1(rx)}" y="${f1(ry)}" width="${f1(Math.max(rw, 1.2))}" height="${f1(rh)}"/>`);
     else o.push(`<rect class="h-${i.kind}" ${i.fill ? `style="fill:${i.fill}" ` : ''}x="${f1(rx)}" y="${f1(ry)}" width="${f1(rw)}" height="${f1(rh)}"/>`);
   }
-  o.push(`<line class="h-ground" x1="${f1(X(x0))}" x2="${f1(X(x1))}" y1="${f1(Z(d.groundZ))}" y2="${f1(Z(d.groundZ))}"/>`);
+  o.push(`<polyline class="h-ground" fill="none" points="${gp.map((q) => `${f1(X(clampX(q.x)))},${f1(Z(q.z))}`).join(' ')}"/>`);
   // levels: a dashed line and a label at each floor
   for (const l of d.levels ?? []) if (d.levels.length > 1 || l.z !== 0) { o.push(`<line class="h-level" x1="${f1(X(e.x0 - 0.8))}" x2="${f1(X(e.x1 + 0.8))}" y1="${f1(Z(l.z))}" y2="${f1(Z(l.z))}"/><text class="h-label" x="${f1(X(e.x0 - 0.9))}" y="${f1(Z(l.z) - 3)}" text-anchor="end">${esc(l.name)} ${esc(formatLength(l.z, units))}</text>`); }
   // overall height on the right, overall width below

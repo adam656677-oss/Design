@@ -52,6 +52,10 @@ export function buildArch(arch, levels = [], project = {}) {
   });
   for (const kind of Object.keys(ARCH_KINDS)) for (const p of out[kind]) { const name = (p.stair ?? p.roof ?? p.floor ?? p.section ?? p.deck ?? p.dormer ?? p.chimney ?? p.skylight).name; out.problems.push(...p.problems.map((t) => `${name}: ${t}`)); }
   // wall framing and the foundation, when switched on; they read the walls and rooms of the project
+  out.site = buildSite(arch.site);
+  // the ground relative to the main floor, from the survey and the building pad (the pad is the level of the main floor); null without both
+  const terr = out.site.terrain, grade = terr?.ok && terr.site.pad ? (x, y) => { const z = terr.elevationAt(x, y); return z === null ? null : Math.round((z - terr.site.pad.elevation) * 1000) / 1000; } : null;
+  out.grade = grade;
   const walls = Object.values(project.walls ?? {}), ground = stack[0]?.id;
   const concrete = new Set(stack.filter((l) => l.kind === 'basement').map((l) => l.id));                      // basement walls are poured, not stud framed
   const framed = Object.fromEntries(Object.entries(project.walls ?? {}).filter(([, w]) => !concrete.has(w.level)));
@@ -59,10 +63,16 @@ export function buildArch(arch, levels = [], project = {}) {
   if (out.wallFraming) out.problems.push(...out.wallFraming.problems);
   const groundWalls = walls.filter((w) => !ground || (w.level ?? ground) === ground), groundRooms = (project.rooms ?? []).filter((r) => !ground || (r.levelId ?? ground) === ground);
   const groundLevel = stack[0] ?? null, basement = groundLevel?.kind === 'basement';
-  out.foundation = arch.foundation?.on ? buildFoundation(groundWalls, groundRooms, basement ? { ...arch.foundation, type: 'basement' } : arch.foundation, { level: groundLevel }) : null;
+  out.foundation = arch.foundation?.on ? buildFoundation(groundWalls, groundRooms, basement ? { ...arch.foundation, type: 'basement' } : arch.foundation, { level: groundLevel, grade }) : null;
+  // with a survey and a pad: a door or window whose sill is below the ground outside needs a well or an areaway
+  if (grade) for (const o of Object.values(project.openings ?? {})) {
+    const w = project.walls?.[o.wallId]; if (!w) continue; const lv = stack.find((l) => l.id === (w.level ?? stack[0]?.id)) ?? stack[0]; if (!lv) continue;
+    const L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y), m = o.offset + o.width / 2, nx = -(w.end.y - w.start.y) / L, ny = (w.end.x - w.start.x) / L, px = w.start.x + ((w.end.x - w.start.x) * m) / L - nx * 1.5, py = w.start.y + ((w.end.y - w.start.y) * m) / L - ny * 1.5;     // 1.5 ft outside (the right of the wall's direction)
+    const g = grade(px, py); if (g === null || g === undefined) continue;
+    if (lv.elevation + o.sill < g - 0.05) out.problems.push(o.kind === 'door' ? `A door on ${lv.name} has the ground ${Math.round((g - lv.elevation - o.sill) * 12)} in above its threshold outside: it needs an areaway and steps, or move the grade` : `A window on ${lv.name} is ${Math.round((g - lv.elevation - o.sill) * 12)} in below the ground outside: it needs a window well (and a well big enough to escape through if it serves a bedroom)`);
+  }
   if (arch.foundation?.on && !basement && arch.foundation.type === 'basement') out.problems.push('Foundation: the type is Basement but no level is a basement: add one with Build > Add level, or choose another type');
   if (out.foundation) out.problems.push(...out.foundation.problems.map((t) => `Foundation: ${t}`));
-  out.site = buildSite(arch.site);
   if (arch.site.points.length || arch.site.pad) out.problems.push(...out.site.problems.map((t) => `Site: ${t}`));     // an empty site is not a problem
   return out;
 }
