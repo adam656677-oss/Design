@@ -17,6 +17,7 @@ export function archExtent(view, show = {}) {
   const out = [];
   if (show.stairs) for (const p of arch.stairs) out.push(...stairCorners(p));
   if (show.decks) for (const dp of arch.decks ?? []) if (dp.rect) out.push({ x: dp.rect.x0, y: dp.rect.y0 }, { x: dp.rect.x1, y: dp.rect.y1 });
+  if (show.retaining) for (const rp of arch.retainingWalls ?? []) if (rp.outline) out.push(...rp.footing);
   if (show.roofs) for (const r of arch.roofs) out.push(...(r.outline ?? []));
   if (show.framing) for (const f of arch.floors) if (f.rect) out.push({ x: f.rect.x0, y: f.rect.y0 }, { x: f.rect.x1, y: f.rect.y1 });
   if (show.site) { out.push(...arch.site.terrain.points.map((p) => ({ x: p.x, y: p.y }))); if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon); }
@@ -27,6 +28,14 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
   const arch = view.arch, o = []; if (!arch) return o;
   const sel = (kind, id) => (selection?.type === 'arch' && selection.kind === kind && selection.id === id ? ' selected' : '');
 
+  // retaining walls: the footing faintly, the stem solid, ticks on the side that is held back, and a label with the height
+  if (show.retaining) for (const rp of arch.retainingWalls ?? []) {
+    if (!rp.outline) continue; const id = rp.wall.id, q = rp.quantities, mid = S({ x: (rp.wall.a.x + rp.wall.b.x) / 2, y: (rp.wall.a.y + rp.wall.b.y) / 2 });
+    o.push(`<polygon class="retain-footing" points="${pts(rp.footing, S)}"/>`, `<polygon class="retain${sel('retainingWalls', id)}" data-arch="retainingWalls:${esc(id)}" points="${pts(rp.outline, S)}"/>`);
+    const L = rp.length, n = Math.max(2, Math.round(L / 2));
+    for (let k = 0; k <= n; k++) { const t = k / n, a = { x: rp.wall.a.x + (rp.wall.b.x - rp.wall.a.x) * t, y: rp.wall.a.y + (rp.wall.b.y - rp.wall.a.y) * t }, b = { x: a.x + rp.hi.x * 0.9, y: a.y + rp.hi.y * 0.9 }, A = S(a), B = S(b); o.push(`<line class="retain-tick" x1="${f1(A.x)}" y1="${f1(A.y)}" x2="${f1(B.x)}" y2="${f1(B.y)}"/>`); }
+    o.push(`<text class="framing-label" x="${f1(mid.x)}" y="${f1(mid.y - 6)}" text-anchor="middle">${esc(rp.wall.name)} ${esc(formatLength(q.maxHeight, units))} high${q.engineer ? ' (engineer)' : ''}</text>`);
+  }
   // decks and porches: the surface, the joists faintly, the beam, the posts, the railing and a label
   if (show.decks) for (const dp of arch.decks ?? []) {
     if (!dp.rect || (levelId && dp.deck.levelId && dp.deck.levelId !== levelId)) continue;

@@ -69,7 +69,7 @@ export const TABS = [
     { label: 'Levels', items: [{ id: 'addLevel', label: 'Add level', icon: 'stairs' }, { id: 'levelSettings', label: 'Level settings', icon: 'ruler' }] },
     { label: 'Stairs', items: [{ id: 'addStair', label: 'Add stairs', icon: 'stairs' }] },
     { label: 'Framing', items: [{ id: 'wallFramingSettings', label: 'Wall framing', icon: 'joists', when: 'hasRooms' }, { id: 'addFraming', label: 'Add joists', icon: 'joists', when: 'hasRooms' }] },
-    { label: 'Deck', items: [{ id: 'addDeck', label: 'Add deck or porch', icon: 'joists', when: 'hasWalls' }] },
+    { label: 'Deck', items: [{ id: 'addDeck', label: 'Add deck or porch', icon: 'joists', when: 'hasWalls' }, { id: 'addRetainingWall', label: 'Add retaining wall', icon: 'site', when: 'hasWalls' }] },
     { label: 'Sections', items: [{ id: 'addSection', label: 'Add section', icon: 'elev', when: 'hasWalls' }] },
     { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'site', when: 'hasRooms' }] },
     { label: 'Roof', items: [{ id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' }, { id: 'addDormer', label: 'Add dormer', icon: 'roof', when: 'hasRoof' }, { id: 'addChimney', label: 'Add chimney', icon: 'roof', when: 'hasRoof' }, { id: 'addSkylight', label: 'Add skylight', icon: 'roof', when: 'hasRoof' }] },
