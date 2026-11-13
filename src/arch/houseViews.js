@@ -82,7 +82,7 @@ export function exteriorElevation(view, face = 'south') {
           if (seen.length) items.push({ kind: 'bay-skirt', x0: Math.min(...seen), x1: Math.max(...seen), z0: z0b - 0.7, z1: z0b, depth: dep(c) - 0.03 });
           const rf = bayRoof(bay.layout, { pitch: bayT.bay?.pitch ?? 4 }), eaveZ = z1b + 0.06, hull = [];
           for (const fc of rf.faces) for (const q of fc.pts) { const pp = bay.at({ u: q.u, s: q.s }); hull.push({ x: sx(pp), z: eaveZ + q.h }); }
-          const hx = hull.map((q) => q.x), x0r = Math.min(...hx), x1r = Math.max(...hx), tops = hull.filter((q) => q.z > eaveZ + rf.top - 1e-6).map((q) => q.x), tl = Math.min(...tops), tr = Math.max(...tops);
+          const hx = hull.map((q) => q.x), x0r = Math.min(...hx), x1r = Math.max(...hx), tops = hull.filter((q) => q.z > eaveZ + rf.top - 2e-3).map((q) => q.x), tl = Math.min(...tops), tr = Math.max(...tops);
           items.push({ kind: 'bay-roof', x0: x0r, x1: x1r, z0: eaveZ - 0.1, z1: eaveZ + rf.top, depth: dep(c) - 0.04, pts: [{ x: x0r, z: eaveZ - 0.1 }, { x: x1r, z: eaveZ - 0.1 }, { x: x1r, z: eaveZ }, { x: tr, z: eaveZ + rf.top }, { x: tl, z: eaveZ + rf.top }, { x: x0r, z: eaveZ }] });
           continue;
         }

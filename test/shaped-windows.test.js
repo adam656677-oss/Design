@@ -87,3 +87,8 @@ test('a bow on a wall draws in the plan and the 3D model has a roof on its panel
   const type = openingType('bow-5-10x5'); assert.equal(type.operation, 'bay'); assert.equal(type.bay.bow, 5);
   const wall = { start: { x: 0, y: 0 }, end: { x: 20, y: 0 } }, bp = bayPlan(wall, { type: 'bow-5-10x5', width: 10, offset: 4, outside: 'left' }); assert.equal(bp.panels.length, 5); assert.ok(bp.outline.every((q) => q.y >= -1e-9), 'outside is the left of +x');
 });
+test('the elevation draws a bay roof as a hipped outline with no missing numbers', () => {
+  const app = createApp({ catalog }); app.newRoom(30, 20); const w = Object.values(app.view.project.walls)[0]; app.addOpening(w.id, 'window', 5, undefined, 5, 2, 'bay-45-7x5');
+  for (const id of ['bow-5-10x5']) app.addOpening(Object.values(app.view.project.walls)[2].id, 'window', 8, undefined, 4, 3, id);
+  for (const side of ['south', 'north']) { const roofs = exteriorElevation(app.view, side).items.filter((i) => i.kind === 'bay-roof'); assert.ok(roofs.length >= 1, side); for (const r of roofs) assert.ok(r.pts.every((p) => Number.isFinite(p.x) && Number.isFinite(p.z)), JSON.stringify(r.pts)); }
+});

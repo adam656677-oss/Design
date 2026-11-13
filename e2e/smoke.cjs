@@ -829,6 +829,18 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await dx.click('[data-cmd=addRoof]'); await dx.waitForSelector('#f-room'); await dx.selectOption('#f-type', 'gable'); await dx.click('#dlg-ok'); await dx.waitForFunction(() => window.__app.view.arch.roofs.length === 1);
   await dx.click('[data-cmd=addDormer]'); await dx.waitForSelector('#f-face'); await dx.click('#dlg-ok'); await dx.waitForFunction(() => window.__app.view.arch.dormers.length === 1);
   ok(await dx.evaluate(() => window.__app.view.arch.dormers[0].geometry !== null) && await dx.locator('#body-a svg .dormer').count() === 1, 'Add dormer puts a dormer on a roof slope and draws it on the roof plan: ' + await dx.evaluate(() => window.__app.view.arch.dormers[0].problems.join()));
+  await dx.click('[data-tab=build]'); await dx.click('[data-cmd=addRetainingWall]'); await dx.waitForSelector('#dlg-ok'); await dx.click('#dlg-ok');
+  await dx.waitForFunction(() => window.__app.view.arch.retainingWalls.length === 1);
+  ok(await dx.evaluate(() => window.__app.view.arch.retainingWalls[0].ok), 'Add retaining wall adds a wall that reads: ' + await dx.evaluate(() => window.__app.view.arch.retainingWalls[0].problems.join()));
+  await dx.setInputFiles('#dxf-open', { name: 'plan.dwg', mimeType: 'application/octet-stream', buffer: Buffer.from('AC1027\0\0\0') }); await dx.waitForSelector('#toast.error');
+  ok((await dx.textContent('#toast')).includes('DWG') && (await dx.textContent('#toast')).includes('DXF'), 'a DWG gets a message that points to DXF: ' + await dx.textContent('#toast'));
+  const ifcText = await dx.evaluate(async () => { const { exportIfc } = await import('../src/export/ifc.js'); return exportIfc(window.__app.view).text; });
+  ok(ifcText.startsWith('ISO-10303-21') && ifcText.includes('IFCWALL('), 'File > Export IFC text has walls');
+  const wallsBefore = await dx.evaluate(() => Object.keys(window.__app.view.project.walls).length);
+  await dx.evaluate(() => window.__app.setActiveLevel(window.__app.levels[0].id)); await dx.evaluate(() => window.__app.addLevel({ name: 'Imported' }));
+  await dx.setInputFiles('#ifc-open', { name: 'house.ifc', mimeType: 'text/plain', buffer: Buffer.from(ifcText) }); await dx.waitForSelector('#dlg-ok'); await dx.click('#dlg-ok');
+  await dx.waitForFunction((n) => Object.keys(window.__app.view.project.walls).length > n, wallsBefore);
+  ok(await dx.evaluate((n) => Object.keys(window.__app.view.project.walls).length > n, wallsBefore), 'an IFC file imports its walls');
   await dx.click('[data-tab=view]'); await dx.click('[data-cmd=showExterior]'); await dx.waitForSelector('#body-a svg .h-wall');
   ok(await dx.locator('#body-a svg .h-deck-fascia').count() >= 0 && await dx.locator('#body-a svg .h-roof').count() >= 1, 'the house elevation draws the roof, and the dormer and deck when facing the viewer');
   await dx.evaluate(() => { const a = window.__app; a.addArch('stairs', { x: 3, y: 3, width: 36, totalRise: 108 }); a.addArch('sections', { name: 'Section A-A', axis: 'x', at: 4.5, dir: 1 }); window.__ui.sectionId = Object.keys(a.arch.sections)[0]; });

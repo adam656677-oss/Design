@@ -179,7 +179,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
           if (Math.hypot(seg.end.x - seg.start.x, seg.end.y - seg.start.y) < EPS) throw new Error('A wall cannot have zero length');
           if ([...existing, ...added].some((w) => same(w, seg))) throw new Error('A wall already exists between those points');
           const id = newId('wall');
-          const wall = { id, level: levelIn(d), start: { ...seg.start }, end: { ...seg.end }, thickness: WALL_THICKNESS, height: levelHeight(d, levelIn(d)), ...(fromPhoto ? { source: 'photo', verified: false } : {}) };
+          const wall = { id, level: levelIn(d), start: { ...seg.start }, end: { ...seg.end }, thickness: seg.thickness > 0 ? seg.thickness : WALL_THICKNESS, height: seg.height > 0 ? seg.height : levelHeight(d, levelIn(d)), ...(fromPhoto ? { source: 'photo', verified: false } : {}) };
           added.push(wall); d.project.walls[id] = wall;
         }
       });

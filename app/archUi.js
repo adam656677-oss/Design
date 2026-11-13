@@ -3,6 +3,7 @@
 import { planRoof } from '../src/arch/roof.js';
 import { planeOf } from '../src/arch/dormers.js';
 import { openingTypesFor } from '../src/core/openingLibrary.js';
+import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
 import { parseDxf, dxfToWalls, dxfToPoints, feetPerUnit, DXF_UNITS } from '../src/core/dxf.js';
 import { MATERIALS, MATERIAL_CATEGORIES } from '../src/core/materials.js';
 import { planStair, stairOpeningPlan as stairOpeningRect } from '../src/arch/stairs.js';
@@ -243,6 +244,7 @@ export function createArchUi(env) {
       render();
     },
     async importDxf() { document.getElementById('dxf-open').click(); },
+    async importIfc() { document.getElementById('ifc-open').click(); },
     // ---- site ----
     async importSurvey() { document.getElementById('survey-open').click(); },
     async sitePad() {
@@ -448,6 +450,7 @@ export function createArchUi(env) {
 
   // a DXF drawing: pick what it becomes (walls, or survey points), which layers, and its units
   async function readDxf(file) {
+    if (/\.dwg$/i.test(file.name) || /^AC10\d\d/.test(await file.slice(0, 6).text())) throw new Error(`${file.name} is a DWG drawing. DWG is Autodesk's closed binary format and this app cannot read it. In AutoCAD, BricsCAD, LibreCAD or DWG TrueView use Save As and choose ASCII DXF (R12 or 2000), then import that file`);
     const p = parseDxf(await file.text()), names = Object.keys(p.layers);
     if (!p.entities.length) throw new Error(`${file.name} has no lines, polylines or points this app reads${Object.keys(p.skipped).length ? ` (skipped: ${Object.entries(p.skipped).map(([k, v]) => `${v} ${k}`).join(', ')})` : ''}`);
     const r = await askForm('Import a DXF drawing', [
@@ -467,6 +470,31 @@ export function createArchUi(env) {
     }
   }
 
+  // an IFC model: walls, doors and windows, and the storeys they stand on
+  async function readIfc(file) {
+    const m = ifcToModel(parseIfc(await file.text()), { fileName: file.name });
+    if (!m.walls.length) throw new Error(`${file.name} has no walls this app can read${Object.keys(m.skipped).length ? ` (found: ${Object.entries(m.skipped).map(([k, v]) => `${v} ${k}`).join(', ')})` : ''}. Only walls drawn as an extruded rectangle are read`);
+    const many = m.levels.length > 1, app = getApp();
+    const r = await askForm('Import an IFC model', [{ name: 'to', label: `${m.walls.length} walls, ${m.openings.length} doors and windows${many ? `, ${m.levels.length} storeys` : ''}`, type: 'select', value: many ? 'levels' : 'active',
+      options: [...(many ? [['levels', `Put each storey on its own level (${m.levels.map((l) => l.name).join(', ')})`]] : []), ['active', 'Everything on the current level']], hint: 'Only the position, thickness and height of walls and the position and size of doors and windows come across' }], { ok: 'Import' });
+    if (!r) return;
+    const ids = [], start = app.activeLevel, empty = !Object.keys(app.view.project.walls).length;
+    if (r.to === 'levels') m.levels.forEach((l, k) => { const have = app.levels[k]?.id; ids.push(have ?? app.addLevel({ name: l.name, height: m.levels[k - 1]?.height ?? undefined, position: 'above' })); if (have && empty && !app.levels[k].name.trim()) app.updateLevel(have, { name: l.name }); });
+    const made = new Map(); let failed = 0;
+    const groups = new Map(); m.walls.forEach((w, i) => { const key = r.to === 'levels' ? ids[w.level] : start; groups.set(key, [...(groups.get(key) ?? []), [i, w]]); });
+    for (const [lvl, list] of groups) {
+      app.setActiveLevel(lvl);
+      try { app.addWalls(list.map(([, w]) => ({ start: w.start, end: w.end, thickness: w.thickness, height: w.height }))); } catch (e) { failed += list.length; continue; }
+      const here = Object.values(app.view.project.walls).filter((w) => (w.level ?? app.levels[0].id) === lvl), near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-3;
+      for (const [i, w] of list) { const f = here.find((q) => near(q.start, w.start) && near(q.end, w.end)); if (f) made.set(i, f.id); }
+    }
+    let doors = 0, windows = 0;
+    for (const o of m.openings) { const wid = made.get(o.wall); if (!wid) { failed++; continue; } try { app.addOpening(wid, o.kind, o.offset, o.width, o.height, o.sill); if (o.kind === 'door') doors++; else windows++; } catch { failed++; } }
+    app.setActiveLevel(start); ui.panes[ui.active] = 'plan'; render();
+    const skipped = Object.entries(m.skipped).map(([k, v]) => `${v} ${k}`).join(', ');
+    toast(`${made.size} walls, ${doors} doors and ${windows} windows imported from ${file.name}.${failed ? ` ${failed} could not be placed.` : ''}${skipped ? ` Not read: ${skipped}.` : ''}${m.notes.length ? ` ${m.notes.join('. ')}.` : ''} Check them against the model.`, failed > 0);
+  }
+
   async function readSurvey(file) {
     const text = await file.text(), r = parsePoints(text);
     if (!r.points.length) throw new Error(`No survey points found in ${file.name}. Use one point per line: x, y, elevation (feet).`);
@@ -475,5 +503,5 @@ export function createArchUi(env) {
     toast(`${r.points.length} survey points added${r.skipped.length ? `; ${r.skipped.length} line${r.skipped.length > 1 ? 's were' : ' was'} not understood (first: line ${r.skipped[0].line})` : ''}`, r.skipped.length > 0);
   }
 
-  return { commands, placeClick, renderProps, summary, readSurvey, readDxf, stairOpeningPlan, planStair };
+  return { commands, placeClick, renderProps, summary, readSurvey, readDxf, readIfc, stairOpeningPlan, planStair };
 }
