@@ -235,6 +235,17 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         d.project.openings[op.id] = op;
       });
     },
+    // Slide a door or window along its wall to a new offset (feet from the wall's start). It may not leave the wall, overlap another opening or run into a cabinet.
+    moveOpening(id, offset) {
+      commit('Move opening', (d) => {
+        const op = d.project.openings[id]; if (!op) throw new Error(`No opening ${id}`);
+        const wall = d.project.walls[op.wallId], next = { ...op, offset };
+        if (!Number.isFinite(offset)) throw new Error('The position must be a number');
+        if (!openingFits(wall, next)) throw new Error('The opening would run off the wall');
+        for (const o of Object.values(d.project.openings)) if (o.id !== id && o.wallId === op.wallId && offset < o.offset + o.width - EPS && o.offset < offset + op.width - EPS) throw new Error(`The ${op.kind} would overlap another opening`);
+        d.project.openings[id] = next;
+      });
+    },
     removeOpening(id) { commit('Delete opening', (d) => { if (!d.project.openings[id]) throw new Error(`No opening ${id}`); delete d.project.openings[id]; }); },
 
     // Without u the cabinet goes at the next free spot along the wall, stepping past cabinets that stand on a neighbouring wall.

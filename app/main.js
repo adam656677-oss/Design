@@ -1,6 +1,7 @@
 // UI wiring: ribbon, catalog panel, work area panes, properties and lists. All design logic lives in store.js and src/.
 import { createApp } from './store.js';
 import { planView, PLAN_VIEWS, cabinetPolygon } from './planView.js';
+import { wallLength } from '../src/core/geometry.js';
 import { previewSegment, pointAlong, closesLoop, segmentsFromPoints, overlaySvg } from './wallTool.js';
 import { snapMove, chooseTarget } from './dragMove.js';
 import { crossRunObstacles } from '../src/cabinets/crossrun.js';
@@ -728,15 +729,32 @@ function bind() {
     });
     body.addEventListener('wheel', (e) => { if (ui.panes[key] === 'plan' && e.ctrlKey) { e.preventDefault(); run(e.deltaY < 0 ? 'zoomIn' : 'zoomOut'); } }, { passive: false });
     // ---- drag a cabinet along its wall, or onto another wall
-    let drag = null;
+    let drag = null, odrag = null;
     body.addEventListener('pointerdown', (e) => {
       if (ui.draw || e.button !== 0 || ui.panes[key] !== 'plan' || !body._toWorld) return;
+      const opHit = e.target.closest('[data-opening]');
+      if (opHit) {            // a door or window: slide it along its wall
+        const op = app.view.project.openings[opHit.dataset.opening], w = op && app.view.project.walls[op.wallId]; if (!w) return;
+        const L = wallLength(w), p = body._toWorld(e.clientX, e.clientY);
+        odrag = { id: op.id, w, L, dir: { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L }, width: op.width, offset0: op.offset, offset: op.offset, grab: ((p.x - w.start.x) * (w.end.x - w.start.x) + (p.y - w.start.y) * (w.end.y - w.start.y)) / L - op.offset, x: e.clientX, y: e.clientY, moved: false, pointerId: e.pointerId };
+        return;
+      }
       const hit = e.target.closest('[data-item]'); if (!hit) return;
       const run0 = runById(hit.dataset.run), item = run0?.items.find((i) => i.id === hit.dataset.item); if (!item) return;
       const n = nearestRun([run0], body._toWorld(e.clientX, e.clientY));
       drag = { runId: run0.id, itemId: item.id, x: e.clientX, y: e.clientY, grab: n.u - item.u, moved: false, state: null, pointerId: e.pointerId };
     });
+    const openingMove = (e) => {
+      const d = odrag; if (!d) return;
+      if (!d.moved) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return; d.moved = true; body.setPointerCapture?.(d.pointerId); }
+      const p = body._toWorld(e.clientX, e.clientY), u = ((p.x - d.w.start.x) * d.dir.x + (p.y - d.w.start.y) * d.dir.y) - d.grab;
+      d.offset = Math.min(Math.max(Math.round(u * 4) / 4, 0), d.L - d.width);                 // quarter-foot steps (3 in), kept on the wall
+      const el = body.querySelector(`[data-opening="${d.id}"]`);
+      if (el) { const a = body._plan.toScreen(d.w.start), b = body._plan.toScreen({ x: d.w.start.x + d.dir.x * (d.offset - d.offset0), y: d.w.start.y + d.dir.y * (d.offset - d.offset0) }); el.setAttribute('transform', `translate(${(b.x - a.x).toFixed(2)} ${(b.y - a.y).toFixed(2)})`); }
+      $('st-cursor').textContent = `${d.offset.toFixed(2)}' from the wall start`;
+    };
     const dragMove = (e) => {
+      if (odrag) return openingMove(e);
       const d = drag; if (!d) return;
       if (!d.moved) {
         if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
@@ -756,6 +774,14 @@ function bind() {
       $('st-cursor').textContent = s.valid ? `${fmtIn(s.u)} from the left${s.snap !== 'none' ? ` \u00b7 snapped to ${s.snap}` : ''}` : `Cannot drop here: ${s.reason}`;
     };
     const dragEnd = (e) => {
+      if (odrag) {
+        const o = odrag; odrag = null;
+        if (!o.moved) return;
+        body._suppressClick = true; setTimeout(() => { body._suppressClick = false; }, 0); body.releasePointerCapture?.(o.pointerId);
+        if (e.type === 'pointercancel' || Math.abs(o.offset - o.offset0) < 1e-9) return render();
+        try { app.moveOpening(o.id, o.offset); } catch (err) { toast(err.message, true); render(); }
+        return;
+      }
       const d = drag; drag = null;
       if (!d?.moved) return;
       body._suppressClick = true; setTimeout(() => { body._suppressClick = false; }, 0);
@@ -769,7 +795,7 @@ function bind() {
     };
     body.addEventListener('pointerup', dragEnd); body.addEventListener('pointercancel', dragEnd);
     body.addEventListener('pointermove', (e) => {
-      if (drag) return dragMove(e);
+      if (drag || odrag) return dragMove(e);
       if (ui.draw && ui.panes[key] === 'plan' && body._toWorld) {
         ui.draw.pointer = body._toWorld(e.clientX, e.clientY); refreshPreview(!e.shiftKey); updateOverlay(body);
         const pv = ui.draw.preview; $('st-cursor').textContent = pv?.length ? `${formatLength(pv.length, ui.units)} at ${Math.round(pv.angleDeg)}\u00b0` : `${fmt(pv?.end.x ?? 0)}, ${fmt(pv?.end.y ?? 0)}`;

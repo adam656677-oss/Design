@@ -572,6 +572,18 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(await qp.evaluate(() => window.__ui.selection?.itemId) === elevTarget && await qp.locator('#props h3:has-text("B-STD")').count() === 1, 'clicking a cabinet in the elevation selects it and shows its properties');
   ok(await qp.evaluate(() => document.querySelectorAll('#body-b svg rect.selected').length) === 1, 'the selected cabinet is highlighted in the elevation');
 
+  // ---- drag a door along its wall
+  await qp.evaluate(() => { const a = window.__app, w = a.view.runs[1].wallId; a.addOpening(w, 'door', 2, 3, 6.8, 0); window.__ui.selection = null; });
+  const opId = await qp.evaluate(() => Object.values(window.__app.view.project.openings)[0].id);
+  const box = await qp.evaluate((id) => { const r = document.querySelector(`#body-a svg [data-opening="${id}"]`).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, opId);
+  const wallDir = await qp.evaluate(() => { const w = window.__app.view.runs[1].link.dir; return w; });
+  await qp.mouse.move(box.x, box.y); await qp.mouse.down(); await qp.mouse.move(box.x + 40 * Math.abs(wallDir.x) , box.y - 40 * Math.abs(wallDir.y) * (wallDir.y > 0 ? 1 : -1), { steps: 6 }); await qp.mouse.up();
+  await qp.waitForFunction((id) => window.__app.view.project.openings[id].offset !== 2, opId);
+  ok(await qp.evaluate((id) => window.__app.history.labels.at(-1) + '|' + window.__app.view.project.openings[id].offset, opId).then((t) => t.startsWith('Move opening|')), 'dragging a door along the wall moves it, as one undoable step');
+  ok(await qp.evaluate((id) => { const o = window.__app.view.project.openings[id]; return o.offset >= 0 && Math.abs(o.offset * 4 - Math.round(o.offset * 4)) < 1e-9; }, opId), 'it lands on a quarter-foot step');
+  await qp.keyboard.press('Control+z');
+  ok(await qp.evaluate((id) => window.__app.view.project.openings[id].offset, opId) === 2, 'undo puts it back');
+
   // ---- plan export: SVG, PNG, DXF
   await qp.evaluate(() => { const a = window.__app; a.setSurfaces({ on: false }); });
   const exp = async (cmd) => { await qp.click('[data-tab=file]'); const [d] = await Promise.all([qp.waitForEvent('download'), qp.click(`[data-cmd=${cmd}]`)]); const path = OUT + '/' + d.suggestedFilename(); await d.saveAs(path); return [d.suggestedFilename(), fs.readFileSync(path)]; };
