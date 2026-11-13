@@ -4753,6 +4753,1368 @@
     "52.5": "52"
    },
    "codePattern": "VLC{width}{depth}{height} {hand}.3"
+  },
+  {
+   "sku": "VU-21-ROT-1D",
+   "name": "Vanity Utility Extended Top w/Roll-out Trays 21\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15,
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      21
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "VU{width}21{height} {hand}.ET.4DXROT"
+  },
+  {
+   "sku": "VU-21-ROT-2D",
+   "name": "Vanity Utility Extended Top w/Roll-out Trays 21\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      21
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "VU{width}21{height}{suffix}.ET.4DXROT",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": "",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "VU-18-ROT-1D",
+   "name": "Vanity Utility Extended Top w/Roll-out Trays 18\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15,
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      18
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "VU{width}18{height} {hand}.ET.4DXROT"
+  },
+  {
+   "sku": "VU-18-ROT-2D",
+   "name": "Vanity Utility Extended Top w/Roll-out Trays 18\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      18
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "VU{width}18{height}{suffix}.ET.4DXROT",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": "",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "VU-21-SH-1D",
+   "name": "Vanity Utility Extended Top w/Shelves 21\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      9,
+      12,
+      15,
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      21
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "VU{width}21{height} {hand}.ET.SH"
+  },
+  {
+   "sku": "VU-21-SH-2D",
+   "name": "Vanity Utility Extended Top w/Shelves 21\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      21
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "VU{width}21{height}{suffix}.ET.SH",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": "",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "VU-18-SH-1D",
+   "name": "Vanity Utility Extended Top w/Shelves 18\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      9,
+      12,
+      15,
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      18
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "VU{width}18{height} {hand}.ET.SH"
+  },
+  {
+   "sku": "VU-18-SH-2D",
+   "name": "Vanity Utility Extended Top w/Shelves 18\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      18
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "VU{width}18{height}{suffix}.ET.SH",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": "",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "UST-24-ETSH-1D",
+   "name": "Utility Stack w/Shelves Extended Top 24\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      9,
+      12,
+      15,
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "UST{width}24{height} {hand}.ET.SH"
+  },
+  {
+   "sku": "UST-24-ETSH-2D",
+   "name": "Utility Stack w/Shelves Extended Top 24\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "UST{width}24{height}{suffix}.ET.SH",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": "",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "UST-12-ETSH-1D",
+   "name": "Utility Stack w/Shelves Extended Top 12\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      9,
+      12,
+      15,
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "UST{width}12{height} {hand}.ET.SH"
+  },
+  {
+   "sku": "UST-12-ETSH-2D",
+   "name": "Utility Stack w/Shelves Extended Top 12\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "UST{width}12{height}{suffix}.ET.SH",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": "",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "UST-24-EBSH-1D",
+   "name": "Utility Stack w/Shelves Extended Bottom 24\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      9,
+      12,
+      15,
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "UST{width}24{height} {hand}.EB.SH"
+  },
+  {
+   "sku": "UST-24-EBSH-2D",
+   "name": "Utility Stack w/Shelves Extended Bottom 24\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "UST{width}24{height}{suffix}.EB.SH",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": "",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "UST-12-EBSH-1D",
+   "name": "Utility Stack w/Shelves Extended Bottom 12\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      9,
+      12,
+      15,
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "UST{width}12{height} {hand}.EB.SH"
+  },
+  {
+   "sku": "UST-12-EBSH-2D",
+   "name": "Utility Stack w/Shelves Extended Bottom 12\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      12
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "UST{width}12{height}{suffix}.EB.SH",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": "",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "PS-24-2-1D",
+   "name": "Pantry Storage 2 Drawer 24\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15,
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "PS{width}24{height} {hand}.2"
+  },
+  {
+   "sku": "PS-24-2-2D",
+   "name": "Pantry Storage 2 Drawer 24\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "PS{width}24{height}{suffix}.2",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": "",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "PS-24-3-1D",
+   "name": "Pantry Storage 3 Drawer 24\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15,
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "PS{width}24{height} {hand}.3"
+  },
+  {
+   "sku": "PS-24-3-2D",
+   "name": "Pantry Storage 3 Drawer 24\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "PS{width}24{height}{suffix}.3",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": "",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "PS-24-4-1D",
+   "name": "Pantry Storage 4 Drawer 24\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15,
+      18,
+      21,
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "PS{width}24{height} {hand}.4"
+  },
+  {
+   "sku": "PS-24-4-2D",
+   "name": "Pantry Storage 4 Drawer 24\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24,
+      27,
+      30,
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "PS{width}24{height}{suffix}.4",
+   "codeSuffix": {
+    "24": " BUTT",
+    "27": "",
+    "30": " BUTT",
+    "33": " BUTT",
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "MSP-24-ET-2D",
+   "name": "Multi Storage Pantry Extended Top 24\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "MSP{width}24{height}{suffix}.ET",
+   "codeSuffix": {
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "MSP-24-ET-1D",
+   "name": "Multi Storage Pantry Extended Top 24\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "MSP{width}24{height} {hand}.ET"
+  },
+  {
+   "sku": "MSP-24-EB-2D",
+   "name": "Multi Storage Pantry Extended Bottom 24\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "MSP{width}24{height}{suffix}.EB",
+   "codeSuffix": {
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "MSP-24-EB-1D",
+   "name": "Multi Storage Pantry Extended Bottom 24\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "MSP{width}24{height} {hand}.EB"
+  },
+  {
+   "sku": "TPP-24-ET-1D",
+   "name": "Tall Pantry Pull-Out Extended Top 24\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      9,
+      12,
+      15
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "TPP{width}24{height} {hand}.ET"
+  },
+  {
+   "sku": "TPP-24-EB-1D",
+   "name": "Tall Pantry Pull-Out Extended Bottom 24\" Deep, Single Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      9,
+      12,
+      15
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "TPP{width}24{height} {hand}.EB"
+  },
+  {
+   "sku": "WTP-24-2D",
+   "name": "Walk Through Pantry 24\" Deep, Double Door",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      84,
+      87,
+      90,
+      93,
+      96
+     ]
+    },
+    "depth": {
+     "values": [
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "codePattern": "WTP{width}24{height}{suffix}",
+   "codeSuffix": {
+    "33": " BUTT",
+    "36": " BUTT"
+   }
+  },
+  {
+   "sku": "VHLC",
+   "name": "Vanity Hamper Linen Cabinet",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      18
+     ]
+    },
+    "height": {
+     "values": [
+      88.5
+     ]
+    },
+    "depth": {
+     "values": [
+      21
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "88.5": "88"
+   },
+   "codePattern": "VHLC{width}{depth}{height} {hand}"
+  },
+  {
+   "sku": "VHLCT",
+   "name": "Vanity Hamper Linen Cabinet Top Mount",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      18
+     ]
+    },
+    "height": {
+     "values": [
+      88.5
+     ]
+    },
+    "depth": {
+     "values": [
+      21
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "88.5": "88"
+   },
+   "codePattern": "VHLCT{width}{depth}{height} {hand}"
+  },
+  {
+   "sku": "VTL",
+   "name": "Vanity Linen Towel Storage",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      24
+     ]
+    },
+    "height": {
+     "values": [
+      88.5
+     ]
+    },
+    "depth": {
+     "values": [
+      21
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "88.5": "88"
+   },
+   "codePattern": "VTL{width}{depth}{height}"
+  },
+  {
+   "sku": "VLCWBT",
+   "name": "Vanity Linen Cabinet Top Mount Wastebasket, Double",
+   "type": "tall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      15
+     ]
+    },
+    "height": {
+     "values": [
+      88.5
+     ]
+    },
+    "depth": {
+     "values": [
+      21
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "88.5": "88"
+   },
+   "codePattern": "VLCWBT{width}{depth}{height} {hand}.2"
+  },
+  {
+   "sku": "VV",
+   "name": "Vanity Vertical Lift Door Wall Cabinet",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      18
+     ]
+    },
+    "height": {
+     "values": [
+      52.5
+     ]
+    },
+    "depth": {
+     "values": [
+      12,
+      15,
+      18,
+      21
+     ]
+    }
+   },
+   "options": {
+    "hand": [
+     "L",
+     "R"
+    ]
+   },
+   "price": {
+    "baseCents": 0
+   },
+   "heightCodes": {
+    "52.5": "52"
+   },
+   "codePattern": "VV{width}{depth}{height} {hand}"
   }
  ]
 }
