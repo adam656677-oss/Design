@@ -29,6 +29,7 @@ const gableWall = (g, toIn) => {
 };
 // a box whose plan outline is four points (inches), standing between two heights
 const prism = (q, z0, z1) => ({ positions: [...q.flatMap((p) => [p.x, p.y, z0]), ...q.flatMap((p) => [p.x, p.y, z1])], indices: box(0, 0, 0, 1, 1, 1).indices });
+const twoSided = (poly3) => { const a = fan(poly3), b = fan([...poly3].reverse()); return merge([a, b]); };
 const slab = (poly3, thickness) => {                                              // a roof face with a little thickness, so it shows from below too
   const top = fan(poly3), bottom = fan(poly3.map((p) => ({ ...p, z: p.z - thickness })));
   return merge([top, { positions: bottom.positions, indices: [...bottom.indices].reverse() }]);
@@ -45,6 +46,16 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) 
     nodes.push({ name: `Roof ${p.roof.name}`, mesh: merge(p.faces.map((f) => slab(f.poly3.map(toIn), 2))), color: [0.55, 0.3, 0.2, 1], extras: { kind: 'roof', id: p.roof.id } });
     const gables = p.gables.filter((g) => g.poly3.length >= 3);
     if (gables.length) nodes.push({ name: `Gable ends ${p.roof.name}`, mesh: merge(gables.map((g) => gableWall(g, toIn))), color: [0.9, 0.88, 0.8, 1], extras: { kind: 'gable', id: p.roof.id } });
+  }
+
+  for (const dm of arch.dormers ?? []) {
+    const g = dm.geometry; if (!g) continue;
+    const up = elev(dm.levelId), toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: (q.z + up) * IN }), tw = (poly) => twoSided(poly.map(toIn));
+    nodes.push({ name: `Dormer ${dm.dormer.name} walls`, mesh: merge([tw(g.front), tw(g.gable), ...g.cheeks.map(tw)]), color: [0.9, 0.88, 0.8, 1], extras: { kind: 'dormer-wall', id: dm.dormer.id } });
+    nodes.push({ name: `Dormer ${dm.dormer.name} roof`, mesh: merge(g.roofs.map((q) => slab(q.map(toIn), 2))), color: [0.55, 0.3, 0.2, 1], extras: { kind: 'dormer-roof', id: dm.dormer.id } });
+    const b = g.front[0], R = g.right, D = g.frontDir, w = g.window, at = (u, z) => ({ x: b.x + R.x * u + D.x * 0.03, y: b.y + R.y * u + D.y * 0.03, z: z + up });
+    const gp = [at(w.u0, w.z0), at(w.u1, w.z0), at(w.u1, w.z1), at(w.u0, w.z1)].map((q) => ({ x: q.x * IN, y: q.y * IN, z: q.z * IN }));
+    nodes.push({ name: `Dormer ${dm.dormer.name} glass`, mesh: twoSided(gp), color: [0.66, 0.82, 0.92, 0.4], extras: { kind: 'dormer-glass', id: dm.dormer.id } });
   }
 
   for (const sp of arch.stairs ?? []) {
@@ -81,6 +92,27 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) 
       meshes.push(prism([at(p.u0, -depth), at(p.u1, -depth), at(p.u1, depth), at(p.u0, depth)], p.z0 + up, p.z1 + up));
     }
     nodes.push({ name: `Wall framing ${w.id}`, mesh: merge(meshes), color: [0.84, 0.7, 0.46, 1], extras: { kind: 'wallFraming', id: w.id } });
+  }
+
+  // decks and porches: decking, joists, beam, posts and railing as boxes, lifted to the level
+  for (const dp of arch.decks ?? []) {
+    if (!dp.rect || !dp.pieces?.length) continue;
+    const d = dp.deck, jd = LUMBER[d.joistSize].d, bd = LUMBER[d.beamSize].d, jt = LUMBER[d.joistSize].t, surface = (elev(d.levelId) + d.top) * IN, deckTop = surface, joistTop = surface - d.boardThickness, beamTop = joistTop - jd, beamBottom = beamTop - bd;
+    const r = dp.rect, wood = [], rail = [], bx = (x0, y0, z0, x1, y1, z1) => box(Math.min(x0, x1), Math.min(y0, y1), z0, Math.max(x0, x1), Math.max(y0, y1), z1);
+    const member = (a, b, t2, z0, z1) => bx(Math.min(a.x, b.x) * IN - (a.x === b.x ? t2 / 2 : 0), Math.min(a.y, b.y) * IN - (a.y === b.y ? t2 / 2 : 0), z0, Math.max(a.x, b.x) * IN + (a.x === b.x ? t2 / 2 : 0), Math.max(a.y, b.y) * IN + (a.y === b.y ? t2 / 2 : 0), z1);
+    for (const p of dp.pieces) wood.push(p.kind === 'beam' ? member(p.from, p.to, jt * 2, beamBottom, beamTop) : member(p.from, p.to, jt, joistTop - jd, joistTop));
+    const ph = Math.max(0, d.groundDrop * IN - d.boardThickness - jd - bd);
+    for (const q of dp.posts) wood.push(bx(q.x * IN - 2.75, q.y * IN - 2.75, beamBottom - ph, q.x * IN + 2.75, q.y * IN + 2.75, beamBottom));
+    nodes.push({ name: `${d.name} framing`, mesh: merge(wood), color: [0.62, 0.45, 0.28, 1], extras: { kind: 'deck-framing', id: d.id } });
+    nodes.push({ name: `${d.name} decking`, mesh: bx(r.x0 * IN, r.y0 * IN, joistTop, r.x1 * IN, r.y1 * IN, deckTop), color: [0.72, 0.56, 0.38, 1], extras: { kind: 'deck', id: d.id } });
+    for (const l of dp.railLines) {
+      const len = l.length * IN, dx = (l.b.x - l.a.x) / l.length, dy = (l.b.y - l.a.y) / l.length, at = (s, w) => ({ x: l.a.x * IN + dx * s + (-dy) * w, y: l.a.y * IN + dy * s + dx * w }), h = d.railing.height, baseZ = deckTop;
+      const post = (s) => { const c = at(s, 0); rail.push(bx(c.x - 1.75, c.y - 1.75, baseZ, c.x + 1.75, c.y + 1.75, baseZ + h)); };
+      const n = Math.max(1, Math.ceil(l.length / d.railing.postSpacing)); for (let k = 0; k <= n; k++) post((len * k) / n);
+      const a = at(0, 0), b = at(len, 0); rail.push(bx(a.x - 1, a.y - 1, baseZ + h, b.x + 1, b.y + 1, baseZ + h + 1.5), bx(a.x - 0.75, a.y - 0.75, baseZ + 3, b.x + 0.75, b.y + 0.75, baseZ + 4.5));
+      const step = d.railing.balusterGap + 1.5; for (let s = step; s < len - 1; s += step) { const c = at(s, 0); rail.push(bx(c.x - 0.75, c.y - 0.75, baseZ + 4.5, c.x + 0.75, c.y + 0.75, baseZ + h)); }
+    }
+    if (rail.length) nodes.push({ name: `${d.name} railing`, mesh: merge(rail), color: [0.92, 0.9, 0.85, 1], extras: { kind: 'deck-railing', id: d.id } });
   }
 
   // foundation: footings and stem wall strips along the walls (a little longer each end so the corners close), and the slab

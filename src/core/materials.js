@@ -28,7 +28,7 @@ export const MATERIAL_CATEGORIES = {
   roof: { label: 'Roof', groups: ['roof'] }, stair: { label: 'Stairs', groups: ['wood'] }, framing: { label: 'Framing lumber', groups: ['wood'] }, terrain: { label: 'Ground', groups: ['ground'] }, foundation: { label: 'Foundation and slab', groups: ['concrete'] },
 };
 // the kind of a 3D node (extras.kind) to its category
-const CATEGORY_OF = { wall: 'wall', floor: 'floor', ceiling: 'ceiling', roof: 'roof', gable: 'gable', stair: 'stair', 'stair-risers': 'stair', framing: 'framing', wallFraming: 'framing', terrain: 'terrain', footing: 'foundation', stem: 'foundation', slab: 'foundation' };
+const CATEGORY_OF = { wall: 'wall', floor: 'floor', ceiling: 'ceiling', roof: 'roof', gable: 'gable', stair: 'stair', 'stair-risers': 'stair', framing: 'framing', wallFraming: 'framing', terrain: 'terrain', footing: 'foundation', stem: 'foundation', slab: 'foundation', 'dormer-wall': 'gable', 'dormer-roof': 'roof', 'deck-framing': 'framing' };
 export const categoryOfKind = (kind) => CATEGORY_OF[kind] ?? null;
 
 export function normalizeMaterials(raw = {}) {
