@@ -95,6 +95,14 @@ export function validateCatalog(cat) {
     }
     if (prod.widthCodes !== undefined && !(isObj(prod.widthCodes) && Object.values(prod.widthCodes).every((x) => typeof x === "string"))) p.push(`${tag}: widthCodes must map widths to text`);
     if (prod.appliance !== undefined && !isObj(prod.appliance)) p.push(`${tag}: appliance must be an object`);
+    if (prod.install !== undefined) {
+      if (!isObj(prod.install)) p.push(`${tag}: install must be an object`);
+      else {
+        if (prod.install.support !== undefined && prod.install.support !== "between") p.push(`${tag}: install.support must be "between"`);
+        if (prod.install.notAtCeiling !== undefined && typeof prod.install.notAtCeiling !== "boolean") p.push(`${tag}: install.notAtCeiling must be true or false`);
+        for (const k of Object.keys(prod.install)) if (!["support", "notAtCeiling"].includes(k)) p.push(`${tag}: unknown install rule "${k}"`);
+      }
+    }
     if (prod.heightCodes !== undefined && !(isObj(prod.heightCodes) && Object.values(prod.heightCodes).every((x) => typeof x === "string"))) p.push(`${tag}: heightCodes must map heights to text`);
     if (prod.mount !== undefined && !MOUNTS.includes(prod.mount)) p.push(`${tag}: mount must be ${MOUNTS.join(" or ")}`);
     if (prod.corner !== undefined) {

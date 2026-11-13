@@ -33,7 +33,7 @@ export function placeCabinet(run, catalog, sku, selection, { u, mountHeight = DE
   const start = u ?? run.items.filter((i) => i.bottom === 0 === (bottom === 0)).reduce((m, i) => Math.max(m, i.u + i.width), 0);
   const item = { id: `${run.id}-${run.nextId}`, sku, type: prod.type, u: start, width: selection.width, bottom, top: bottom + selection.height,
     depth: selection.depth, snapshot: r.snapshot, priceCents: r.priceCents, warnings: r.warnings,
-    ...(prod.corner ? { corner: { ...prod.corner } } : {}), ...(prod.sink ? { sink: resolveSink(prod, selection.width) } : {}), ...(prod.design ? { design: structuredClone(prod.design) } : {}), ...(prod.appliance ? { appliance: structuredClone(prod.appliance) } : {}), ...(r.snapshot.code ? { code: r.snapshot.code } : {}) };
+    ...(prod.corner ? { corner: { ...prod.corner } } : {}), ...(prod.sink ? { sink: resolveSink(prod, selection.width) } : {}), ...(prod.design ? { design: structuredClone(prod.design) } : {}), ...(prod.appliance ? { appliance: structuredClone(prod.appliance) } : {}), ...(prod.install ? { install: { ...prod.install } } : {}), ...(r.snapshot.code ? { code: r.snapshot.code } : {}) };
   checkFit(run, item, openings);
   return { ...run, nextId: run.nextId + 1, items: [...run.items, item].sort((a, b) => a.u - b.u || a.bottom - b.bottom) };
 }
