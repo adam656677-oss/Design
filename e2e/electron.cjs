@@ -9,7 +9,9 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); if (!c) faile
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'designapp-electron-'));
   const file = path.join(dir, 'kitchen.design.json');
-  const app = await _electron.launch({ executablePath: electronPath, args: ['--no-sandbox', `--user-data-dir=${path.join(dir, 'profile')}`, path.join(__dirname, '..', 'electron', 'main.cjs')], timeout: 60000 });
+  // DESIGN_PACKAGED=dist/linux-unpacked/designapp runs the packaged app (electron-builder output) instead of the source tree
+  const packaged = process.env.DESIGN_PACKAGED && path.resolve(process.env.DESIGN_PACKAGED);
+  const app = await _electron.launch({ executablePath: packaged || electronPath, args: ['--no-sandbox', `--user-data-dir=${path.join(dir, 'profile')}`, ...(packaged ? [] : [path.join(__dirname, '..', 'electron', 'main.cjs')])], timeout: 60000 });
   const win = await app.firstWindow(); const errors = [];
   win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); win.on('pageerror', (e) => errors.push(e.message));
   await win.waitForFunction(() => window.__app, null, { timeout: 30000 });
