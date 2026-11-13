@@ -17,6 +17,8 @@ import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.j
 import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
 import { normalizeArch, buildArch, ARCH_KINDS } from '../src/arch/arch.js';
 import { normalizeSite } from '../src/arch/terrain.js';
+import { normalizeWallFraming } from '../src/arch/wallFraming.js';
+import { normalizeFoundation } from '../src/arch/foundation.js';
 import { stackLevels, nextElevation, normalizeLevel, DEFAULT_LEVEL_HEIGHT } from '../src/arch/levels.js';
 import { buildArchNodes } from '../src/arch/archMesh.js';
 import { installProblems } from '../src/cabinets/installChecks.js';
@@ -91,7 +93,7 @@ export function deriveView(doc, catalog) {
   const unverifiedOpenings = Object.values(doc.project.openings).filter((o) => o.verified === false).map((o) => ({ openingId: o.id, kind: o.kind, widthFt: o.width }));
   for (const u of unverifiedOpenings) warnings.push(`A ${u.kind} ${formatLength(u.widthFt, 'imperial')} wide was placed over a photo and has not been measured: measure it and type its size to confirm`);
   // stairs, roofs, framing and the site; their problems are checks like any other
-  const arch = buildArch(doc.arch ?? normalizeArch(), doc.project.levels);
+  const arch = buildArch(doc.arch ?? normalizeArch(), doc.project.levels, { walls: doc.project.walls, openings: doc.project.openings, rooms });
   warnings.push(...arch.problems);
   const schedule = cabinetSchedule(runs);
   // cabinets made in the shop get a cut list; the marks tie its lines back to the item list
@@ -430,6 +432,9 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // The site: survey points, contour interval, building pad. Partial changes are merged.
     setSite(change) { commit('Change site', (d) => { d.arch.site = normalizeSite({ ...d.arch.site, ...change }); }); },
     get arch() { return doc.arch; },
+    // Wall framing and the foundation: switch on and set the sizes. Partial changes are merged.
+    setWallFraming(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Wall framing on' : 'Wall framing off') : 'Wall framing settings', (d) => { d.arch.wallFraming = normalizeWallFraming({ ...d.arch.wallFraming, ...change }); }); },
+    setFoundation(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Foundation on' : 'Foundation off') : 'Foundation settings', (d) => { d.arch.foundation = normalizeFoundation({ ...d.arch.foundation, ...change }); }); },
 
     // ---- levels (storeys). The level being drawn on is part of the view, not the document.
     get levels() { return stackLevels(doc.project.levels); },

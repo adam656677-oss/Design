@@ -8,6 +8,7 @@ import { feetToInches, inchesToFeet } from '../src/core/scale.js';
 
 const bbox = (poly) => ({ x0: Math.min(...poly.map((p) => p.x)), y0: Math.min(...poly.map((p) => p.y)), x1: Math.max(...poly.map((p) => p.x)), y1: Math.max(...poly.map((p) => p.y)) });
 const rectPoly = (b) => [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }];
+const num0 = (v) => { const n = Number(v); if (!Number.isFinite(n)) throw new Error('Type a number'); return n; };
 const r2 = (x) => Math.round(x * 100) / 100;
 
 export function createArchUi(env) {
@@ -70,6 +71,36 @@ export function createArchUi(env) {
       const id = getApp().addArch('floors', { levelId: room.levelId, rect, mode: r.mode, size: r.size, spacing: Number(r.spacing), openings });
       sel('floors', id); ui.planView = 'framing'; render();
       toast(`Joists laid out. See the Framing tab; the span check uses placeholder values, so confirm sizes before building.`);
+    },
+    // ---- wall framing and foundation ----
+    async wallFramingSettings() {
+      const app = getApp(), cur = app.arch.wallFraming;
+      if (!Object.keys(app.view.project.walls).length) throw new Error('Draw walls first (Room > New room)');
+      const r = await askForm('Wall framing', [
+        { name: 'on', label: 'Frame the walls', type: 'select', value: 'yes', options: [['yes', 'Yes: studs, plates, headers and cripples'], ['no', 'No: turn it off']] },
+        { name: 'size', label: 'Studs', type: 'select', value: cur.size, options: [['2x4', '2x4 (3 1/2 in wall)'], ['2x6', '2x6 (5 1/2 in wall)']] },
+        { name: 'spacing', label: 'Spacing (in on centre)', type: 'select', value: String(cur.spacing), options: [['12', '12'], ['16', '16'], ['19.2', '19.2'], ['24', '24']] },
+        { name: 'top', label: 'Top plate', type: 'select', value: cur.doubleTop ? 'double' : 'single', options: [['double', 'Double'], ['single', 'Single']] },
+      ], { ok: 'Apply' });
+      if (!r) return;
+      app.setWallFraming({ on: r.on === 'yes', size: r.size, spacing: Number(r.spacing), doubleTop: r.top === 'double' });
+      if (r.on === 'yes') { ui.planView = 'wallframing'; render(); toast('Walls framed. See the Wall framing tab and the 3D view. Header sizes use a placeholder table: confirm them for bearing walls.'); } else render();
+    },
+    async foundationSettings() {
+      const app = getApp(), cur = app.arch.foundation;
+      if (!Object.keys(app.view.project.walls).length) throw new Error('Draw walls first (Room > New room)');
+      const r = await askForm('Foundation', [
+        { name: 'on', label: 'Foundation', type: 'select', value: 'yes', options: [['yes', 'Add a foundation under the ground floor'], ['no', 'Turn it off']] },
+        { name: 'type', label: 'Type', type: 'select', value: cur.type, options: [['stem', 'Footing, stem wall and slab'], ['slab', 'Slab on grade with a thickened edge'], ['crawl', 'Footing and stem wall, crawl space']] },
+        { name: 'fw', label: 'Footing width (in)', value: String(cur.footingWidth), hint: 'Typical 16 to 24 in. The soil and the load decide: this is not an engineered size.' },
+        { name: 'fd', label: 'Footing depth (in)', value: String(cur.footingDepth) },
+        { name: 'sh', label: 'Stem wall height (in)', value: String(cur.stemHeight), hint: 'From the top of the footing to the top of the stem' },
+        { name: 'frost', label: 'Frost depth here (in)', value: String(cur.frostDepth), hint: 'Ask the building department: footings must be below it. The default is only a placeholder.' },
+        { name: 'interior', label: 'Footings under inside walls', type: 'select', value: cur.interior ? 'yes' : 'no', options: [['no', 'No, only the outside walls'], ['yes', 'Yes']] },
+      ], { ok: 'Apply' });
+      if (!r) return;
+      app.setFoundation({ on: r.on === 'yes', type: r.type, footingWidth: num0(r.fw), footingDepth: num0(r.fd), stemHeight: num0(r.sh), frostDepth: num0(r.frost), interior: r.interior === 'yes' });
+      if (r.on === 'yes') { ui.planView = 'foundation'; render(); toast('Foundation added. See the Foundation tab, the 3D view and Sheets. Sizes are typical, not engineered.'); } else render();
     },
     // ---- levels ----
     async addLevel() {
@@ -209,8 +240,10 @@ export function createArchUi(env) {
     for (const p of arch.roofs) rows.push(['roofs', p.roof.id, p.roof.name, p.quantities ? `${p.roof.type} ${p.roof.pitch}:12, ${p.quantities.squares} squares` : 'needs a footprint']);
     for (const p of arch.floors) rows.push(['floors', p.floor.id, p.floor.name, p.totals ? `${p.totals.joists} x ${p.floor.size} @ ${p.floor.spacing}` : 'needs a rectangle']);
     if (arch.site.terrain.points.length) rows.push(['site', 'pad', 'Site', `${arch.site.terrain.points.length} survey points${arch.site.terrain.site.pad ? ', pad set' : ''}`]);
+    if (arch.wallFraming) rows.push([null, 'wallframing', 'Wall framing', `${arch.wallFraming.totals.studs} studs, ${arch.wallFraming.totals.boardFeet} board ft`]);
+    if (arch.foundation?.quantities) rows.push([null, 'foundation', 'Foundation', `${arch.foundation.settings.type}, ${arch.foundation.quantities.totalYards} cu yd`]);
     if (!rows.length) return null;
-    return h('div', { class: 'archlist' }, h('h3', {}, 'Structure'), h('table', { class: 'list' }, ...rows.map(([kind, id, name, what]) => h('tr', { class: 'clickable', onclick: () => sel(kind, id) }, h('td', {}, name), h('td', { class: 'muted' }, what)))));
+    return h('div', { class: 'archlist' }, h('h3', {}, 'Structure'), h('table', { class: 'list' }, ...rows.map(([kind, id, name, what]) => h('tr', kind ? { class: 'clickable', onclick: () => sel(kind, id) } : { class: 'clickable', onclick: () => { ui.planView = id; render(); } }, h('td', {}, name), h('td', { class: 'muted' }, what)))));
   }
 
   async function readSurvey(file) {

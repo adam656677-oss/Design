@@ -21,6 +21,8 @@ export const PLAN_VIEWS = {
   architecture: { label: 'Architecture', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, stairs: true, roofs: true, framing: true, site: true } },
   framing: { label: 'Framing', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, stairs: true, framing: true } },
   roof: { label: 'Roof', show: { dims: true, cabinets: false, openings: false, tops: false, trim: false, roofs: true } },
+  wallframing: { label: 'Wall framing', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, wallFraming: true } },
+  foundation: { label: 'Foundation', show: { dims: true, cabinets: false, openings: false, tops: false, trim: false, foundation: true } },
   site: { label: 'Site', show: { dims: false, cabinets: false, openings: false, tops: false, trim: false, site: true } },
 };
 const SHOW_ALL = PLAN_VIEWS.all.show;

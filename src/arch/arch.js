@@ -8,11 +8,13 @@ import { normalizeSite, buildSite } from './terrain.js';
 import { stairOpeningPlan } from './stairs.js';
 import { stackLevels, levelAbove, floorToFloor } from './levels.js';
 import { feetToInches } from '../core/scale.js';
+import { normalizeWallFraming, frameProject } from './wallFraming.js';
+import { normalizeFoundation, buildFoundation } from './foundation.js';
 
 export const ARCH_KINDS = { stairs: { normalize: normalizeStair, plan: planStair, label: 'Stair' }, roofs: { normalize: normalizeRoof, plan: planRoof, label: 'Roof' }, floors: { normalize: normalizeFloor, plan: layoutJoists, label: 'Framing' } };
 
 export function normalizeArch(raw = {}) {
-  const out = { site: normalizeSite(raw.site ?? {}) };
+  const out = { site: normalizeSite(raw.site ?? {}), wallFraming: normalizeWallFraming(raw.wallFraming ?? {}), foundation: normalizeFoundation(raw.foundation ?? {}) };
   for (const [kind, k] of Object.entries(ARCH_KINDS)) {
     out[kind] = {};
     for (const [id, item] of Object.entries(raw[kind] ?? {})) out[kind][id] = k.normalize({ ...item, id });
@@ -21,7 +23,7 @@ export function normalizeArch(raw = {}) {
 }
 
 // levels (optional): a stair that names the level it climbs from takes its rise from the level stack, and the floor framing of the level above leaves the stair's opening out
-export function buildArch(arch, levels = []) {
+export function buildArch(arch, levels = [], project = {}) {
   const out = { problems: [], notes: [] }, stack = stackLevels(levels), multi = stack.length > 1;
   const stairItems = Object.values(arch.stairs).map((s) => {
     const ftf = multi && s.levelId ? floorToFloor(levels, s.levelId) : null;
@@ -34,6 +36,13 @@ export function buildArch(arch, levels = []) {
     return ARCH_KINDS.floors.plan(extra.length ? { ...f, openings: [...f.openings, ...extra.filter((o) => !f.openings.some((q) => ['x0', 'y0', 'x1', 'y1'].every((k) => Math.abs(q[k] - o[k]) < 0.01)))] } : f);
   });
   for (const kind of Object.keys(ARCH_KINDS)) for (const p of out[kind]) { const name = (p.stair ?? p.roof ?? p.floor).name; out.problems.push(...p.problems.map((t) => `${name}: ${t}`)); }
+  // wall framing and the foundation, when switched on; they read the walls and rooms of the project
+  const walls = Object.values(project.walls ?? {}), ground = stack[0]?.id;
+  out.wallFraming = arch.wallFraming?.on && walls.length ? frameProject(project.walls, project.openings ?? {}, arch.wallFraming) : null;
+  if (out.wallFraming) out.problems.push(...out.wallFraming.problems);
+  const groundWalls = walls.filter((w) => !ground || (w.level ?? ground) === ground), groundRooms = (project.rooms ?? []).filter((r) => !ground || (r.levelId ?? ground) === ground);
+  out.foundation = arch.foundation?.on ? buildFoundation(groundWalls, groundRooms, arch.foundation) : null;
+  if (out.foundation) out.problems.push(...out.foundation.problems.map((t) => `Foundation: ${t}`));
   out.site = buildSite(arch.site);
   if (arch.site.points.length || arch.site.pad) out.problems.push(...out.site.problems.map((t) => `Site: ${t}`));     // an empty site is not a problem
   return out;

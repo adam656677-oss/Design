@@ -67,7 +67,8 @@ export const TABS = [
   { id: 'build', label: 'Build', groups: [
     { label: 'Levels', items: [{ id: 'addLevel', label: 'Add level', icon: 'stairs' }, { id: 'levelSettings', label: 'Level settings', icon: 'ruler' }] },
     { label: 'Stairs', items: [{ id: 'addStair', label: 'Add stairs', icon: 'stairs' }] },
-    { label: 'Framing', items: [{ id: 'addFraming', label: 'Add joists', icon: 'joists', when: 'hasRooms' }] },
+    { label: 'Framing', items: [{ id: 'wallFramingSettings', label: 'Wall framing', icon: 'joists', when: 'hasRooms' }, { id: 'addFraming', label: 'Add joists', icon: 'joists', when: 'hasRooms' }] },
+    { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'site', when: 'hasRooms' }] },
     { label: 'Roof', items: [{ id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' }] },
     { label: 'Site', items: [{ id: 'importSurvey', label: 'Import survey', icon: 'survey' }, { id: 'sitePad', label: 'Building pad', icon: 'site', when: 'hasSurvey' }, { id: 'clearSite', label: 'Clear survey', icon: 'trash', when: 'hasSurvey' }] },
   ] },
