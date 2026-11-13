@@ -5,6 +5,8 @@ import { formatLength } from '../src/core/units.js';
 import { inchesToFeet } from '../src/core/scale.js';
 import { cornerEndOf } from '../src/cabinets/crossrun.js';
 import { referenceCorners } from '../src/core/references.js';
+import { doorLayout } from '../src/cabinets/doorChecks.js';
+import { doorLeaves } from '../src/cabinets/swing.js';
 
 // What each plan tab shows. Tab names are this project's own.
 export const PLAN_VIEWS = {
@@ -120,6 +122,19 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
       }
       const c = toScreen(centroid(poly));
       o.push(`<text class="label" data-label-for="${esc(it.id)}" x="${c.x.toFixed(1)}" y="${(c.y + 3).toFixed(1)}" text-anchor="middle">${esc(it.code ?? it.sku)}</text>`);
+    }
+  }
+  // the doors of the selected cabinet, swung open 90 degrees (only where the door layout is known; see doorChecks.js)
+  if (show.cabinets && selection?.type === 'item') {
+    const run = view.runs.find((r) => r.id === selection.runId), it = run?.items.find((i) => i.id === selection.itemId), lay = it && doorLayout(it);
+    if (lay && !(lay.count === 1 && lay.hinge === null)) {
+      const { origin, dir } = run.link, n = { x: -dir.y, y: dir.x }, at = (u, v) => toScreen({ x: origin.x + dir.x * inchesToFeet(u) + n.x * inchesToFeet(v), y: origin.y + dir.y * inchesToFeet(u) + n.y * inchesToFeet(v) });
+      for (const lf of doorLeaves(it, { count: lay.count, hinge: lay.hinge ?? 'left' }).leaves) {
+        const sign = lf.quadrant === '+x' ? 1 : -1, pts = [];
+        for (let k = 0; k <= 12; k++) { const a = (k / 12) * Math.PI / 2; pts.push(at(lf.cx + sign * lf.r * Math.cos(a), lf.cy + lf.r * Math.sin(a))); }
+        const hinge = at(lf.cx, lf.cy), open = at(lf.cx, lf.cy + lf.r);
+        o.push(`<polyline class="swing" points="${pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}"/><line class="swing-leaf" x1="${hinge.x.toFixed(1)}" y1="${hinge.y.toFixed(1)}" x2="${open.x.toFixed(1)}" y2="${open.y.toFixed(1)}"/>`);
+      }
     }
   }
   if (showTops) {

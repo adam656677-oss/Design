@@ -3619,6 +3619,137 @@
    },
    "sink": {},
    "codePattern": "VSB{width}21{height}"
+  },
+  {
+   "sku": "WMC",
+   "name": "Wall Microwave Cabinet",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      27,
+      30
+     ]
+    },
+    "height": {
+     "values": [
+      36,
+      39,
+      42,
+      45
+     ]
+    },
+    "depth": {
+     "values": [
+      18,
+      21,
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "appliance": {
+    "kind": "microwave"
+   },
+   "codePattern": "WMC{width}{depth}{height}{suffix}",
+   "codeSuffix": {
+    "27": "",
+    "30": " BUTT"
+   }
+  },
+  {
+   "sku": "WMCE",
+   "name": "Wall Microwave Cabinet Extended Opening",
+   "type": "wall",
+   "status": "active",
+   "dims": {
+    "width": {
+     "values": [
+      27,
+      30
+     ]
+    },
+    "height": {
+     "values": [
+      36,
+      39,
+      42,
+      45
+     ]
+    },
+    "depth": {
+     "values": [
+      21,
+      24
+     ]
+    }
+   },
+   "options": {},
+   "price": {
+    "baseCents": 0
+   },
+   "appliance": {
+    "kind": "microwave",
+    "cutOut": {
+     "27x36": {
+      "minWidth": 16,
+      "maxWidth": 25,
+      "minHeight": 16,
+      "maxHeight": 22.5
+     },
+     "30x36": {
+      "minWidth": 19,
+      "maxWidth": 28,
+      "minHeight": 16,
+      "maxHeight": 22.5
+     },
+     "27x39": {
+      "minWidth": 16,
+      "maxWidth": 25,
+      "minHeight": 16,
+      "maxHeight": 22.5
+     },
+     "30x39": {
+      "minWidth": 19,
+      "maxWidth": 28,
+      "minHeight": 16,
+      "maxHeight": 22.5
+     },
+     "27x42": {
+      "minWidth": 16,
+      "maxWidth": 25,
+      "minHeight": 16,
+      "maxHeight": 22.5
+     },
+     "30x42": {
+      "minWidth": 19,
+      "maxWidth": 28,
+      "minHeight": 16,
+      "maxHeight": 22.5
+     },
+     "27x45": {
+      "minWidth": 16,
+      "maxWidth": 25,
+      "minHeight": 16,
+      "maxHeight": 22.5
+     },
+     "30x45": {
+      "minWidth": 19,
+      "maxWidth": 28,
+      "minHeight": 16,
+      "maxHeight": 22.5
+     }
+    }
+   },
+   "codePattern": "WMCE{width}{depth}{height}{suffix}",
+   "codeSuffix": {
+    "27": "",
+    "30": " BUTT"
+   }
   }
  ]
 }

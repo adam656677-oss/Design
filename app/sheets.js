@@ -5,6 +5,7 @@ import { planView, PLAN_VIEWS } from './planView.js';
 import { elevationSvg } from '../src/cabinets/elevation.js';
 import { cutListRows } from '../src/cabinets/shopCutList.js';
 import { formatLength } from '../src/core/units.js';
+import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 
 export const PAGE = { width: 11, height: 8.5 };          // inches
 const PX = 96;                                              // CSS pixels per inch
@@ -37,11 +38,17 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
   const rowPages = chunks(rows, ROWS_PER_PAGE);
 
   const sf = view.surfaces, tr = view.trim, cl = view.cutList;
+  // totals under the item list: cabinets, the priced extras, then markup, discount and tax if they change anything
+  const extras = extraLines(view).filter((l) => l.priced), qs = view.quoteSettings, sub = (priced ? view.schedule.totalCents : 0) + extras.reduce((a, l) => a + l.cents, 0), sums = quoteTotals(sub, qs);
+  const totalsHtml = (priced || extras.length) ? `${table(['Totals', ''], [...(priced ? [['Cabinets', money(view.schedule.totalCents, cur)]] : []), ...extras.map((l) => [l.label, money(l.cents, cur)]),
+    ...(sums.changed ? [['Subtotal', money(sums.subtotalCents, cur)], ...(sums.markupCents ? [[`Markup ${qs.markupPct}%`, money(sums.markupCents, cur)]] : []), ...(sums.discountCents ? [[`Discount ${qs.discountPct}%`, `-${money(sums.discountCents, cur)}`]] : []), ...(sums.taxCents ? [[`Tax ${qs.taxPct}%`, money(sums.taxCents, cur)]] : [])] : []),
+    ['Total', money(sums.totalCents, cur)]], { right: [1] })}` : '';
+  const notesHtml = qs.notes ? `<p class="sh-note">${esc(qs.notes)}</p>` : '';
   const partPages = cl ? chunks(cutListRows(cl.cutList), ROWS_PER_PAGE) : [];
   const sheetNames = ['Cover', 'Floor plan', ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`), ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
     ...(sf || tr ? ['Countertops and trim'] : []), ...(cl ? ['Cut list summary', ...partPages.map((_, i) => `Cut list parts${partPages.length > 1 ? ` ${i + 1}` : ''}`)] : []), ...(view.warnings.length ? ['Checks'] : [])];
 
-  add('Cover', `<h1>${esc(projectName)}</h1><p class="sh-sub">${esc(catalog.vendor.name)} · ${esc(catalog.collection)} · ${esc(catalog.revision)}</p>
+  add('Cover', `<h1>${esc(projectName)}</h1><p class="sh-sub">${esc(catalog.vendor.name)} · ${esc(catalog.collection)} · ${esc(catalog.revision)}</p>${qs.customer ? `<p class="sh-sub">Prepared for ${esc(qs.customer)}</p>` : ''}${qs.company ? `<p class="sh-company"><strong>${esc(qs.company)}</strong>${qs.contact ? `<br>${esc(qs.contact)}` : ''}</p>` : ''}
     <div class="sh-cols"><div>${table(['Project', ''], [['Rooms', rooms.length], ['Floor area', `${area.toFixed(0)} sq ft`], ['Walls', walls.length], ['Doors and windows', Object.keys(view.project.openings).length],
       ['Cabinets', items], ...(shopItems ? [['Made in the shop', shopItems]] : []), ['Checks to review', view.warnings.length]], { right: [1] })}</div>
       <div><h2>Sheets</h2><ol class="sh-index">${sheetNames.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div></div>`);
@@ -52,7 +59,7 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
 
   if (rows.length) rowPages.forEach((chunk, i) => add(`Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`,
     `${table(['Mark', 'Code', 'Item', 'Size', 'Qty', ...(priced ? ['Each', 'Total'] : ['', ''])], chunk, { right: [4, 5, 6] })}${
-      i === rowPages.length - 1 ? `<p class="sh-note">${view.schedule.totalQty} cabinet${view.schedule.totalQty === 1 ? '' : 's'}${priced ? `, ${money(view.schedule.totalCents, cur)}` : ''}. ${priced ? '' : 'This catalog has no prices.'}</p>` : ''}`));
+      i === rowPages.length - 1 ? `<p class="sh-note">${view.schedule.totalQty} cabinet${view.schedule.totalQty === 1 ? '' : 's'}${priced ? `, ${money(view.schedule.totalCents, cur)}` : ''}. ${priced ? '' : 'This catalog has no prices.'}</p>${totalsHtml}${notesHtml}` : ''}`));
 
   if (sf || tr) {
     const lines = [];
@@ -80,7 +87,7 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
 
   if (view.warnings.length) add('Checks', `<ul class="sh-checks">${view.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`);
 
-  return pages.map((p, i) => ({ ...p, number: i + 1, count: pages.length, html: sheetHtml(p, i + 1, pages.length, projectName, date) }));
+  return pages.map((p, i) => ({ ...p, number: i + 1, count: pages.length, html: sheetHtml(p, i + 1, pages.length, view.quoteSettings?.company ? `${view.quoteSettings.company} \u00b7 ${projectName}` : projectName, date) }));
 }
 
 // one page: title, the content, and a title block along the bottom

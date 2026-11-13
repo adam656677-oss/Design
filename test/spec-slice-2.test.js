@@ -10,7 +10,7 @@ const code = (sku, width, height, hand) => { const p = findProduct(km, sku), d =
 
 test('the second slice adds tall utility, oven and vanity families and changes nothing already there', () => {
   assert.deepEqual(validateCatalog(km), []);
-  assert.equal(km.products.length, 71);
+  assert.equal(km.products.length, 73);
   for (const sku of ['B1D', 'SB2D', 'BBC', 'WBC24', 'EZR33', 'BF3']) assert.ok(findProduct(km, sku), sku);
   assert.equal(km.products.filter((p) => p.type === 'tall').length, 18);
   assert.equal(km.products.filter((p) => p.type === 'vanity').length, 8);
@@ -79,5 +79,17 @@ test('a kitchen with a tall oven cabinet, a utility pantry and a vanity sink bas
 test('the second slice composes with the shop catalog and does not clash with its option groups', () => {
   const shop = importCatalog(readFileSync(new URL('../data/shop-catalog.json', import.meta.url), 'utf8'));
   const mixed = composeCatalogs(km, shop);
-  assert.equal(mixed.products.length, 71 + shop.products.length);
+  assert.equal(mixed.products.length, 73 + shop.products.length);
+});
+
+test('wall microwave cabinets: 27 and 30 wide, 18-24 deep, 36-45 high; BUTT only on 30; the extended opening has its printed cut-out sizes', () => {
+  assert.equal(code('WMC', 27, 36), 'WMC271836');                                                            // depth is the first listed, 18
+  const wmc = findProduct(km, 'WMC'), c = (w, d, h) => orderCode(wmc, { width: w, depth: d, height: h });
+  assert.equal(c(27, 21, 39), 'WMC272139'); assert.equal(c(30, 24, 45), 'WMC302445 BUTT'); assert.equal(c(30, 18, 42), 'WMC301842 BUTT');
+  assert.deepEqual([wmc.dims.width.values, wmc.dims.height.values, wmc.dims.depth.values], [[27, 30], [36, 39, 42, 45], [18, 21, 24]]);
+  const e = findProduct(km, 'WMCE');
+  assert.deepEqual(e.dims.depth.values, [21, 24]);
+  assert.deepEqual(e.appliance.cutOut['30x36'], { minWidth: 19, maxWidth: 28, minHeight: 16, maxHeight: 22.5 });
+  assert.equal(Object.keys(e.appliance.cutOut).length, 8);
+  assert.equal(orderCode(e, { width: 27, depth: 24, height: 45 }), 'WMCE272445');
 });

@@ -15,8 +15,10 @@ import { cabinetSchedule, openingSchedule } from '../src/cabinets/schedule.js';
 import { exportProjectGlb } from '../src/export/projectExport.js';
 import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.js';
 import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
+import { doorSwingProblems } from '../src/cabinets/doorChecks.js';
 import { buildProjectCutList, normalizeShop, isShopItem, normalizeDesign, shopInput } from '../src/cabinets/shopCutList.js';
 import { buildManufacturing } from '../src/cabinets/manufacturing.js';
+import { normalizeQuote } from '../src/cabinets/quoteLines.js';
 import { normalizeReference, placeReference, calibrateReference, REFERENCE_LIMITS } from '../src/core/references.js';
 import { formatLength } from '../src/core/units.js';
 
@@ -57,6 +59,12 @@ export function deriveView(doc, catalog) {
     if (end && (end === 'start' ? r.link.startKind : r.link.endKind) === 'inside' && hand !== (end === 'start' ? 'R' : 'L'))
       warnings.push(`${it.code ?? it.sku}: blind side faces away from the corner (use ${end === 'start' ? 'R' : 'L'} here)`);
   }
+  warnings.push(...doorSwingProblems(runs));
+  // nothing may stand taller than its wall
+  runs.forEach((r, n) => {
+    const ceiling = (doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT) * 12;
+    for (const it of r.items) if (it.top > ceiling + 1e-6) warnings.push(`${it.code ?? it.sku} (wall ${n + 1}): ${(it.top - ceiling).toFixed(1)} in too tall, its top is at ${it.top} in and the wall is ${ceiling} in high`);
+  });
   // countertops and backsplash, when switched on; their problems are checks like any other
   const surfaces = doc.surfaces?.on ? buildRoomSurfaces(runs, doc.surfaces) : null;
   if (surfaces) warnings.push(...surfaces.problems.map((p) => `Countertop: ${p}`));
@@ -76,7 +84,7 @@ export function deriveView(doc, catalog) {
   }
   const q = quote(runs);
   return {
-    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList, unverified, references: doc.references ?? [],
+    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList, unverified, references: doc.references ?? [], quoteSettings: doc.quote ?? normalizeQuote(),
     schedule, openings: openingSchedule(doc.project.openings),
     gaps: Object.fromEntries(runs.map((r) => [r.id, analyzeGaps({ ...r, items: [...r.items, ...gapItems(r, runs)] })])),
   };
@@ -84,7 +92,7 @@ export function deriveView(doc, catalog) {
 
 export function createApp({ catalog, name = 'Untitled' } = {}) {
   if (!catalog) throw new Error('createApp needs a catalog');
-  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop(), references: [] };
+  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop(), references: [], quote: normalizeQuote() };
   // photo data URLs live here, not in the document, so the many snapshots of the undo history do not each copy megabytes
   const images = new Map();
   const derive = (d) => { const v = deriveView(d, catalog); return { ...v, references: v.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }; };
@@ -115,6 +123,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     get trimSettings() { return doc.trim; },
     get references() { return view.references; },
     get shopSettings() { return doc.shop; },
+    get quoteSettings() { return doc.quote; },
     get history() { return { labels: timeline.slice(1).map((t) => t.label), position: cursor }; },
     get catalog() { return catalog; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
@@ -409,17 +418,20 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       commit('Confirm wall measurement', (d) => { const w = d.project.walls[id]; if (!w) throw new Error(`No wall ${id}`); if (w.verified === false) w.verified = true; });
     },
 
+    // Quote settings: who it is for, markup, discount, tax and notes (see quoteLines.js). Partial changes are merged.
+    setQuote(change) { const merged = normalizeQuote({ ...doc.quote, ...change }); commit('Quote settings', (d) => { d.quote = merged; }); },
+
     undo() { if (cursor === 0) return false; show(cursor - 1); return true; },
     redo() { if (cursor === timeline.length - 1) return false; show(cursor + 1); return true; },
     // Jump to the state after `position` edits (0 = the starting state).
     goTo(position) { if (!Number.isInteger(position) || position < 0 || position > timeline.length - 1) throw new Error(`History position out of range: ${position}`); show(position); },
 
-    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop, references: doc.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }, null, 2); },
+    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop, quote: doc.quote, references: doc.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }, null, 2); },
     load(text) {
       const raw = JSON.parse(text);
       if (raw.format !== DOCUMENT_FORMAT) throw new Error('Not a Design app file');
       if (raw.version > DOCUMENT_VERSION) throw new Error('File is from a newer version of the app');
-      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}), references: [] };
+      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}), references: [], quote: normalizeQuote(raw.quote ?? {}) };
       images.clear();
       for (const r of raw.references ?? []) { const { dataUrl, ...meta } = normalizeReference(r); images.set(meta.id, dataUrl); next.references.push(meta); }
       const nextView = derive(next);

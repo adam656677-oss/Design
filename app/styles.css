@@ -134,6 +134,8 @@ svg .top-cut { fill: color-mix(in srgb, var(--window) 70%, transparent); stroke:
 svg .photo { pointer-events: none; }
 svg .calib { stroke: #d9480f; stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
 svg .calib-pt { fill: #d9480f; stroke: #fff; stroke-width: 1.5; pointer-events: none; }
+svg .swing { fill: none; stroke: var(--cab-line); stroke-width: 1.2; stroke-dasharray: 4 3; pointer-events: none; }
+svg .swing-leaf { stroke: var(--cab-line); stroke-width: 2; pointer-events: none; }
 svg .toe { fill: none; stroke: var(--cab-line); stroke-width: 2.2; stroke-dasharray: 6 3; pointer-events: none; }
 svg .endpanel { fill: var(--cab-line); stroke: none; opacity: .9; pointer-events: none; }
 svg .crown { fill: none; stroke: var(--cab-line); stroke-width: 1.3; stroke-dasharray: 2 3; pointer-events: none; }
@@ -176,6 +178,7 @@ svg.front .f-bar { stroke: var(--cab-line); stroke-width: 1; }
 .sheet .sh-elev svg { max-width: 100%; height: auto; max-height: 3.1in; display: block; margin: 0 auto; }
 .sheet .sh-table { width: 100%; border-collapse: collapse; } .sheet .sh-table th, .sheet .sh-table td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--line); }
 .sheet .sh-table th { border-bottom: 2px solid var(--text); font-size: 11px; text-transform: uppercase; letter-spacing: .03em; } .sheet .sh-table .n { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet .sh-company { margin-top: .3in; font-size: 14px; }
 .sheet .sh-note { color: var(--muted); margin-top: 10px; } .sheet .sh-checks { margin: 0; padding-left: 18px; }
 .sheet footer { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--text); padding-top: 4px; margin-top: .1in; font-size: 11px; color: var(--muted); }
 @page { size: 11in 8.5in; margin: 0; }
