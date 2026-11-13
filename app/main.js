@@ -16,6 +16,7 @@ import { frontSketch } from './frontView.js';
 import { cutOutRange } from '../src/cabinets/applianceCheck.js';
 import { buildSheets } from './sheets.js';
 import { writeSafe, readSafe } from '../src/core/safeSave.js';
+import { planSvg, planToDxf } from './planExport.js';
 import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 import { REFERENCE_LIMITS } from '../src/core/references.js';
 import { composeCatalogs } from '../src/catalog/compose.js';
@@ -350,6 +351,16 @@ const commands = {
     if (r) adopt(await host.openRecent(r.file));
   },
   glb() { const r = app.exportGlb(); download(fileName('glb'), r.glb, 'model/gltf-binary'); toast(`Exported 3D model${r.warnings.length ? ` with ${r.warnings.length} warning(s)` : ''}`); },
+  planSvg() { download(fileName('plan.svg'), planSvg(app.view, { units: ui.units }), 'image/svg+xml'); toast('Exported the plan as SVG'); },
+  planDxf() { download(fileName('plan.dxf'), planToDxf(app.view), 'application/dxf'); toast('Exported the plan as DXF (inches; layers WALLS, DOORS, WINDOWS, CAB-BASE, CAB-WALL, CAB-TALL, COUNTERTOPS, TRIM, LABELS)'); },
+  // PNG: the SVG drawn onto a canvas at twice its size
+  async planPng() {
+    const svg = planSvg(app.view, { units: ui.units, width: 1400, height: 1000 }), img = new Image(), url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('The plan could not be drawn')); img.src = url; });
+    const c = document.createElement('canvas'); c.width = img.width * 2; c.height = img.height * 2; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/png')); download(fileName('plan.png'), blob, 'image/png'); toast('Exported the plan as PNG');
+  },
   csv() { download(fileName('items.csv'), toCsv(app.view.schedule.rows, CABINET_COLUMNS), 'text/csv'); },
   undo() { app.undo(); }, redo() { app.redo(); },
   delete() {

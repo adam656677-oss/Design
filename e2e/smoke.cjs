@@ -563,6 +563,16 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await ap.waitForFunction(() => window.__app.view.warnings.length === 0);
   ok(true, 'emptying the field forgets the appliance and clears the check');
 
+  // ---- plan export: SVG, PNG, DXF
+  await qp.evaluate(() => { const a = window.__app; a.setSurfaces({ on: false }); });
+  const exp = async (cmd) => { await qp.click('[data-tab=file]'); const [d] = await Promise.all([qp.waitForEvent('download'), qp.click(`[data-cmd=${cmd}]`)]); const path = OUT + '/' + d.suggestedFilename(); await d.saveAs(path); return [d.suggestedFilename(), fs.readFileSync(path)]; };
+  const [svgName, svgBytes] = await exp('planSvg');
+  ok(/\.plan\.svg$|plan\.svg$/.test(svgName) && svgBytes.toString().startsWith('<svg ') && svgBytes.toString().includes('<style>') && !svgBytes.toString().includes('var(--'), 'the plan exports as a standalone SVG: ' + svgName);
+  const [dxfName, dxfBytes] = await exp('planDxf');
+  ok(/plan\.dxf$/.test(dxfName) && dxfBytes.toString().includes('ENTITIES') && dxfBytes.toString().trimEnd().endsWith('EOF') && dxfBytes.toString().includes('CAB-BASE'), 'the plan exports as a DXF with layers: ' + dxfName);
+  const [pngName, pngBytes] = await exp('planPng');
+  ok(/plan\.png$/.test(pngName) && pngBytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' && pngBytes.length > 2000, 'the plan exports as a PNG image (' + pngBytes.length + ' bytes)');
+
   // ---- the desktop shell's file bridge, with an in-memory stand-in for Electron
   const hp = await ctx3.newPage(); hp.on('console', (m) => { if (m.type() === 'error') errors.push('host: ' + m.text()); }); hp.on('pageerror', (e) => errors.push('host pageerror: ' + e.message));
   await hp.addInitScript(() => { const files = {}; window.__files = files; window.designHost = {
