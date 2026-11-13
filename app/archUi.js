@@ -91,6 +91,19 @@ export function createArchUi(env) {
       app.setWallFraming({ on: r.on === 'yes', size: r.size, spacing: Number(r.spacing), doubleTop: r.top === 'double' });
       if (r.on === 'yes') { ui.planView = 'wallframing'; render(); toast('Walls framed. See the Wall framing tab and the 3D view. Header sizes use a placeholder table: confirm them for bearing walls.'); } else render();
     },
+    async sizeTables() {
+      const app = getApp(), cur = app.view.arch.tables.settings, S = ['2x6', '2x8', '2x10', '2x12'], v = (x) => (x === undefined ? '' : String(x));
+      const r = await askForm('Size tables', [
+        { name: 'mode', label: 'Use', type: 'select', value: cur.mode, options: [['placeholder', 'The built-in round numbers (placeholders)'], ['mine', 'The tables I enter below']], hint: 'This app ships no code tables. Copy the numbers from the code book or your engineer; the sheets will say where they came from.' },
+        { name: 'source', label: 'Source of my tables', value: cur.source, hint: 'For example: book, edition and table, or the engineer and the date of the letter' },
+        ...S.map((s) => ({ name: `f${s}`, label: `Floor joist ${s}: longest span (ft)`, value: v(cur.floor[s]), hint: s === '2x6' ? 'At 16 in on centre; other spacings scale from it. Leave empty for a size you do not allow' : undefined })),
+        ...S.map((s) => ({ name: `c${s}`, label: `Ceiling joist ${s}: longest span (ft)`, value: v(cur.ceiling[s]) })),
+        ...S.map((s, i) => ({ name: `h${s}`, label: `Header ${s} (doubled): widest opening (in)`, value: v(cur.headers.find((h) => h.size === s)?.span), hint: i === 0 ? 'Clear span the doubled header may cross; leave empty for a size you do not allow' : undefined })),
+      ], { ok: 'Apply' });
+      if (!r) return;
+      app.setSizeTables({ mode: r.mode, source: r.source, floor: Object.fromEntries(S.map((s) => [s, r[`f${s}`]])), ceiling: Object.fromEntries(S.map((s) => [s, r[`c${s}`]])), headers: S.map((s) => ({ size: s, span: r[`h${s}`] })) });
+      render(); const p = app.view.arch.tables.problems; toast(r.mode === 'mine' ? (p.length ? p[0] : `Using your size tables (${app.view.arch.tables.settings.source}). Every span and header check now says so.`) : 'Using the built-in placeholder numbers again.', p.length > 0 && r.mode === 'mine');
+    },
     async foundationSettings() {
       const app = getApp(), cur = app.arch.foundation;
       if (!Object.keys(app.view.project.walls).length) throw new Error('Draw walls first (Room > New room)');
@@ -445,6 +458,7 @@ export function createArchUi(env) {
     for (const p of arch.retainingWalls ?? []) rows.push(['retainingWalls', p.wall.id, p.wall.name, p.quantities ? `${fmt(p.quantities.maxHeight)} high, ${p.quantities.totalYards} cu yd${p.quantities.engineer ? ', engineer' : ''}` : 'needs two ends']);
     for (const p of arch.sections) rows.push(['sections', p.section.id, p.section.name, `${p.section.axis === 'y' ? 'left to right' : 'bottom to top'} at ${fmt(p.section.at)}`]);
     if (arch.site.terrain.points.length) rows.push(['site', 'pad', 'Site', `${arch.site.terrain.points.length} survey points${arch.site.terrain.site.pad ? ', pad set' : ''}`]);
+    if (arch.tables?.mine) rows.push([null, 'tables', 'Size tables', arch.tables.label]);
     if (arch.wallFraming) rows.push([null, 'wallframing', 'Wall framing', `${arch.wallFraming.totals.studs} studs, ${arch.wallFraming.totals.boardFeet} board ft`]);
     if (arch.foundation?.quantities) rows.push([null, 'foundation', 'Foundation', `${arch.foundation.settings.type}, ${arch.foundation.quantities.totalYards} cu yd`]);
     if (!rows.length) return null;

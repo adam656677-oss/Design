@@ -28,7 +28,7 @@ export function normalizeDeck(raw = {}) {
   };
 }
 
-export function planDeck(input) {
+export function planDeck(input, { spanTable } = {}) {
   const d = normalizeDeck(input), problems = [], notes = [];
   if (!d.rect) return { deck: d, ok: false, problems: ['The deck needs a rectangle'], notes, pieces: [], lumber: [], totals: null };
   const { x0, y0, x1, y1 } = d.rect, W = x1 - x0, D = y1 - y0;
@@ -90,8 +90,8 @@ export function planDeck(input) {
     hangers: attached ? ps.length * 2 : ps.length * 4, ledgerBolts: attached ? Math.ceil(feetToInches(across) / 16) * 2 : 0, railFeet, railPosts, balusters, footingYards, boardFeetLumber: r2(lumber.reduce((a, l) => a + l.boardFeet, 0)),
   };
   // checks (placeholders, see the top of the file)
-  const limit = maxSpan(d.joistSize, 'floor', d.spacing);
-  if (beamAt > limit + 1e-6) problems.push(`The joists span ${r2(beamAt)} ft to the beam and a ${d.joistSize} at ${d.spacing} in is set to span ${limit} ft here (placeholder table): use a bigger joist, closer spacing, or add a beam`);
+  const limit = maxSpan(d.joistSize, 'floor', d.spacing, spanTable);
+  if (beamAt > limit + 1e-6) problems.push(`The joists span ${r2(beamAt)} ft to the beam and a ${d.joistSize} at ${d.spacing} in is set to span ${limit} ft here (${spanTable ? 'from the size tables in this project' : 'placeholder table'}): use a bigger joist, closer spacing, or add a beam`);
   if (d.groundDrop * 12 > 30 && !d.railing.on) problems.push(`The deck is ${r2(d.groundDrop * 12)} in above the ground: a guard is needed once the drop is over 30 in`);
   if (d.railing.on && d.railing.height < 36 && d.groundDrop * 12 > 30) problems.push(`The railing is ${d.railing.height} in high: 36 in is the usual minimum for a guard`);
   if (d.railing.on && d.railing.balusterGap > 4) problems.push(`The balusters leave a ${d.railing.balusterGap} in gap: a 4 in sphere must not pass through a guard`);

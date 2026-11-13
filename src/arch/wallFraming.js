@@ -82,7 +82,7 @@ export function frameWall(wall, openings = [], { size = '2x4', spacing = 16, dou
 
 // every wall of the project, with the corners and T-junctions found from where the walls meet
 export function frameProject(walls, openings, settings = {}) {
-  const s = normalizeWallFraming(settings), tol = 0.02, list = Object.values(walls), results = [], problems = [];
+  const s = { ...normalizeWallFraming(settings), headerTable: settings.headerTable ?? HEADER_TABLE }, tol = 0.02, list = Object.values(walls), results = [], problems = [];
   const lv = (w) => w.level ?? '';
   const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < tol;
   for (const w of list) {
@@ -93,7 +93,7 @@ export function frameProject(walls, openings, settings = {}) {
       const t = ((e.x - w.start.x) * (w.end.x - w.start.x) + (e.y - w.start.y) * (w.end.y - w.start.y)) / (len * len);
       if (t > 0 && t < 1 && Math.hypot(w.start.x + (w.end.x - w.start.x) * t - e.x, w.start.y + (w.end.y - w.start.y) * t - e.y) < tol && !near(e, w.start) && !near(e, w.end)) tees.push(feetToInches(t * len));
     }
-    const f = frameWall(w, Object.values(openings).filter((o) => o.wallId === w.id), { size: s.size, spacing: s.spacing, doubleTop: s.doubleTop, startCorner, endCorner, tees });
+    const f = frameWall(w, Object.values(openings).filter((o) => o.wallId === w.id), { size: s.size, spacing: s.spacing, doubleTop: s.doubleTop, startCorner, endCorner, tees, headerTable: s.headerTable });
     results.push(f); problems.push(...f.problems.map((t) => `Wall framing: ${t}`));
   }
   const bag = new Map();
