@@ -2,7 +2,7 @@
 
 Each step is one pull request: engine and tests first, then plan, 3D and UI, then a browser check, then CHECKLIST.md updated honestly, then merge once CI is green on Node 20 and 22.
 
-1. **Stairs down from a deck** (row 13). Risers from the deck height, treads, stringers, a landing pad, lumber and footing counts, checks on riser height, tread depth, width and the guard; plan, 3D, deck sheet. STATUS: started.
+1. **Stairs down from a deck** (row 13). Risers from the deck height, treads, stringers, a landing pad, lumber and footing counts, checks on riser height, tread depth, width and the guard; plan, 3D, deck sheet. STATUS: done in code, tests and the plan, 3D and lumber list; not in the elevations and sections.
 2. **Size tables behind a clear switch** (rows 4, 5, 6, 13, 15). Today every span, header, footing and deck size is a placeholder. Add one project setting, "Size tables": Placeholder (as now) or Entered by me. In the second mode the user types the span, header and footing tables from the code book or the engineer's letter, and every check says which table it used. The app ships no code tables of its own.
 3. **IFC export checked by a second program** (row 14). Needs a standard IFC reader (for example ifcopenshell) installed in a scratch environment; the sandbox refused that install, so this needs the owner's permission or a run on their machine. Until then: a stricter built-in check (units, placement chains, closed profiles) and an honest note.
 4. **IFC import of more** (row 14): slabs as rooms, stairs and roofs read as notes with their sizes, mapped and boolean walls.

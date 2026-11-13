@@ -122,6 +122,18 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) 
       const a = at(0, 0), b = at(len, 0); rail.push(bx(a.x - 1, a.y - 1, baseZ + h, b.x + 1, b.y + 1, baseZ + h + 1.5), bx(a.x - 0.75, a.y - 0.75, baseZ + 3, b.x + 0.75, b.y + 0.75, baseZ + 4.5));
       const step = d.railing.balusterGap + 1.5; for (let s = step; s < len - 1; s += step) { const c = at(s, 0); rail.push(bx(c.x - 0.75, c.y - 0.75, baseZ + 4.5, c.x + 0.75, c.y + 0.75, baseZ + h)); }
     }
+    if (dp.stairs) {                                                                                  // treads and closed risers stepping down from the deck surface, and the landing pad on the ground
+      const s = dp.stairs, r2_ = s.rect, st = [], horiz = s.side === 'south' || s.side === 'north', dirv = s.direction, groundZ = deckTop - feetToInches(d.groundDrop), tr = s.treadDepth, bx2 = (x0, y0, z0, x1, y1, z1) => box(Math.min(x0, x1), Math.min(y0, y1), z0, Math.max(x0, x1), Math.max(y0, y1), z1);
+      const x0s = (horiz ? r2_.x0 : Math.min(r2_.x0, r2_.x1)) * IN, x1s = (horiz ? r2_.x1 : Math.max(r2_.x0, r2_.x1)) * IN, y0s = Math.min(r2_.y0, r2_.y1) * IN, y1s = Math.max(r2_.y0, r2_.y1) * IN;
+      const edge = { south: r2_.y1, north: r2_.y0, west: r2_.x1, east: r2_.x0 }[s.side] * IN;                  // the deck edge, where the flight starts
+      for (let k = 1; k <= s.treads; k++) {
+        const near = edge + (dirv.x + dirv.y) * (k - 1) * tr, far = near + (dirv.x + dirv.y) * tr, top = deckTop - k * s.riser, a = Math.min(near, far), b = Math.max(near, far);
+        st.push(horiz ? bx2(x0s, a, top - 1, x1s, b, top) : bx2(a, y0s, top - 1, b, y1s, top));
+        st.push(horiz ? bx2(x0s, Math.min(near, near) - 0.5, top + s.riser - 0.5, x1s, near + 0.5, top) : bx2(near - 0.5, y0s, top + s.riser - 0.5, near + 0.5, y1s, top));
+      }
+      const lr = s.landing; st.push(bx2(lr.x0 * IN, lr.y0 * IN, groundZ - 4, lr.x1 * IN, lr.y1 * IN, groundZ));
+      nodes.push({ name: `${d.name} stairs`, mesh: merge(st), color: [0.72, 0.56, 0.38, 1], extras: { kind: 'deck-stairs', id: d.id } });
+    }
     if (rail.length) nodes.push({ name: `${d.name} railing`, mesh: merge(rail), color: [0.92, 0.9, 0.85, 1], extras: { kind: 'deck-railing', id: d.id } });
   }
 

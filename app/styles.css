@@ -237,3 +237,5 @@ svg .bay { fill: rgba(200, 225, 240, .35); stroke: #2a6f97; stroke-width: 1px; p
 svg .h-bay-skirt { fill: #e0dccf; stroke: #555; stroke-width: .8px; } svg .h-bay-roof { fill: #7a4a35; stroke: #3a2418; stroke-width: 1px; }
 
 svg .retain { fill: #6d6d72; stroke: #2a2a2e; stroke-width: 1.2px; cursor: pointer; } svg .retain.selected { stroke: var(--accent); stroke-width: 2.4px; } svg .retain-footing { fill: rgba(120,120,130,.18); stroke: #8a8a92; stroke-width: .6px; stroke-dasharray: 3 2; pointer-events: none; } svg .retain-tick { stroke: #2a2a2e; stroke-width: .8px; pointer-events: none; }
+
+svg .deck-stair { fill: rgba(176, 130, 80, .35); stroke: #7a5230; stroke-width: 1px; pointer-events: none; } svg .deck-landing { fill: rgba(150,150,155,.35); stroke: #666; stroke-width: .8px; stroke-dasharray: 3 2; pointer-events: none; } svg .deck-tread { stroke: #7a5230; stroke-width: .7px; pointer-events: none; }

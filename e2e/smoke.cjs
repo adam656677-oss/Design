@@ -826,6 +826,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await dx.click('[data-tab=build]'); await dx.click('[data-cmd=addDeck]'); await dx.waitForSelector('#dlg-ok'); await dx.click('#dlg-ok');
   await dx.waitForFunction(() => window.__app.view.arch.decks.length === 1);
   ok(await dx.locator('#body-a svg .deck').count() === 1 && await dx.locator('#body-a svg .deck-post').count() >= 2, 'Add deck puts a deck with joists and posts beside the house');
+  await dx.evaluate(() => { const a = window.__app, id = a.view.arch.decks[0].deck.id, d = a.view.arch.decks[0].deck; a.updateArch('decks', id, { stairs: { on: true, side: d.ledger === 'south' ? 'north' : 'south' } }); });
+  ok(await dx.locator('#body-a svg .deck-stair').count() === 1 && await dx.locator('#body-a svg .deck-tread').count() >= 2, 'deck stairs are drawn with a line per tread: ' + await dx.evaluate(() => JSON.stringify(window.__app.view.arch.decks[0].problems)));
   await dx.click('[data-cmd=addRoof]'); await dx.waitForSelector('#f-room'); await dx.selectOption('#f-type', 'gable'); await dx.click('#dlg-ok'); await dx.waitForFunction(() => window.__app.view.arch.roofs.length === 1);
   await dx.click('[data-cmd=addDormer]'); await dx.waitForSelector('#f-face'); await dx.click('#dlg-ok'); await dx.waitForFunction(() => window.__app.view.arch.dormers.length === 1);
   ok(await dx.evaluate(() => window.__app.view.arch.dormers[0].geometry !== null) && await dx.locator('#body-a svg .dormer').count() === 1, 'Add dormer puts a dormer on a roof slope and draws it on the roof plan: ' + await dx.evaluate(() => window.__app.view.arch.dormers[0].problems.join()));
