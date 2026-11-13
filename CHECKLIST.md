@@ -2,28 +2,35 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Last updated 2026-11-13. Everything below is on `main` except the latest batch (plan export, clickable elevation, draggable doors and windows, shortcut list and saved layout, catalog import, feet/inches sweep, syntax and performance tests, photo-placed door and window flags, Spec Book third slice), which is in an open pull request.
+Last updated 2026-11-13. Everything below is on `main` (the last merged change is pull request #30: stepped footings, retaining walls, bow windows with pitched bay roofs, IFC exchange).
 
 ## Where we are
 - **Tests:** `npm test` shows 916 passing, 0 failing on this branch; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 271 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** a real person's Windows machine (the Electron shell and the unsigned installer are built and checked on a Windows runner in CI), auto-update, signing, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
-- **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall, tall utility and oven cabinets, vanity bases) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
+- **What exists:** a browser app and an Electron shell that draw a multi-storey house (levels, basements, split levels), place real KraftMaid cabinets from the owner's Spec Book and shop-built cabinets, check the layout, and produce plans, exterior elevations, building sections, framing, foundations, roofs, decks, stairs, a site, a door and window schedule, printable sheets, a quote, and GLB, SVG, PNG, DXF, IFC and CSV files. There are no cabinet prices (price book de-scoped), no part-based furniture designer, no photo-real rendering, and the Windows installer is built in CI but not tried on a real Windows machine.
+
+### Where we stand on a completed app
+- **Complete as a tool for the owner's own kitchens and baths:** vendor cabinet layout with order codes, checks, quotes, cut lists, wall elevations and sheets. This part works end to end and is tested.
+- **Complete as a first pass at a whole house:** every part of a house a designer sketches (storeys, stairs, roofs, framing, foundation, site, decks, doors and windows, elevations, sections, sheets) exists, with tested numbers. Every size table (spans, headers, footings, steps, retaining walls, decks, frost depth) is a placeholder, so nothing here is a design an engineer or a building department will accept without checking.
+- **Not complete, and not near it:** photo-real rendering and lighting; DWG (a closed format; DXF is the way in); SKP; the IFC export has been checked only by this app's own reader; IFC import covers storeys, extruded walls and their doors and windows only; furniture and part-based design (Phase 6); real prices; winders, curved stairs and walls, trusses, I-joists, terraced and tiered walls.
+- **Not tested:** a real Windows machine, auto-update, signing, a printer, a manufacturing run.
+- **Honest verdict:** the app is feature-wide enough to draw and document a simple house with real cabinets, and it is ahead of Chief Architect and Plan 7 only on vendor cabinets and checkable numbers. It is not a finished replacement for either. The gaps that matter most, in order: a second-program check of the IFC file, engineer-grade size tables behind a clear switch, rendering, stairs from decks, then Phase 6.
 
 | Phase | Done | Partly | Not started |
 |---|---|---|---|
 | Phase 0 - Foundation | 3 | 2 | 1 |
 | Phase 1 - Editor core | 3 | 1 | 0 |
 | Phase 2 - Plan and 3D views | 4 | 1 | 0 |
-| Phase 2b - Application interface (`app/`, runs in a browser) | 5 | 19 | 0 |
+| Phase 2b - Application interface (`app/`, runs in a browser) | 5 | 20 | 0 |
 | Phase 3 - Reference images | 1 | 2 | 0 |
 | Phase 4 - Vendor catalogs | 3 | 2 | 2 |
 | Phase 5 - Cabinets (engine, `src/cabinets/`) | 5 | 11 | 0 |
 | Phase 6 - Furniture | 0 | 0 | 2 |
-| Phase 7 - Architecture expansion | 0 | 9 | 1 |
-| Phase 8 - Interop | 0 | 3 | 0 |
+| Phase 7 - Architecture expansion | 0 | 20 | 1 |
+| Phase 8 - Interop | 0 | 5 | 0 |
 | Phase 9 - Release | 0 | 1 | 0 |
 | Cross-cutting | 0 | 3 | 0 |
-| **Total** | **24** | **54** | **7** |
+| **Total** | **24** | **68** | **6** |
 
 - **Compared with Chief Architect, Plan 7 and similar programs:** still not better overall, and the next section says exactly where it is ahead, where it is behind and what to build to change that. Short version: ahead on real vendor cabinets and checkable numbers, level on stairs, joists and simple roofs, behind on everything that makes a whole house (exterior elevations, sections, decks, doors and windows libraries, rendering, DXF/IFC exchange, code checks).
 
@@ -304,6 +311,7 @@ Not verified by any source found:
 - The Spec Book's `(Butt)` and ` BUTT` ordering nomenclature is encoded for the cabinets in the slice only; other families are not checked.
 
 ## History
+- 2026-11-13 (architecture batch 7): stepped footings with a step height and minimum run; retaining walls; bow windows and pitched bay and bow roofs; IFC4 export and limited IFC import; a DWG is explained and sent to DXF; status summary added.
 - 2026-11-13 (architecture batch 6): sloped-site foundations that step with the survey; walkout basements; arched, round and bay windows; the 3D terrain sits on the house; an opening too tall for its wall is refused at once; the 3D view says why it could not build.
 - 2026-11-13 (architecture batch 5): basements and split levels; shed and hip dormers; chimneys and skylights; door and window casings; importable maker catalogs.
 - 2026-11-13 (architecture batch 4): DXF import; decks and porches; gable dormers; stairs cut in building sections, decks and dormers in the elevations.
