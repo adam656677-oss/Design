@@ -573,6 +573,26 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(await qp.evaluate(() => window.__ui.selection?.itemId) === elevTarget && await qp.locator('#props h3:has-text("B-STD")').count() === 1, 'clicking a cabinet in the elevation selects it and shows its properties');
   ok(await qp.evaluate(() => document.querySelectorAll('#body-b svg rect.selected').length) === 1, 'the selected cabinet is highlighted in the elevation');
 
+  // ---- import, export and remove a catalog
+  const cp = await ctx3.newPage(); await cp.setViewportSize({ width: 1400, height: 950 }); cp.on('console', (m) => { if (m.type() === 'error') errors.push('catalog: ' + m.text()); }); cp.on('pageerror', (e) => errors.push('catalog pageerror: ' + e.message));
+  await cp.goto(URL + '?catalog=sample'); await cp.evaluate(() => localStorage.removeItem('designapp.catalogs.v1')); await cp.reload(); await cp.waitForFunction(() => window.__app);
+  const mineCat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'sample-catalog.json'), 'utf8')); Object.assign(mineCat, { vendor: { id: 'acme', name: 'Acme Cabinets' }, collection: 'Test line', revision: '7' }); mineCat.products = mineCat.products.slice(0, 2);
+  await cp.click('[data-tab=file]'); ok(await cp.locator('[data-cmd=removeCatalog]').isDisabled(), 'Remove catalog is off for a built-in catalog');
+  await cp.setInputFiles('#catalog-open', { name: 'acme.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...mineCat, products: [{ ...mineCat.products[0], dims: { width: { min: 5 } } }] })) });
+  await cp.waitForSelector('#dlg[open]');
+  ok(/Could not import acme\.json/.test(await cp.textContent('#dlg-title')) && /problem/.test(await cp.textContent('#dlg-body')) && await cp.locator('#dlg-body li').count() >= 1, 'a file that is not a valid catalog is refused with the list of problems'); await cp.click('#dlg-ok');
+  await cp.setInputFiles('#catalog-open', { name: 'acme.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(mineCat)) });
+  await cp.waitForFunction(() => document.getElementById('catalog-select')?.selectedOptions[0]?.textContent.includes('Acme Cabinets'));
+  ok(/imported/.test(await cp.evaluate(() => document.getElementById('catalog-select').selectedOptions[0].textContent)) && await cp.locator('#catalog-list .prod').count() === 2, 'a valid catalog is imported, selected, and its two products are listed');
+  await cp.reload(); await cp.waitForFunction(() => window.__app);
+  ok(await cp.locator('#catalog-select option:has-text("Acme Cabinets")').count() === 1, 'the imported catalog is still in the list after a reload');
+  await cp.click('[data-tab=file]');
+  const [catDl] = await Promise.all([cp.waitForEvent('download'), cp.click('[data-cmd=exportCatalog]')]); const catPath = OUT + '/' + catDl.suggestedFilename(); await catDl.saveAs(catPath);
+  ok(JSON.parse(fs.readFileSync(catPath, 'utf8')).vendor.id === 'acme', 'the current catalog exports as JSON: ' + catDl.suggestedFilename());
+  await cp.click('[data-cmd=removeCatalog]'); await cp.click('#dlg-ok');
+  await cp.waitForFunction(() => document.getElementById('catalog-select')?.selectedOptions[0]?.textContent.startsWith('Sample'));
+  ok(await cp.locator('#catalog-select option:has-text("Acme Cabinets")').count() === 0, 'removing it takes it out of the list and goes back to the sample catalog');
+
   // ---- keyboard shortcut list and the remembered layout
   await qp.evaluate(() => { document.activeElement?.blur(); }); await qp.keyboard.press('Shift+Slash');
   await qp.waitForSelector('#dlg[open]');

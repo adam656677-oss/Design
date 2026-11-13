@@ -19,6 +19,7 @@ import { buildSheets } from './sheets.js';
 import { writeSafe, readSafe } from '../src/core/safeSave.js';
 import { planSvg, planToDxf } from './planExport.js';
 import { SHORTCUTS, sanitizeLayout, pickLayout } from './shortcuts.js';
+import { addUserCatalog, listUserCatalogs, readUserCatalog, removeUserCatalog } from './userCatalogs.js';
 import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 import { REFERENCE_LIMITS } from '../src/core/references.js';
 import { composeCatalogs } from '../src/catalog/compose.js';
@@ -375,6 +376,14 @@ const commands = {
   drawWalls() { toggleDraw(); },
   addDoor: () => cmdOpening('door'), addWindow: () => cmdOpening('window'),
   addItem: cmdAddItem, addFillers: cmdAddFillers, toggleTops() { app.setSurfaces({ on: !app.surfaceSettings.on }); toast(app.surfaceSettings.on ? 'Countertops on (Items > Surfaces > Settings to change them)' : 'Countertops off'); }, topSettings: cmdTopSettings, toggleTrim() { app.setTrim({ on: !app.trimSettings.on }); toast(app.trimSettings.on ? 'Trim on (Items > Trim > Settings to change it)' : 'Trim off'); }, trimSettings: cmdTrimSettings, cutList: cmdCutList, shopPrices: cmdShopPrices, designCabinet: cmdDesign, cutCsv() { download(fileName('cutlist.csv'), toCsv(cutListRows(app.view.cutList.cutList), CUT_LIST_COLUMNS), 'text/csv'); toast('Exported the cut list'); }, pack() { const r = runForSelection(); if (r) app.pack(r.id); }, gaps: cmdGaps, quote: cmdQuote, sheets: cmdSheets, quoteSettings: cmdQuoteSettings,
+  // catalogs: bring one in from a JSON file (checked first), save the current one, drop an imported one
+  importCatalog() { $('catalog-open').click(); },
+  exportCatalog() { download(`${catalog.vendor.id}-${catalog.revision}.catalog.json`, JSON.stringify(catalog, null, 1), 'application/json'); toast('Exported the catalog'); },
+  async removeCatalog() {
+    const entry = CATALOGS.find((c) => c.id === catalogId); if (!entry?.user) return;
+    if (!(await askForm('Remove this catalog?', [], { ok: `Remove ${entry.label}` }))) return;
+    removeUserCatalog(localStorage, entry.id); safe(() => localStorage.setItem('designapp.catalog', 'sample')); location.href = new URL(location.pathname, location.href).href;
+  },
   // the list of keyboard shortcuts and gestures, grouped
   shortcuts() { const groups = [...new Set(SHORTCUTS.map((s) => s.group))]; showInfo('Keyboard shortcuts', h('div', {}, ...groups.flatMap((g) => [h('h3', { style: 'margin:10px 0 4px' }, g), h('table', { class: 'list' }, ...SHORTCUTS.filter((s) => s.group === g).map((s) => h('tr', {}, h('td', { style: 'white-space:nowrap' }, h('kbd', {}, s.keys)), h('td', {}, s.what))))]))); }, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
@@ -443,7 +452,7 @@ function drawTyped(text) {
 function flags() {
   const v = app.view, s = ui.selection;
   return {
-    hasHost: !!host, hasPhoto: app.references.length > 0, canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
+    hasHost: !!host, userCatalog: !!CATALOGS.find((c) => c.id === catalogId)?.user, hasPhoto: app.references.length > 0, canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
     canDelete: s?.type === 'item' || s?.type === 'opening', wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
     canAdd: !!ui.product && v.runs.length > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, shopSelected: s?.type === 'item' && isShopItem(itemOf(s)?.item), single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
   };
@@ -829,6 +838,16 @@ function bind() {
       } catch (err) { toast(err.message, true); }
     });
   }
+  $('catalog-open').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const r = addUserCatalog(localStorage, await f.text());
+      safe(() => localStorage.setItem('designapp.catalog', r.id)); location.href = new URL(location.pathname, location.href).href;
+    } catch (err) {
+      const list = err.problems?.length ? h('ul', {}, ...err.problems.slice(0, 20).map((p) => h('li', {}, p)), err.problems.length > 20 ? h('li', { class: 'muted' }, `and ${err.problems.length - 20} more`) : null) : null;
+      showInfo(`Could not import ${f.name}`, h('div', {}, h('p', {}, err.message), list));
+    }
+  });
   $('photo-open').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try { const p = await readPhoto(f); app.addReference(p); toast(`Added ${f.name}. Set its scale (Room > Photo > Set scale), then draw walls over it.`); } catch (err) { toast(`Could not add the photo: ${err.message}`, true); }
@@ -864,11 +883,13 @@ function start() {
 const fetchCatalog = async (entry) => importCatalog(await (await fetch(new URL(`../data/${entry.file}`, import.meta.url))).text());
 async function loadCatalog(id) {
   const entry = CATALOGS.find((c) => c.id === id);
+  if (entry.user) return importCatalog(readUserCatalog(localStorage, id));
   if (!entry.compose) return fetchCatalog(entry);
   const [a, b] = await Promise.all(entry.compose.map((cid) => fetchCatalog(CATALOGS.find((c) => c.id === cid))));
   return composeCatalogs(a, b, { id, name: entry.name });
 }
 async function boot() {
+  CATALOGS.push(...safe(() => listUserCatalogs(localStorage), []).map((c) => ({ id: c.id, label: `${c.label} (imported)`, user: true })));
   const wanted = new URLSearchParams(location.search).get('catalog') ?? safe(() => localStorage.getItem('designapp.catalog'));
   catalogId = CATALOGS.some((c) => c.id === wanted) ? wanted : 'sample';
   safe(() => localStorage.setItem('designapp.catalog', catalogId));
