@@ -24,6 +24,6 @@ export function buildArch(arch) {
     for (const p of out[kind]) { const name = (p.stair ?? p.roof ?? p.floor).name; out.problems.push(...p.problems.map((t) => `${name}: ${t}`)); }
   }
   out.site = buildSite(arch.site);
-  out.problems.push(...out.site.problems.map((t) => `Site: ${t}`));
+  if (arch.site.points.length || arch.site.pad) out.problems.push(...out.site.problems.map((t) => `Site: ${t}`));     // an empty site is not a problem
   return out;
 }
