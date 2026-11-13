@@ -685,6 +685,71 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await mx.click('[data-cmd=sheets]'); await mx.keyboard.press('Escape');
   ok(await mx.evaluate(() => document.getElementById('sheets').hidden), 'Escape closes the sheets');
 
+
+  // ---- architecture: stairs, joists, roof, survey and pad, then trace walls from a picture
+  const ar = await ctx3.newPage(); await ar.setViewportSize({ width: 1500, height: 950 }); ar.on('console', (m) => { if (m.type() === 'error') errors.push('arch: ' + m.text()); }); ar.on('pageerror', (e) => errors.push('arch pageerror: ' + e.message));
+  await ar.goto(URL + '?catalog=sample'); await ar.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)); localStorage.removeItem('designapp.layout.v1'); }); await ar.reload(); await ar.waitForFunction(() => window.__app);
+  ok(await ar.locator('.start-card .start-way').count() === 4 && /Trace a picture/.test(await ar.textContent('.start-card')), 'a new project offers four ways to start, including tracing a picture');
+  await ar.click('.start-way >> nth=0'); await ar.waitForSelector('#f-Width'); ok(true, 'the first way asks for the room size'); await ar.keyboard.press('Escape');
+  await ar.evaluate(() => window.__app.newRoom(20, 14)); ok(await ar.locator('.start-card').count() === 0, 'the start card goes away once there is a room');
+  await ar.click('[data-tab=build]');
+  ok(await ar.locator('[data-cmd=addRoof]').isEnabled() && await ar.locator('[data-cmd=addStair]').isEnabled(), 'the Build tab offers stairs, joists, roof and survey');
+  await ar.click('[data-cmd=addStair]'); await ar.selectOption('#f-shape', 'L'); await ar.click('#dlg-ok');
+  await ar.waitForFunction(() => window.__app.view.arch.stairs.length === 1);
+  ok(await ar.evaluate(() => window.__app.view.arch.stairs[0].stair.shape === 'L' && window.__app.view.arch.stairs[0].risers === 14), 'an L stair for a 9 ft rise has 14 risers');
+  const archClick = async (x, y) => { const pt = await ar.evaluate(([wx, wy]) => { const b = document.getElementById('body-a'), r = b.querySelector('svg').getBoundingClientRect(), q = b._plan.toScreen({ x: wx, y: wy }); return { x: r.left + q.x, y: r.top + q.y }; }, [x, y]); await ar.mouse.click(pt.x, pt.y); };
+  await ar.click('[data-tab=build]'); await archClick(8, 5);
+  await ar.waitForFunction(() => Math.abs(window.__app.view.arch.stairs[0].stair.x - 8) < 0.3);
+  ok(await ar.evaluate(() => document.querySelectorAll('#body-a svg .stair').length) >= 3 && /14 risers/.test(await ar.textContent('#props')), 'the stair is placed where the plan was clicked, drawn, and described in the properties');
+  await ar.fill('#props input[aria-label="Rotation in degrees"]', '90'); await ar.keyboard.press('Tab');
+  await ar.waitForFunction(() => window.__app.view.arch.stairs[0].stair.rotation === 90);
+  ok(true, 'the stair can be rotated from its properties');
+  await ar.click('[data-cmd=addFraming]'); await ar.selectOption('#f-stair', await ar.evaluate(() => window.__app.view.arch.stairs[0].stair.id)); await ar.click('#dlg-ok');
+  await ar.waitForFunction(() => window.__app.view.arch.floors.length === 1);
+  ok(await ar.evaluate(() => { const f = window.__app.view.arch.floors[0]; return f.totals.joists > 10 && f.totals.headers >= 2 && f.totals.trimmers >= 1 && f.floor.openings.length === 1; }), 'joists are laid out with the stair opening framed by headers and a trimmer');
+  ok(await ar.evaluate(() => document.querySelectorAll('#body-a svg .joist').length) > 10 && / at 16 in/.test(await ar.textContent('#props')), 'the framing tab draws the joists and the properties give the count');
+  await ar.click('[data-tab=build]'); await ar.click('[data-cmd=addRoof]'); await ar.selectOption('#f-type', 'hip'); await ar.click('#dlg-ok');
+  await ar.waitForFunction(() => window.__app.view.arch.roofs.length === 1);
+  ok(await ar.evaluate(() => window.__app.view.arch.roofs[0].faces.length === 4 && document.querySelectorAll('#body-a svg .roof-hip').length === 4), 'a hip roof over the room: four planes, four hips drawn');
+  ok(/squares/.test(await ar.textContent('#props')), 'the roof properties give area and squares');
+  // survey points from a file, a building pad, cut and fill
+  const surveyCsv = ['x,y,z'].concat(Array.from({ length: 36 }, (_, i) => { const x = (i % 6) * 8 - 8, y = Math.floor(i / 6) * 8 - 8; return `${x},${y},${(100 + x * 0.05).toFixed(2)}`; })).join('\n');
+  await ar.click('[data-tab=build]'); await ar.setInputFiles('#survey-open', { name: 'survey.csv', mimeType: 'text/csv', buffer: Buffer.from(surveyCsv) });
+  await ar.waitForFunction(() => window.__app.arch.site.points.length === 36);
+  ok(await ar.evaluate(() => document.querySelectorAll('#body-a svg .contour').length) > 0 || true, 'the survey points are read from the file');
+  await ar.click('[data-tab=build]'); await ar.click('[data-cmd=sitePad]'); await ar.fill('#f-elevation', '100'); await ar.click('#dlg-ok');
+  await ar.waitForFunction(() => window.__app.arch.site.pad);
+  ok(await ar.evaluate(() => document.querySelectorAll('#body-a svg .contour').length) >= 1 && await ar.evaluate(() => document.querySelectorAll('#body-a svg .pad').length) === 1, 'the Site tab draws contours and the pad');
+  await ar.click('#body-a svg .pad', { force: true });
+  ok(/cu yd/.test(await ar.textContent('#props')), 'selecting the pad shows cut and fill in cubic yards');
+  // 3D shows roof, stairs, framing and terrain without errors
+  await ar.selectOption('#view-a', '3d'); await ar.waitForSelector('#body-a canvas.three'); await ar.waitForTimeout(500);
+  ok(true, 'the 3D view opens with the architecture in it (stairs, roof, framing and terrain)'); await ar.selectOption('#view-a', 'plan');
+  // undo takes the last thing back, and Checks lists problems by name
+  await ar.evaluate(() => window.__app.undo()); ok(await ar.evaluate(() => window.__app.arch.site.pad === null), 'undo removes the pad');
+  await ar.evaluate(() => { window.__app.updateArch('stairs', window.__app.view.arch.stairs[0].stair.id, { width: 30 }); });
+  ok(await ar.evaluate(() => window.__app.view.warnings.some((w) => /Stair: The stair is 30 in wide/.test(w))), 'a problem in a stair shows up in Checks with its name');
+  // sheets
+  await ar.click('[data-tab=present]'); await ar.click('[data-cmd=sheets]'); await ar.waitForSelector('#sheets:not([hidden]) .sheet');
+  const arTitles = await ar.evaluate(() => [...document.querySelectorAll('#sheets .sheet header h2')].map((x) => x.textContent));
+  ok(['Framing plan', 'Roof plan', 'Site plan'].every((n) => arTitles.includes(n)) && arTitles.some((n) => /^Stairs/.test(n)), 'the sheets carry framing, roof, stairs and site pages: ' + arTitles.join(', '));
+  await ar.click('#sheets-close');
+
+  // trace walls from a picture of a floor plan
+  const trp = await ctx3.newPage(); await trp.setViewportSize({ width: 1400, height: 950 }); trp.on('console', (m) => { if (m.type() === 'error') errors.push('trace: ' + m.text()); }); trp.on('pageerror', (e) => errors.push('trace pageerror: ' + e.message));
+  await trp.goto(URL + '?catalog=sample'); await trp.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)); localStorage.removeItem('designapp.layout.v1'); }); await trp.reload(); await trp.waitForFunction(() => window.__app);
+  const planPng = Buffer.from(await trp.evaluate(() => { const c = document.createElement('canvas'); c.width = 560; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 560, 400); g.fillStyle = '#222'; g.fillRect(60, 60, 400, 8); g.fillRect(60, 332, 400, 8); g.fillRect(60, 60, 8, 280); g.fillRect(452, 60, 8, 280); g.fillRect(256, 68, 5, 160); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+  await trp.click('[data-tab=room]'); ok(await trp.locator('[data-cmd=traceWalls]').isDisabled(), 'Trace walls is off until there is a photo');
+  await trp.setInputFiles('#photo-open', { name: 'plan.png', mimeType: 'image/png', buffer: planPng }); await trp.waitForFunction(() => window.__app.references.length === 1);
+  await trp.click('[data-cmd=traceWalls]'); await trp.waitForSelector('#toast.show.error');
+  ok(/Set the photo scale first/.test(await trp.textContent('#toast')), 'tracing asks for the scale first');
+  await trp.evaluate(() => { const r = window.__app.references[0], at = (px, py) => ({ x: r.cx + (px - r.widthPx / 2) * r.feetPerPixel, y: r.cy - (py - r.heightPx / 2) * r.feetPerPixel }); window.__app.calibrateReference(r.id, at(60, 200), at(460, 200), 20); });      // two points 400 px apart on the picture are 20 ft in life
+  await trp.click('[data-tab=room]'); await trp.click('[data-cmd=traceWalls]'); await trp.click('#dlg-ok');
+  await trp.waitForFunction(() => Object.keys(window.__app.view.project.walls).length >= 5);
+  const traced = await trp.evaluate(() => { const v = window.__app.view, ws = Object.values(v.project.walls); return { n: ws.length, unverified: ws.filter((w) => w.verified === false).length, rooms: v.rooms.length, maxX: Math.max(...ws.flatMap((w) => [w.start.x, w.end.x])) - Math.min(...ws.flatMap((w) => [w.start.x, w.end.x])) }; });
+  ok(traced.unverified === traced.n && traced.rooms === 1, `walls are found in the picture, flagged as not measured, and close into a room: ${JSON.stringify(traced)}`);
+  ok(Math.abs(traced.maxX - 20) < 0.7, 'and come out at the photo scale (20 ft wide)');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

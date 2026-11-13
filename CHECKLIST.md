@@ -5,7 +5,7 @@
 Last updated 2026-11-13. Everything below is on `main` except the latest batch (plan export, clickable elevation, draggable doors and windows, shortcut list and saved layout, catalog import, feet/inches sweep, syntax and performance tests, photo-placed door and window flags, Spec Book third slice), which is in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 680 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 204 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 680 passing, 0 failing; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 226 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** Windows (the Electron shell has been run and tested on Linux only), the installer build, auto-update, signing, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
 - **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall, tall utility and oven cabinets, vanity bases) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
@@ -19,11 +19,13 @@ Last updated 2026-11-13. Everything below is on `main` except the latest batch (
 | Phase 4 - Vendor catalogs | 3 | 2 | 2 |
 | Phase 5 - Cabinets (engine, `src/cabinets/`) | 5 | 11 | 0 |
 | Phase 6 - Furniture | 0 | 0 | 2 |
-| Phase 7 - Architecture expansion | 0 | 0 | 1 |
+| Phase 7 - Architecture expansion | 0 | 5 | 1 |
 | Phase 8 - Interop | 0 | 3 | 0 |
 | Phase 9 - Release | 0 | 1 | 0 |
 | Cross-cutting | 0 | 3 | 0 |
-| **Total** | **24** | **45** | **6** |
+| **Total** | **24** | **50** | **7** |
+
+- **Compared with Chief Architect, Plan 7 and similar programs:** this app is not better and is not close to their breadth. They edit whole multi-story houses (automatic roofs over any plan, wall framing, foundations, decks, materials and renderings, large libraries, CAD tools, DXF/IFC/DWG exchange, layout sheets, years of code and user testing). This app is strongest where it goes deep: real vendor cabinets with order codes and layout checks, shop-built cabinets with cut lists, and now tested engines for stairs, roofs, joists, terrain and picture tracing whose numbers can be checked by hand. What would close the gap, in order: multi-story (stairs and roofs need it), roofs over L- and T-shaped plans, wall framing and foundations, materials in 3D, DXF/IFC exchange.
 
 ### What works in the app today (`npm install && npm start`)
 - Draw walls by clicking or typing lengths, or make a rectangular room; change wall length (corners stay square); move walls; add doors and windows.
@@ -194,7 +196,12 @@ Cabinets
 - [ ] Exploded views, BOM, cut lists, library
 
 ## Phase 7 - Architecture expansion
-- [ ] Multi-story, roofs, stairs, foundations, terrain, sheets, takeoffs
+- [~] Smart stairs (`src/arch/stairs.js`; Build > Add stairs): straight, L and U stairs from the floor-to-floor rise. Riser count from the 7 3/4 in limit, tread from the 25 in comfort rule, footprint, the floor opening needed for 6 ft 8 in headroom, stringer count and length, checks against the usual residential limits (riser, tread, width, 12 ft 3 in between landings) as defaults, not a code check. Placed by clicking the plan, rotated and sized in the properties, drawn in the plan, in a section on its own sheet and in 3D. Not done: winders, spiral and curved stairs, handrails and guards, stair cut-out drawings, a stair that joins two stories (there is no multi-story yet), headroom under a sloping ceiling
+- [~] Smart roof (`src/arch/roof.js`; Build > Add roof): gable, hip, shed and flat roofs from a room's outline, with pitch, overhang, plate height and rafter spacing; the faces, ridge, hips, gable end walls, areas and squares (with waste), ridge height and every common and jack rafter with its length. Convex footprints only: an L- or T-shaped house takes one roof per wing. Not done: valleys and wing roofs that join, dormers, hip-and-gable and gambrel shapes, soffits and fascia, trusses, rafter sizing (only a note on long rafters), roofing material takeoff beyond squares, a roof that follows the walls when they change
+- [~] Smart joists (`src/arch/joists.js`; Build > Add joists): floor or ceiling joists over a room's rectangle, the short way, at 12, 16, 19.2 or 24 in; rim joists, mid-span blocking over 8 ft, beams, a stair opening framed with double headers and trimmers, a lumber list in stock lengths with board feet, and a span check. **The span table is a placeholder** (round conservative values, editable in code), not the code's tables: sizes must be confirmed for the lumber and loads. Not done: engineered joists and hangers, ledgers, subfloor, point loads, bearing walls, non-rectangular floors
+- [~] Terrain and topo grades (`src/arch/terrain.js`; Build > Import survey, Building pad): survey points from CSV (x, y, elevation; a point number column is allowed) triangulated into a surface; elevation and slope at any point, contours at an interval (every fifth heavier, labelled), a section along a line, the cut and fill in cubic yards for a level building pad, and the fall away from each pad edge against the 5% in 10 ft rule. Shown in the Site tab, in 3D and on its own sheet. Not done: importing DXF, LandXML or GeoTIFF surveys, grading tools (slopes, swales, retaining walls, driveways), property lines and setbacks, smoothed contours, compaction and swell in the volumes, soils
+- [~] Design from pictures (`src/core/planTrace.js`; Room > Photo > Trace walls): finds straight horizontal and vertical wall lines in an uploaded plan picture, closes them into joined walls through the calibrated photo scale, and flags them as not measured. Tested on drawn plans with noise; works for dark lines on a light page. Not done: diagonal or curved walls, double-line walls, doors and windows, shaded rooms, photos with perspective, handwriting
+- [ ] Multi-story (levels exist in the file format; the app edits one), foundations and basements, decks, site walls, takeoffs across all of the above
 
 ## Phase 8 - Interop
 - [~] GLB writer (`gltf.js`, works in a browser) and wall, floor, ceiling and whole-project export (`src/export/`): tested; imperial projects only

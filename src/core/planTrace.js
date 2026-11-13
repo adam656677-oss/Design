@@ -76,6 +76,25 @@ export function traceWalls({ width, height, gray, threshold = otsuThreshold(gray
   return { segments, threshold, darkFraction: dark.reduce((a, b) => a + b, 0) / n };
 }
 
+// Split walls where another wall ends on their length (a T), and drop duplicates, so the walls join end to end and rooms can be found. Plan feet; points closer than tol are the same.
+export function splitAtJunctions(walls, tol = 0.02) {
+  const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < tol, key = (p) => `${Math.round(p.x / tol)},${Math.round(p.y / tol)}`;
+  const ends = walls.flatMap((w) => [w.start, w.end]);
+  const out = [];
+  for (const w of walls) {
+    const dx = w.end.x - w.start.x, dy = w.end.y - w.start.y, len2 = dx * dx + dy * dy, cuts = [0, 1];
+    for (const p of ends) {
+      if (near(p, w.start) || near(p, w.end)) continue;
+      const t = ((p.x - w.start.x) * dx + (p.y - w.start.y) * dy) / len2;
+      if (t > 0 && t < 1 && Math.hypot(w.start.x + dx * t - p.x, w.start.y + dy * t - p.y) < tol * 2) cuts.push(t);
+    }
+    cuts.sort((a, b) => a - b);
+    for (let i = 0; i < cuts.length - 1; i++) { if (cuts[i + 1] - cuts[i] < 1e-9) continue; out.push({ start: { x: w.start.x + dx * cuts[i], y: w.start.y + dy * cuts[i] }, end: { x: w.start.x + dx * cuts[i + 1], y: w.start.y + dy * cuts[i + 1] } }); }
+  }
+  const seen = new Set();
+  return out.filter((w) => { const a = key(w.start), b = key(w.end), k = a < b ? `${a}|${b}` : `${b}|${a}`; if (a === b || seen.has(k)) return false; seen.add(k); return true; });
+}
+
 // walls in plan feet from traced segments, through the photo's placement and scale (imageToPlan from references.js is passed in so this file stays free of imports)
 export function segmentsToWalls(segments, toPlan) {
   return segments.map((s) => ({ start: toPlan({ x: s.x0, y: s.y0 }), end: toPlan({ x: s.x1, y: s.y1 }) }));

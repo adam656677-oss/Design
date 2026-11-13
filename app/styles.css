@@ -193,6 +193,11 @@ svg.front .f-bar { stroke: var(--cab-line); stroke-width: 1; }
   body.sheeting .sheet:last-child { page-break-after: auto; break-after: auto; }
 }
 
+/* a new project's ways to start */
+.start-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 88%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; box-shadow: 0 6px 24px rgba(0,0,0,.18); z-index: 3; }
+.start-card h2 { margin: 0 0 4px; font-size: 18px; } .start-card p { margin: 0 0 12px; }
+.start-way { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; margin: 0 0 8px; padding: 9px 12px; background: var(--bg, #fff); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; color: inherit; font: inherit; }
+.start-way:hover, .start-way:focus-visible { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); } .start-way span { font-size: 12px; color: var(--muted); }
 /* architecture: stairs, roofs, framing, site */
 svg .stair { fill: rgba(120, 130, 150, .18); stroke: var(--ink, #333); stroke-width: 1.2px; cursor: pointer; } svg .stair.selected { fill: rgba(40, 110, 220, .28); stroke: var(--accent); stroke-width: 2px; }
 svg .stair-tread { stroke: var(--ink, #333); stroke-width: .8px; pointer-events: none; } svg .stair-arrow { stroke: var(--ink, #333); stroke-width: 1.4px; marker-end: none; pointer-events: none; } svg .stair-start { fill: var(--ink, #333); pointer-events: none; }

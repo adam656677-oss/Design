@@ -76,3 +76,27 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
   }
   return o;
 }
+
+// A side view of a stair, the flights laid end to end: the steps, the floors, the rise and the run. Inches in, SVG out.
+export function stairSectionSvg(p, { width = 520, height = 230 } = {}) {
+  const R = p.riserHeight, T = p.treadDepth, w = p.width, pts = []; let x = 0, z = 0;
+  pts.push([0, 0]);
+  p.flights.forEach((f, fi) => {
+    for (let k = 1; k <= f.risers; k++) {
+      z = f.startRise + k * R; pts.push([x, z]);
+      const last = k === f.risers;
+      if (!last) { x += T; pts.push([x, z]); } else if (fi < p.flights.length - 1) { x += w; pts.push([x, z]); }      // a landing, one flight wide
+    }
+  });
+  const run = x, rise = p.stair.totalRise, pad = 34, sc = Math.min((width - 2 * pad) / Math.max(run, 1), (height - 2 * pad) / Math.max(rise, 1));
+  const X = (v) => pad + v * sc, Y = (v) => height - pad - v * sc, o = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="sans-serif" font-size="10">`];
+  o.push(`<line x1="${f1(X(-20))}" y1="${f1(Y(0))}" x2="${f1(X(run * 0.12))}" y2="${f1(Y(0))}" stroke="#333" stroke-width="1.5"/>`);
+  o.push(`<polyline fill="none" stroke="#333" stroke-width="1.6" points="${pts.map(([a, b]) => `${f1(X(a))},${f1(Y(b))}`).join(' ')}"/>`);
+  o.push(`<line x1="${f1(X(run))}" y1="${f1(Y(rise))}" x2="${f1(X(run + 40))}" y2="${f1(Y(rise))}" stroke="#333" stroke-width="1.5"/>`);
+  o.push(`<rect x="${f1(X(run))}" y="${f1(Y(rise))}" width="${f1(Math.max(4, 40 * sc))}" height="${f1(Math.max(2, p.stair.floorThickness * sc))}" fill="#bbb" stroke="#555"/>`);
+  o.push(`<line x1="${f1(X(run) + 20)}" y1="${f1(Y(0))}" x2="${f1(X(run) + 20)}" y2="${f1(Y(rise))}" stroke="#a33" stroke-dasharray="3 2"/>`);
+  o.push(`<text x="${f1(X(run) + 24)}" y="${f1(Y(rise / 2))}" fill="#a33">${esc(formatLength(inchesToFeet(rise), 'imperial'))}</text>`);
+  o.push(`<text x="${f1(X(run / 2))}" y="${f1(Y(0) + 16)}" text-anchor="middle">${esc(p.risers)} risers at ${esc(p.riserHeight)} in, ${esc(p.treads)} treads at ${esc(p.treadDepth)} in</text>`);
+  o.push('</svg>');
+  return o.join('');
+}

@@ -66,3 +66,24 @@ test('an unpriced catalog shows no prices in the item list; a priced one does', 
   a.place(a.view.runs[0].id, 'B-STD', { width: 24, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } });
   assert.match(buildSheets(a.view, { catalog: importCatalog(JSON.stringify(priced)) }).find((p) => p.title === 'Item list').html, /\$\d/);
 });
+
+test('stairs, framing, roof and site each get a sheet when the project has them, in a sensible order', () => {
+  const app = built((a) => {
+    a.addArch('stairs', { name: 'Main stair', totalRise: 108, x: 1, y: 1 });
+    a.addArch('floors', { name: 'First floor', rect: { x0: 0, y0: 0, x1: 14, y1: 10 }, size: '2x8' });
+    a.addArch('roofs', { name: 'Main roof', polygon: [{ x: -1, y: -1 }, { x: 15, y: -1 }, { x: 15, y: 11 }, { x: -1, y: 11 }], type: 'gable' });
+    const pts = []; for (let x = -10; x <= 30; x += 10) for (let y = -10; y <= 20; y += 10) pts.push({ x, y, z: 100 + x / 10 });
+    a.setSite({ points: pts, pad: { polygon: [{ x: 0, y: 0 }, { x: 14, y: 0 }, { x: 14, y: 10 }, { x: 0, y: 10 }], elevation: 100.5 } });
+  });
+  const pages = buildSheets(app.view, { catalog: mixed, date: '2026-11-13' }), t = titles(pages);
+  for (const name of ['Framing plan', 'Roof plan', 'Stairs: Main stair', 'Site plan']) assert.ok(t.includes(name), name);
+  assert.ok(t.indexOf('Floor plan') < t.indexOf('Framing plan') && t.indexOf('Framing plan') < t.indexOf('Roof plan') && t.indexOf('Roof plan') < t.indexOf('Stairs: Main stair') && t.indexOf('Stairs: Main stair') < t.indexOf('Site plan') && t.indexOf('Site plan') < t.indexOf('Elevations'));
+  const by = (n) => pages.find((p) => p.title === n).html;
+  assert.match(by('Framing plan'), /First floor: floor/); assert.match(by('Framing plan'), /placeholder values/); assert.match(by('Framing plan'), /class="joist/);
+  assert.match(by('Roof plan'), /gable, 6:12/); assert.match(by('Roof plan'), /squares with 10% waste/);
+  assert.match(by('Stairs: Main stair'), /14 risers at 7.714 in/); assert.match(by('Stairs: Main stair'), /<polyline/); assert.match(by('Stairs: Main stair'), /building department/);
+  assert.match(by('Site plan'), /class="contour/); assert.match(by('Site plan'), /Cut/);
+  assert.ok(pages.every((p) => p.count === pages.length), 'page numbers count them all');
+  assert.ok(pages.find((p) => p.title === 'Cover').html.includes('Stairs: Main stair'), 'the cover lists the new sheets');
+});
+test('a project without them has none of those sheets', () => assert.ok(!titles(buildSheets(built().view, { catalog: mixed })).some((n) => /Framing|Roof|Stairs|Site/.test(n))));

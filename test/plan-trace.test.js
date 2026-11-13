@@ -50,3 +50,11 @@ test('an RGBA picture converts to grey and traces the same', () => {
   assert.equal(traceWalls({ width: p.width, height: p.height, gray: grayFromRgba(rgba, p.width, p.height) }).segments.length, 6);
 });
 test('a blank page has no walls', () => assert.equal(traceWalls({ width: 100, height: 100, gray: new Uint8Array(10000).fill(255) }).segments.length, 0));
+
+import { splitAtJunctions } from '../src/core/planTrace.js';
+test('walls are split where another wall ends on them, so rooms can be found', () => {
+  const walls = [{ start: { x: 0, y: 0 }, end: { x: 20, y: 0 } }, { start: { x: 10, y: 0 }, end: { x: 10, y: 8 } }, { start: { x: 20, y: 0 }, end: { x: 20, y: 8 } }, { start: { x: 20, y: 8 }, end: { x: 0, y: 8 } }, { start: { x: 0, y: 8 }, end: { x: 0, y: 0 } }];
+  const out = splitAtJunctions(walls); assert.equal(out.length, 7, 'the top and the bottom wall each became two, because the partition ends on both'); const top = out.filter((w) => w.start.y === 0 && w.end.y === 0); assert.equal(top.length, 2);
+  assert.ok(top.some((w) => w.end.x === 10) && top.some((w) => w.start.x === 10));
+  assert.equal(splitAtJunctions([...walls, { start: { x: 20, y: 0 }, end: { x: 10, y: 0 } }]).length, 7, 'an overlapping duplicate piece is dropped');
+});

@@ -24,6 +24,8 @@ import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 import { REFERENCE_LIMITS } from '../src/core/references.js';
 import { composeCatalogs } from '../src/catalog/compose.js';
 import { createArchUi } from './archUi.js';
+import { traceWalls, grayFromRgba, segmentsToWalls, splitAtJunctions } from '../src/core/planTrace.js';
+import { imageToPlan } from '../src/core/references.js';
 import { buildArchNodes } from '../src/arch/archMesh.js';
 import { nearestRun } from '../src/cabinets/link.js';
 import { parseLength, formatLength } from '../src/core/units.js';
@@ -86,7 +88,7 @@ const runForSelection = () => {
 const targetRun = () => runForSelection() ?? app.view.runs[0] ?? null;
 const validSelection = () => {
   const s = ui.selection; if (!s) return;
-  const ok = s.type === 'item' ? itemOf(s)?.item : s.type === 'wall' ? app.view.project.walls[s.id] : app.view.project.openings[s.id];
+  const ok = s.type === 'item' ? itemOf(s)?.item : s.type === 'wall' ? app.view.project.walls[s.id] : s.type === 'arch' ? (s.kind === 'site' ? app.arch.site.points.length : app.arch[s.kind]?.[s.id]) : app.view.project.openings[s.id];
   if (!ok) ui.selection = null;
 };
 const fmt = (feet) => formatLength(feet, ui.units);
@@ -255,6 +257,26 @@ async function calibClick(e, body) {
   if (r) { const ft = parseLength(r.dist, ui.units); app.calibrateReference(c.id, a, b, ft); toast(`Scale set: the points are now ${formatLength(ft, ui.units)} apart. Draw walls over the photo; they stay flagged until you measure them.`); }
   else render();
 }
+// Find walls in the photo (dark horizontal and vertical lines) and add them over it, flagged as not measured.
+async function cmdTraceWalls() {
+  const ref = await pickPhoto(); if (!ref) return;
+  if (!ref.calibration) throw new Error('Set the photo scale first (Room > Photo > Set scale), so the walls come out the right size');
+  const r = await askForm('Trace walls from the photo', [
+    { name: 'minLen', label: 'Shortest wall', value: "3'", hint: 'Marks shorter than this are ignored' },
+    { name: 'thick', label: 'Thickest wall line (in)', value: '12', hint: 'Filled blocks thicker than this are ignored' },
+  ], { ok: 'Trace' });
+  if (!r) return;
+  const img = new Image(); await new Promise((ok2, no) => { img.onload = ok2; img.onerror = () => no(new Error('The photo could not be read')); img.src = ref.dataUrl; });
+  const scale = Math.min(1, 1600 / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * scale)), hgt = Math.max(1, Math.round(img.height * scale));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = hgt; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, hgt);
+  const ftPerPx = ref.feetPerPixel / scale, data = g.getImageData(0, 0, w, hgt);
+  const found = traceWalls({ width: w, height: hgt, gray: grayFromRgba(data.data, w, hgt), minLength: Math.max(12, Math.round(parseLength(r.minLen, ui.units) / ftPerPx)), maxThickness: Math.max(3, Math.round(inchesToFeet(Number(r.thick || 12)) / ftPerPx)), snap: Math.max(6, Math.round(0.5 / ftPerPx)) });
+  const q = (v) => Math.round(v * 192) / 192;                                   // to 1/16 in, so corners that meet are the same point
+  const walls = splitAtJunctions(segmentsToWalls(found.segments, (p) => { const c = imageToPlan(ref, { x: p.x / scale, y: p.y / scale }); return { x: q(c.x), y: q(c.y) }; }));
+  if (!walls.length) throw new Error('No walls were found. The photo needs dark wall lines on a light page, drawn straight; try a clearer picture, or trace the walls by hand (Room > Draw walls)');
+  app.addWalls(walls, { fromPhoto: true });
+  toast(`${walls.length} wall${walls.length > 1 ? 's' : ''} found and added. They are flagged as not measured: check them against the photo and type in the lengths you have measured.`);
+}
 async function cmdPhotoSettings() {
   const ref = await pickPhoto(); if (!ref) return;
   const yes = (name, label, v) => ({ name, label, type: 'select', value: v ? 'yes' : 'no', options: [['yes', 'Yes'], ['no', 'No']] });
@@ -391,7 +413,7 @@ const commands = {
     removeUserCatalog(localStorage, entry.id); safe(() => localStorage.setItem('designapp.catalog', 'sample')); location.href = new URL(location.pathname, location.href).href;
   },
   // the list of keyboard shortcuts and gestures, grouped
-  shortcuts() { const groups = [...new Set(SHORTCUTS.map((s) => s.group))]; showInfo('Keyboard shortcuts', h('div', {}, ...groups.flatMap((g) => [h('h3', { style: 'margin:10px 0 4px' }, g), h('table', { class: 'list' }, ...SHORTCUTS.filter((s) => s.group === g).map((s) => h('tr', {}, h('td', { style: 'white-space:nowrap' }, h('kbd', {}, s.keys)), h('td', {}, s.what))))]))); }, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, print() { window.print(); },
+  shortcuts() { const groups = [...new Set(SHORTCUTS.map((s) => s.group))]; showInfo('Keyboard shortcuts', h('div', {}, ...groups.flatMap((g) => [h('h3', { style: 'margin:10px 0 4px' }, g), h('table', { class: 'list' }, ...SHORTCUTS.filter((s) => s.group === g).map((s) => h('tr', {}, h('td', { style: 'white-space:nowrap' }, h('kbd', {}, s.keys)), h('td', {}, s.what))))]))); }, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, traceWalls: cmdTraceWalls, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
   camPersp: () => cam('persp'), camIso: () => cam('iso'), camTop: () => cam('top'), camFront: () => cam('front'),
@@ -498,6 +520,16 @@ function renderPane(key) {
     body.innerHTML = p.svg;
     body.scrollLeft = keep.x; body.scrollTop = keep.y;
     const svg = body.querySelector('svg');
+    // a new, empty project gets a few clear ways to begin instead of a blank sheet
+    if (!ui.draw && !ui.calib && !Object.keys(app.view.project.walls).length && !app.view.references.length && !app.view.arch.stairs.length && !app.view.arch.roofs.length && !app.arch.site.points.length) {
+      const way = (cmd, title, text) => h('button', { type: 'button', class: 'start-way', onclick: () => run(cmd) }, h('strong', {}, title), h('span', {}, text));
+      body.append(h('div', { class: 'start-card', role: 'region', 'aria-label': 'Ways to start' }, h('h2', {}, 'Start a design'),
+        h('p', { class: 'muted' }, 'Pick one. You can mix them: trace a picture, then add rooms, cabinets, stairs and a roof.'),
+        way('newRoom', 'A room of a known size', 'Type the width and depth. The walls and a floor appear at once.'),
+        way('drawWalls', 'Draw walls', 'Click the corners, or type each wall length. Closed loops become rooms.'),
+        way('addPhoto', 'Trace a picture', 'Add a photo or a floor-plan picture, set its scale from one known length, then Room > Trace walls.'),
+        way('open', 'Open a saved project', 'Continue from a project file.')));
+    }
     if (ui.draw) {
       svg.insertAdjacentHTML('beforeend', '<g class="overlay"></g>'); updateOverlay(body);
       const len = h('input', { id: 'draw-len', type: 'text', autocomplete: 'off', placeholder: `type a length, e.g. 12'6"`, 'aria-label': 'Wall length to place', onkeydown: (e) => {
