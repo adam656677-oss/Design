@@ -603,6 +603,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       timeline = [{ doc: next, view: nextView, label: 'Start' }]; show(0);
     },
 
-    exportGlb() { const w = Object.values(doc.project.walls); return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim, materials: doc.materials, openingParts: true, extraNodes: buildArchNodes(view.arch, { levels: doc.project.levels, ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT }) }); },
+    // site: false leaves the survey terrain, the retaining walls and the pad out, for a viewer such as Twinmotion that has its own landscape
+    exportGlb({ site = true } = {}) { const w = Object.values(doc.project.walls); return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim, materials: doc.materials, openingParts: true, extraNodes: buildArchNodes(view.arch, { levels: doc.project.levels, ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT }).filter((n) => site || !/terrain|retaining/.test(n.extras?.kind ?? '')) }); },
   };
 }

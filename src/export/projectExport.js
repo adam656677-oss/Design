@@ -56,6 +56,8 @@ export function cornerExtensions(walls) {
   return ext;
 }
 
+// which part of the building a node of the architecture (roofs, site, decks) belongs to, as a group in the exported scene
+const archGroup = (kind = '') => (/roof|gable|dormer|chimney|skylight/i.test(kind) ? 'Roof' : /terrain|site|retaining|pad/i.test(kind) ? 'Site' : /deck/i.test(kind) ? 'Deck' : /furniture/i.test(kind) ? 'Furniture' : /foundation|footing|slab|stem|basement/i.test(kind) ? 'Foundation' : /stair/i.test(kind) ? 'Stairs' : /framing|stud|joist|rafter|beam/i.test(kind) ? 'Framing' : 'Other');
 export function buildProjectNodes(project, { registry = createCodeRegistry(), corners = true, floors = true, ceilings = false,
   floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts', cornerCheck = 'warn', surfaces, trim, extraNodes = [], materials = null, openingParts = false } = {}) {
   if (project.units && project.units !== 'imperial') throw new Error('Only imperial (feet) projects can be exported so far');
@@ -81,10 +83,10 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
       catch (e) { throw new Error(`Wall ${w.id}: ${e.message}`); }
       const openings = ops.map((o) => ({ id: o.id ?? null, kind: o.kind, codeRefs: labelElement(registry, { kind: o.kind }).labels }));
       ops.forEach((o) => { if (!labelElement(registry, { kind: o.kind }).refs.length) unlabeled.add(o.kind); });
-      nodes.push({ name: `Wall ${w.id}`, mesh: scaleMesh(mesh, FEET_TO_INCHES), color: [0.9, 0.9, 0.88, 1], extras: label('wall', w.id, { level: level.name, openings }) });
+      nodes.push({ group: level.name, name: `Wall ${w.id}`, mesh: scaleMesh(mesh, FEET_TO_INCHES), color: [0.9, 0.9, 0.88, 1], extras: label('wall', w.id, { level: level.name, openings }) });
       if (openingParts) for (const o of ops) for (const part of buildOpeningParts(w, o, level.elevation ?? 0)) {
         const positions = [], indices = []; for (const m of part.mesh) { const base = positions.length / 3; positions.push(...m.positions); for (const i of m.indices) indices.push(i + base); }
-        nodes.push({ name: `${part.name} ${o.id ?? ''}`.trim(), mesh: scaleMesh({ positions, indices }, FEET_TO_INCHES), color: part.color, extras: { kind: `opening-${part.name}`, id: o.id ?? `${w.id}-${o.offset}`, wall: w.id, level: level.name } });
+        nodes.push({ group: level.name, name: `${part.name} ${o.id ?? ''}`.trim(), mesh: scaleMesh({ positions, indices }, FEET_TO_INCHES), color: part.color, extras: { kind: `opening-${part.name}`, id: o.id ?? `${w.id}-${o.offset}`, wall: w.id, level: level.name } });
       }
     }
     const levelRuns = allRuns.filter((r) => (r.levelId ?? levels[0].id) === level.id);
@@ -92,7 +94,7 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
       let cabs;
       try { cabs = buildCabinetNodes(run, { elevation: level.elevation ?? 0, detail: cabinetDetail }); }
       catch (e) { throw new Error(`Run ${run.id ?? '?'}: ${e.message}`); }
-      for (const c of cabs) nodes.push({ name: c.name, mesh: c.mesh, color: c.color, extras: label('cabinet', c.itemId, { level: level.name, ...c.extras }) });
+      for (const c of cabs) nodes.push({ group: level.name, name: c.name, mesh: c.mesh, color: c.color, extras: label('cabinet', c.itemId, { level: level.name, ...c.extras }) });
     }
     if (cornerCheck !== 'off') {
       const found = planConflicts(levelRuns).map((c) => ({ ...c, level: level.name }));
@@ -106,13 +108,13 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
       const base = level.elevation ?? 0;
       if (floors) {
         const slab = buildFloor(room, { thickness: floorThickness, elevation: base });
-        nodes.push({ name: `Floor ${level.name} ${i + 1}`, mesh: scaleMesh(buildSlabMesh(slab), FEET_TO_INCHES), color: [0.6, 0.55, 0.5, 1], extras: label('floor', `${level.name}-${i + 1}`, { area: room.area }) });
+        nodes.push({ group: level.name, name: `Floor ${level.name} ${i + 1}`, mesh: scaleMesh(buildSlabMesh(slab), FEET_TO_INCHES), color: [0.6, 0.55, 0.5, 1], extras: label('floor', `${level.name}-${i + 1}`, { area: room.area }) });
       }
       if (ceilings) {
         const h = ceilingHeight ?? Math.min(...room.walls.map((id) => project.walls[id].height));
         const c = buildCeiling(room, { height: h, thickness: ceilingThickness });
         const slab = { ...c, bottomElevation: c.bottomElevation + base, topElevation: c.topElevation + base };
-        nodes.push({ name: `Ceiling ${level.name} ${i + 1}`, mesh: scaleMesh(buildSlabMesh(slab), FEET_TO_INCHES), color: [0.95, 0.95, 0.95, 1], extras: label('ceiling', `${level.name}-${i + 1}`, { area: room.area }) });
+        nodes.push({ group: level.name, name: `Ceiling ${level.name} ${i + 1}`, mesh: scaleMesh(buildSlabMesh(slab), FEET_TO_INCHES), color: [0.95, 0.95, 0.95, 1], extras: label('ceiling', `${level.name}-${i + 1}`, { area: room.area }) });
       }
     });
   }
@@ -121,7 +123,7 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
   // end panels and crown from buildRoomTrim (options.trim)
   for (const n of buildTrimNodes(trim)) nodes.push({ name: n.name, mesh: n.mesh, color: n.color, extras: label(n.extras.kind, n.extras.id, n.extras) });
   if (!nodes.length) throw new Error('Project has nothing to export');
-  nodes.push(...extraNodes);                                   // stairs, roofs, framing and terrain, built by src/arch/archMesh.js
+  nodes.push(...extraNodes.map((n) => (n.group ? n : { ...n, group: archGroup(n.extras?.kind) })));                                   // stairs, roofs, framing and terrain, built by src/arch/archMesh.js
   return { nodes: applyMaterials(nodes, materials), warnings, unlabeled: [...unlabeled].sort(), conflicts };
 }
 
