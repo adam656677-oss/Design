@@ -19,7 +19,7 @@ export function normalizeFoundation(raw = {}) {
     footingWidth: n(raw.footingWidth, 16, 6, 60), footingDepth: n(raw.footingDepth, 8, 4, 36),          // the footing's size, in
     stemHeight: n(raw.stemHeight, 24, 6, 120), stemThickness: n(raw.stemThickness, 8, 4, 24),             // from the top of the footing to the top of the stem; thickness of the stem wall, in
     slabThickness: n(raw.slabThickness, 4, 3, 12), aboveGrade: n(raw.aboveGrade, 8, 0, 48),               // slab thickness; how far the top of the stem or slab stands above the ground, in
-    frostDepth: n(raw.frostDepth, 12, 0, 96), interior: raw.interior === true, waste: n(raw.waste, 0.05, 0, 0.3),    // frost depth: PLACEHOLDER, use the local figure
+    frostDepth: n(raw.frostDepth, 12, 0, 96), stepHeight: n(raw.stepHeight, 24, 6, 48), stepRun: n(raw.stepRun, 48, 12, 240), interior: raw.interior === true, waste: n(raw.waste, 0.05, 0, 0.3),    // frost depth: PLACEHOLDER, use the local figure
   };
 }
 
@@ -62,10 +62,35 @@ export function buildFoundation(walls, rooms, input, { level = null, grade = nul
   // each piece of footing: the ground along it, where its bottom goes, and so how tall its stem wall is
   const designBottom = refFloor - inchesToFeet(basement && level ? s.slabThickness + s.footingDepth : s.type === 'slab' ? s.footingDepth : s.stemHeight + s.footingDepth);
   const wallH = inchesToFeet(s.stemHeight);
+  // On a slope a footing steps down in levels (stepHeight apart, from the design depth) so it stays below the frost line under the ground. A wall is cut into runs of one level; a run shorter than
+  // stepRun joins the deeper neighbour, and no step may be higher than stepHeight. These are rule-of-thumb limits (set them to what the code and the engineer say), not a design.
+  const stepFt = inchesToFeet(s.stepHeight), minRunFt = inchesToFeet(s.stepRun), stepNotes = [];
+  let pieces = footings;
+  if (sloped && !basement) {
+    pieces = [];
+    for (const f of footings) {
+      const n = Math.max(2, Math.ceil(f.length / 0.5)), at = (i) => ({ x: f.a.x + ((f.b.x - f.a.x) * i) / n, y: f.a.y + ((f.b.y - f.a.y) * i) / n });
+      const ks = []; for (let i = 0; i <= n; i++) { const p = at(i), req = g(p.x, p.y) - frostFt; ks.push(req >= designBottom ? 0 : Math.ceil((designBottom - req) / stepFt - 1e-9)); }
+      let runs = []; ks.forEach((k, i) => { if (runs.length && runs.at(-1).k === k) runs.at(-1).i1 = i; else runs.push({ k, i0: i, i1: i }); });
+      const runLen = (r) => ((r.i1 - r.i0 + 1) * f.length) / (n + 1);
+      for (;;) {
+        if (runs.length < 2) break; const j = runs.reduce((m, r, i) => (runLen(r) < runLen(runs[m]) ? i : m), 0); if (runLen(runs[j]) >= minRunFt - 1e-9) break;
+        const nb = j === 0 ? 1 : j === runs.length - 1 ? j - 1 : (runs[j - 1].k >= runs[j + 1].k ? j - 1 : j + 1), a = Math.min(j, nb), b = Math.max(j, nb);
+        runs.splice(a, 2, { k: Math.max(runs[j].k, runs[nb].k), i0: runs[a].i0, i1: runs[b].i1 });
+        runs = runs.reduce((m, r) => { if (m.length && m.at(-1).k === r.k) m.at(-1).i1 = r.i1; else m.push({ ...r }); return m; }, []);
+      }
+      runs.forEach((r, ri) => {
+        const t0 = ri === 0 ? 0 : (runs[ri - 1].i1 + r.i0) / 2 / n, t1 = ri === runs.length - 1 ? 1 : (r.i1 + runs[ri + 1].i0) / 2 / n, lerp = (t) => ({ x: f.a.x + (f.b.x - f.a.x) * t, y: f.a.y + (f.b.y - f.a.y) * t });
+        pieces.push({ ...f, a: lerp(t0), b: lerp(t1), length: r3(f.length * (t1 - t0)), u0: f.u0 + (f.u1 - f.u0) * t0, u1: f.u0 + (f.u1 - f.u0) * t1, level: r.k, prevLevel: ri ? runs[ri - 1].k : null });
+      });
+    }
+    const jumps = pieces.filter((p) => p.prevLevel !== null).map((p) => Math.abs(p.level - p.prevLevel)); if (jumps.some((j) => j > 1)) stepNotes.push(`the ground changes so fast somewhere that a footing steps down more than ${s.stepHeight} in at once: add a step, or grade the ground more gently`);
+    footings.length = 0; footings.push(...pieces);
+  }
   for (const f of footings) {
     const gs = []; for (let i = 0; i <= 6; i++) gs.push(g(f.a.x + ((f.b.x - f.a.x) * i) / 6, f.a.y + ((f.b.y - f.a.y) * i) / 6));
     f.ground = { min: r3(Math.min(...gs)), max: r3(Math.max(...gs)), avg: r3(gs.reduce((a, b) => a + b, 0) / gs.length) };
-    f.bottom = sloped && !basement ? Math.min(designBottom, f.ground.min - frostFt) : designBottom;
+    f.bottom = sloped && !basement ? designBottom - (f.level ?? 0) * stepFt : designBottom;
     f.depthBelowGround = r2(feetToInches(f.ground.min - f.bottom));
     if (basement) { const buried = (v) => Math.min(wallH, Math.max(0, v - refFloor)); f.buried = { min: r3(buried(f.ground.min)), max: r3(buried(f.ground.max)), avg: r3(buried(f.ground.avg)) }; f.walkout = f.exterior && f.buried.max <= 1; f.stemHeight = s.stemHeight; }
     else if (s.type === 'slab') f.edgeDepth = r2(feetToInches(refFloor - f.bottom));
@@ -87,6 +112,7 @@ export function buildFoundation(walls, rooms, input, { level = null, grade = nul
     const ext = footings.filter((f) => f.exterior), stems = ext.map((f) => (s.type === 'slab' ? f.edgeDepth : f.stemHeight));
     Object.assign(quantities, { sloped: true, steps: new Set(ext.map((f) => Math.round(f.bottom * 2) / 2)).size, tallestStem: ext.length ? Math.max(...stems) : 0, shortestStem: ext.length ? Math.min(...stems) : 0, groundRange: ext.length ? [Math.min(...ext.map((f) => f.ground.min)), Math.max(...ext.map((f) => f.ground.max))].map(r2) : [0, 0] });
   }
+  for (const m of stepNotes) problems.push(`Stepped footing: ${m}`);
   if (belowGrade < s.frostDepth - 1e-6) problems.push(`The footing bottom is ${r2(belowGrade)} in below the ground and the frost depth is set to ${s.frostDepth} in: go deeper, or set the real frost depth for this site`);
   // the foundation top is at the floor: how far below it the highest ground along any wall is
   const clearance = Math.min(...footings.map((f) => feetToInches(refFloor - f.ground.max)));
@@ -111,7 +137,7 @@ export function buildFoundation(walls, rooms, input, { level = null, grade = nul
     if (walkoutLength > 0) notes.push(`${walkoutLength} ft of the basement wall has the ground at or below the basement floor: a walkout. Doors and windows there are at grade; the wall is not holding back soil.`);
     notes.push('A basement wall holds back the soil: its thickness and steel are an engineer\'s job. Waterproofing, drain tile, a sump and egress windows for any bedroom are not designed here.');
   }
-  if (sloped && !basement) notes.push(`The footings step down the slope in ${quantities.steps} level${quantities.steps === 1 ? '' : 's'} so each stays below the frost line; the stem wall grows to ${quantities.tallestStem} in where the ground falls away. Stepped footings have rules for the size of each step: have them checked.`);
+  if (sloped && !basement) notes.push(`The footings step down the slope in ${quantities.steps} level${quantities.steps === 1 ? '' : 's'} so each stays below the frost line; the stem wall grows to ${quantities.tallestStem} in where the ground falls away. Each step is at most ${s.stepHeight} in high and each level runs at least ${s.stepRun} in: rule-of-thumb limits, so have the stepped footings checked.`);
   notes.push('Footing and stem sizes are typical values, not a design: confirm them with the soil, the load, the frost depth and the code before pouring.');
   if (s.type === 'crawl') notes.push('A crawl space needs ventilation or a sealed vapor barrier, and the floor framing (Build > Add joists) bears on the sill plate.');
   return { settings: s, footings, slabs: s.type === 'crawl' ? [] : rooms.map((r) => r.footprint ?? r.polygon), exteriorWalls: [...new Set(list.filter((w) => w.exterior).map((w) => w.id))], quantities, problems, notes, sloped, ok: problems.length === 0 };

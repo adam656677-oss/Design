@@ -125,6 +125,23 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) 
     if (rail.length) nodes.push({ name: `${d.name} railing`, mesh: merge(rail), color: [0.92, 0.9, 0.85, 1], extras: { kind: 'deck-railing', id: d.id } });
   }
 
+  // retaining walls: a stem that follows the ground on the low side up to the retained ground, on a footing below the frost line
+  for (const rp of arch.retainingWalls ?? []) {
+    if (!rp.outline || !rp.quantities) continue;
+    const q = rp.quantities, base = (levels.length ? (stackLevels(levels)[0]?.elevation ?? 0) : 0) * IN, hi = rp.hi, T = (p, k) => ({ x: (p.x + hi.x * k) * IN, y: (p.y + hi.y * k) * IN });
+    const stemIn = q.stemThickness, toeIn = q.toe, footIn = q.footingWidth, parts = [], foot = [];
+    for (let i = 0; i + 1 < rp.samples.length; i++) {
+      const s0 = rp.samples[i], s1 = rp.samples[i + 1], low0 = (s0.low ?? 0), low1 = (s1.low ?? 0), top0 = low0 + s0.h, top1 = low1 + s1.h, zb0 = low0 - inchesToFeet(q.embed), zb1 = low1 - inchesToFeet(q.embed);
+      const a0 = T(s0, 0), b0 = T(s1, 0), a1 = T(s0, inchesToFeet(stemIn)), b1 = T(s1, inchesToFeet(stemIn)), ft = q.footingThickness;
+      const zs = [[zb0 * IN + base + ft, top0 * IN + base], [zb1 * IN + base + ft, top1 * IN + base]];
+      parts.push({ positions: [a0.x, a0.y, zs[0][0], b0.x, b0.y, zs[1][0], b1.x, b1.y, zs[1][0], a1.x, a1.y, zs[0][0], a0.x, a0.y, zs[0][1], b0.x, b0.y, zs[1][1], b1.x, b1.y, zs[1][1], a1.x, a1.y, zs[0][1]], indices: box(0, 0, 0, 1, 1, 1).indices });
+      const f0 = T(s0, -inchesToFeet(toeIn)), f1 = T(s1, -inchesToFeet(toeIn)), g0 = T(s0, inchesToFeet(footIn - toeIn)), g1 = T(s1, inchesToFeet(footIn - toeIn));
+      foot.push({ positions: [f0.x, f0.y, zs[0][0] - ft, f1.x, f1.y, zs[1][0] - ft, g1.x, g1.y, zs[1][0] - ft, g0.x, g0.y, zs[0][0] - ft, f0.x, f0.y, zs[0][0], f1.x, f1.y, zs[1][0], g1.x, g1.y, zs[1][0], g0.x, g0.y, zs[0][0]], indices: box(0, 0, 0, 1, 1, 1).indices });
+    }
+    nodes.push({ name: `${rp.wall.name} wall`, mesh: merge(parts), color: [0.62, 0.62, 0.64, 1], extras: { kind: 'retaining-wall', id: rp.wall.id } });
+    nodes.push({ name: `${rp.wall.name} footing`, mesh: merge(foot), color: [0.5, 0.5, 0.52, 1], extras: { kind: 'retaining-footing', id: rp.wall.id } });
+  }
+
   // foundation: footings and stem wall strips along the walls (a little longer each end so the corners close), and the slab
   const fd = arch.foundation;
   if (fd?.footings?.length) {

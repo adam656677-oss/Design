@@ -52,9 +52,9 @@ export const QUICK = [
 export const TABS = [
   { id: 'file', label: 'File', groups: [
     { label: 'Project', items: [{ id: 'new', label: 'New', icon: 'new' }, { id: 'open', label: 'Open', icon: 'open' }, { id: 'save', label: 'Save', icon: 'save' }, { id: 'saveAs', label: 'Save as', icon: 'save', when: 'hasHost' }, { id: 'openRecent', label: 'Recent', icon: 'open', when: 'hasHost' }] },
-    { label: 'Import', items: [{ id: 'importDxf', label: 'Drawing (DXF)', icon: 'open' }, { id: 'importOpeningCatalog', label: 'Door and window catalog (CSV)', icon: 'csv' }, { id: 'openingCatalogTemplate', label: 'Catalog template', icon: 'csv' }] },
+    { label: 'Import', items: [{ id: 'importDxf', label: 'Drawing (DXF; DWG explained)', icon: 'open' }, { id: 'importIfc', label: 'Model (IFC)', icon: 'open' }, { id: 'importOpeningCatalog', label: 'Door and window catalog (CSV)', icon: 'csv' }, { id: 'openingCatalogTemplate', label: 'Catalog template', icon: 'csv' }] },
     { label: 'Catalog', items: [{ id: 'importCatalog', label: 'Import catalog', icon: 'open' }, { id: 'exportCatalog', label: 'Export catalog', icon: 'save' }, { id: 'removeCatalog', label: 'Remove catalog', icon: 'trash', when: 'userCatalog' }] },
-    { label: 'Export', items: [{ id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'planSvg', label: 'Plan (SVG)', icon: 'plan', when: 'hasWalls' }, { id: 'planPng', label: 'Plan (PNG)', icon: 'plan', when: 'hasWalls' }, { id: 'planDxf', label: 'Plan (DXF)', icon: 'plan', when: 'hasWalls' }] },
+    { label: 'Export', items: [{ id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' }, { id: 'ifc', label: 'Model (IFC)', icon: 'glb', when: 'hasWalls' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'planSvg', label: 'Plan (SVG)', icon: 'plan', when: 'hasWalls' }, { id: 'planPng', label: 'Plan (PNG)', icon: 'plan', when: 'hasWalls' }, { id: 'planDxf', label: 'Plan (DXF)', icon: 'plan', when: 'hasWalls' }] },
   ] },
   { id: 'home', label: 'Home', groups: [
     { label: 'History', items: [{ id: 'undo', label: 'Undo', icon: 'undo', when: 'canUndo' }, { id: 'redo', label: 'Redo', icon: 'redo', when: 'canRedo' }] },
@@ -69,7 +69,7 @@ export const TABS = [
     { label: 'Levels', items: [{ id: 'addLevel', label: 'Add level', icon: 'stairs' }, { id: 'levelSettings', label: 'Level settings', icon: 'ruler' }] },
     { label: 'Stairs', items: [{ id: 'addStair', label: 'Add stairs', icon: 'stairs' }] },
     { label: 'Framing', items: [{ id: 'wallFramingSettings', label: 'Wall framing', icon: 'joists', when: 'hasRooms' }, { id: 'addFraming', label: 'Add joists', icon: 'joists', when: 'hasRooms' }] },
-    { label: 'Deck', items: [{ id: 'addDeck', label: 'Add deck or porch', icon: 'joists', when: 'hasWalls' }] },
+    { label: 'Deck', items: [{ id: 'addDeck', label: 'Add deck or porch', icon: 'joists', when: 'hasWalls' }, { id: 'addRetainingWall', label: 'Add retaining wall', icon: 'site', when: 'hasWalls' }] },
     { label: 'Sections', items: [{ id: 'addSection', label: 'Add section', icon: 'elev', when: 'hasWalls' }] },
     { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'site', when: 'hasRooms' }] },
     { label: 'Roof', items: [{ id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' }, { id: 'addDormer', label: 'Add dormer', icon: 'roof', when: 'hasRoof' }, { id: 'addChimney', label: 'Add chimney', icon: 'roof', when: 'hasRoof' }, { id: 'addSkylight', label: 'Add skylight', icon: 'roof', when: 'hasRoof' }] },

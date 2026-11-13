@@ -3,6 +3,7 @@
 import { planRoof } from '../src/arch/roof.js';
 import { planeOf } from '../src/arch/dormers.js';
 import { openingTypesFor } from '../src/core/openingLibrary.js';
+import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
 import { parseDxf, dxfToWalls, dxfToPoints, feetPerUnit, DXF_UNITS } from '../src/core/dxf.js';
 import { MATERIALS, MATERIAL_CATEGORIES } from '../src/core/materials.js';
 import { planStair, stairOpeningPlan as stairOpeningRect } from '../src/arch/stairs.js';
@@ -162,6 +163,25 @@ export function createArchUi(env) {
       const id = app.addArch('decks', { kind: r.kind, rect, ledger: opposite, groundDrop: parseLength(r.drop, units()), railing: { on: r.rail === 'on' } });
       sel('decks', id); ui.planView = 'decks'; render(); toast(`${r.kind === 'porch' ? 'Porch' : 'Deck'} added: see the Decks tab and the 3D view. Sizes and spans use placeholder values: have it checked.`);
     },
+    // ---- retaining walls ----
+    async addRetainingWall() {
+      const app = getApp(), ws = Object.values(app.view.project.walls); if (!ws.length) throw new Error('Draw walls first (Room > New room), then add a retaining wall beside them');
+      const xs = ws.flatMap((w) => [w.start.x, w.end.x]), ys = ws.flatMap((w) => [w.start.y, w.end.y]), g = app.view.arch.grade;
+      const r = await askForm('Add a retaining wall', [
+        { name: 'side', label: 'Beside the house on its', type: 'select', value: 'south', options: [['south', 'South side (bottom of the plan)'], ['north', 'North side (top)'], ['east', 'East side (right)'], ['west', 'West side (left)']] },
+        { name: 'length', label: 'Length', value: "20'" }, { name: 'dist', label: 'Out from the house', value: "10'" },
+        { name: 'holds', label: 'The higher ground is', type: 'select', value: 'auto', options: [['auto', g ? 'Found from the survey' : 'Toward the house'], ['house', 'On the house side'], ['away', 'On the far side']] },
+        { name: 'height', label: 'Height', value: '', hint: g ? 'Leave empty to take it from the ground on each side' : 'No survey and pad yet, so type a height (4\' if left empty)' },
+      ], { ok: 'Add' });
+      if (!r) return;
+      const L = parseLength(r.length, units()), dist = parseLength(r.dist, units()), mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
+      const line = { south: [{ x: mx - L / 2, y: Math.min(...ys) - dist }, { x: mx + L / 2, y: Math.min(...ys) - dist }], north: [{ x: mx + L / 2, y: Math.max(...ys) + dist }, { x: mx - L / 2, y: Math.max(...ys) + dist }],
+        east: [{ x: Math.max(...xs) + dist, y: my - L / 2 }, { x: Math.max(...xs) + dist, y: my + L / 2 }], west: [{ x: Math.min(...xs) - dist, y: my + L / 2 }, { x: Math.min(...xs) - dist, y: my - L / 2 }] }[r.side];
+      let high = r.holds === 'away' ? 'right' : 'left';
+      if (r.holds === 'auto' && g) { const m = { x: (line[0].x + line[1].x) / 2, y: (line[0].y + line[1].y) / 2 }, d = Math.hypot(line[1].x - line[0].x, line[1].y - line[0].y), nx = -(line[1].y - line[0].y) / d, ny = (line[1].x - line[0].x) / d, gl = g(m.x + nx * 2, m.y + ny * 2), gr = g(m.x - nx * 2, m.y - ny * 2); if (gl !== null && gr !== null) high = gl >= gr ? 'left' : 'right'; }
+      const h = String(r.height ?? '').trim(), id = app.addArch('retainingWalls', { a: line[0], b: line[1], high, height: h ? parseLength(h, units()) : null });
+      sel('retainingWalls', id); ui.planView = 'site'; render(); toast('Retaining wall added: see the Site tab and the 3D view. Sizes are placeholders and any wall over 4 ft needs an engineer.');
+    },
     // ---- building sections ----
     async addSection() {
       const app = getApp(), ws = Object.values(app.view.project.walls); if (!ws.length) throw new Error('Draw walls first (Room > New room), then cut a section through them');
@@ -224,6 +244,7 @@ export function createArchUi(env) {
       render();
     },
     async importDxf() { document.getElementById('dxf-open').click(); },
+    async importIfc() { document.getElementById('ifc-open').click(); },
     // ---- site ----
     async importSurvey() { document.getElementById('survey-open').click(); },
     async sitePad() {
@@ -355,6 +376,20 @@ export function createArchUi(env) {
       ...field('Lumber', h('span', {}, p.lumber.map((l) => `${l.count} x ${l.size} x ${l.stock}'`).join(', '))), ...field('Area', h('span', {}, `${t.area} sq ft`)))] : []),
     ...messages(p), del('decks', d.id)];
   }
+  function retainingProps(p) {
+    const w = p.wall, up = (c) => getApp().updateArch('retainingWalls', w.id, c), q = p.quantities;
+    const pointInput = (key, axis, label) => field(label, input(fmt(w[key][axis]), (v) => up({ [key]: { ...w[key], [axis]: len(v) } }), label));
+    return [h('h3', {}, w.name), h('div', { class: 'kv' },
+      ...field('Name', input(w.name, (v) => up({ name: v }), 'Wall name')),
+      ...pointInput('a', 'x', 'Start x'), ...pointInput('a', 'y', 'Start y'), ...pointInput('b', 'x', 'End x'), ...pointInput('b', 'y', 'End y'),
+      ...field('The higher ground is', pick(w.high, [['left', 'On the left of start to end'], ['right', 'On the right']], (v) => up({ high: v }), 'Retained side')),
+      ...field('Height', input(w.height === null ? '' : fmt(w.height), (v) => up({ height: String(v).trim() === '' ? null : len(v) }), 'Height (empty reads the survey)')),
+      ...field('Frost depth (in)', input(String(w.frost), (v) => up({ frost: num(v) }), 'Frost depth')),
+      ...field('Drain and gravel', pick(w.drain ? 'on' : 'off', [['on', 'Drain tile and gravel'], ['off', 'None']], (v) => up({ drain: v === 'on' }), 'Drain'))),
+    ...(q ? [h('div', { class: 'kv result' }, ...field('Height', h('strong', {}, `${fmt(q.maxHeight)} high, ${fmt(q.length)} long`)), ...field('Stem', h('span', {}, `${q.stemThickness} in thick`)), ...field('Footing', h('span', {}, `${q.footingWidth} in wide x ${q.footingThickness} in, ${q.embed} in below the low ground`)),
+      ...field('Concrete', h('span', {}, `${q.totalYards} cu yd (stem ${q.stemYards}, footing ${q.footingYards})`)), ...field('Behind the wall', h('span', {}, `${fmt(q.drainFeet)} drain tile, ${q.gravelYards} cu yd gravel`)), ...field('Digging', h('span', {}, `${q.excavationYards} cu yd`)))] : []),
+    ...messages(p), del('retainingWalls', w.id)];
+  }
   function sectionProps(p) {
     const s = p.section, up = (c) => getApp().updateArch('sections', s.id, c);
     return [h('h3', {}, s.name), h('div', { class: 'kv' },
@@ -387,6 +422,7 @@ export function createArchUi(env) {
     else if (s.kind === 'skylights') { const p = arch.skylights.find((x) => x.skylight.id === s.id); if (p) kids = penetrationProps('skylights', p); }
     else if (s.kind === 'dormers') { const p = arch.dormers.find((x) => x.dormer.id === s.id); if (p) kids = dormerProps(p); }
     else if (s.kind === 'decks') { const p = arch.decks.find((x) => x.deck.id === s.id); if (p) kids = deckProps(p); }
+    else if (s.kind === 'retainingWalls') { const p = arch.retainingWalls.find((x) => x.wall.id === s.id); if (p) kids = retainingProps(p); }
     else if (s.kind === 'sections') { const p = arch.sections.find((x) => x.section.id === s.id); if (p) kids = sectionProps(p); }
     else if (s.kind === 'site') kids = siteProps(arch.site);
     if (!kids) return false;
@@ -403,6 +439,7 @@ export function createArchUi(env) {
     for (const p of arch.skylights) rows.push(['skylights', p.skylight.id, p.skylight.name, p.quantities ? `${p.quantities.area} sq ft` : 'not on a roof']);
     for (const p of arch.dormers) rows.push(['dormers', p.dormer.id, p.dormer.name, p.quantities ? `ridge ${fmt(p.quantities.ridgeHeight)}, ${p.quantities.roofArea} sq ft` : 'not on a roof']);
     for (const p of arch.decks) rows.push(['decks', p.deck.id, p.deck.name, p.totals ? `${p.totals.area} sq ft, ${p.totals.joists} x ${p.deck.joistSize}` : 'needs a rectangle']);
+    for (const p of arch.retainingWalls ?? []) rows.push(['retainingWalls', p.wall.id, p.wall.name, p.quantities ? `${fmt(p.quantities.maxHeight)} high, ${p.quantities.totalYards} cu yd${p.quantities.engineer ? ', engineer' : ''}` : 'needs two ends']);
     for (const p of arch.sections) rows.push(['sections', p.section.id, p.section.name, `${p.section.axis === 'y' ? 'left to right' : 'bottom to top'} at ${fmt(p.section.at)}`]);
     if (arch.site.terrain.points.length) rows.push(['site', 'pad', 'Site', `${arch.site.terrain.points.length} survey points${arch.site.terrain.site.pad ? ', pad set' : ''}`]);
     if (arch.wallFraming) rows.push([null, 'wallframing', 'Wall framing', `${arch.wallFraming.totals.studs} studs, ${arch.wallFraming.totals.boardFeet} board ft`]);
@@ -413,6 +450,7 @@ export function createArchUi(env) {
 
   // a DXF drawing: pick what it becomes (walls, or survey points), which layers, and its units
   async function readDxf(file) {
+    if (/\.dwg$/i.test(file.name) || /^AC10\d\d/.test(await file.slice(0, 6).text())) throw new Error(`${file.name} is a DWG drawing. DWG is Autodesk's closed binary format and this app cannot read it. In AutoCAD, BricsCAD, LibreCAD or DWG TrueView use Save As and choose ASCII DXF (R12 or 2000), then import that file`);
     const p = parseDxf(await file.text()), names = Object.keys(p.layers);
     if (!p.entities.length) throw new Error(`${file.name} has no lines, polylines or points this app reads${Object.keys(p.skipped).length ? ` (skipped: ${Object.entries(p.skipped).map(([k, v]) => `${v} ${k}`).join(', ')})` : ''}`);
     const r = await askForm('Import a DXF drawing', [
@@ -432,6 +470,31 @@ export function createArchUi(env) {
     }
   }
 
+  // an IFC model: walls, doors and windows, and the storeys they stand on
+  async function readIfc(file) {
+    const m = ifcToModel(parseIfc(await file.text()), { fileName: file.name });
+    if (!m.walls.length) throw new Error(`${file.name} has no walls this app can read${Object.keys(m.skipped).length ? ` (found: ${Object.entries(m.skipped).map(([k, v]) => `${v} ${k}`).join(', ')})` : ''}. Only walls drawn as an extruded rectangle are read`);
+    const many = m.levels.length > 1, app = getApp();
+    const r = await askForm('Import an IFC model', [{ name: 'to', label: `${m.walls.length} walls, ${m.openings.length} doors and windows${many ? `, ${m.levels.length} storeys` : ''}`, type: 'select', value: many ? 'levels' : 'active',
+      options: [...(many ? [['levels', `Put each storey on its own level (${m.levels.map((l) => l.name).join(', ')})`]] : []), ['active', 'Everything on the current level']], hint: 'Only the position, thickness and height of walls and the position and size of doors and windows come across' }], { ok: 'Import' });
+    if (!r) return;
+    const ids = [], start = app.activeLevel, empty = !Object.keys(app.view.project.walls).length;
+    if (r.to === 'levels') m.levels.forEach((l, k) => { const have = app.levels[k]?.id; ids.push(have ?? app.addLevel({ name: l.name, height: m.levels[k - 1]?.height ?? undefined, position: 'above' })); if (have && empty && !app.levels[k].name.trim()) app.updateLevel(have, { name: l.name }); });
+    const made = new Map(); let failed = 0;
+    const groups = new Map(); m.walls.forEach((w, i) => { const key = r.to === 'levels' ? ids[w.level] : start; groups.set(key, [...(groups.get(key) ?? []), [i, w]]); });
+    for (const [lvl, list] of groups) {
+      app.setActiveLevel(lvl);
+      try { app.addWalls(list.map(([, w]) => ({ start: w.start, end: w.end, thickness: w.thickness, height: w.height }))); } catch (e) { failed += list.length; continue; }
+      const here = Object.values(app.view.project.walls).filter((w) => (w.level ?? app.levels[0].id) === lvl), near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-3;
+      for (const [i, w] of list) { const f = here.find((q) => near(q.start, w.start) && near(q.end, w.end)); if (f) made.set(i, f.id); }
+    }
+    let doors = 0, windows = 0;
+    for (const o of m.openings) { const wid = made.get(o.wall); if (!wid) { failed++; continue; } try { app.addOpening(wid, o.kind, o.offset, o.width, o.height, o.sill); if (o.kind === 'door') doors++; else windows++; } catch { failed++; } }
+    app.setActiveLevel(start); ui.panes[ui.active] = 'plan'; render();
+    const skipped = Object.entries(m.skipped).map(([k, v]) => `${v} ${k}`).join(', ');
+    toast(`${made.size} walls, ${doors} doors and ${windows} windows imported from ${file.name}.${failed ? ` ${failed} could not be placed.` : ''}${skipped ? ` Not read: ${skipped}.` : ''}${m.notes.length ? ` ${m.notes.join('. ')}.` : ''} Check them against the model.`, failed > 0);
+  }
+
   async function readSurvey(file) {
     const text = await file.text(), r = parsePoints(text);
     if (!r.points.length) throw new Error(`No survey points found in ${file.name}. Use one point per line: x, y, elevation (feet).`);
@@ -440,5 +503,5 @@ export function createArchUi(env) {
     toast(`${r.points.length} survey points added${r.skipped.length ? `; ${r.skipped.length} line${r.skipped.length > 1 ? 's were' : ' was'} not understood (first: line ${r.skipped[0].line})` : ''}`, r.skipped.length > 0);
   }
 
-  return { commands, placeClick, renderProps, summary, readSurvey, readDxf, stairOpeningPlan, planStair };
+  return { commands, placeClick, renderProps, summary, readSurvey, readDxf, readIfc, stairOpeningPlan, planStair };
 }
