@@ -5,7 +5,7 @@
 Last updated 2026-11-13. Everything below is on `main` except the latest batch (plan export, clickable elevation, draggable doors and windows, shortcut list and saved layout, catalog import, feet/inches sweep, syntax and performance tests, photo-placed door and window flags, Spec Book third slice), which is in an open pull request.
 
 ## Where we are
-- **Tests:** `npm test` shows 844 passing, 0 failing on this branch; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 259 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 844 passing, 0 failing on this branch; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 254 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** a real person's Windows machine (the Electron shell and the unsigned installer are built and checked on a Windows runner in CI), auto-update, signing, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
 - **What exists:** a browser-based app that draws a room, places real KraftMaid cabinets (corners, sinks, standard base and wall, tall utility and oven cabinets, vanity bases) from the owner's Spec Book, checks the layout, and exports a list and a 3D model. There are no cabinet prices, no custom-cabinet designer, no sheets or PDF, no photo tools, and no installer.
 
