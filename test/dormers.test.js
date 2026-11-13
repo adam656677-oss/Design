@@ -78,3 +78,35 @@ test('the south elevation shows the dormer wall, its window and gable after the 
   assert.ok(!exteriorElevation(app.view, 'north').items.some((i) => i.id?.endsWith('-win')));
   const east = exteriorElevation(app.view, 'east'); assert.ok(east.items.filter((i) => i.kind === 'gable').length >= 2, 'one cheek and the main gable end');
 });
+
+test('a shed dormer has one roof plane that runs back to meet the main roof, with a flashing line along its back', () => {
+  const r = dorm({ type: 'shed', y: 1.5, wallHeight: 3 }); assert.equal(r.problems.length, 0, r.problems.join()); const g = r.geometry;
+  assert.equal(g.gable, null); assert.equal(g.roofs.length, 1); assert.equal(g.ridge, null); assert.equal(g.flashing.length, 1);
+  const [bl, br] = g.flashing[0]; const zroof = 9 + (8 / 12) * bl.y; assert.ok(Math.abs(bl.z - zroof) < 1e-2, `the back edge is on the main roof: ${bl.z} vs ${zroof}`); assert.equal(bl.z, br.z);
+  assert.ok(Math.abs(r.quantities.flashingLength - 4) < 0.01); assert.equal(r.quantities.ridgeLength, 0); assert.ok(r.quantities.ridgeHeight > 9 + 1 + 3);
+  const q = g.roofs[0], ux = q[1].x - q[0].x, uy = q[1].y - q[0].y, uz = q[1].z - q[0].z; assert.ok(Math.abs(uz) < 1e-9 && Math.abs(ux) > 3, 'its eave is level');
+});
+test('a shed dormer flatter than the roof stays on it; one as steep as the roof is refused', () => {
+  assert.equal(dorm({ type: 'shed', y: 1.5, wallHeight: 2.5, pitch: 4 }).problems.length, 0);
+  assert.match(dorm({ type: 'shed', y: 1.5, wallHeight: 3, pitch: 9 }).problems.join(), /flatter than the roof/);
+});
+test('a hip dormer has a triangular front plane, two side planes, hips and valleys, and no gable', () => {
+  const r = dorm({ type: 'hip', width: 3, wallHeight: 3 }); assert.equal(r.problems.length, 0, r.problems.join()); const g = r.geometry;
+  assert.equal(g.gable, null); assert.equal(g.roofs.length, 3); assert.equal(g.roofs[0].length, 3); assert.equal(g.hips.length, 2); assert.equal(g.valleys.length, 2);
+  assert.ok(r.quantities.hipLength > 2 && r.quantities.valleyLength > 2 && r.quantities.ridgeLength > 0.2);
+  assert.ok(Math.abs(g.ridge[0].z - g.ridge[1].z) < 1e-9);
+});
+test('a hip dormer too wide for its height is refused with the reason', () => {
+  assert.match(dorm({ type: 'hip', width: 8, wallHeight: 2.5 }).problems.join(), /meets the roof before its ridge starts|run off/);
+});
+test('types are cleaned, and shed and hip dormers draw in plan, 3D and elevation', () => {
+  assert.equal(normalizeDormer({ type: 'dome' }).type, 'gable');
+  const app = createApp({ catalog }); app.newRoom(30, 20);
+  const rid = app.addArch('roofs', { polygon: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 20 }, { x: 0, y: 20 }], type: 'gable', pitch: 8, plateHeight: 9 });
+  app.addArch('dormers', { roofId: rid, type: 'shed', x: 8, y: 1.5, width: 5, wallHeight: 3 }); app.addArch('dormers', { roofId: rid, type: 'hip', x: 22, y: 2.5, width: 3, wallHeight: 3 });
+  assert.ok(app.view.arch.dormers.every((x) => x.problems.length === 0), app.view.arch.dormers.flatMap((x) => x.problems).join());
+  const svg = planView(app.view, { show: PLAN_VIEWS.roof.show }).svg; assert.equal((svg.match(/class="dormer"/g) ?? []).length, 2); assert.ok(/roof-hip/.test(svg));
+  const nodes = buildArchNodes(app.view.arch, { levels: app.view.project.levels }); assert.equal(nodes.filter((n) => n.extras.kind === 'dormer-roof').length, 2);
+  for (const n of nodes) assert.ok(n.mesh.positions.every(Number.isFinite));
+  const e = exteriorElevation(app.view, 'south'); assert.equal(e.items.filter((i) => i.id?.endsWith('-win')).length, 2);
+});

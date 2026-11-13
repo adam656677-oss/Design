@@ -839,6 +839,34 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(['Decks and porches', 'Roof plan', 'Exterior elevations'].every((n) => dxTitles.includes(n)), 'the sheets carry the decks, the roof with its dormers and the elevations');
   await dx.click('#sheets-close');
 
+  // basements, shed dormers, chimneys, skylights, casings and a maker catalog
+  const bs = await ctx3.newPage(); await bs.setViewportSize({ width: 1500, height: 950 }); bs.on('console', (m) => { if (m.type() === 'error') errors.push('bs: ' + m.text()); }); bs.on('pageerror', (e) => errors.push('bs pageerror: ' + e.message));
+  await bs.goto(URL + '?catalog=sample'); await bs.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)); localStorage.removeItem('designapp.layout.v1'); }); await bs.reload(); await bs.waitForFunction(() => window.__app);
+  await bs.evaluate(() => { const a = window.__app; a.newRoom(30, 20); a.updateLevel(a.levels[0].id, { height: 9, floorThickness: 1 }); a.addArch('roofs', { levelId: a.levels[0].id, polygon: a.view.rooms[0].footprint, type: 'gable', pitch: 8, plateHeight: 9 }); });
+  await bs.click('[data-tab=build]'); await bs.click('[data-cmd=addLevel]'); await bs.waitForSelector('#f-position'); await bs.selectOption('#f-position', 'basement'); await bs.click('#dlg-ok');
+  await bs.waitForFunction(() => window.__app.levels.length === 2);
+  ok(await bs.evaluate(() => window.__app.levels[0].kind === 'basement' && window.__app.levels[0].elevation < -8), 'Add level > A basement puts a poured basement under the house: ' + await bs.evaluate(() => JSON.stringify(window.__app.levels.map((l) => [l.name, l.elevation]))));
+  await bs.click('[data-cmd=foundationSettings]'); await bs.waitForSelector('#f-type'); await bs.click('#dlg-ok'); await bs.waitForFunction(() => window.__app.view.arch.foundation);
+  ok(await bs.evaluate(() => window.__app.view.arch.foundation.settings.type === 'basement' && window.__app.view.arch.foundation.quantities.excavationYards > 100), 'the foundation becomes a basement foundation with its excavation');
+  await bs.click('[data-cmd=addDormer]'); await bs.waitForSelector('#f-face'); await bs.selectOption('#f-type', 'shed'); await bs.fill('#f-wall', "3'-6\""); await bs.click('#dlg-ok'); await bs.waitForFunction(() => window.__app.view.arch.dormers.length === 1);
+  ok(await bs.evaluate(() => window.__app.view.arch.dormers[0].dormer.type === 'shed' && window.__app.view.arch.dormers[0].geometry !== null), 'a shed dormer is added: ' + await bs.evaluate(() => window.__app.view.arch.dormers[0].problems.join()));
+  await bs.click('[data-cmd=addChimney]'); await bs.waitForSelector('#f-face'); await bs.click('#dlg-ok'); await bs.waitForFunction(() => window.__app.view.arch.chimneys.length === 1);
+  await bs.click('[data-cmd=addSkylight]'); await bs.waitForSelector('#f-face'); await bs.selectOption('#f-face', { index: 1 }); await bs.click('#dlg-ok'); await bs.waitForFunction(() => window.__app.view.arch.skylights.length === 1);
+  ok(await bs.evaluate(() => window.__app.view.arch.chimneys[0].geometry !== null && window.__app.view.arch.skylights[0].geometry !== null) && await bs.locator('#body-a svg .chimney').count() === 1 && await bs.locator('#body-a svg .skylight').count() === 1, 'a chimney and a skylight are added and drawn on the roof plan');
+  const makerCsv = ['maker,series,sku,name,kind,unit,sill_in,operation,grid_cols,grid_rows', 'Test Maker,Series Z,DH2646,Double-hung 2646,window,2646,30,double-hung,1,2', 'Test Maker,Series Z,BAD,Nope,gate,3050,,,,'].join('\n');
+  await bs.click('[data-tab=file]'); await bs.setInputFiles('#opening-catalog-open', { name: 'cat.csv', mimeType: 'text/csv', buffer: Buffer.from(makerCsv) });
+  await bs.waitForSelector('#dlg-ok, #toast.show'); if (await bs.locator('#dlg-ok').count()) await bs.click('#dlg-ok');
+  ok(await bs.evaluate(() => window.__app.openingLibrary.length === 1 && window.__app.openingLibrary[0].sku === 'DH2646'), 'a maker catalog in CSV is imported and the bad row is reported, not guessed at');
+  await bs.evaluate(() => { const a = window.__app, w = Object.values(a.view.project.walls).find((x) => x.level === a.levels[1].id); a.setActiveLevel(a.levels[1].id); window.__ui.selection = { type: 'wall', id: w.id }; a.setActiveLevel(a.levels[1].id); });
+  await bs.click('[data-tab=room]'); await bs.click('[data-cmd=addWindow]'); await bs.waitForSelector('#f-type');
+  ok(await bs.locator('#f-type option', { hasText: 'Test Maker Series Z' }).count() === 1, 'Add window lists the imported types under the maker and series');
+  await bs.selectOption('#f-type', 'test-maker-series-z-dh2646'); await bs.click('#dlg-ok'); await bs.waitForFunction(() => Object.values(window.__app.view.project.openings).length === 1);
+  await bs.evaluate(() => { const id = Object.keys(window.__app.view.project.openings)[0]; window.__ui.selection = { type: 'opening', id }; window.__app.setActiveLevel(window.__app.activeLevel); });
+  await bs.selectOption('[aria-label="Casing on the inside"]', 'craftsman-3.5');
+  ok(await bs.evaluate(() => Object.values(window.__app.view.project.openings)[0].casing === 'craftsman-3.5'), 'casing is chosen in the opening\'s properties');
+  await bs.click('[data-tab=view]'); await bs.click('[data-cmd=showSection]'); await bs.waitForSelector('#body-a svg .h-cut');
+  ok(await bs.locator('#body-a svg .h-void').count() >= 1, 'the section shows the basement as a hollow in the earth');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

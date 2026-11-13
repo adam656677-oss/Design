@@ -10,6 +10,7 @@ import { stackLevels, levelAbove, floorToFloor } from './levels.js';
 import { feetToInches } from '../core/scale.js';
 import { normalizeDeck, planDeck } from './decks.js';
 import { normalizeDormer, planDormer } from './dormers.js';
+import { normalizeChimney, planChimney, normalizeSkylight, planSkylight } from './roofPenetrations.js';
 import { normalizeWallFraming, frameProject } from './wallFraming.js';
 import { normalizeFoundation, buildFoundation } from './foundation.js';
 
@@ -20,7 +21,7 @@ export function normalizeSection(raw = {}) {
 }
 export const planSection = (s) => ({ section: normalizeSection(s), problems: [], notes: [] });
 
-export const ARCH_KINDS = { stairs: { normalize: normalizeStair, plan: planStair, label: 'Stair' }, roofs: { normalize: normalizeRoof, plan: planRoof, label: 'Roof' }, floors: { normalize: normalizeFloor, plan: layoutJoists, label: 'Framing' }, sections: { normalize: normalizeSection, plan: planSection, label: 'Section' }, decks: { normalize: normalizeDeck, plan: planDeck, label: 'Deck' }, dormers: { normalize: normalizeDormer, plan: (d) => planDormer(d, []), label: 'Dormer' } };
+export const ARCH_KINDS = { stairs: { normalize: normalizeStair, plan: planStair, label: 'Stair' }, roofs: { normalize: normalizeRoof, plan: planRoof, label: 'Roof' }, floors: { normalize: normalizeFloor, plan: layoutJoists, label: 'Framing' }, sections: { normalize: normalizeSection, plan: planSection, label: 'Section' }, decks: { normalize: normalizeDeck, plan: planDeck, label: 'Deck' }, dormers: { normalize: normalizeDormer, plan: (d) => planDormer(d, []), label: 'Dormer' }, chimneys: { normalize: normalizeChimney, plan: (d) => planChimney(d, []), label: 'Chimney' }, skylights: { normalize: normalizeSkylight, plan: (d) => planSkylight(d, []), label: 'Skylight' } };
 
 export function normalizeArch(raw = {}) {
   const out = { site: normalizeSite(raw.site ?? {}), wallFraming: normalizeWallFraming(raw.wallFraming ?? {}), foundation: normalizeFoundation(raw.foundation ?? {}) };
@@ -43,17 +44,23 @@ export function buildArch(arch, levels = [], project = {}) {
   out.sections = Object.values(arch.sections ?? {}).map((s) => ARCH_KINDS.sections.plan(s));
   out.roofs = Object.values(arch.roofs).map((r) => ARCH_KINDS.roofs.plan(r));
   out.dormers = Object.values(arch.dormers ?? {}).map((x) => planDormer(x, out.roofs));
+  out.chimneys = Object.values(arch.chimneys ?? {}).map((x) => planChimney(x, out.roofs));
+  out.skylights = Object.values(arch.skylights ?? {}).map((x) => planSkylight(x, out.roofs));
   out.floors = Object.values(arch.floors).map((f) => {
     const extra = multi && f.mode === 'floor' && f.levelId ? out.stairs.filter((p) => p.stair.levelId && levelAbove(levels, p.stair.levelId)?.id === f.levelId).map(stairOpeningPlan) : [];
     return ARCH_KINDS.floors.plan(extra.length ? { ...f, openings: [...f.openings, ...extra.filter((o) => !f.openings.some((q) => ['x0', 'y0', 'x1', 'y1'].every((k) => Math.abs(q[k] - o[k]) < 0.01)))] } : f);
   });
-  for (const kind of Object.keys(ARCH_KINDS)) for (const p of out[kind]) { const name = (p.stair ?? p.roof ?? p.floor ?? p.section ?? p.deck ?? p.dormer).name; out.problems.push(...p.problems.map((t) => `${name}: ${t}`)); }
+  for (const kind of Object.keys(ARCH_KINDS)) for (const p of out[kind]) { const name = (p.stair ?? p.roof ?? p.floor ?? p.section ?? p.deck ?? p.dormer ?? p.chimney ?? p.skylight).name; out.problems.push(...p.problems.map((t) => `${name}: ${t}`)); }
   // wall framing and the foundation, when switched on; they read the walls and rooms of the project
   const walls = Object.values(project.walls ?? {}), ground = stack[0]?.id;
-  out.wallFraming = arch.wallFraming?.on && walls.length ? frameProject(project.walls, project.openings ?? {}, arch.wallFraming) : null;
+  const concrete = new Set(stack.filter((l) => l.kind === 'basement').map((l) => l.id));                      // basement walls are poured, not stud framed
+  const framed = Object.fromEntries(Object.entries(project.walls ?? {}).filter(([, w]) => !concrete.has(w.level)));
+  out.wallFraming = arch.wallFraming?.on && Object.keys(framed).length ? frameProject(framed, project.openings ?? {}, arch.wallFraming) : null;
   if (out.wallFraming) out.problems.push(...out.wallFraming.problems);
   const groundWalls = walls.filter((w) => !ground || (w.level ?? ground) === ground), groundRooms = (project.rooms ?? []).filter((r) => !ground || (r.levelId ?? ground) === ground);
-  out.foundation = arch.foundation?.on ? buildFoundation(groundWalls, groundRooms, arch.foundation) : null;
+  const groundLevel = stack[0] ?? null, basement = groundLevel?.kind === 'basement';
+  out.foundation = arch.foundation?.on ? buildFoundation(groundWalls, groundRooms, basement ? { ...arch.foundation, type: 'basement' } : arch.foundation, { level: groundLevel }) : null;
+  if (arch.foundation?.on && !basement && arch.foundation.type === 'basement') out.problems.push('Foundation: the type is Basement but no level is a basement: add one with Build > Add level, or choose another type');
   if (out.foundation) out.problems.push(...out.foundation.problems.map((t) => `Foundation: ${t}`));
   out.site = buildSite(arch.site);
   if (arch.site.points.length || arch.site.pad) out.problems.push(...out.site.problems.map((t) => `Site: ${t}`));     // an empty site is not a problem

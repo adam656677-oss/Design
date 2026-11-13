@@ -51,11 +51,21 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) 
   for (const dm of arch.dormers ?? []) {
     const g = dm.geometry; if (!g) continue;
     const up = elev(dm.levelId), toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: (q.z + up) * IN }), tw = (poly) => twoSided(poly.map(toIn));
-    nodes.push({ name: `Dormer ${dm.dormer.name} walls`, mesh: merge([tw(g.front), tw(g.gable), ...g.cheeks.map(tw)]), color: [0.9, 0.88, 0.8, 1], extras: { kind: 'dormer-wall', id: dm.dormer.id } });
+    nodes.push({ name: `Dormer ${dm.dormer.name} walls`, mesh: merge([tw(g.front), ...(g.gable ? [tw(g.gable)] : []), ...g.cheeks.map(tw)]), color: [0.9, 0.88, 0.8, 1], extras: { kind: 'dormer-wall', id: dm.dormer.id } });
     nodes.push({ name: `Dormer ${dm.dormer.name} roof`, mesh: merge(g.roofs.map((q) => slab(q.map(toIn), 2))), color: [0.55, 0.3, 0.2, 1], extras: { kind: 'dormer-roof', id: dm.dormer.id } });
     const b = g.front[0], R = g.right, D = g.frontDir, w = g.window, at = (u, z) => ({ x: b.x + R.x * u + D.x * 0.03, y: b.y + R.y * u + D.y * 0.03, z: z + up });
     const gp = [at(w.u0, w.z0), at(w.u1, w.z0), at(w.u1, w.z1), at(w.u0, w.z1)].map((q) => ({ x: q.x * IN, y: q.y * IN, z: q.z * IN }));
     nodes.push({ name: `Dormer ${dm.dormer.name} glass`, mesh: twoSided(gp), color: [0.66, 0.82, 0.92, 0.4], extras: { kind: 'dormer-glass', id: dm.dormer.id } });
+  }
+
+  for (const ch of arch.chimneys ?? []) {
+    const g = ch.geometry; if (!g) continue; const up = elev(ch.levelId), P2 = (q) => ({ x: q.x * IN, y: q.y * IN }), quad = (arr) => arr.map(P2);
+    nodes.push({ name: `Chimney ${ch.chimney.name}`, mesh: merge([prism(quad(g.corners), (g.base + up) * IN, (g.top + up) * IN), prism(quad(g.cap), (g.top + up) * IN, (g.capTop + up) * IN), prism(quad(g.flue), (g.capTop + up) * IN, (g.flueTop + up) * IN)]), color: [0.6, 0.3, 0.25, 1], extras: { kind: 'chimney', id: ch.chimney.id } });
+  }
+  for (const sk of arch.skylights ?? []) {
+    const g = sk.geometry; if (!g) continue; const up = elev(sk.levelId), toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: (q.z + up) * IN });
+    nodes.push({ name: `Skylight ${sk.skylight.name} glass`, mesh: twoSided(g.glass.map(toIn)), color: [0.66, 0.82, 0.92, 0.45], extras: { kind: 'skylight', id: sk.skylight.id } });
+    nodes.push({ name: `Skylight ${sk.skylight.name} curb`, mesh: merge(g.base.map((b, i) => { const n2 = (i + 1) % 4; return twoSided([toIn(b), toIn(g.base[n2]), toIn(g.glass[n2]), toIn(g.glass[i])]); })), color: [0.85, 0.85, 0.82, 1], extras: { kind: 'skylight-curb', id: sk.skylight.id } });
   }
 
   for (const sp of arch.stairs ?? []) {
@@ -123,7 +133,8 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [] } = {}) 
       const a = { x: f.a.x * IN - d.x * h, y: f.a.y * IN - d.y * h }, b = { x: f.b.x * IN + d.x * h, y: f.b.y * IN + d.y * h };
       return prism([{ x: a.x - n2.x * h, y: a.y - n2.y * h }, { x: b.x - n2.x * h, y: b.y - n2.y * h }, { x: b.x + n2.x * h, y: b.y + n2.y * h }, { x: a.x + n2.x * h, y: a.y + n2.y * h }], z0 + base, z1 + base);
     };
-    if (s.type === 'slab') nodes.push({ name: 'Slab edge', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, -s.footingDepth, -s.slabThickness))), color: [0.62, 0.62, 0.6, 1], extras: { kind: 'footing', id: 'foundation' } });
+    if (s.type === 'basement') nodes.push({ name: 'Footings', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, -s.slabThickness - s.footingDepth, -s.slabThickness))), color: [0.58, 0.58, 0.56, 1], extras: { kind: 'footing', id: 'foundation' } });     // the basement walls are the level's own walls
+    else if (s.type === 'slab') nodes.push({ name: 'Slab edge', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, -s.footingDepth, -s.slabThickness))), color: [0.62, 0.62, 0.6, 1], extras: { kind: 'footing', id: 'foundation' } });
     else {
       nodes.push({ name: 'Footings', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, -s.stemHeight - s.footingDepth, -s.stemHeight))), color: [0.58, 0.58, 0.56, 1], extras: { kind: 'footing', id: 'foundation' } });
       nodes.push({ name: 'Stem wall', mesh: merge(fd.footings.map((f) => strip(f, s.stemThickness, -s.stemHeight, 0))), color: [0.68, 0.68, 0.66, 1], extras: { kind: 'stem', id: 'foundation' } });

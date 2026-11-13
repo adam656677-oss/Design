@@ -1,6 +1,7 @@
 // 3D for a door or window: its frame, and the glass or the door leaf, as simple boxes standing in the wall's hole. Plan feet in, plan feet out (the caller scales to inches).
 // Types come from src/core/openingLibrary.js: glazing, leaves and operation decide what is drawn. A closed door is a slab; a window has a pane in its frame.
-import { openingType } from '../core/openingLibrary.js';
+import { openingType, casingById } from '../core/openingLibrary.js';
+import { inchesToFeet } from '../core/scale.js';
 
 const CUBE = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
 
@@ -37,5 +38,13 @@ export function buildOpeningParts(wall, op, baseElevation = 0) {
     parts.push({ name: 'leaf', mesh: slabs, color: [0.62, 0.45, 0.3, 1] });
     if (g.length) parts.push({ name: 'glass', mesh: g, color: [0.66, 0.82, 0.92, 0.45] });
   }
+  // casings: the inside one on the left of the wall's direction (the room side), the outside one on the right
+  const casings = [];
+  for (const [id, side] of [[op.casing, 1], [op.casingOut, -1]]) {
+    const c = casingById(id); if (!c) continue; const cw = inchesToFeet(c.width), aprons = op.kind === 'window' && c.sill, s0 = side * (t / 2), s1 = side * (t / 2 + 0.05), bottom = aprons ? v0 - cw : v0, headTop = v1 + cw + (c.head ? 0.12 : 0);
+    casings.push(box(u0 - cw, u1 + cw, v1, headTop, Math.min(s0, s1), Math.max(s0, s1)), box(u0 - cw, u0, bottom, v1, Math.min(s0, s1), Math.max(s0, s1)), box(u1, u1 + cw, bottom, v1, Math.min(s0, s1), Math.max(s0, s1)));
+    if (aprons) casings.push(box(u0 - cw, u1 + cw, v0 - cw, v0, Math.min(s0, s1), Math.max(s0, s1)));
+  }
+  if (casings.length) parts.push({ name: 'casing', mesh: casings, color: [0.95, 0.94, 0.9, 1] });
   return parts;
 }

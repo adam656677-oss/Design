@@ -95,7 +95,7 @@ export function createArchUi(env) {
       if (!Object.keys(app.view.project.walls).length) throw new Error('Draw walls first (Room > New room)');
       const r = await askForm('Foundation', [
         { name: 'on', label: 'Foundation', type: 'select', value: 'yes', options: [['yes', 'Add a foundation under the ground floor'], ['no', 'Turn it off']] },
-        { name: 'type', label: 'Type', type: 'select', value: cur.type, options: [['stem', 'Footing, stem wall and slab'], ['slab', 'Slab on grade with a thickened edge'], ['crawl', 'Footing and stem wall, crawl space']] },
+        { name: 'type', label: 'Type', type: 'select', value: cur.type, options: [['basement', 'Basement (for a level added as a basement)'], ['stem', 'Footing, stem wall and slab'], ['slab', 'Slab on grade with a thickened edge'], ['crawl', 'Footing and stem wall, crawl space']] },
         { name: 'fw', label: 'Footing width (in)', value: String(cur.footingWidth), hint: 'Typical 16 to 24 in. The soil and the load decide: this is not an engineered size.' },
         { name: 'fd', label: 'Footing depth (in)', value: String(cur.footingDepth) },
         { name: 'sh', label: 'Stem wall height (in)', value: String(cur.stemHeight), hint: 'From the top of the footing to the top of the stem' },
@@ -106,6 +106,23 @@ export function createArchUi(env) {
       app.setFoundation({ on: r.on === 'yes', type: r.type, footingWidth: num0(r.fw), footingDepth: num0(r.fd), stemHeight: num0(r.sh), frostDepth: num0(r.frost), interior: r.interior === 'yes' });
       if (r.on === 'yes') { ui.planView = 'foundation'; render(); toast('Foundation added. See the Foundation tab, the 3D view and Sheets. Sizes are typical, not engineered.'); } else render();
     },
+    // ---- chimneys and skylights ----
+    async addChimney() {
+      const { roofs, faceOpts, centre } = roofFaces(); const r = await askForm('Add a chimney', [
+        { name: 'face', label: 'On', type: 'select', value: faceOpts[0][0], options: faceOpts }, { name: 'width', label: 'Width', value: "2'-6\"" }, { name: 'depth', label: 'Depth', value: "2'" },
+        { name: 'base', label: 'Starts at', value: "0'", hint: 'Height above the floor of the roof\'s level: lower it (a negative number such as -8\') for a stack that starts at the foundation' }], { ok: 'Add chimney' });
+      if (!r) return; const [roofId, edge] = r.face.split('|'), c = centre(roofs, roofId, edge);
+      const id = getApp().addArch('chimneys', { roofId, x: c.x, y: c.y, width: parseLength(r.width, units()), depth: parseLength(r.depth, units()), base: parseLength(r.base, units()) });
+      sel('chimneys', id); ui.planView = 'roof'; render(); toast('Chimney added: it ends 3 ft above the roof where it passes through and 2 ft above the roof within 10 ft. Move it with its Position boxes.');
+    },
+    async addSkylight() {
+      const { roofs, faceOpts, centre } = roofFaces(); const r = await askForm('Add a skylight', [
+        { name: 'face', label: 'On', type: 'select', value: faceOpts[0][0], options: faceOpts }, { name: 'width', label: 'Width (across the slope)', value: "2'" }, { name: 'length', label: 'Length (up the slope)', value: "3'" },
+        { name: 'kind', label: 'Kind', type: 'select', value: 'fixed', options: [['fixed', 'Fixed'], ['venting', 'Venting (opens)']] }], { ok: 'Add skylight' });
+      if (!r) return; const [roofId, edge] = r.face.split('|'), c = centre(roofs, roofId, edge);
+      const id = getApp().addArch('skylights', { roofId, x: c.x, y: c.y, width: parseLength(r.width, units()), length: parseLength(r.length, units()), kind: r.kind });
+      sel('skylights', id); ui.planView = 'roof'; render(); toast('Skylight added in the middle of that roof face. Move it with its Position boxes.');
+    },
     // ---- dormers ----
     async addDormer() {
       const app = getApp(), roofs = app.view.arch.roofs.filter((r) => r.faces?.length); if (!roofs.length) throw new Error('Add a roof first (Build > Add roof), then put a dormer on it');
@@ -114,13 +131,14 @@ export function createArchUi(env) {
       if (!faceOpts.length) throw new Error('These roofs are flat: a dormer needs a slope to stand on');
       const r = await askForm('Add a dormer', [
         { name: 'face', label: 'On', type: 'select', value: faceOpts[0][0], options: faceOpts },
+        { name: 'type', label: 'Kind', type: 'select', value: 'gable', options: [['gable', 'Gable (a gabled roof across the front)'], ['shed', 'Shed (one sloping roof, a taller front wall)'], ['hip', 'Hip (the front slopes back too)']] },
         { name: 'width', label: 'Width', value: "4'" }, { name: 'wall', label: 'Front wall height', value: "3'", hint: 'From the roof surface to the dormer eave. The window sits in this wall' },
         { name: 'win', label: 'Window', type: 'select', value: 'win-dh-3048', options: openingTypesFor('window').map((x) => [x.id, x.name]) },
       ], { ok: 'Add dormer' });
       if (!r) return;
       const [roofId, edge] = r.face.split('|'), rp = roofs.find((x) => x.roof.id === roofId), face = rp.faces.find((f) => String(f.edge) === edge), c = face.poly2.reduce((a, q) => ({ x: a.x + q.x / face.poly2.length, y: a.y + q.y / face.poly2.length }), { x: 0, y: 0 });
       const pl = face.plane ?? planeOf(face.poly3), g = Math.hypot(pl.A, pl.B), P = { x: c.x + (-pl.A / g) * 1.5, y: c.y + (-pl.B / g) * 1.5 };       // a little downhill of the middle of the face
-      const id = app.addArch('dormers', { roofId, x: Math.round(P.x * 4) / 4, y: Math.round(P.y * 4) / 4, width: parseLength(r.width, units()), wallHeight: parseLength(r.wall, units()), windowType: r.win });
+      const id = app.addArch('dormers', { type: r.type, wallHeight: r.type === 'shed' ? Math.max(parseLength(r.wall, units()), 3.5) : parseLength(r.wall, units()), roofId, x: Math.round(P.x * 4) / 4, y: Math.round(P.y * 4) / 4, width: parseLength(r.width, units()), windowType: r.win });
       sel('dormers', id); ui.planView = 'roof'; render(); toast('Dormer added. Move it with its Position boxes, and check Checks if it runs off the roof face.');
     },
     // ---- decks and porches ----
@@ -181,25 +199,28 @@ export function createArchUi(env) {
     async addLevel() {
       const app = getApp(), top = app.levels.at(-1);
       const r = await askForm('Add a level', [
-        { name: 'name', label: 'Name', value: `Level ${app.levels.length + 1}` },
+        { name: 'position', label: 'Where', type: 'select', value: 'above', options: [['above', 'A storey on top'], ['basement', 'A basement under the house'], ['split', 'A split level, half a storey up']], hint: 'A basement has poured concrete walls, and its foundation is worked out from them' },
+        { name: 'name', label: 'Name', value: `Level ${app.levels.length + 1}`, hint: 'Leave it as is for Basement or Split level' },
         { name: 'height', label: 'Wall height', value: fmt(top?.height ?? 8), hint: 'Floor to ceiling on the new level' },
         { name: 'copy', label: 'Start with', type: 'select', value: 'copy', options: [['copy', 'A copy of the walls below'], ['empty', 'An empty level']] },
       ], { ok: 'Add level' });
       if (!r) return;
-      app.addLevel({ name: r.name, height: parseLength(r.height, units()), copyWalls: r.copy === 'copy' });
-      ui.selection = null; render(); toast(`${r.name} added and ready to draw on. Stairs can now connect the levels (Build > Add stairs).`);
+      const nm = r.position !== 'above' && /^Level \d+$/.test(r.name) ? '' : r.name;
+      app.addLevel({ name: nm, height: parseLength(r.height, units()), copyWalls: r.copy === 'copy', position: r.position });
+      ui.selection = null; render(); toast(`${nm || (r.position === 'basement' ? 'Basement' : 'Split level')} added and ready to draw on. Stairs can now connect the levels (Build > Add stairs).`);
     },
     async levelSettings() {
       const app = getApp(), lv = app.levels.find((l) => l.id === app.activeLevel);
       const r = await askForm('Level settings', [
         { name: 'name', label: 'Name', value: lv.name },
+        { name: 'elevation', label: 'Floor elevation', value: fmt(lv.elevation), hint: 'Height of this floor above the lowest main floor; negative for a basement. Change it to make a split level' },
         { name: 'height', label: 'Wall height', value: fmt(lv.height) },
         { name: 'floor', label: 'Floor thickness', value: fmt(lv.floorThickness), hint: 'The floor structure above this level: joists and subfloor' },
         ...(app.levels.length > 1 ? [{ name: 'del', label: 'Delete this level', type: 'select', value: 'no', options: [['no', 'No'], ['yes', 'Yes: with its walls, cabinets, stairs and framing']] }] : []),
       ], { ok: 'Save' });
       if (!r) return;
       if (r.del === 'yes') { app.removeLevel(lv.id); ui.selection = null; render(); toast(`${lv.name} deleted`); return; }
-      app.updateLevel(lv.id, { name: r.name, height: parseLength(r.height, units()), floorThickness: parseLength(r.floor, units()) });
+      app.updateLevel(lv.id, { name: r.name, elevation: parseLength(r.elevation, units()), height: parseLength(r.height, units()), floorThickness: parseLength(r.floor, units()) });
       render();
     },
     async importDxf() { document.getElementById('dxf-open').click(); },
@@ -285,10 +306,29 @@ export function createArchUi(env) {
       ...field('Lumber', h('span', {}, `${p.lumber.map((l) => `${l.count} x ${l.size} x ${l.stock}'`).join(', ')}`)), ...field('Board feet', h('span', {}, String(t.boardFeet))))] : []),
     ...messages(p), del('floors', f.id)];
   }
+  // the roof faces with a slope, named by the direction they face, for choosing where something goes; centre() is a point a little below the middle of a face
+  function roofFaces() {
+    const app = getApp(), roofs = app.view.arch.roofs.filter((r) => r.faces?.length); if (!roofs.length) throw new Error('Add a roof first (Build > Add roof), then put this on it');
+    const compass = (f) => { const pl = f.plane ?? planeOf(f.poly3), g = Math.hypot(pl.A, pl.B); if (g < 1e-6) return ''; const dx = -pl.A / g, dy = -pl.B / g; return Math.abs(dy) >= Math.abs(dx) ? (dy < 0 ? 'south' : 'north') : (dx < 0 ? 'west' : 'east'); };
+    const faceOpts = roofs.flatMap((r) => r.faces.filter((f) => compass(f)).map((f, i) => [`${r.roof.id}|${f.edge}`, `${r.roof.name}: the ${compass(f)}-facing slope${r.faces.filter((x) => compass(x) === compass(f)).length > 1 ? ` (${i + 1})` : ''}`]));
+    if (!faceOpts.length) throw new Error('These roofs are flat: this needs a slope to sit on');
+    const centre = (rs, roofId, edge) => { const rp = rs.find((x) => x.roof.id === roofId), face = rp.faces.find((f) => String(f.edge) === edge), c = face.poly2.reduce((a, q) => ({ x: a.x + q.x / face.poly2.length, y: a.y + q.y / face.poly2.length }), { x: 0, y: 0 }); return { x: Math.round(c.x * 4) / 4, y: Math.round(c.y * 4) / 4 }; };
+    return { roofs, faceOpts, centre };
+  }
+  function penetrationProps(kind, p) {
+    const d = p[kind === 'chimneys' ? 'chimney' : 'skylight'], up = (c) => getApp().updateArch(kind, d.id, c), roofs = getApp().view.arch.roofs, q = p.quantities, isC = kind === 'chimneys';
+    return [h('h3', {}, d.name), h('div', { class: 'kv' }, ...field('Name', input(d.name, (v) => up({ name: v }), 'Name')), ...field('Roof', pick(d.roofId, roofs.map((r) => [r.roof.id, r.roof.name]), (v) => up({ roofId: v }), 'Roof')),
+      ...field('Position x', input(fmt(d.x), (v) => up({ x: len(v) }), 'Position x')), ...field('Position y', input(fmt(d.y), (v) => up({ y: len(v) }), 'Position y')), ...field('Width', input(fmt(d.width), (v) => up({ width: len(v) }), 'Width')),
+      ...(isC ? [...field('Depth', input(fmt(d.depth), (v) => up({ depth: len(v) }), 'Depth')), ...field('Turn (degrees)', input(String(d.rotation), (v) => up({ rotation: num(v) }), 'Rotation')), ...field('Starts at', input(fmt(d.base), (v) => up({ base: len(v) }), 'Base')), ...field('Extra height', input(fmt(d.extra), (v) => up({ extra: len(v) }), 'Extra height'))]
+        : [...field('Length', input(fmt(d.length), (v) => up({ length: len(v) }), 'Length')), ...field('Kind', pick(d.kind, [['fixed', 'Fixed'], ['venting', 'Venting']], (v) => up({ kind: v }), 'Kind'))])),
+    ...(q ? [h('div', { class: 'kv result' }, ...(isC ? [...field('Top', h('strong', {}, fmt(p.geometry.top))), ...field('Above the roof', h('span', {}, fmt(q.aboveRoof))), ...field('Masonry', h('span', {}, `${q.masonryVolume} cu ft, ${q.faceArea} sq ft of face`))] : [...field('Area', h('strong', {}, `${q.area} sq ft`)), ...field('Flashing', h('span', {}, fmt(q.flashingFeet))), ...field('Roof pitch', h('span', {}, `${q.pitch}:12`))]))] : []),
+    ...messages(p), del(kind, d.id)];
+  }
   function dormerProps(p) {
     const d = p.dormer, up = (c) => getApp().updateArch('dormers', d.id, c), roofs = getApp().view.arch.roofs;
     return [h('h3', {}, d.name), h('div', { class: 'kv' },
       ...field('Name', input(d.name, (v) => up({ name: v }), 'Dormer name')),
+      ...field('Kind', pick(d.type, [['gable', 'Gable'], ['shed', 'Shed'], ['hip', 'Hip']], (v) => up({ type: v }), 'Dormer kind')),
       ...field('Roof', pick(d.roofId, roofs.map((r) => [r.roof.id, r.roof.name]), (v) => up({ roofId: v }), 'Roof')),
       ...field('Position x', input(fmt(d.x), (v) => up({ x: len(v) }), 'Dormer position x')), ...field('Position y', input(fmt(d.y), (v) => up({ y: len(v) }), 'Dormer position y')),
       ...field('Width', input(fmt(d.width), (v) => up({ width: len(v) }), 'Dormer width')), ...field('Front wall', input(fmt(d.wallHeight), (v) => up({ wallHeight: len(v) }), 'Dormer front wall height')),
@@ -343,6 +383,8 @@ export function createArchUi(env) {
     if (s.kind === 'stairs') { const p = arch.stairs.find((x) => x.stair.id === s.id); if (p) kids = stairProps(p); }
     else if (s.kind === 'roofs') { const p = arch.roofs.find((x) => x.roof.id === s.id); if (p) kids = roofProps(p); }
     else if (s.kind === 'floors') { const p = arch.floors.find((x) => x.floor.id === s.id); if (p) kids = floorProps(p); }
+    else if (s.kind === 'chimneys') { const p = arch.chimneys.find((x) => x.chimney.id === s.id); if (p) kids = penetrationProps('chimneys', p); }
+    else if (s.kind === 'skylights') { const p = arch.skylights.find((x) => x.skylight.id === s.id); if (p) kids = penetrationProps('skylights', p); }
     else if (s.kind === 'dormers') { const p = arch.dormers.find((x) => x.dormer.id === s.id); if (p) kids = dormerProps(p); }
     else if (s.kind === 'decks') { const p = arch.decks.find((x) => x.deck.id === s.id); if (p) kids = deckProps(p); }
     else if (s.kind === 'sections') { const p = arch.sections.find((x) => x.section.id === s.id); if (p) kids = sectionProps(p); }
@@ -357,6 +399,8 @@ export function createArchUi(env) {
     for (const p of arch.stairs) rows.push(['stairs', p.stair.id, p.stair.name, p.summary]);
     for (const p of arch.roofs) rows.push(['roofs', p.roof.id, p.roof.name, p.quantities ? `${p.roof.type} ${p.roof.pitch}:12, ${p.quantities.squares} squares` : 'needs a footprint']);
     for (const p of arch.floors) rows.push(['floors', p.floor.id, p.floor.name, p.totals ? `${p.totals.joists} x ${p.floor.size} @ ${p.floor.spacing}` : 'needs a rectangle']);
+    for (const p of arch.chimneys) rows.push(['chimneys', p.chimney.id, p.chimney.name, p.geometry ? `top ${fmt(p.geometry.top)}` : 'not on a roof']);
+    for (const p of arch.skylights) rows.push(['skylights', p.skylight.id, p.skylight.name, p.quantities ? `${p.quantities.area} sq ft` : 'not on a roof']);
     for (const p of arch.dormers) rows.push(['dormers', p.dormer.id, p.dormer.name, p.quantities ? `ridge ${fmt(p.quantities.ridgeHeight)}, ${p.quantities.roofArea} sq ft` : 'not on a roof']);
     for (const p of arch.decks) rows.push(['decks', p.deck.id, p.deck.name, p.totals ? `${p.totals.area} sq ft, ${p.totals.joists} x ${p.deck.joistSize}` : 'needs a rectangle']);
     for (const p of arch.sections) rows.push(['sections', p.section.id, p.section.name, `${p.section.axis === 'y' ? 'left to right' : 'bottom to top'} at ${fmt(p.section.at)}`]);

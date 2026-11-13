@@ -28,10 +28,42 @@ export const OPENING_TYPES = [
   W('win-bath-3636', 'Bathroom window, 3 x 3 ft', 36, 36, 48, 'slider', { leaves: 2, grid: { cols: 2, rows: 1 } }),
 ];
 const BY_ID = new Map(OPENING_TYPES.map((t) => [t.id, t]));
-export const openingType = (id) => BY_ID.get(id) ?? null;
-export const openingTypesFor = (kind) => OPENING_TYPES.filter((t) => t.kind === kind);
+// Types imported from a maker's catalog (see openingCatalog.js) live in the project file and are registered here, so the drawings and the 3D view find them by id. The store sets them
+// whenever the document changes; the set belongs to the project that is open.
+let custom = new Map();
+export function setCustomOpeningTypes(list = []) { custom = new Map((list ?? []).filter((t) => t?.id && !BY_ID.has(t.id)).map((t) => [t.id, t])); }
+export const customOpeningTypes = () => [...custom.values()];
+export const openingType = (id) => BY_ID.get(id) ?? custom.get(id) ?? null;
+export const openingTypesFor = (kind) => [...OPENING_TYPES, ...custom.values()].filter((t) => t.kind === kind);
+
+// a type from outside (a catalog row) made safe: sizes in feet, known kind and operation, a grid of whole numbers; null if it cannot be used
+const OPS = { door: ['swing', 'double-swing', 'sliding', 'bifold', 'pocket', 'garage'], window: ['fixed', 'single-hung', 'double-hung', 'casement', 'slider', 'awning', 'hopper'] };
+export function normalizeOpeningType(raw = {}) {
+  const kind = raw.kind === 'door' || raw.kind === 'window' ? raw.kind : null; if (!kind || !raw.id) return null;
+  const w = Number(raw.width), h = Number(raw.height), sill = kind === 'door' ? 0 : Number(raw.sill ?? 3);
+  if (!(w > 0.5 && w < 30 && h > 0.5 && h < 12 && sill >= 0 && sill + h < 12)) return null;
+  const grid = { cols: Math.min(8, Math.max(1, Math.round(Number(raw.grid?.cols) || 1))), rows: Math.min(8, Math.max(1, Math.round(Number(raw.grid?.rows) || 1))) };
+  return { id: String(raw.id), name: String(raw.name ?? raw.id).slice(0, 80), kind, width: w, height: h, sill, operation: OPS[kind].includes(raw.operation) ? raw.operation : OPS[kind][0], leaves: Math.min(6, Math.max(1, Math.round(Number(raw.leaves) || 1))), glazing: Math.min(1, Math.max(0, Number(raw.glazing) || 0)),
+    ...(kind === 'window' ? { grid } : { panels: 'panel' }), group: String(raw.group ?? '').slice(0, 60), maker: raw.maker ? String(raw.maker).slice(0, 60) : undefined, series: raw.series ? String(raw.series).slice(0, 60) : undefined, sku: raw.sku ? String(raw.sku).slice(0, 40) : undefined,
+    unit: raw.unit && Number(raw.unit.width) > 0 ? { width: Number(raw.unit.width), height: Number(raw.unit.height) } : undefined };
+}
+export const OPERATIONS = OPS;
+
+// Trim around a door or window. width in inches; `head` adds a head cap, `sill` a stool and apron on windows. Interior and exterior casings are chosen separately.
+export const CASINGS = [
+  { id: 'none', name: 'No casing (drywall return)', width: 0 },
+  { id: 'colonial-2.25', name: 'Colonial, 2 1/4 in', width: 2.25 }, { id: 'flat-3.5', name: 'Flat, 3 1/2 in', width: 3.5 }, { id: 'craftsman-3.5', name: 'Craftsman with head cap, 3 1/2 in', width: 3.5, head: true, sill: true },
+  { id: 'wide-5.5', name: 'Wide flat, 5 1/2 in', width: 5.5 }, { id: 'brickmould-2', name: 'Brickmould, 2 in (outside)', width: 2, exterior: true }, { id: 'exterior-5.5', name: 'Exterior trim with head cap, 5 1/2 in', width: 5.5, head: true, sill: true, exterior: true },
+];
+const CASING_BY_ID = new Map(CASINGS.map((c) => [c.id, c]));
+export const casingById = (id) => (id && id !== 'none' ? CASING_BY_ID.get(id) ?? null : null);
+// lineal feet of casing on one side of an opening: head and both jambs, plus a stool and apron under a window if the casing has them
+export function casingFeet(op, id) {
+  const c = casingById(id); if (!c) return 0;
+  return Math.round((op.width + 2 * op.height + (op.kind === 'window' && c.sill ? 2 * op.width : 0) + (c.head ? op.width : 0)) * 100) / 100;
+}
 // the defaults a new opening of this type starts from (the size can still be changed)
-export function typeDefaults(id) { const t = BY_ID.get(id); return t ? { type: t.id, width: t.width, height: t.height, sill: t.sill } : null; }
+export function typeDefaults(id) { const t = openingType(id); return t ? { type: t.id, width: t.width, height: t.height, sill: t.sill } : null; }
 export const DEFAULT_TYPE = { door: 'door-passage-30', window: 'win-dh-3048' };
 // a short mark for the schedule: D for doors, W for windows
 export const markLetter = (kind) => (kind === 'door' ? 'D' : kind === 'window' ? 'W' : 'X');
