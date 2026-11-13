@@ -41,7 +41,7 @@ export function exportIfc(view, { name = 'Project', author = '', levels: levelsI
   const solid = (profile, depth, at = axis3()) => add(`IFCEXTRUDEDAREASOLID(${profile},${at},${dir(0, 0, 1)},${num(depth)})`);
   const shape = (items, type = 'SweptSolid') => add(`IFCPRODUCTDEFINITIONSHAPE($,$,${list([add(`IFCSHAPEREPRESENTATION(${body},'Body','${type}',${list(items)})`)])})`);
   const rect = (w, d, cx, cy = 0) => add(`IFCRECTANGLEPROFILEDEF(.AREA.,$,${axis2([cx, cy])},${num(w)},${num(d)})`);
-  const counts = { walls: 0, doors: 0, windows: 0, slabs: 0, roofs: 0, cabinets: 0 };
+  const counts = { walls: 0, doors: 0, windows: 0, slabs: 0, roofs: 0, cabinets: 0, furniture: 0 };
 
   // walls, with their doors and windows
   const wallRef = new Map(), ops = Object.values(project.openings ?? {});
@@ -87,6 +87,14 @@ export function exportIfc(view, { name = 'Project', author = '', levels: levelsI
       const ref = add(`IFCFURNISHINGELEMENT(${guid(`cab-${run.id}-${it.id}`)},$,${stepString(it.code ?? it.sku ?? it.name ?? `Cabinet ${it.id}`)},${stepString(it.description ?? it.name ?? '')},$,${place(at, st.pl)},${shape([solid(rect(W, D, W / 2, D / 2), H)])},$)`);
       st.items.push(ref); counts.cabinets += 1;
     }
+  }
+  // furniture: one furnishing element per piece, each part an extruded box in the piece's own frame
+  for (const fp of view.arch?.furniture ?? []) {
+    const pc = fp.piece, st = storeyOf(pc.levelId), a = (pc.rotation * Math.PI) / 180;
+    const items = fp.parts.map((q) => solid(rect(inchesToFeet(q.w) * FT, inchesToFeet(q.d) * FT, inchesToFeet(q.x + q.w / 2) * FT, inchesToFeet(q.y + q.d / 2) * FT), inchesToFeet(q.h) * FT, axis3([0, 0, inchesToFeet(q.z) * FT])));
+    if (!items.length) continue;
+    const ref = add(`IFCFURNISHINGELEMENT(${guid(`furn-${pc.id}`)},$,${stepString(pc.name)},${stepString(pc.template)},$,${place(axis3([pc.x * FT, pc.y * FT, 0], [0, 0, 1], [Math.cos(a), Math.sin(a), 0]), st.pl)},${shape(items)},$)`);
+    st.items.push(ref); counts.furniture += 1;
   }
   for (const s of storeys) if (s.items.length) add(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${guid(`contain-${s.lv.id ?? 0}-${s.items.length}`)},$,$,$,${list(s.items)},${s.ref})`);
   if (view.arch?.stairs?.length || view.arch?.decks?.length) notes.push('Stairs, decks, dormers, chimneys, framing and foundations are not in the IFC file (they are in the GLB export)');

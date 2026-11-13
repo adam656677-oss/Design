@@ -901,6 +901,21 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await sl.selectOption('#view-a', '3d'); await sl.waitForSelector('#body-a canvas.three'); await sl.waitForTimeout(700);
   ok(await sl.evaluate(() => !document.querySelector('#toast.show.error')), 'the 3D view of the hillside house builds without an error');
 
+  // render mode on the hillside house: sun and shadows, a sun study, and a saved image
+  await sl.click('[data-tab=view]'); await sl.click('[data-cmd=renderMode]'); await sl.waitForFunction(() => document.querySelector('[data-cmd=renderMode]').getAttribute('aria-pressed') === 'true');
+  await sl.click('[data-cmd=sunStudy]'); await sl.waitForSelector('#dlg-ok'); await sl.fill('#f-hour', '10'); await sl.click('#dlg-ok'); await sl.waitForSelector('#toast.show'); await sl.waitForTimeout(500);
+  ok((await sl.textContent('#toast')).includes('degrees from north'), 'the sun study places the sun: ' + await sl.textContent('#toast'));
+  const [dlImg] = await Promise.all([sl.waitForEvent('download'), sl.click('[data-cmd=saveImage]')]); const imgPath = await dlImg.path(); const head = fs.readFileSync(imgPath).subarray(0, 8);
+  ok(head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47 && fs.statSync(imgPath).size > 5000, 'Save image writes a PNG of the 3D view (' + fs.statSync(imgPath).size + ' bytes)');
+
+  // furniture: add a bookcase from the dialog, see its cut list in the properties, pull the parts apart
+  await sl.click('[data-tab=items]'); await sl.click('[data-cmd=addFurniture]'); await sl.waitForSelector('#f-template'); await sl.selectOption('#f-template', 'bookcase'); await sl.click('#dlg-ok');
+  await sl.waitForFunction(() => window.__app.view.arch.furniture.length === 1);
+  ok(await sl.evaluate(() => { const f = window.__app.view.arch.furniture[0]; return f.piece.template === 'bookcase' && f.parts.length === 8 && f.bom.sheetCount >= 2; }), 'Add furniture makes a bookcase of 8 parts with sheets counted');
+  await sl.evaluate(() => { window.__ui.selection = { type: 'arch', kind: 'furniture', id: window.__app.view.arch.furniture[0].piece.id }; window.__render?.(); });
+  await sl.click('[data-tab=view]'); await sl.click('[data-cmd=explodeView]'); await sl.waitForFunction(() => document.querySelector('[data-cmd=explodeView]').getAttribute('aria-pressed') === 'true'); await sl.waitForTimeout(400);
+  ok(await sl.evaluate(() => !document.querySelector('#toast.show.error')), 'pulling the parts apart in 3D raises no error');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -16,8 +16,8 @@ export function createViewport(container) {
   const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.1));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(6, 10, 4); scene.add(sun);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.1); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(6, 10, 4); scene.add(sun); scene.add(sun.target);
   const grid = new THREE.GridHelper(30, 30, 0x889, 0xbbc); grid.material.transparent = true; grid.material.opacity = 0.35; grid.position.y = -0.2; scene.add(grid);
   const css = (v, d) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || d;
   scene.background = new THREE.Color(css('--canvas', '#f7f7f4'));
@@ -25,6 +25,8 @@ export function createViewport(container) {
   const bounds = new THREE.Box3();
   const textures = createTextureCache(THREE);
   let selectedId = null, raf = 0, disposed = false, hasContent = false;
+  const look = { on: false, azimuth: 225, elevation: 45 }, ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xc9cdc0, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.visible = false; scene.add(ground);
+  const bg0 = scene.background.clone();
 
   const dispose = (obj) => obj.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
   function resize() {
@@ -33,6 +35,20 @@ export function createViewport(container) {
   }
   const ro = new ResizeObserver(resize); ro.observe(container);
   function loop() { if (disposed) return; controls.update(); renderer.render(scene, camera); raf = requestAnimationFrame(loop); }
+
+  // Render mode: a sun with soft shadows, a sky and a ground that catches them, film-like tone mapping. This is a lit and shaded view, not ray tracing: no reflections, no bounced light.
+  function applyLook() {
+    const on = look.on; renderer.shadowMap.enabled = on; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; renderer.toneMappingExposure = 1;
+    hemi.intensity = on ? 0.55 : 1.1; hemi.color.set(on ? 0xcfe3ff : 0xffffff); sun.intensity = on ? 3.2 : 1.6; sun.castShadow = on; grid.visible = !on; ground.visible = on && hasContent;
+    scene.background = on ? new THREE.Color(0xbcd4ea) : bg0;
+    const c = hasContent ? bounds.getCenter(new THREE.Vector3()) : new THREE.Vector3(), s = hasContent ? bounds.getSize(new THREE.Vector3()) : new THREE.Vector3(10, 4, 10), R = Math.max(s.x, s.y, s.z, 4);
+    const az = (look.azimuth * Math.PI) / 180, el = (Math.max(0.5, look.elevation) * Math.PI) / 180;           // azimuth clockwise from north, which is plan +y and so three -z
+    sun.position.set(c.x + Math.sin(az) * Math.cos(el) * R * 2, c.y + Math.sin(el) * R * 2, c.z - Math.cos(az) * Math.cos(el) * R * 2); sun.target.position.copy(c); sun.target.updateMatrixWorld();
+    const sh = sun.shadow, ext = R * 1.2; sh.mapSize.set(2048, 2048); Object.assign(sh.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 0.1, far: R * 6 }); sh.camera.updateProjectionMatrix(); sh.bias = -0.0004; sh.normalBias = 0.02; sh.radius = 3;
+    ground.scale.set(R * 6, R * 6, 1); ground.position.set(c.x, hasContent ? bounds.min.y - 0.01 : -0.2, c.z); ground.receiveShadow = true;
+    content.traverse((o) => { if (o.isMesh) { o.castShadow = on && !(o.material.transparent && o.material.opacity < 0.9); o.receiveShadow = on; o.material.needsUpdate = true; } });
+    ground.material.needsUpdate = true;
+  }
 
   function applySelection() {
     content.traverse((o) => {
@@ -86,12 +102,16 @@ export function createViewport(container) {
     const first = !bounds.isEmpty() ? false : true;
     bounds.makeEmpty(); if (hasContent) bounds.setFromObject(content);
     if (hasContent && first) setCamera('persp');
-    applySelection();
+    applySelection(); if (look.on) applyLook();
     return failure;                                              // why the model could not be built, if it could not, so the person can be told
   }
   loop(); resize();
   return {
     update, setCamera, resize,
+    // look: { on, azimuth, elevation } (degrees); returns nothing. image(scale): the current view as a PNG data URL at scale times the pane size
+    setLook(next) { Object.assign(look, next); applyLook(); },
+    get look() { return { ...look }; },
+    image(scale = 2) { const w = renderer.domElement.width, h = renderer.domElement.height, pr = renderer.getPixelRatio(); renderer.setPixelRatio(pr * scale); renderer.setSize(w / pr, h / pr, false); renderer.render(scene, camera); const url = renderer.domElement.toDataURL('image/png'); renderer.setPixelRatio(pr); resize(); return url; },
     select(id) { selectedId = id; applySelection(); },
     get canvas() { return renderer.domElement; },
     dispose() { disposed = true; textures.dispose(); cancelAnimationFrame(raf); ro.disconnect(); dispose(scene); renderer.dispose(); renderer.domElement.remove(); },

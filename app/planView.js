@@ -15,14 +15,15 @@ import { doorLeaves } from '../src/cabinets/swing.js';
 const ARC_STEPS = 12;      // segments in a drawn door swing
 // What each plan tab shows. Tab names are this project's own.
 export const PLAN_VIEWS = {
-  all: { label: 'All', show: { dims: true, cabinets: true, openings: true, tops: true, trim: true, stairs: true, site: true, sections: true, decks: true, retaining: true } },
+  all: { label: 'All', show: { dims: true, cabinets: true, openings: true, tops: true, trim: true, stairs: true, site: true, sections: true, decks: true, retaining: true, furniture: true } },
   nodims: { label: 'No dimensions', show: { dims: false, cabinets: true, openings: true, tops: true, trim: true, stairs: true, site: true } },
   cabinets: { label: 'Cabinets', show: { dims: false, cabinets: true, openings: false, tops: false, trim: false } },
   countertops: { label: 'Countertops', show: { dims: true, cabinets: true, openings: true, tops: true, trim: false } },
   trim: { label: 'Trim', show: { dims: false, cabinets: true, openings: true, tops: false, trim: true } },
-  architecture: { label: 'Architecture', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, stairs: true, roofs: true, framing: true, site: true, sections: true, decks: true, retaining: true } },
+  architecture: { label: 'Architecture', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, stairs: true, roofs: true, framing: true, site: true, sections: true, decks: true, retaining: true, furniture: true } },
   framing: { label: 'Framing', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, stairs: true, framing: true } },
   roof: { label: 'Roof', show: { dims: true, cabinets: false, openings: false, tops: false, trim: false, roofs: true } },
+  furniture: { label: 'Furniture', show: { dims: false, cabinets: true, openings: true, tops: false, trim: false, furniture: true } },
   decks: { label: 'Decks', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, decks: true } },
   wallframing: { label: 'Wall framing', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, wallFraming: true } },
   foundation: { label: 'Foundation', show: { dims: true, cabinets: false, openings: false, tops: false, trim: false, foundation: true } },

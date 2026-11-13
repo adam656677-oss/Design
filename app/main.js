@@ -19,6 +19,7 @@ import { buildSheets } from './sheets.js';
 import { writeSafe, readSafe } from '../src/core/safeSave.js';
 import { planSvg, planToDxf } from './planExport.js';
 import { exportIfc } from '../src/export/ifc.js';
+import { sunPosition } from '../src/core/sun.js';
 import { SHORTCUTS, sanitizeLayout, pickLayout } from './shortcuts.js';
 import { addUserCatalog, listUserCatalogs, readUserCatalog, removeUserCatalog } from './userCatalogs.js';
 import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
@@ -73,7 +74,7 @@ async function saveToHost(existing) {
   const saved = await host.save({ text: app.save(), name: fileName('design.json'), path: existing ?? undefined });
   if (saved) { ui.file = saved; toast(`Saved ${saved.name}`); }
 }
-const ui = { face: 'south', sectionId: null, tab: 'home', simple: false, layout: 'split', panes: { a: 'plan', b: 'elevation' }, active: 'a', units: 'imperial',
+const ui = { explode: 0, look: { on: false, azimuth: 225, elevation: 45, latitude: 40, month: 6, day: 21, hour: 15 }, face: 'south', sectionId: null, tab: 'home', simple: false, layout: 'split', panes: { a: 'plan', b: 'elevation' }, active: 'a', units: 'imperial',
   catalogOpen: true, sideOpen: true, selection: null, product: null, config: null, search: '', elevationRun: null,
   ltab: 'catalog', planView: 'all', grid: true, zoom: 1, draw: null };
 let app, catalog;
@@ -377,8 +378,8 @@ function cmdQuote() {
     ...(app.quoteSettings.notes ? [h('p', {}, app.quoteSettings.notes)] : []),
     h('p', { class: 'muted' }, catalog.priced === false ? `${catalog.vendor.name} ${catalog.revision} has no prices, so this is a list of items only.` : `Prices from ${catalog.vendor.name}, revision ${catalog.revision}, effective ${catalog.effective}.`)));
 }
-let archNodesFor = null, archNodesCache = null;
-const archNodes = () => { const a = app.view.arch; if (a !== archNodesFor) { archNodesFor = a; const w = Object.values(app.view.project.walls); archNodesCache = buildArchNodes(a, { levels: app.view.project.levels, ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? 8)) : 8 }); } return archNodesCache; };
+let archNodesFor = null, archNodesCache = null, archNodesExplode = 0;
+const archNodes = () => { const a = app.view.arch; if (a !== archNodesFor || archNodesExplode !== ui.explode) { archNodesFor = a; archNodesExplode = ui.explode; const w = Object.values(app.view.project.walls); archNodesCache = buildArchNodes(a, { explode: ui.explode, levels: app.view.project.levels, ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? 8)) : 8 }); } return archNodesCache; };
 const archUi = createArchUi({ getApp: () => app, ui, h, askForm, toast, parseLength, formatLength, render: () => render(), select: (x) => select(x), field: (l, c) => field(l, c), run2: (fn) => run2(fn), units: () => ui.units });
 const commands = {
   ...archUi.commands,
@@ -429,6 +430,25 @@ const commands = {
   shortcuts() { const groups = [...new Set(SHORTCUTS.map((s) => s.group))]; showInfo('Keyboard shortcuts', h('div', {}, ...groups.flatMap((g) => [h('h3', { style: 'margin:10px 0 4px' }, g), h('table', { class: 'list' }, ...SHORTCUTS.filter((s) => s.group === g).map((s) => h('tr', {}, h('td', { style: 'white-space:nowrap' }, h('kbd', {}, s.keys)), h('td', {}, s.what))))]))); }, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, traceWalls: cmdTraceWalls, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showExterior() { ui.panes[ui.active] = 'exterior'; render(); }, showSection() { ui.panes[ui.active] = 'section'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
+  // render mode: sun, shadows and sky in the 3D views; the sun study places the sun from a latitude, a date and an hour of solar time
+  explodeView() { ui.explode = ui.explode ? 0 : 0.7; render(); toast(ui.explode ? 'Parts pulled apart in the 3D view' : 'Parts back together'); },
+  renderMode() { ui.look.on = !ui.look.on; render(); toast(ui.look.on ? 'Render mode on: sun and shadows. Use View > Sun study to move the sun. This is a lit view, not ray tracing.' : 'Render mode off'); },
+  async sunStudy() {
+    const r = await askForm('Sun study', [
+      { name: 'lat', label: 'Latitude (degrees, south is negative)', value: String(ui.look.latitude), hint: 'About 40 for Philadelphia or Denver, 34 for Los Angeles, 47.6 for Seattle' },
+      { name: 'month', label: 'Month', type: 'select', value: String(ui.look.month), options: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((m, i) => [String(i + 1), m]) },
+      { name: 'day', label: 'Day', value: String(ui.look.day) }, { name: 'hour', label: 'Hour of solar time (0 to 24)', value: String(ui.look.hour), hint: 'Solar noon is 12, when the sun is due south. Clock time and daylight saving are not applied.' },
+    ], { ok: 'Place the sun' });
+    if (!r) return;
+    const lat = Number(r.lat), day = Number(r.day), hour = Number(r.hour); if (![lat, day, hour].every(Number.isFinite) || lat < -90 || lat > 90) throw new Error('Latitude is -90 to 90, the day 1 to 31 and the hour 0 to 24');
+    const s = sunPosition({ latitude: lat, month: Number(r.month), day, hour });
+    Object.assign(ui.look, { latitude: lat, month: Number(r.month), day, hour, azimuth: s.azimuth, elevation: Math.max(s.elevation, 0.5), on: true }); render();
+    toast(s.up ? `Sun at ${s.azimuth} degrees from north, ${s.elevation} degrees up. North is the top of the plan.` : 'The sun is below the horizon at that time, so shadows are shown from just above the horizon.', !s.up);
+  },
+  saveImage() {
+    const vp = Object.values(viewports)[0]; if (!vp) throw new Error('Show a 3D view first (View > 3D), then save the image');
+    const url = vp.image(2), bin = atob(url.split(',')[1]), bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0)); download(fileName('view.png'), bytes, 'image/png'); toast('Saved the 3D view as a PNG at twice the pane size');
+  },
   camPersp: () => cam('persp'), camIso: () => cam('iso'), camTop: () => cam('top'), camFront: () => cam('front'),
   zoomIn() { ui.zoom = Math.min(8, ui.zoom * 1.25); render(); }, zoomOut() { ui.zoom = Math.max(0.25, ui.zoom / 1.25); render(); },
   zoomFit() { ui.zoom = 1; render(); }, toggleGrid() { ui.grid = !ui.grid; render(); },
@@ -495,7 +515,7 @@ function flags() {
   return {
     hasHost: !!host, userCatalog: !!CATALOGS.find((c) => c.id === catalogId)?.user, hasPhoto: app.references.length > 0, canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
     canDelete: s?.type === 'item' || s?.type === 'opening' || (s?.type === 'arch' && s.kind !== 'site'), hasRooms: v.rooms.length > 0, hasRoof: v.arch.roofs.length > 0, materialTarget: s?.type === 'wall' || (s?.type === 'arch' && (s.kind === 'roofs' || s.kind === 'stairs')), hasSurvey: app.arch.site.points.length > 0, wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
-    canAdd: !!ui.product && v.runs.length > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, shopSelected: s?.type === 'item' && isShopItem(itemOf(s)?.item), single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
+    canAdd: !!ui.product && v.runs.length > 0, lookOn: ui.look.on, explodeOn: ui.explode > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, shopSelected: s?.type === 'item' && isShopItem(itemOf(s)?.item), single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
   };
 }
 function renderRibbonNow() {
@@ -592,6 +612,7 @@ function renderPane(key) {
     const failed = viewports[key].update(app.view.project, app.view.runs, app.view.surfaces, app.view.trim, archNodes(), app.view.materials);
     if (failed && failed !== ui.lastViewFail) toast(`The 3D view could not be built: ${failed}`, true); ui.lastViewFail = failed ?? null;
     viewports[key].select(ui.selection?.type === 'item' ? ui.selection.itemId : null);
+    const L = viewports[key].look; if (L.on !== ui.look.on || L.azimuth !== ui.look.azimuth || L.elevation !== ui.look.elevation) viewports[key].setLook({ on: ui.look.on, azimuth: ui.look.azimuth, elevation: ui.look.elevation });
   }
 }
 

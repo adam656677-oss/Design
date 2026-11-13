@@ -78,6 +78,7 @@ export const TABS = [
   { id: 'items', label: 'Items', groups: [
     { label: 'Place', items: [{ id: 'addItem', label: 'Add to run', icon: 'add', when: 'canAdd' }] },
     { label: 'Arrange', items: [{ id: 'pack', label: 'Pack left', icon: 'pack', when: 'runSelected' }, { id: 'gaps', label: 'Show gaps', icon: 'gap', when: 'runSelected' }, { id: 'addFillers', label: 'Add fillers', icon: 'filler', when: 'runSelected' }] },
+    { label: 'Furniture', items: [{ id: 'addFurniture', label: 'Add furniture', icon: 'add' }] },
     { label: 'Surfaces', items: [{ id: 'toggleTops', label: 'Countertops', icon: 'counter', toggle: 'topsOn' }, { id: 'topSettings', label: 'Settings', icon: 'ruler' }] },
     { label: 'Trim', items: [{ id: 'toggleTrim', label: 'Trim', icon: 'trim', toggle: 'trimOn' }, { id: 'trimSettings', label: 'Settings', icon: 'ruler' }] },
     { label: 'Shop', items: [{ id: 'designCabinet', label: 'Design cabinet', icon: 'cutlist', when: 'shopSelected' }, { id: 'shopPrices', label: 'Shop prices', icon: 'ruler' }] },
@@ -90,6 +91,7 @@ export const TABS = [
   { id: 'view', label: 'View', groups: [
     { label: 'Layout', items: [{ id: 'layoutSingle', label: 'One view', icon: 'single', toggle: 'single' }, { id: 'layoutSplit', label: 'Two views', icon: 'split', toggle: 'split' }] },
     { label: 'Show in view', items: [{ id: 'showPlan', label: 'Plan', icon: 'plan' }, { id: 'showElevation', label: 'Cabinet elevation', icon: 'elev' }, { id: 'showExterior', label: 'House elevation', icon: 'elev' }, { id: 'showSection', label: 'Section', icon: 'elev' }, { id: 'show3d', label: '3D', icon: 'cube' }] },
+    { label: 'Render', items: [{ id: 'renderMode', label: 'Sun and shadows', icon: 'persp', toggle: 'lookOn' }, { id: 'sunStudy', label: 'Sun study', icon: 'persp' }, { id: 'saveImage', label: 'Save image (PNG)', icon: 'plan' }, { id: 'explodeView', label: 'Pull parts apart', icon: 'iso', toggle: 'explodeOn' }] },
     { label: '3D camera', items: [{ id: 'camPersp', label: 'Perspective', icon: 'persp' }, { id: 'camIso', label: 'Isometric', icon: 'iso' }, { id: 'camTop', label: 'Top', icon: 'top' }, { id: 'camFront', label: 'Front', icon: 'front' }] },
     { label: 'Panels', items: [{ id: 'toggleCatalog', label: 'Catalog', icon: 'panel', toggle: 'catalogOpen' }, { id: 'toggleSide', label: 'Properties', icon: 'panelr', toggle: 'sideOpen' }, { id: 'units', label: 'Units', icon: 'units' }, { id: 'shortcuts', label: 'Shortcuts (?)', icon: 'panel' }] },
   ] },

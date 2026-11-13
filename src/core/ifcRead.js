@@ -60,7 +60,7 @@ export function ifcToModel(parsed, { fileName = 'model.ifc' } = {}) {
   const axis = (r) => {                                                                              // an Axis2Placement as a 4x4 (columns are the axes)
     const a = get(r); if (!a) return I4();
     if (a.type === 'IFCAXIS2PLACEMENT2D') { const o = pt(a.args[0]) ?? [0, 0, 0], x = unit3(dr(a.args[1]) ?? [1, 0, 0]); return [[x[0], -x[1], 0, o[0]], [x[1], x[0], 0, o[1]], [0, 0, 1, 0], [0, 0, 0, 1]]; }
-    const o = pt(a.args[0]) ?? [0, 0, 0], z = unit3(dr(a.args[1]) ?? [0, 0, 1]); let x = dr(a.args[2]) ?? (Math.abs(z[2]) < 0.99 ? [1, 0, 0] : [0, 1, 0]); const xz = x[0] * z[0] + x[1] * z[1] + x[2] * z[2]; x = unit3(x.map((v, i) => v - xz * z[i])); const y = cross(z, x);
+    const o = pt(a.args[0]) ?? [0, 0, 0], z = unit3(dr(a.args[1]) ?? [0, 0, 1]); let x = dr(a.args[2]) ?? (Math.abs(z[0]) < 0.99 ? [1, 0, 0] : [0, 1, 0]); const xz = x[0] * z[0] + x[1] * z[1] + x[2] * z[2]; x = unit3(x.map((v, i) => v - xz * z[i])); const y = cross(z, x);
     return [[x[0], y[0], z[0], o[0]], [x[1], y[1], z[1], o[1]], [x[2], y[2], z[2], o[2]], [0, 0, 0, 1]];
   };
   const placement = (r, depth = 0) => { const p = get(r); if (!p || p.type !== 'IFCLOCALPLACEMENT' || depth > 30) return I4(); return mul(placement(p.args[0], depth + 1), axis(p.args[1])); };
@@ -73,6 +73,10 @@ export function ifcToModel(parsed, { fileName = 'model.ifc' } = {}) {
   // an extruded rectangle of a product: its placement, size and height, in world feet
   // the corner points of a straight-sided closed curve: a polyline, or an indexed poly curve with no arc segments
   const curvePoints = (r) => { const c = get(r); if (c?.type === 'IFCPOLYLINE') return (c.args[0] ?? []).map((q) => pt(q)).filter(Boolean); if (c?.type === 'IFCINDEXEDPOLYCURVE' && !c.args[1]) { const l = get(c.args[0]); if (l?.type === 'IFCCARTESIANPOINTLIST2D') return (l.args[0] ?? []).map((q) => [q[0], q[1], 0]); } return null; };
+  // a wall's Axis representation: a polyline of two points, in the wall's own coordinates
+  const axisLine = (prod) => { const rep = get(prod.args[6]); for (const sr of rep?.args[2] ?? []) { const s = get(sr); if (String(s?.args[1] ?? '') !== 'Axis') continue; for (const ir of s.args[3] ?? []) { const pl = curvePoints(ir); if (pl && pl.length >= 2) return [pl[0], pl[pl.length - 1]]; } } return null; };
+  // the total thickness of the material layers a product is associated with
+  const layerThickness = (prod) => { for (const r of rels) { if (r.type !== 'IFCRELASSOCIATESMATERIAL' || !(r.args[4] ?? []).some((q) => q.ref === prod.id)) continue; let m = get(r.args[5]); if (m?.type === 'IFCMATERIALLAYERSETUSAGE') m = get(m.args[0]); if (m?.type === 'IFCMATERIALLAYERSET') return (m.args[0] ?? []).reduce((a, lr) => a + (Number(get(lr)?.args[1]) || 0), 0); } return null; };
   const solidOf = (prod) => {
     const rep = get(prod.args[6]); if (!rep) return null; const M0 = placement(prod.args[5]);
     for (const sr of rep.args[2] ?? []) {
@@ -95,13 +99,20 @@ export function ifcToModel(parsed, { fileName = 'model.ifc' } = {}) {
   const walls = [], wallIndex = new Map();
   for (const e of rels) {
     if (e.type !== 'IFCWALL' && e.type !== 'IFCWALLSTANDARDCASE') continue;
-    const so = solidOf(e); if (!so) { skip('walls with geometry other than an extruded rectangle'); continue; }
+    let so = solidOf(e), axisWall = null;
+    if (!so) {                                                                                       // no extruded rectangle: a two-point Axis line, with the thickness from the material layers
+      const ax = axisLine(e); if (!ax) { skip('walls with geometry other than an extruded rectangle or an axis line'); continue; }
+      const M0 = placement(e.args[5]), a0 = apply(M0, ax[0]), b0 = apply(M0, ax[1]), len0 = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]), th0 = layerThickness(e);
+      if (!(len0 > 1e-6) || !(th0 > 0)) { skip('walls with geometry other than an extruded rectangle or an axis line'); continue; }
+      const dx = (b0[0] - a0[0]) / len0, dy = (b0[1] - a0[1]) / len0, M = [[dx, -dy, 0, (a0[0] + b0[0]) / 2], [dy, dx, 0, (a0[1] + b0[1]) / 2], [0, 0, 1, a0[2]], [0, 0, 0, 1]];
+      so = { M, xdim: len0, ydim: th0, depth: null }; axisWall = true;
+    }
     const alongY = so.ydim > so.xdim, L2 = alongY ? so.ydim : so.xdim, th = alongY ? so.xdim : so.ydim;                            // the wall runs along the longer side of its rectangle
     const a = apply(so.M, alongY ? [0, -L2 / 2, 0] : [-L2 / 2, 0, 0]), b = apply(so.M, alongY ? [0, L2 / 2, 0] : [L2 / 2, 0, 0]), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (!(len > 1e-6) || Math.abs(so.M[2][2]) < 0.9) { skip('walls that are not upright'); continue; }
     const k = storeyOf.get(e.id) ?? 0;
     wallIndex.set(e.id, walls.length);
-    walls.push({ ifcId: e.id, level: storeyEnts.length ? k : 0, start: { x: round(a[0] * toFt), y: round(a[1] * toFt) }, end: { x: round(b[0] * toFt), y: round(b[1] * toFt) }, thickness: round(th * toFt), height: round(so.depth * toFt), z: round(a[2] * toFt) });
+    walls.push({ ifcId: e.id, level: storeyEnts.length ? k : 0, start: { x: round(a[0] * toFt), y: round(a[1] * toFt) }, end: { x: round(b[0] * toFt), y: round(b[1] * toFt) }, thickness: round(th * toFt), height: so.depth ? round(so.depth * toFt) : null, z: round(a[2] * toFt) });
   }
   // doors and windows through the opening that cuts their wall
   const wallOfOpening = new Map(); for (const r of rels) if (r.type === 'IFCRELVOIDSELEMENT') wallOfOpening.set(r.args[5]?.ref, r.args[4]?.ref);
@@ -117,9 +128,44 @@ export function ifcToModel(parsed, { fileName = 'model.ifc' } = {}) {
     const wFt = width * toFt, off = Math.min(Math.max(0, along), Math.max(0, L - wFt));
     openings.push({ wall: wi, kind: e.type === 'IFCDOOR' ? 'door' : 'window', offset: round(off), width: round(wFt), height: round(height * toFt), sill: round(Math.max(0, p[2] * toFt - (storeyEnts[w.level]?.elevation ?? 0))) });
   }
-  for (const [t, c] of Object.entries(parsed.counts)) if (/^IFC(SLAB|ROOF|STAIR|COLUMN|BEAM|FURNISHINGELEMENT|FURNITURE|COVERING|RAILING|SPACE|PLATE|MEMBER|BUILDINGELEMENTPROXY)$/.test(t)) skipped[t.slice(3).toLowerCase()] = c;
+  // roofs: the footprint of a roof, or of a slab typed as a roof, from its extruded outline or the corners of its faces
+  const roofs = [];
+  for (const e of rels) {
+    const isRoof = e.type === 'IFCROOF' || (e.type === 'IFCSLAB' && e.args[8]?.enum === 'ROOF'); if (!isRoof) continue;
+    const M0 = placement(e.args[5]); let ring = null;
+    for (const sr of get(e.args[6])?.args[2] ?? []) for (const ir of get(sr)?.args[3] ?? []) {
+      const it = get(ir);
+      if (it?.type === 'IFCEXTRUDEDAREASOLID') { const prof = get(it.args[0]), pts = prof?.type === 'IFCARBITRARYCLOSEDPROFILEDEF' ? curvePoints(prof.args[2]) : null; if (pts) { const M = mul(M0, axis(it.args[1])); ring = pts.map((q) => apply(M, q)); } }
+      else if (it?.type === 'IFCFACEBASEDSURFACEMODEL' || it?.type === 'IFCSHELLBASEDSURFACEMODEL') {
+        const all = []; const walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (v?.ref !== undefined) { const x = get(v); if (x?.type === 'IFCPOLYLOOP') for (const q of x.args[0] ?? []) { const c = pt(q); if (c) all.push(apply(M0, c)); } else if (x && x.type !== 'IFCCARTESIANPOINT') walk(x.args); } }; walk(it.args); if (all.length >= 3) ring = hull(all);
+      }
+    }
+    if (!ring || ring.length < 3) { skip('roofs whose shape is not an outline or a set of flat faces'); continue; }
+    const z = Math.min(...ring.map((q) => q[2] ?? 0)), k = storeyOf.get(e.id) ?? (storeyEnts.length ? storeyEnts.length - 1 : 0);
+    roofs.push({ ifcId: e.id, level: k, name: String(e.args[2] ?? 'Roof'), polygon: dedupe(ring.map((q) => ({ x: round(q[0] * toFt), y: round(q[1] * toFt) }))), z: round(z * toFt) });
+  }
+  // stair flights: position, direction, the rise and the width
+  const stairs = [];
+  for (const e of rels) {
+    if (e.type !== 'IFCSTAIRFLIGHT') continue;
+    const risers = e.args[8], rh = e.args[10], tl = e.args[11]; if (!(risers > 0 && rh > 0)) { skip('stair flights without a riser count and height'); continue; }
+    const M = placement(e.args[5]), o = apply(M, [0, 0, 0]), so = solidOf(e), k = storeyOf.get(e.id) ?? 0;
+    stairs.push({ ifcId: e.id, level: k, x: round(o[0] * toFt), y: round(o[1] * toFt), rotation: round((Math.atan2(M[1][0], M[0][0]) * 180) / Math.PI), risers, riser: round(rh * toFt * 12), tread: typeof tl === 'number' && tl > 0 ? round(tl * toFt * 12) : null, width: so ? round(Math.min(so.xdim, so.ydim) * toFt * 12) : null });
+  }
+  for (const [t, c] of Object.entries(parsed.counts)) if (/^IFC(SLAB|STAIR|COLUMN|BEAM|FURNISHINGELEMENT|FURNITURE|COVERING|RAILING|SPACE|PLATE|MEMBER|BUILDINGELEMENTPROXY)$/.test(t)) skipped[t.slice(3).toLowerCase()] = c;
   // a level's wall height: its tallest wall, else the climb to the next storey (that includes the floor between them, so it is only a fallback)
   levels.forEach((lvl, i) => { const hs = walls.filter((w) => w.level === i).map((w) => w.height); lvl.height = hs.length ? Math.max(...hs) : i + 1 < levels.length ? round(levels[i + 1].elevation - lvl.elevation) : null; });
-  return { fileName, levels, walls, openings, skipped, notes, unit: toFt };
+  return { fileName, levels, walls, openings, roofs, stairs, skipped, notes, unit: toFt };
 }
 const round = (x) => Math.round(x * 1000) / 1000;
+
+// the outline of a set of points (x, y), counter-clockwise, by the monotone chain
+function hull(P) {
+  const pts = [...new Map(P.map((p) => [`${Math.round(p[0] * 1e5)},${Math.round(p[1] * 1e5)}`, p])).values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (pts.length < 3) return pts;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+  for (const p of pts) { while (lo.length >= 2 && cr(lo.at(-2), lo.at(-1), p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of [...pts].reverse()) { while (up.length >= 2 && cr(up.at(-2), up.at(-1), p) <= 0) up.pop(); up.push(p); }
+  return [...lo.slice(0, -1), ...up.slice(0, -1)];
+}
+// drop a repeated closing point and points on top of each other
+const dedupe = (poly) => poly.filter((p, i) => i === 0 || Math.hypot(p.x - poly[i - 1].x, p.y - poly[i - 1].y) > 1e-6).filter((p, i, a) => !(i === a.length - 1 && i > 0 && Math.hypot(p.x - a[0].x, p.y - a[0].y) < 1e-6));

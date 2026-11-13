@@ -14,6 +14,7 @@ import { normalizeChimney, planChimney, normalizeSkylight, planSkylight } from '
 import { normalizeWallFraming, frameProject } from './wallFraming.js';
 import { normalizeFoundation, buildFoundation } from './foundation.js';
 import { normalizeSizeTables, resolveSizeTables, sizeTableProblems } from './sizeTables.js';
+import { normalizeFurniture, planFurniture } from '../furniture/furniture.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -23,7 +24,7 @@ export function normalizeSection(raw = {}) {
 }
 export const planSection = (s) => ({ section: normalizeSection(s), problems: [], notes: [] });
 
-export const ARCH_KINDS = { stairs: { normalize: normalizeStair, plan: planStair, label: 'Stair' }, roofs: { normalize: normalizeRoof, plan: planRoof, label: 'Roof' }, floors: { normalize: normalizeFloor, plan: layoutJoists, label: 'Framing' }, sections: { normalize: normalizeSection, plan: planSection, label: 'Section' }, decks: { normalize: normalizeDeck, plan: planDeck, label: 'Deck' }, dormers: { normalize: normalizeDormer, plan: (d) => planDormer(d, []), label: 'Dormer' }, chimneys: { normalize: normalizeChimney, plan: (d) => planChimney(d, []), label: 'Chimney' }, skylights: { normalize: normalizeSkylight, plan: (d) => planSkylight(d, []), label: 'Skylight' }, retainingWalls: { normalize: normalizeRetainingWall, plan: (d) => planRetainingWall(d), label: 'Retaining wall' } };
+export const ARCH_KINDS = { stairs: { normalize: normalizeStair, plan: planStair, label: 'Stair' }, roofs: { normalize: normalizeRoof, plan: planRoof, label: 'Roof' }, floors: { normalize: normalizeFloor, plan: layoutJoists, label: 'Framing' }, sections: { normalize: normalizeSection, plan: planSection, label: 'Section' }, decks: { normalize: normalizeDeck, plan: planDeck, label: 'Deck' }, dormers: { normalize: normalizeDormer, plan: (d) => planDormer(d, []), label: 'Dormer' }, chimneys: { normalize: normalizeChimney, plan: (d) => planChimney(d, []), label: 'Chimney' }, skylights: { normalize: normalizeSkylight, plan: (d) => planSkylight(d, []), label: 'Skylight' }, retainingWalls: { normalize: normalizeRetainingWall, plan: (d) => planRetainingWall(d), label: 'Retaining wall' }, furniture: { normalize: normalizeFurniture, plan: planFurniture, label: 'Furniture' } };
 
 export function normalizeArch(raw = {}) {
   const out = { site: normalizeSite(raw.site ?? {}), wallFraming: normalizeWallFraming(raw.wallFraming ?? {}), foundation: normalizeFoundation(raw.foundation ?? {}), tables: normalizeSizeTables(raw.tables ?? {}) };
@@ -54,11 +55,12 @@ export function buildArch(arch, levels = [], project = {}) {
   const terr = out.site.terrain, grade = terr?.ok && terr.site.pad ? (x, y) => { const z = terr.elevationAt(x, y); return z === null ? null : Math.round((z - terr.site.pad.elevation) * 1000) / 1000; } : null;
   out.grade = grade;
   out.retainingWalls = Object.values(arch.retainingWalls ?? {}).map((x) => planRetainingWall(x, { grade }));
+  out.furniture = Object.values(arch.furniture ?? {}).map((x) => planFurniture(x));
   out.floors = Object.values(arch.floors).map((f) => {
     const extra = multi && f.mode === 'floor' && f.levelId ? out.stairs.filter((p) => p.stair.levelId && levelAbove(levels, p.stair.levelId)?.id === f.levelId).map(stairOpeningPlan) : [];
     return layoutJoists(extra.length ? { ...f, openings: [...f.openings, ...extra.filter((o) => !f.openings.some((q) => ['x0', 'y0', 'x1', 'y1'].every((k) => Math.abs(q[k] - o[k]) < 0.01)))] } : f, tables.mine ? { spanTable: tables.spanTable, tableLabel: tables.label } : {});
   });
-  for (const kind of Object.keys(ARCH_KINDS)) for (const p of out[kind]) { const name = (p.stair ?? p.roof ?? p.floor ?? p.section ?? p.deck ?? p.dormer ?? p.chimney ?? p.skylight ?? p.wall).name; out.problems.push(...p.problems.map((t) => `${name}: ${t}`)); }
+  for (const kind of Object.keys(ARCH_KINDS)) for (const p of out[kind]) { const name = (p.stair ?? p.roof ?? p.floor ?? p.section ?? p.deck ?? p.dormer ?? p.chimney ?? p.skylight ?? p.wall ?? p.piece).name; out.problems.push(...p.problems.map((t) => `${name}: ${t}`)); }
   // wall framing and the foundation, when switched on; they read the walls and rooms of the project
   const walls = Object.values(project.walls ?? {}), ground = stack[0]?.id;
   const concrete = new Set(stack.filter((l) => l.kind === 'basement').map((l) => l.id));                      // basement walls are poured, not stud framed

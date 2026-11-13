@@ -58,3 +58,36 @@ test('a file written by another program (ifcopenshell, metres, indexed poly curv
   const w = m.walls[0]; assert.ok(Math.abs(Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y) - 8 / 0.3048) < 1e-2, 'an 8 m wall'); assert.ok(Math.abs(w.thickness - 0.2 / 0.3048) < 1e-2); assert.ok(Math.abs(w.height - 2.7 / 0.3048) < 1e-2);
   assert.equal(m.walls[2].level, 1); assert.equal(m.openings.length, 1); const d = m.openings[0]; assert.equal(d.kind, 'door'); assert.ok(Math.abs(d.offset - 2 / 0.3048) < 1e-2); assert.ok(Math.abs(d.width - 0.9 / 0.3048) < 1e-2);
 });
+test('walls drawn only as an axis line with a material thickness, a roof from its faces, and a stair flight are read', () => {
+  const text = `ISO-10303-21;
+HEADER;FILE_SCHEMA(('IFC4'));ENDSEC;
+DATA;
+#1=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);#2=IFCUNITASSIGNMENT((#1));
+#10=IFCCARTESIANPOINT((0.,0.,0.));#11=IFCAXIS2PLACEMENT3D(#10,$,$);#12=IFCLOCALPLACEMENT($,#11);
+#20=IFCBUILDINGSTOREY('s',$,'Ground',$,$,#12,$,$,.ELEMENT.,0.);
+#30=IFCCARTESIANPOINT((0.,0.));#31=IFCCARTESIANPOINT((6.,0.));#32=IFCPOLYLINE((#30,#31));
+#33=IFCSHAPEREPRESENTATION($,'Axis','Curve2D',(#32));#34=IFCPRODUCTDEFINITIONSHAPE($,$,(#33));
+#35=IFCWALLSTANDARDCASE('w',$,'Axis wall',$,$,#12,#34,$,$);
+#36=IFCMATERIAL('Brick');#37=IFCMATERIALLAYER(#36,0.3,$);#38=IFCMATERIALLAYERSET((#37),$);#39=IFCMATERIALLAYERSETUSAGE(#38,.AXIS2.,.POSITIVE.,0.);
+#40=IFCRELASSOCIATESMATERIAL('m',$,$,$,(#35),#39);
+#50=IFCCARTESIANPOINT((0.,0.,3.));#51=IFCCARTESIANPOINT((6.,0.,3.));#52=IFCCARTESIANPOINT((6.,4.,3.));#53=IFCCARTESIANPOINT((0.,4.,3.));#54=IFCCARTESIANPOINT((3.,2.,4.));
+#55=IFCPOLYLOOP((#50,#51,#54));#56=IFCFACEOUTERBOUND(#55,.T.);#57=IFCFACE((#56));#58=IFCCONNECTEDFACESET((#57));#59=IFCFACEBASEDSURFACEMODEL((#58));
+#60=IFCPOLYLOOP((#51,#52,#54));#61=IFCFACEOUTERBOUND(#60,.T.);#62=IFCFACE((#61));
+#63=IFCPOLYLOOP((#52,#53,#54));#64=IFCFACEOUTERBOUND(#63,.T.);#65=IFCFACE((#64));#66=IFCPOLYLOOP((#53,#50,#54));#67=IFCFACEOUTERBOUND(#66,.T.);#68=IFCFACE((#67));
+#69=IFCCONNECTEDFACESET((#57,#62,#65,#68));#70=IFCFACEBASEDSURFACEMODEL((#69));
+#71=IFCSHAPEREPRESENTATION($,'Body','SurfaceModel',(#70));#72=IFCPRODUCTDEFINITIONSHAPE($,$,(#71));
+#73=IFCROOF('r',$,'Main roof',$,$,#12,#72,$,.NOTDEFINED.);
+#80=IFCSTAIRFLIGHT('f',$,'Flight',$,$,#12,$,$,14,13,0.18,0.28,.STRAIGHT.);
+#90=IFCRELCONTAINEDINSPATIALSTRUCTURE('c',$,$,$,(#35,#73,#80),#20);
+ENDSEC;END-ISO-10303-21;`;
+  const m = ifcToModel(parseIfc(text));
+  assert.equal(m.walls.length, 1); const w = m.walls[0]; assert.ok(Math.abs(w.thickness - 0.3 / 0.3048) < 1e-2); assert.ok(Math.abs(w.end.x - w.start.x - 6 / 0.3048) < 1e-2); assert.equal(w.height, null);
+  assert.equal(m.roofs.length, 1); assert.equal(m.roofs[0].polygon.length, 4, 'the outline of the faces'); const xs = m.roofs[0].polygon.map((p) => p.x); assert.ok(Math.abs(Math.max(...xs) - 6 / 0.3048) < 1e-2);
+  assert.equal(m.stairs.length, 1); assert.equal(m.stairs[0].risers, 14); assert.ok(Math.abs(m.stairs[0].riser - 0.18 / 0.0254) < 1e-2); assert.ok(Math.abs(m.stairs[0].tread - 0.28 / 0.0254) < 1e-2);
+  assert.equal(m.skipped.roof, undefined);
+});
+test('our own roof round-trips through the export and the reader as an outline', () => {
+  const app = house(); app.addArch('roofs', { polygon: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 20 }, { x: 0, y: 20 }], pitch: 6, type: 'hip' });
+  const m = ifcToModel(parseIfc(exportIfc(app.view).text)); assert.equal(m.roofs.length, 1); const xs = m.roofs[0].polygon.map((p) => p.x), ys = m.roofs[0].polygon.map((p) => p.y);
+  assert.ok(Math.max(...xs) - Math.min(...xs) > 30 && Math.max(...xs) - Math.min(...xs) < 33, 'the roof with its overhang'); assert.ok(Math.max(...ys) - Math.min(...ys) > 20);
+});
