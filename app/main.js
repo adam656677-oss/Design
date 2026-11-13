@@ -481,7 +481,7 @@ function flags() {
   const v = app.view, s = ui.selection;
   return {
     hasHost: !!host, userCatalog: !!CATALOGS.find((c) => c.id === catalogId)?.user, hasPhoto: app.references.length > 0, canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
-    canDelete: s?.type === 'item' || s?.type === 'opening' || (s?.type === 'arch' && s.kind !== 'site'), hasRooms: v.rooms.length > 0, hasSurvey: app.arch.site.points.length > 0, wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
+    canDelete: s?.type === 'item' || s?.type === 'opening' || (s?.type === 'arch' && s.kind !== 'site'), hasRooms: v.rooms.length > 0, materialTarget: s?.type === 'wall' || (s?.type === 'arch' && (s.kind === 'roofs' || s.kind === 'stairs')), hasSurvey: app.arch.site.points.length > 0, wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
     canAdd: !!ui.product && v.runs.length > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, shopSelected: s?.type === 'item' && isShopItem(itemOf(s)?.item), single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
   };
 }
@@ -506,6 +506,7 @@ function renderPane(key) {
   const foot = $(`foot-${key}`);
   sel.value = kind; extra.replaceChildren(); foot.replaceChildren();
   $(`pane-${key}`).style.outline = ui.layout === 'split' && ui.active === key ? '2px solid var(--accent)' : '';
+  if (kind !== 'plan') $(`pane-${key}`).querySelectorAll('.levelchip').forEach((n) => n.remove());
   if (kind !== '3d' && viewports[key]) { viewports[key].dispose(); delete viewports[key]; body.replaceChildren(); }
   if (kind === 'plan') {
     const fit = { width: Math.max(300, body.clientWidth - 2), height: Math.max(200, body.clientHeight - 2) };
@@ -541,7 +542,10 @@ function renderPane(key) {
         h('button', { type: 'button', class: 'ghost', onclick: () => run('drawWalls') }, 'Done')));
       if (ui.draw.refocus) { ui.draw.refocus = false; setTimeout(() => len.focus(), 0); }
     }
-    extra.append(h('span', { class: 'levelbar', role: 'tablist', 'aria-label': 'Level' }, ...app.levels.map((l) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(l.id === app.activeLevel), title: `${l.name}: floor at ${formatLength(l.elevation, ui.units)}`, onclick: () => { app.setActiveLevel(l.id); ui.selection = null; render(); } }, l.name)),
+    // the level chip floats over the top right of the plan so the pane header keeps its room
+    const paneEl = $(`pane-${key}`); paneEl.querySelectorAll('.levelchip').forEach((n) => n.remove());
+    paneEl.append(h('div', { class: 'levelchip', role: 'group', 'aria-label': 'Level' },
+      ...(app.levels.length > 1 ? [h('select', { 'aria-label': 'Level to show and draw on', title: 'The level you are drawing on', onchange: (e) => { app.setActiveLevel(e.target.value); ui.selection = null; render(); } }, ...app.levels.map((l) => h('option', { value: l.id, selected: l.id === app.activeLevel }, l.name)))] : []),
       h('button', { type: 'button', title: 'Add a level above this one', onclick: () => run('addLevel') }, '+ Level')));
     extra.append(h('span', { class: 'navbar', role: 'group', 'aria-label': 'Plan navigation' },
       h('button', { type: 'button', 'aria-label': 'Zoom out', title: 'Zoom out (Ctrl + mouse wheel)', onclick: () => run('zoomOut') }, '\u2212'),
@@ -564,7 +568,7 @@ function renderPane(key) {
       if (!createViewport) { body.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, '3D view is not available: Three.js did not load.')); return; }
       body.replaceChildren(); viewports[key] = createViewport(body);
     }
-    viewports[key].update(app.view.project, app.view.runs, app.view.surfaces, app.view.trim, archNodes());
+    viewports[key].update(app.view.project, app.view.runs, app.view.surfaces, app.view.trim, archNodes(), app.view.materials);
     viewports[key].select(ui.selection?.type === 'item' ? ui.selection.itemId : null);
   }
 }

@@ -62,7 +62,7 @@ aside { background: var(--panel); border-color: var(--line); border-style: solid
 
 #work { display: grid; grid-template-rows: 1fr 1fr; gap: 1px; background: var(--line); min-height: 0; min-width: 0; }
 #work.single { grid-template-rows: 1fr; } #work.single #pane-b { display: none; }
-.pane { display: flex; flex-direction: column; background: var(--canvas); min-height: 0; min-width: 0; }
+.pane { position: relative; display: flex; flex-direction: column; background: var(--canvas); min-height: 0; min-width: 0; }
 .pane-head { display: flex; gap: 8px; align-items: center; padding: 3px 8px; background: var(--ribbon); border-bottom: 1px solid var(--line); }
 .pane-head select { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 2px 6px; }
 .pane-body { flex: 1; overflow: auto; position: relative; min-height: 0; }
@@ -217,3 +217,4 @@ svg .wall.ghost { fill: none; stroke: #9aa3ad; stroke-width: 1px; stroke-dasharr
 .levelbar { display: flex; gap: 4px; align-items: center; padding: 4px 8px; flex-wrap: wrap; } .levelbar button[aria-selected="true"] { background: var(--accent); color: #fff; }
 svg .stud { fill: #d8b878; stroke: #8a6a3a; stroke-width: .5px; pointer-events: none; } svg .stud.king, svg .stud.jack { fill: #c99a54; } svg .stud.cripple { fill: #e8d4a8; } svg .stud.corner, svg .stud.backer { fill: #bf8b45; }
 svg .footing { fill: rgba(120, 120, 120, .12); stroke: #666; stroke-width: 1px; stroke-dasharray: 6 3; pointer-events: none; } svg .stem { fill: rgba(90, 90, 90, .35); stroke: #444; stroke-width: 1px; pointer-events: none; } svg .slab-outline { fill: rgba(150, 150, 150, .12); stroke: #888; stroke-width: 1px; stroke-dasharray: 2 3; pointer-events: none; }
+.levelchip { position: absolute; top: 46px; right: 14px; z-index: 6; display: flex; gap: 4px; align-items: center; background: var(--panel, #fff); border: 1px solid var(--line, #ccd); border-radius: 6px; padding: 3px 4px; box-shadow: 0 1px 3px rgba(0,0,0,.12); } .levelchip select { max-width: 120px; }

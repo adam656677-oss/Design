@@ -82,6 +82,7 @@ export const TABS = [
   { id: 'present', label: 'Presentation', groups: [
     { label: 'Documents', items: [{ id: 'quote', label: 'Quote', icon: 'quote', when: 'hasItems' }, { id: 'quoteSettings', label: 'Quote settings', icon: 'ruler' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'cutList', label: 'Cut list', icon: 'cutlist', when: 'hasCutList' }, { id: 'cutCsv', label: 'Cut list (CSV)', icon: 'csv', when: 'hasCutList' }, { id: 'sheets', label: 'Sheets (PDF)', icon: 'plan', when: 'hasWalls' }, { id: 'print', label: 'Print', icon: 'print' }] },
     { label: '3D', items: [{ id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' }] },
+    { label: 'Materials', items: [{ id: 'materials', label: 'Materials', icon: 'counter', when: 'hasWalls' }, { id: 'selectionMaterial', label: 'Material of selection', icon: 'counter', when: 'materialTarget' }] },
   ] },
   { id: 'view', label: 'View', groups: [
     { label: 'Layout', items: [{ id: 'layoutSingle', label: 'One view', icon: 'single', toggle: 'single' }, { id: 'layoutSplit', label: 'Two views', icon: 'split', toggle: 'split' }] },

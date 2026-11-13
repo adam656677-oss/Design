@@ -1,6 +1,7 @@
 // The interface for stairs, roofs, floor framing and the site: the commands (dialogs that add them), click-to-place, and the properties and summary panels.
 // Kept apart from main.js: it gets what it needs from main through `env`. The engines are in src/arch/; nothing here does arithmetic beyond reading what they return.
 import { planRoof } from '../src/arch/roof.js';
+import { MATERIALS, MATERIAL_CATEGORIES } from '../src/core/materials.js';
 import { planStair, stairOpeningPlan as stairOpeningRect } from '../src/arch/stairs.js';
 import { LUMBER } from '../src/arch/joists.js';
 import { parsePoints } from '../src/arch/terrain.js';
@@ -101,6 +102,24 @@ export function createArchUi(env) {
       if (!r) return;
       app.setFoundation({ on: r.on === 'yes', type: r.type, footingWidth: num0(r.fw), footingDepth: num0(r.fd), stemHeight: num0(r.sh), frostDepth: num0(r.frost), interior: r.interior === 'yes' });
       if (r.on === 'yes') { ui.planView = 'foundation'; render(); toast('Foundation added. See the Foundation tab, the 3D view and Sheets. Sizes are typical, not engineered.'); } else render();
+    },
+    // ---- materials ----
+    async materials() {
+      const app = getApp(), cur = app.materials.defaults;
+      const opts = (groups) => [['', 'Plain colour'], ...MATERIALS.filter((m) => groups.includes(m.group)).map((m) => [m.id, m.name])];
+      const r = await askForm('Materials', Object.entries(MATERIAL_CATEGORIES).map(([k, c]) => ({ name: k, label: c.label, type: 'select', value: cur[k] ?? '', options: opts(c.groups) })), { ok: 'Apply' });
+      if (!r) return;
+      app.setMaterialDefaults(Object.fromEntries(Object.keys(MATERIAL_CATEGORIES).filter((k) => r[k]).map((k) => [k, r[k]])));
+      render(); toast('Materials applied. Open the 3D view to see them; patterns show in the app, the GLB file carries colour, roughness and metal.');
+    },
+    async selectionMaterial() {
+      const app = getApp(), s = ui.selection;
+      const target = s?.type === 'wall' ? ['wall', s.id, 'wall'] : s?.type === 'arch' && s.kind === 'roofs' ? ['roof', s.id, 'roof'] : s?.type === 'arch' && s.kind === 'stairs' ? ['stair', s.id, 'stair'] : null;
+      if (!target) throw new Error('Select a wall, roof or stair first');
+      const [kind, id, cat] = target, own = app.materials.overrides[`${kind}:${id}`] ?? '';
+      const r = await askForm('Material of the selection', [{ name: 'm', label: MATERIAL_CATEGORIES[cat].label.replace(/ \(.*/, ''), type: 'select', value: own, options: [['', 'Same as the rest'], ...MATERIALS.filter((m) => MATERIAL_CATEGORIES[cat].groups.includes(m.group)).map((m) => [m.id, m.name])] }], { ok: 'Apply' });
+      if (!r) return;
+      app.setMaterialFor(kind, id, r.m); render();
     },
     // ---- levels ----
     async addLevel() {

@@ -750,6 +750,43 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(traced.unverified === traced.n && traced.rooms === 1, `walls are found in the picture, flagged as not measured, and close into a room: ${JSON.stringify(traced)}`);
   ok(Math.abs(traced.maxX - 20) < 0.7, 'and come out at the photo scale (20 ft wide)');
 
+  // multi-story, L-shaped roofs, wall framing, foundation and materials
+  const ms = await ctx3.newPage(); await ms.setViewportSize({ width: 1500, height: 950 }); ms.on('console', (m) => { if (m.type() === 'error') errors.push('ms: ' + m.text()); }); ms.on('pageerror', (e) => errors.push('ms pageerror: ' + e.message));
+  await ms.goto(URL + '?catalog=sample'); await ms.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)); localStorage.removeItem('designapp.layout.v1'); }); await ms.reload(); await ms.waitForFunction(() => window.__app);
+  await ms.evaluate(() => window.__app.addWalls([{ start: { x: 0, y: 0 }, end: { x: 30, y: 0 } }, { start: { x: 30, y: 0 }, end: { x: 30, y: 12 } }, { start: { x: 30, y: 12 }, end: { x: 12, y: 12 } }, { start: { x: 12, y: 12 }, end: { x: 12, y: 28 } }, { start: { x: 12, y: 28 }, end: { x: 0, y: 28 } }, { start: { x: 0, y: 28 }, end: { x: 0, y: 0 } }]));
+  ok(await ms.evaluate(() => window.__app.view.rooms.length) === 1, 'an L-shaped house is one room');
+  await ms.click('[data-tab=build]'); await ms.click('[data-cmd=addLevel]'); await ms.waitForSelector('#dlg-ok'); await ms.click('#dlg-ok');
+  await ms.waitForFunction(() => window.__app.levels.length === 2);
+  ok(await ms.evaluate(() => window.__app.view.rooms.length) === 2 && await ms.evaluate(() => Object.keys(window.__app.view.project.walls).length) === 12, 'Add level copies the walls onto a second level: two rooms');
+  ok(await ms.locator('.levelchip select').count() === 1 && await ms.locator('#body-a svg .wall.ghost').count() === 6, 'the level chip appears and the walls below are drawn faintly');
+  await ms.selectOption('.levelchip select', await ms.evaluate(() => window.__app.levels[0].id));
+  ok(await ms.locator('#body-a svg .wall:not(.ghost)').count() === 6 && await ms.locator('#body-a svg .wall.ghost').count() === 0, 'switching to Level 1 shows its own six walls');
+  await ms.click('[data-cmd=addStair]'); await ms.waitForSelector('#f-from');
+  ok((await ms.inputValue('#f-from')) === (await ms.evaluate(() => window.__app.levels[0].id)), 'a stair on Level 1 offers to climb to the level above');
+  await ms.click('#dlg-ok'); await ms.waitForFunction(() => window.__app.view.arch.stairs.length === 1);
+  ok(await ms.evaluate(() => { const s = window.__app.view.arch.stairs[0]; return Math.abs(s.stair.totalRise - 12 * (window.__app.levels[1].elevation)) < 0.01 && s.risers > 12; }), 'the stair takes its rise from the level stack');
+  await ms.click('[data-cmd=addRoof]'); await ms.waitForSelector('#f-room');
+  await ms.selectOption('#f-room', '1'); await ms.selectOption('#f-type', 'hip'); await ms.click('#dlg-ok');
+  await ms.waitForFunction(() => window.__app.view.arch.roofs.length === 1);
+  ok(await ms.evaluate(() => { const r = window.__app.view.arch.roofs[0]; return r.ok && r.quantities.valleyLength > 5 && r.faces.length >= 6; }), 'a hip roof over the L-shaped upper level has a valley');
+  ok(await ms.locator('#body-a svg .roof-valley').count() >= 1, 'valley lines are drawn on the roof plan');
+  await ms.click('[data-cmd=wallFramingSettings]'); await ms.waitForSelector('#dlg-ok'); await ms.click('#dlg-ok');
+  await ms.waitForFunction(() => window.__app.view.arch.wallFraming);
+  ok(await ms.locator('#body-a svg .stud').count() > 50, 'Wall framing draws the studs in plan: ' + await ms.locator('#body-a svg .stud').count());
+  await ms.click('[data-cmd=foundationSettings]'); await ms.waitForSelector('#dlg-ok'); await ms.click('#dlg-ok');
+  await ms.waitForFunction(() => window.__app.view.arch.foundation);
+  ok(await ms.locator('#body-a svg .footing').count() >= 6, 'Foundation draws the footings under the outside walls');
+  await ms.click('[data-tab=present]'); await ms.click('[data-cmd=materials]'); await ms.waitForSelector('#f-roof');
+  await ms.selectOption('#f-roof', 'shingle-grey'); await ms.selectOption('#f-wall', 'brick-red'); await ms.selectOption('#f-terrain', 'grass'); await ms.click('#dlg-ok');
+  await ms.waitForFunction(() => window.__app.view.materials.defaults.roof === 'shingle-grey');
+  await ms.selectOption('#view-a', '3d'); await ms.waitForSelector('#body-a canvas.three'); await ms.waitForTimeout(800);
+  ok(await ms.evaluate(() => !!document.querySelector('#body-a canvas.three')), 'the 3D view shows the multi-storey house with materials');
+  await ms.selectOption('#view-a', 'plan');
+  await ms.click('[data-tab=present]'); await ms.click('[data-cmd=sheets]'); await ms.waitForSelector('#sheets:not([hidden]) .sheet');
+  const msTitles = await ms.evaluate(() => [...document.querySelectorAll('#sheets .sheet header h2')].map((x) => x.textContent));
+  ok(['Floor plan: Level 1', 'Floor plan: Level 2', 'Foundation plan', 'Wall framing: Level 1', 'Roof plan'].every((n) => msTitles.includes(n)), 'the sheets carry a plan for each level, the foundation, wall framing and the roof: ' + msTitles.join(', '));
+  await ms.click('#sheets-close');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

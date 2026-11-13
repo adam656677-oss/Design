@@ -3,6 +3,7 @@
 // Cabinet runs (from createRunsForRoom) are passed as options.runs or kept in project.runs; they are already in inches.
 // options.cornerCheck: 'warn' (default) reports cabinets from different runs that occupy the same floor space in warnings and conflicts,
 // 'error' throws instead, 'off' skips the check.
+import { applyMaterials } from '../core/materials.js';
 import { detectRooms } from '../core/rooms.js';
 import { buildFloor, buildCeiling } from '../core/slabs.js';
 import { OPENING_PRESETS } from '../core/openings.js';
@@ -55,7 +56,7 @@ export function cornerExtensions(walls) {
 }
 
 export function buildProjectNodes(project, { registry = createCodeRegistry(), corners = true, floors = true, ceilings = false,
-  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts', cornerCheck = 'warn', surfaces, trim, extraNodes = [] } = {}) {
+  floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts', cornerCheck = 'warn', surfaces, trim, extraNodes = [], materials = null } = {}) {
   if (project.units && project.units !== 'imperial') throw new Error('Only imperial (feet) projects can be exported so far');
   if (!CORNER_CHECKS.includes(cornerCheck)) throw new Error(`cornerCheck must be one of ${CORNER_CHECKS.join(', ')}`);
   const warnings = [], nodes = [], unlabeled = new Set(), conflicts = [];
@@ -116,7 +117,7 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
   for (const n of buildTrimNodes(trim)) nodes.push({ name: n.name, mesh: n.mesh, color: n.color, extras: label(n.extras.kind, n.extras.id, n.extras) });
   if (!nodes.length) throw new Error('Project has nothing to export');
   nodes.push(...extraNodes);                                   // stairs, roofs, framing and terrain, built by src/arch/archMesh.js
-  return { nodes, warnings, unlabeled: [...unlabeled].sort(), conflicts };
+  return { nodes: applyMaterials(nodes, materials), warnings, unlabeled: [...unlabeled].sort(), conflicts };
 }
 
 export function exportProjectGlb(project, opts = {}) {

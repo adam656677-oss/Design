@@ -17,6 +17,7 @@ import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.j
 import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
 import { normalizeArch, buildArch, ARCH_KINDS } from '../src/arch/arch.js';
 import { normalizeSite } from '../src/arch/terrain.js';
+import { normalizeMaterials, materialById } from '../src/core/materials.js';
 import { normalizeWallFraming } from '../src/arch/wallFraming.js';
 import { normalizeFoundation } from '../src/arch/foundation.js';
 import { stackLevels, nextElevation, normalizeLevel, DEFAULT_LEVEL_HEIGHT } from '../src/arch/levels.js';
@@ -105,7 +106,7 @@ export function deriveView(doc, catalog) {
   }
   const q = quote(runs);
   return {
-    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList, unverified, unverifiedOpenings, references: doc.references ?? [], quoteSettings: doc.quote ?? normalizeQuote(), arch,
+    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList, unverified, unverifiedOpenings, references: doc.references ?? [], quoteSettings: doc.quote ?? normalizeQuote(), arch, materials: doc.materials ?? normalizeMaterials(),
     schedule, openings: openingSchedule(doc.project.openings),
     gaps: Object.fromEntries(runs.map((r) => [r.id, analyzeGaps({ ...r, items: [...r.items, ...gapItems(r, runs)] })])),
   };
@@ -113,7 +114,7 @@ export function deriveView(doc, catalog) {
 
 export function createApp({ catalog, name = 'Untitled' } = {}) {
   if (!catalog) throw new Error('createApp needs a catalog');
-  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop(), references: [], quote: normalizeQuote(), arch: normalizeArch() };
+  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop(), references: [], quote: normalizeQuote(), arch: normalizeArch(), materials: normalizeMaterials() };
   // photo data URLs live here, not in the document, so the many snapshots of the undo history do not each copy megabytes
   const images = new Map();
   const derive = (d) => { const v = deriveView(d, catalog); return { ...v, references: v.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }; };
@@ -432,6 +433,16 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // The site: survey points, contour interval, building pad. Partial changes are merged.
     setSite(change) { commit('Change site', (d) => { d.arch.site = normalizeSite({ ...d.arch.site, ...change }); }); },
     get arch() { return doc.arch; },
+    // Materials: a default for each kind of surface (categories: see MATERIAL_CATEGORIES) and a different one for a single wall, roof or stair. An empty id clears it.
+    get materials() { return doc.materials; },
+    setMaterialDefault(category, id) {
+      commit('Materials', (d) => { const m = normalizeMaterials(d.materials); if (id) { if (!materialById(id)) throw new Error(`Unknown material ${id}`); m.defaults[category] = id; } else delete m.defaults[category]; d.materials = normalizeMaterials(m); });
+    },
+    // all the defaults at once (one undo step): { wall: 'brick-red', roof: 'metal-grey', ... }; a missing or empty category goes back to plain colours
+    setMaterialDefaults(defaults) { commit('Materials', (d) => { const m = normalizeMaterials({ defaults, overrides: d.materials?.overrides }); d.materials = m; }); },
+    setMaterialFor(kind, id, materialId) {
+      commit('Material', (d) => { const m = normalizeMaterials(d.materials); if (materialId) { if (!materialById(materialId)) throw new Error(`Unknown material ${materialId}`); m.overrides[`${kind}:${id}`] = materialId; } else delete m.overrides[`${kind}:${id}`]; d.materials = normalizeMaterials(m); });
+    },
     // Wall framing and the foundation: switch on and set the sizes. Partial changes are merged.
     setWallFraming(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Wall framing on' : 'Wall framing off') : 'Wall framing settings', (d) => { d.arch.wallFraming = normalizeWallFraming({ ...d.arch.wallFraming, ...change }); }); },
     setFoundation(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Foundation on' : 'Foundation off') : 'Foundation settings', (d) => { d.arch.foundation = normalizeFoundation({ ...d.arch.foundation, ...change }); }); },
@@ -538,18 +549,18 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // Jump to the state after `position` edits (0 = the starting state).
     goTo(position) { if (!Number.isInteger(position) || position < 0 || position > timeline.length - 1) throw new Error(`History position out of range: ${position}`); show(position); },
 
-    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop, quote: doc.quote, arch: doc.arch, references: doc.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }, null, 2); },
+    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop, quote: doc.quote, arch: doc.arch, materials: doc.materials, references: doc.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }, null, 2); },
     load(text) {
       const raw = JSON.parse(text);
       if (raw.format !== DOCUMENT_FORMAT) throw new Error('Not a Design app file');
       if (raw.version > DOCUMENT_VERSION) throw new Error('File is from a newer version of the app');
-      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}), references: [], quote: normalizeQuote(raw.quote ?? {}), arch: normalizeArch(raw.arch ?? {}) };
+      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}), references: [], quote: normalizeQuote(raw.quote ?? {}), arch: normalizeArch(raw.arch ?? {}), materials: normalizeMaterials(raw.materials ?? {}) };
       images.clear();
       for (const r of raw.references ?? []) { const { dataUrl, ...meta } = normalizeReference(r); images.set(meta.id, dataUrl); next.references.push(meta); }
       const nextView = derive(next);
       timeline = [{ doc: next, view: nextView, label: 'Start' }]; show(0);
     },
 
-    exportGlb() { const w = Object.values(doc.project.walls); return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim, extraNodes: buildArchNodes(view.arch, { levels: doc.project.levels, ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT }) }); },
+    exportGlb() { const w = Object.values(doc.project.walls); return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim, materials: doc.materials, extraNodes: buildArchNodes(view.arch, { levels: doc.project.levels, ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT }) }); },
   };
 }
