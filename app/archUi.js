@@ -1,7 +1,7 @@
 // The interface for stairs, roofs, floor framing and the site: the commands (dialogs that add them), click-to-place, and the properties and summary panels.
 // Kept apart from main.js: it gets what it needs from main through `env`. The engines are in src/arch/; nothing here does arithmetic beyond reading what they return.
 import { planRoof } from '../src/arch/roof.js';
-import { planStair, stairOpening } from '../src/arch/stairs.js';
+import { planStair, stairOpeningPlan as stairOpeningRect } from '../src/arch/stairs.js';
 import { LUMBER } from '../src/arch/joists.js';
 import { parsePoints } from '../src/arch/terrain.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
@@ -14,7 +14,9 @@ export function createArchUi(env) {
   const { getApp, ui, h, askForm, toast, parseLength, formatLength, render, select, field, run2, units } = env;
   const fmt = (feet) => formatLength(feet, units());
   const rooms = () => getApp().view.rooms;
-  const roomOptions = () => rooms().map((r, i) => [String(i), `Room ${i + 1} (${Math.round(r.area)} sq ft)`]);
+  const levelName = (id) => getApp().levels.find((l) => l.id === id)?.name ?? '';
+  const roomOptions = () => rooms().map((r, i) => [String(i), `${getApp().levels.length > 1 ? `${levelName(r.levelId)}: ` : ''}Room ${i + 1} (${Math.round(r.area)} sq ft)`]);
+  const levelOf = (room) => getApp().levels.find((l) => l.id === room?.levelId) ?? getApp().levels[0];
   const needRoom = () => { if (!rooms().length) throw new Error('Draw a room first (Room > New room), then add this to it'); };
   const sel = (kind, id) => select({ type: 'arch', kind, id });
 
@@ -23,13 +25,14 @@ export function createArchUi(env) {
     async addStair() {
       const r = await askForm('Add stairs', [
         { name: 'shape', label: 'Shape', type: 'select', value: 'straight', options: [['straight', 'Straight'], ['L', 'L-shaped (a landing and a turn)'], ['U', 'U-shaped (a landing and a return)']] },
-        { name: 'rise', label: 'Floor to floor', value: "9'", hint: "Finished floor to finished floor, for example 9' or 9' 1 1/8\"" },
+        ...(getApp().levels.length > 1 ? [{ name: 'from', label: 'Climbs from', type: 'select', value: getApp().levels.some((l, i, a) => l.id === getApp().activeLevel && i < a.length - 1) ? getApp().activeLevel : '', options: [['', 'Set the rise by hand'], ...getApp().levels.slice(0, -1).map((l) => [l.id, `${l.name} to the level above`])] }] : []),
+        { name: 'rise', label: 'Floor to floor', value: "9'", hint: "Finished floor to finished floor, for example 9' or 9' 1 1/8\". Ignored when it climbs between levels" },
         { name: 'width', label: 'Width (in)', value: '36', hint: 'Clear width of a flight; 36 in is the usual minimum' },
         { name: 'turn', label: 'Turns', type: 'select', value: 'left', options: [['left', 'Left'], ['right', 'Right']] },
       ], { ok: 'Add stairs' });
       if (!r) return;
       const app = getApp(), ws = Object.values(app.view.project.walls), at = ws.length ? { x: Math.min(...ws.flatMap((w) => [w.start.x, w.end.x])) + 1, y: Math.min(...ws.flatMap((w) => [w.start.y, w.end.y])) + 1 } : { x: 0, y: 0 };
-      const id = app.addArch('stairs', { shape: r.shape, totalRise: feetToInches(parseLength(r.rise, units())), width: Number(r.width), turn: r.turn, x: at.x, y: at.y });
+      const id = app.addArch('stairs', { levelId: r.from ?? '', shape: r.shape, totalRise: feetToInches(parseLength(r.rise, units())), width: Number(r.width), turn: r.turn, x: at.x, y: at.y });
       ui.placing = { kind: 'stairs', id }; sel('stairs', id);
       toast('Click the plan where the bottom step goes. Esc leaves it where it is.');
     },
@@ -37,17 +40,17 @@ export function createArchUi(env) {
     async addRoof() {
       needRoom();
       const r = await askForm('Add a roof', [
-        { name: 'room', label: 'Over', type: 'select', value: '0', options: roomOptions() },
+        { name: 'room', label: 'Over', type: 'select', value: String(Math.max(0, rooms().findIndex((r) => r.levelId === getApp().activeLevel))), options: roomOptions() },
         { name: 'type', label: 'Type', type: 'select', value: 'gable', options: [['gable', 'Gable'], ['hip', 'Hip'], ['shed', 'Shed (one slope)'], ['flat', 'Flat']] },
         { name: 'pitch', label: 'Pitch (rise in 12)', value: '6', hint: '6 means 6 in of rise for every 12 in of run' },
         { name: 'overhang', label: 'Overhang (in)', value: '12' },
-        { name: 'plate', label: 'Wall height to the roof', value: "9'", hint: 'Floor to the top of the walls, where the roof starts' },
+        { name: 'plate', label: 'Wall height to the roof', value: fmt(levelOf(rooms().find((r) => r.levelId === getApp().activeLevel)).height), hint: 'Floor to the top of the walls, where the roof starts' },
       ], { ok: 'Add roof' });
       if (!r) return;
       const room = rooms()[Number(r.room)] ?? rooms()[0];
       let polygon = room.footprint, note = '';
       if (!planRoof({ polygon, type: 'hip' }).faces.length) { polygon = rectPoly(bbox(room.footprint)); note = ' The room is not a simple shape, so the roof covers its bounding rectangle: give each wing its own roof for a closer fit.'; }
-      const id = getApp().addArch('roofs', { polygon, type: r.type, pitch: Number(r.pitch), overhang: Number(r.overhang), plateHeight: parseLength(r.plate, units()) });
+      const id = getApp().addArch('roofs', { levelId: room.levelId, polygon, type: r.type, pitch: Number(r.pitch), overhang: Number(r.overhang), plateHeight: parseLength(r.plate, units()) });
       sel('roofs', id); ui.planView = 'roof'; render(); toast(`Roof added: see the Roof tab and the 3D view.${note}`);
     },
     // ---- framing ----
@@ -64,9 +67,34 @@ export function createArchUi(env) {
       if (!r) return;
       const room = rooms()[Number(r.room)] ?? rooms()[0], rect = bbox(room.interior), openings = [];
       if (r.stair) { const sp = stairs.find((s) => s.stair.id === r.stair); if (sp) openings.push(stairOpeningPlan(sp)); }
-      const id = getApp().addArch('floors', { rect, mode: r.mode, size: r.size, spacing: Number(r.spacing), openings });
+      const id = getApp().addArch('floors', { levelId: room.levelId, rect, mode: r.mode, size: r.size, spacing: Number(r.spacing), openings });
       sel('floors', id); ui.planView = 'framing'; render();
       toast(`Joists laid out. See the Framing tab; the span check uses placeholder values, so confirm sizes before building.`);
+    },
+    // ---- levels ----
+    async addLevel() {
+      const app = getApp(), top = app.levels.at(-1);
+      const r = await askForm('Add a level', [
+        { name: 'name', label: 'Name', value: `Level ${app.levels.length + 1}` },
+        { name: 'height', label: 'Wall height', value: fmt(top?.height ?? 8), hint: 'Floor to ceiling on the new level' },
+        { name: 'copy', label: 'Start with', type: 'select', value: 'copy', options: [['copy', 'A copy of the walls below'], ['empty', 'An empty level']] },
+      ], { ok: 'Add level' });
+      if (!r) return;
+      app.addLevel({ name: r.name, height: parseLength(r.height, units()), copyWalls: r.copy === 'copy' });
+      ui.selection = null; render(); toast(`${r.name} added and ready to draw on. Stairs can now connect the levels (Build > Add stairs).`);
+    },
+    async levelSettings() {
+      const app = getApp(), lv = app.levels.find((l) => l.id === app.activeLevel);
+      const r = await askForm('Level settings', [
+        { name: 'name', label: 'Name', value: lv.name },
+        { name: 'height', label: 'Wall height', value: fmt(lv.height) },
+        { name: 'floor', label: 'Floor thickness', value: fmt(lv.floorThickness), hint: 'The floor structure above this level: joists and subfloor' },
+        ...(app.levels.length > 1 ? [{ name: 'del', label: 'Delete this level', type: 'select', value: 'no', options: [['no', 'No'], ['yes', 'Yes: with its walls, cabinets, stairs and framing']] }] : []),
+      ], { ok: 'Save' });
+      if (!r) return;
+      if (r.del === 'yes') { app.removeLevel(lv.id); ui.selection = null; render(); toast(`${lv.name} deleted`); return; }
+      app.updateLevel(lv.id, { name: r.name, height: parseLength(r.height, units()), floorThickness: parseLength(r.floor, units()) });
+      render();
     },
     // ---- site ----
     async importSurvey() { document.getElementById('survey-open').click(); },
@@ -88,11 +116,7 @@ export function createArchUi(env) {
   };
 
   // plan rectangle of a stair's floor opening, in feet
-  function stairOpeningPlan(p) {
-    const o = stairOpening(p), s = p.stair, c = Math.cos((s.rotation * Math.PI) / 180), n = Math.sin((s.rotation * Math.PI) / 180);
-    const corners = [[o.x0, o.y0], [o.x1, o.y0], [o.x1, o.y1], [o.x0, o.y1]].map(([x, y]) => ({ x: s.x + inchesToFeet(x * c - y * n), y: s.y + inchesToFeet(x * n + y * c) }));
-    return bbox(corners);
-  }
+  function stairOpeningPlan(p) { return stairOpeningRect(p); }
 
   // click-to-place: the next plan click moves the thing to that point
   function placeClick(body, e) {

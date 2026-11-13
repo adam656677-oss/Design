@@ -65,6 +65,7 @@ export const TABS = [
     { label: 'Openings', items: [{ id: 'addDoor', label: 'Add door', icon: 'door', when: 'wallSelected' }, { id: 'addWindow', label: 'Add window', icon: 'window', when: 'wallSelected' }] },
   ] },
   { id: 'build', label: 'Build', groups: [
+    { label: 'Levels', items: [{ id: 'addLevel', label: 'Add level', icon: 'stairs' }, { id: 'levelSettings', label: 'Level settings', icon: 'ruler' }] },
     { label: 'Stairs', items: [{ id: 'addStair', label: 'Add stairs', icon: 'stairs' }] },
     { label: 'Framing', items: [{ id: 'addFraming', label: 'Add joists', icon: 'joists', when: 'hasRooms' }] },
     { label: 'Roof', items: [{ id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' }] },

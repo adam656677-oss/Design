@@ -2,6 +2,7 @@
 // World units are feet (y up); the drawing flips y. Cabinets are drawn from the run's wall face into the room.
 import { wallFootprint, wallLength } from '../src/core/geometry.js';
 import { archExtent, archLayers } from './archPlan.js';
+import { stackLevels } from '../src/arch/levels.js';
 import { formatLength } from '../src/core/units.js';
 import { inchesToFeet } from '../src/core/scale.js';
 import { cornerEndOf } from '../src/cabinets/crossrun.js';
@@ -68,13 +69,18 @@ export function cornerMarks(run, it, u = it.u) {
   return [];
 }
 
-export function planView(view, { scale = 40, margin = 70, selection = null, units = 'imperial', minWidth = 480, minHeight = 320, fit = null, show = SHOW_ALL, grid = false, zoom = 1, include = [], hint = true, marks = [] } = {}) {
+export function planView(view, { scale = 40, margin = 70, selection = null, units = 'imperial', minWidth = 480, minHeight = 320, fit = null, show = SHOW_ALL, grid = false, zoom = 1, include = [], hint = true, marks = [], levelId = null } = {}) {
   if (fit) { minWidth = fit.width; minHeight = fit.height; }
-  const walls = Object.values(view.project.walls);
+  // one level at a time: its walls, rooms and cabinets, with the walls of the level below shown faintly under it
+  const stack = stackLevels(view.project.levels ?? []), multi = stack.length > 1, lv = multi ? (stack.find((l) => l.id === levelId) ?? stack[0]) : null;
+  const wallLevel = (w) => (stack.some((l) => l.id === w.level) ? w.level : stack[0]?.id);
+  const allWalls = Object.values(view.project.walls), walls = multi ? allWalls.filter((w) => wallLevel(w) === lv.id) : allWalls, wallIds = new Set(walls.map((w) => w.id));
+  const below = multi ? stack[stack.findIndex((l) => l.id === lv.id) - 1] : null, ghostWalls = below ? allWalls.filter((w) => wallLevel(w) === below.id) : [];
+  const rooms = multi ? view.rooms.filter((r) => (r.levelId ?? stack[0].id) === lv.id) : view.rooms, runs = multi ? view.runs.filter((r) => wallIds.has(r.wallId)) : view.runs;
   const empty = !walls.length && !archExtent(view, show).length;
   // reference photos sit under the drawing (show.photo is on unless a view turns it off); they count towards the extent so you can see what you trace
   const photos = show.photo === false ? [] : (view.references ?? []).filter((r) => r.visible && r.dataUrl);
-  let feet = [...walls.flatMap((w) => wallFootprint(w)), ...include, ...photos.flatMap((r) => referenceCorners(r)), ...marks, ...archExtent(view, show)];
+  let feet = [...[...walls, ...ghostWalls].flatMap((w) => wallFootprint(w)), ...include, ...photos.flatMap((r) => referenceCorners(r)), ...marks, ...archExtent(view, show)];
   if (!feet.length) feet = [{ x: -2, y: -2 }, { x: 26, y: 18 }];   // nothing drawn yet: a blank 28 x 20 ft sheet so there is something to draw on
   const minX = Math.min(...feet.map((p) => p.x)), maxX = Math.max(...feet.map((p) => p.x));
   const minY = Math.min(...feet.map((p) => p.y)), maxY = Math.max(...feet.map((p) => p.y));
@@ -100,7 +106,8 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
     const c = toScreen({ x: r.cx, y: r.cy }), w = r.widthPx * r.feetPerPixel * scale, h = r.heightPx * r.feetPerPixel * scale;
     o.push(`<image class="photo" data-photo="${esc(r.id)}" href="${esc(r.dataUrl)}" x="${(c.x - w / 2).toFixed(1)}" y="${(c.y - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" opacity="${r.opacity}" preserveAspectRatio="none" transform="rotate(${(-r.rotation).toFixed(3)} ${c.x.toFixed(1)} ${c.y.toFixed(1)})"/>`);
   }
-  for (const room of view.rooms) {
+  for (const w of ghostWalls) o.push(`<polygon class="wall ghost" points="${S(wallFootprint(w))}"/>`);
+  for (const room of rooms) {
     o.push(`<polygon class="room" points="${S(room.interior)}"/>`);
     const c = toScreen(centroid(room.interior));
     o.push(`<text class="area" x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="middle">${Math.round(room.area)} sq ft</text>`);
@@ -110,12 +117,12 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
     o.push(`<polygon class="wall${sel}" data-wall="${esc(w.id)}" points="${S(wallFootprint(w))}"/>`);
   }
   if (show.openings) for (const op of Object.values(view.project.openings)) {
-    const w = view.project.walls[op.wallId]; if (!w) continue;
+    const w = view.project.walls[op.wallId]; if (!w || !wallIds.has(w.id)) continue;
     const L = wallLength(w), d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L }, n = { x: -d.y, y: d.x }, h = w.thickness / 2 + 0.02;
     const at = (u, v) => ({ x: w.start.x + d.x * u + n.x * v, y: w.start.y + d.y * u + n.y * v });
     o.push(`<polygon class="opening ${esc(op.kind)}" data-opening="${esc(op.id)}" points="${S([at(op.offset, -h), at(op.offset + op.width, -h), at(op.offset + op.width, h), at(op.offset, h)])}"/>`);
   }
-  if (show.cabinets) for (const run of view.runs) {
+  if (show.cabinets) for (const run of runs) {
     for (const it of run.items) {
       const poly = cabinetPolygon(run, it);
       const cls = ['cabinet', it.bottom > 0 ? 'wallhung' : it.type, selection?.type === 'item' && selection.itemId === it.id ? 'selected' : ''].filter(Boolean).join(' ');
@@ -131,7 +138,7 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
   }
   // the doors of the selected cabinet, swung open 90 degrees (only where the door layout is known; see doorChecks.js)
   if (show.cabinets && selection?.type === 'item') {
-    const run = view.runs.find((r) => r.id === selection.runId), it = run?.items.find((i) => i.id === selection.itemId), lay = it && doorLayout(it);
+    const run = runs.find((r) => r.id === selection.runId), it = run?.items.find((i) => i.id === selection.itemId), lay = it && doorLayout(it);
     if (lay && !(lay.count === 1 && lay.hinge === null)) {
       const { origin, dir } = run.link, n = { x: -dir.y, y: dir.x }, at = (u, v) => toScreen({ x: origin.x + dir.x * inchesToFeet(u) + n.x * inchesToFeet(v), y: origin.y + dir.y * inchesToFeet(u) + n.y * inchesToFeet(v) });
       for (const lf of doorLeaves(it, { count: lay.count, hinge: lay.hinge ?? 'left' }).leaves) {
@@ -154,7 +161,7 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
     for (const p of view.trim.endPanels) o.push(`<polygon class="endpanel" data-item="${esc(p.itemId)}" points="${S(p.polygon)}"/>`);
     for (const c of view.trim.crown.boards) o.push(`<polygon class="crown" points="${S(c.polygon)}"/>`);
   }
-  o.push(...archLayers(view, { show, S: toScreen, scale, units, selection }));
+  o.push(...archLayers(view, { show, S: toScreen, scale, units, selection, levelId: lv?.id ?? null, stack }));
   if (show.dims) for (const w of walls) {
     const L = wallLength(w), d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L };
     const mid = toScreen({ x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 });
@@ -169,5 +176,5 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
   }
   if (empty && hint) o.push(`<text class="empty" x="${(width / 2).toFixed(1)}" y="${(height / 2).toFixed(1)}" text-anchor="middle">No walls yet. Use Room &gt; Draw walls, or New room.</text>`);
   o.push('</svg>');
-  return { svg: o.join(''), width, height, toWorld, toScreen };
+  return { svg: o.join(''), width, height, toWorld, toScreen, levelId: lv?.id ?? null };
 }

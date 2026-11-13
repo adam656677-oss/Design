@@ -203,7 +203,7 @@ svg .stair { fill: rgba(120, 130, 150, .18); stroke: var(--ink, #333); stroke-wi
 svg .stair-tread { stroke: var(--ink, #333); stroke-width: .8px; pointer-events: none; } svg .stair-arrow { stroke: var(--ink, #333); stroke-width: 1.4px; marker-end: none; pointer-events: none; } svg .stair-start { fill: var(--ink, #333); pointer-events: none; }
 svg .stair-label { fill: var(--ink, #333); font-size: 11px; font-weight: 600; pointer-events: none; }
 svg .roof-outline { fill: none; stroke: #a0522d; stroke-width: 1.6px; stroke-dasharray: 8 4; cursor: pointer; } svg .roof-outline.selected { stroke: var(--accent); stroke-width: 2.4px; }
-svg .roof-face { fill: rgba(160, 82, 45, .06); stroke: #a0522d; stroke-width: .6px; pointer-events: none; } svg .roof-ridge { stroke: #7a3b1c; stroke-width: 3px; pointer-events: none; } svg .roof-hip { stroke: #7a3b1c; stroke-width: 2px; pointer-events: none; }
+svg .roof-face { fill: rgba(160, 82, 45, .06); stroke: #a0522d; stroke-width: .6px; pointer-events: none; } svg .roof-ridge { stroke: #7a3b1c; stroke-width: 3px; pointer-events: none; } svg .roof-hip { stroke: #7a3b1c; stroke-width: 2px; pointer-events: none; } svg .roof-valley { stroke: #1f5f8b; stroke-width: 2px; stroke-dasharray: 5 3; pointer-events: none; }
 svg .roof-label { fill: #7a3b1c; font-size: 12px; font-weight: 600; pointer-events: none; }
 svg .framing-area { fill: rgba(60, 120, 60, .05); stroke: #3c783c; stroke-width: 1.2px; stroke-dasharray: 5 3; cursor: pointer; } svg .framing-area.selected { stroke: var(--accent); stroke-width: 2px; }
 svg .joist { stroke: #3c783c; stroke-width: 1px; pointer-events: none; } svg .joist.rim, svg .joist.header, svg .joist.trimmer { stroke-width: 2.2px; } svg .joist.blocking { stroke-width: .8px; stroke: #6b9b6b; }
@@ -213,3 +213,5 @@ svg .survey-pt { stroke: #444; stroke-width: 1px; fill: none; pointer-events: no
 svg .pad { fill: rgba(220, 160, 40, .12); stroke: #c08a10; stroke-width: 1.6px; stroke-dasharray: 6 3; cursor: pointer; } svg .pad.selected { stroke: var(--accent); stroke-width: 2.4px; } svg .pad-label { fill: #8a5d00; font-size: 12px; font-weight: 600; pointer-events: none; }
 svg .drain-bad { fill: rgba(220, 50, 50, .5); stroke: #c22; stroke-width: 1.5px; }
 @media print { svg .stair, svg .framing-area, svg .roof-outline, svg .pad { cursor: default; } }
+svg .wall.ghost { fill: none; stroke: #9aa3ad; stroke-width: 1px; stroke-dasharray: 3 3; pointer-events: none; opacity: .7; } svg .stair.ghost { fill: rgba(120, 120, 120, .08); stroke-dasharray: 3 2; pointer-events: none; }
+.levelbar { display: flex; gap: 4px; align-items: center; padding: 4px 8px; flex-wrap: wrap; } .levelbar button[aria-selected="true"] { background: var(--accent); color: #fff; }

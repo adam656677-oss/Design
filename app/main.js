@@ -367,7 +367,7 @@ function cmdQuote() {
     h('p', { class: 'muted' }, catalog.priced === false ? `${catalog.vendor.name} ${catalog.revision} has no prices, so this is a list of items only.` : `Prices from ${catalog.vendor.name}, revision ${catalog.revision}, effective ${catalog.effective}.`)));
 }
 let archNodesFor = null, archNodesCache = null;
-const archNodes = () => { const a = app.view.arch; if (a !== archNodesFor) { archNodesFor = a; const w = Object.values(app.view.project.walls); archNodesCache = buildArchNodes(a, { ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? 8)) : 8 }); } return archNodesCache; };
+const archNodes = () => { const a = app.view.arch; if (a !== archNodesFor) { archNodesFor = a; const w = Object.values(app.view.project.walls); archNodesCache = buildArchNodes(a, { levels: app.view.project.levels, ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? 8)) : 8 }); } return archNodesCache; };
 const archUi = createArchUi({ getApp: () => app, ui, h, askForm, toast, parseLength, formatLength, render: () => render(), select: (x) => select(x), field: (l, c) => field(l, c), run2: (fn) => run2(fn), units: () => ui.units });
 const commands = {
   ...archUi.commands,
@@ -515,7 +515,7 @@ function renderPane(key) {
       const pts = [...Object.values(app.view.project.walls).flatMap((w) => [w.start, w.end]), ...ui.draw.points];
       if (pts.length) { const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y); include = [{ x: Math.min(...xs) - 6, y: Math.min(...ys) - 6 }, { x: Math.max(...xs) + 6, y: Math.max(...ys) + 6 }]; }
     }
-    const p = planView(app.view, { selection: ui.selection, units: ui.units, fit, show: PLAN_VIEWS[ui.planView].show, grid: ui.grid, zoom: ui.zoom, include, hint: !ui.draw, marks: ui.calib?.points ?? [] });
+    const p = planView(app.view, { selection: ui.selection, units: ui.units, fit, show: PLAN_VIEWS[ui.planView].show, grid: ui.grid, zoom: ui.zoom, include, hint: !ui.draw, marks: ui.calib?.points ?? [], levelId: app.activeLevel });
     body._plan = p; body.classList.toggle('drawing', !!ui.draw || !!ui.calib);
     body.innerHTML = p.svg;
     body.scrollLeft = keep.x; body.scrollTop = keep.y;
@@ -541,6 +541,8 @@ function renderPane(key) {
         h('button', { type: 'button', class: 'ghost', onclick: () => run('drawWalls') }, 'Done')));
       if (ui.draw.refocus) { ui.draw.refocus = false; setTimeout(() => len.focus(), 0); }
     }
+    extra.append(h('span', { class: 'levelbar', role: 'tablist', 'aria-label': 'Level' }, ...app.levels.map((l) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(l.id === app.activeLevel), title: `${l.name}: floor at ${formatLength(l.elevation, ui.units)}`, onclick: () => { app.setActiveLevel(l.id); ui.selection = null; render(); } }, l.name)),
+      h('button', { type: 'button', title: 'Add a level above this one', onclick: () => run('addLevel') }, '+ Level')));
     extra.append(h('span', { class: 'navbar', role: 'group', 'aria-label': 'Plan navigation' },
       h('button', { type: 'button', 'aria-label': 'Zoom out', title: 'Zoom out (Ctrl + mouse wheel)', onclick: () => run('zoomOut') }, '\u2212'),
       h('button', { type: 'button', 'aria-label': 'Zoom in', title: 'Zoom in (Ctrl + mouse wheel)', onclick: () => run('zoomIn') }, '+'),

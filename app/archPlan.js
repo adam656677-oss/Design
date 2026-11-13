@@ -21,7 +21,7 @@ export function archExtent(view, show = {}) {
   return out;
 }
 
-export function archLayers(view, { show = {}, S, scale, units = 'imperial', selection = null } = {}) {
+export function archLayers(view, { show = {}, S, scale, units = 'imperial', selection = null, levelId = null, stack = [] } = {}) {
   const arch = view.arch, o = []; if (!arch) return o;
   const sel = (kind, id) => (selection?.type === 'arch' && selection.kind === kind && selection.id === id ? ' selected' : '');
 
@@ -48,7 +48,7 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
   }
 
   if (show.framing) for (const fl of arch.floors) {
-    if (!fl.rect) continue;
+    if (!fl.rect || (levelId && fl.floor.levelId && fl.floor.levelId !== levelId)) continue;
     const r = fl.rect, id = fl.floor.id, c = S({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
     o.push(`<rect class="framing-area${sel('floors', id)}" data-arch="floors:${esc(id)}" x="${f1(Math.min(S({ x: r.x0, y: r.y0 }).x, S({ x: r.x1, y: r.y1 }).x))}" y="${f1(Math.min(S({ x: r.x0, y: r.y0 }).y, S({ x: r.x1, y: r.y1 }).y))}" width="${f1(Math.abs(r.x1 - r.x0) * scale)}" height="${f1(Math.abs(r.y1 - r.y0) * scale)}"/>`);
     for (const p of fl.pieces) { const a = S(p.from), b = S(p.to); o.push(`<line class="joist ${p.kind}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
@@ -60,12 +60,16 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
     const id = rf.roof.id, c = S(rf.outline.reduce((a, p) => ({ x: a.x + p.x / rf.outline.length, y: a.y + p.y / rf.outline.length }), { x: 0, y: 0 }));
     o.push(`<polygon class="roof-outline${sel('roofs', id)}" data-arch="roofs:${esc(id)}" points="${pts(rf.outline, S)}"/>`);
     for (const f of rf.faces) o.push(`<polygon class="roof-face" points="${pts(f.poly2, S)}"/>`);
-    for (const l of rf.lines) if (l.kind === 'ridge' || l.kind === 'hip') { const a = S(l.a), b = S(l.b); o.push(`<line class="roof-${l.kind}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
+    for (const l of rf.lines) if (l.kind === 'ridge' || l.kind === 'hip' || l.kind === 'valley') { const a = S(l.a), b = S(l.b); o.push(`<line class="roof-${l.kind}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
     // an arrow down each roof plane, drawn from the middle of its eave edge
     o.push(`<text class="roof-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(rf.roof.type)} ${esc(rf.roof.pitch)}:12</text>`);
   }
 
   if (show.stairs) for (const p of arch.stairs) {
+    // with levels: a stair is drawn going up on the level it starts from and as an opening going down on the level it reaches
+    const from = p.stair.levelId, upIdx = stack.findIndex((l) => l.id === from), arrives = upIdx >= 0 && stack[upIdx + 1]?.id === levelId;
+    if (levelId && from && from !== levelId && !arrives) continue;
+    if (arrives) { const T2 = stairToPlan(p.stair); for (const r of p.rects) o.push(`<polygon class="stair ghost" points="${pts([T2(r.x0, r.y0), T2(r.x1, r.y0), T2(r.x1, r.y1), T2(r.x0, r.y1)], S)}"/>`); const q = S(T2(p.width / 2, 8)); o.push(`<text class="stair-label" x="${f1(q.x)}" y="${f1(q.y)}">DN ${p.risers} R</text>`); continue; }
     const T = stairToPlan(p.stair), id = p.stair.id;
     for (const r of p.rects) o.push(`<polygon class="stair${sel('stairs', id)}" data-arch="stairs:${esc(id)}" points="${pts([T(r.x0, r.y0), T(r.x1, r.y0), T(r.x1, r.y1), T(r.x0, r.y1)], S)}"/>`);
     for (const [x0, y0, x1, y1] of p.treadLines) { const a = S(T(x0, y0)), b = S(T(x1, y1)); o.push(`<line class="stair-tread" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
