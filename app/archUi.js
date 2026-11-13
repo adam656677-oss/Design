@@ -490,9 +490,9 @@ export function createArchUi(env) {
   // an IFC model: walls, doors and windows, and the storeys they stand on
   async function readIfc(file) {
     const m = ifcToModel(parseIfc(await file.text()), { fileName: file.name });
-    if (!m.walls.length) throw new Error(`${file.name} has no walls this app can read${Object.keys(m.skipped).length ? ` (found: ${Object.entries(m.skipped).map(([k, v]) => `${v} ${k}`).join(', ')})` : ''}. Only walls drawn as an extruded rectangle are read`);
+    if (!m.walls.length && !m.roofs?.length && !m.stairs?.length) throw new Error(`${file.name} has no walls this app can read${Object.keys(m.skipped).length ? ` (found: ${Object.entries(m.skipped).map(([k, v]) => `${v} ${k}`).join(', ')})` : ''}. Only walls drawn as an extruded rectangle are read`);
     const many = m.levels.length > 1, app = getApp();
-    const r = await askForm('Import an IFC model', [{ name: 'to', label: `${m.walls.length} walls, ${m.openings.length} doors and windows${many ? `, ${m.levels.length} storeys` : ''}`, type: 'select', value: many ? 'levels' : 'active',
+    const r = await askForm('Import an IFC model', [{ name: 'to', label: `${m.walls.length} walls, ${m.openings.length} doors and windows${m.roofs?.length ? `, ${m.roofs.length} roofs` : ''}${m.stairs?.length ? `, ${m.stairs.length} stair flights` : ''}${many ? `, ${m.levels.length} storeys` : ''}`, type: 'select', value: many ? 'levels' : 'active',
       options: [...(many ? [['levels', `Put each storey on its own level (${m.levels.map((l) => l.name).join(', ')})`]] : []), ['active', 'Everything on the current level']], hint: 'Only the position, thickness and height of walls and the position and size of doors and windows come across' }], { ok: 'Import' });
     if (!r) return;
     const ids = [], start = app.activeLevel, empty = !Object.keys(app.view.project.walls).length;
@@ -507,9 +507,13 @@ export function createArchUi(env) {
     }
     let doors = 0, windows = 0;
     for (const o of m.openings) { const wid = made.get(o.wall); if (!wid) { failed++; continue; } try { app.addOpening(wid, o.kind, o.offset, o.width, o.height, o.sill); if (o.kind === 'door') doors++; else windows++; } catch { failed++; } }
+    const lvlFor = (k) => (r.to === 'levels' ? ids[k] : start); let roofs = 0, stairs = 0;
+    for (const o of m.roofs ?? []) { try { app.addArch('roofs', { levelId: lvlFor(o.level), name: o.name, polygon: o.polygon, pitch: 6 }); roofs++; } catch { failed++; } }
+    for (const s of m.stairs ?? []) { try { app.addArch('stairs', { levelId: lvlFor(s.level), x: s.x, y: s.y, rotation: s.rotation, risers: s.risers, totalRise: s.risers * s.riser, ...(s.tread ? { treadDepth: s.tread } : {}), ...(s.width ? { width: s.width } : {}) }); stairs++; } catch { failed++; } }
     app.setActiveLevel(start); ui.panes[ui.active] = 'plan'; render();
+    const extra = `${roofs ? ` ${roofs} roof${roofs > 1 ? 's' : ''} (pitch 6:12: set the real pitch)` : ''}${stairs ? ` ${stairs} stair${stairs > 1 ? 's' : ''}` : ''}`;
     const skipped = Object.entries(m.skipped).map(([k, v]) => `${v} ${k}`).join(', ');
-    toast(`${made.size} walls, ${doors} doors and ${windows} windows imported from ${file.name}.${failed ? ` ${failed} could not be placed.` : ''}${skipped ? ` Not read: ${skipped}.` : ''}${m.notes.length ? ` ${m.notes.join('. ')}.` : ''} Check them against the model.`, failed > 0);
+    toast(`${made.size} walls, ${doors} doors and ${windows} windows${extra ? ' and' + extra : ''} imported from ${file.name}.${failed ? ` ${failed} could not be placed.` : ''}${skipped ? ` Not read: ${skipped}.` : ''}${m.notes.length ? ` ${m.notes.join('. ')}.` : ''} Check them against the model.`, failed > 0);
   }
 
   async function readSurvey(file) {
