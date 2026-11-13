@@ -1,6 +1,6 @@
 // Desktop shell (Electron). Thin on purpose: the app is the same code that runs in a browser; this adds real files (open, save, save as, recent)
-// written crash-safely, and a menu. NOT YET RUN: Electron is not installed in the build environment, so this file has only been syntax-checked.
-// To try it: `npm install --save-dev electron`, then `npm run electron`.
+// written crash-safely, and a menu. Run and tested on Linux (`npm run test:electron`, which drives it with Playwright under Xvfb); NOT yet run on Windows.
+// To try it: `npm install`, then `npm run electron`.
 const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');

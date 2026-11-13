@@ -5,9 +5,44 @@
   "scripts": {
     "test": "node --test",
     "start": "node serve.mjs",
-    "electron": "electron electron/main.cjs"
+    "electron": "electron electron/main.cjs",
+    "test:electron": "xvfb-run -a node e2e/electron.cjs",
+    "dist:win": "electron-builder --win"
   },
   "dependencies": {
     "three": "0.170.0"
+  },
+  "devDependencies": {
+    "electron": "^45.3.2"
+  },
+  "main": "electron/main.cjs",
+  "description": "Cabinet and custom-furniture design app",
+  "build": {
+    "appId": "com.designapp.desktop",
+    "productName": "Design",
+    "files": [
+      "electron/**",
+      "app/**",
+      "src/**",
+      "data/**",
+      "serve.mjs",
+      "package.json",
+      "node_modules/three/build/**",
+      "node_modules/three/examples/jsm/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }
