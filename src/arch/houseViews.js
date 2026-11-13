@@ -9,7 +9,8 @@ import { stairBoxes } from './stairs.js';
 import { stackLevels } from './levels.js';
 import { materialFor } from '../core/materials.js';
 import { wallFootprint } from '../core/geometry.js';
-import { casingById } from '../core/openingLibrary.js';
+import { casingById, openingType } from '../core/openingLibrary.js';
+import { bayPlan } from '../core/openingShapes.js';
 import { inchesToFeet } from '../core/scale.js';
 
 export const FACES = { south: { label: 'Front (south)', fwd: { x: 0, y: 1 } }, north: { label: 'Back (north)', fwd: { x: 0, y: -1 } }, east: { label: 'Right (east)', fwd: { x: -1, y: 0 } }, west: { label: 'Left (west)', fwd: { x: 1, y: 0 } } };
@@ -68,6 +69,19 @@ export function exteriorElevation(view, face = 'south') {
           const cw = inchesToFeet(cas.width), aprons = op.kind === 'window' && cas.sill, bottom = aprons ? oz0 - cw : oz0, head = oz1 + cw + (cas.head ? 0.12 : 0);
           items.push({ kind: 'casing', x0: ox0 - cw, x1: ox1 + cw, z0: oz1, z1: head, depth: d - 0.005 }, { kind: 'casing', x0: ox0 - cw, x1: ox0, z0: bottom, z1: oz1, depth: d - 0.005 }, { kind: 'casing', x0: ox1, x1: ox1 + cw, z0: bottom, z1: oz1, depth: d - 0.005 });
           if (aprons) items.push({ kind: 'casing', x0: ox0 - cw, x1: ox1 + cw, z0: oz0 - cw, z1: oz0, depth: d - 0.005 });
+        }
+        const bayT = openingType(op.type), bay = bayT?.operation === 'bay' ? bayPlan(w, op) : null;
+        if (bay) {                                                                           // a bay stands out of the wall: the panels facing the viewer, a skirt under them and a roof over
+          const z0b = lv.elevation + op.sill, z1b = z0b + op.height, c = bay.outline.reduce((m, q) => ({ x: m.x + q.x / bay.outline.length, y: m.y + q.y / bay.outline.length }), { x: 0, y: 0 }), seen = [];
+          for (const pn of bay.panels) {
+            const pm = { x: (pn.a.x + pn.b.x) / 2, y: (pn.a.y + pn.b.y) / 2 }, l = Math.hypot(pn.b.x - pn.a.x, pn.b.y - pn.a.y) || 1; let nrm = { x: -(pn.b.y - pn.a.y) / l, y: (pn.b.x - pn.a.x) / l };
+            if (nrm.x * (pm.x - c.x) + nrm.y * (pm.y - c.y) < 0) nrm = { x: -nrm.x, y: -nrm.y };
+            if (nrm.x * f.x + nrm.y * f.y > -0.05) continue; const xa = sx(pn.a), xb = sx(pn.b); seen.push(xa, xb);
+            items.push({ kind: 'bay-panel', x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: z0b, z1: z1b, depth: dep(pm) - 0.02 });
+          }
+          if (seen.length) items.push({ kind: 'bay-skirt', x0: Math.min(...seen), x1: Math.max(...seen), z0: z0b - 0.7, z1: z0b, depth: dep(c) - 0.03 });
+          const allx = bay.outline.map(sx); items.push({ kind: 'bay-roof', x0: Math.min(...allx) - 0.2, x1: Math.max(...allx) + 0.2, z0: z1b, z1: z1b + 0.35, depth: dep(c) - 0.04 });
+          continue;
         }
         items.push({ kind: 'opening', id: op.id, openingKind: op.kind, type: op.type ?? null, x0: Math.min(sx(pa), sx(pb)), x1: Math.max(sx(pa), sx(pb)), z0: Math.max(gc, lv.elevation + op.sill), z1: lv.elevation + op.sill + op.height, depth: d - 0.01 });
       }

@@ -867,6 +867,23 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await bs.click('[data-tab=view]'); await bs.click('[data-cmd=showSection]'); await bs.waitForSelector('#body-a svg .h-cut');
   ok(await bs.locator('#body-a svg .h-void').count() >= 1, 'the section shows the basement as a hollow in the earth');
 
+  // a house on a slope with a walkout basement, and bay, arched and round windows
+  const sl = await ctx3.newPage(); await sl.setViewportSize({ width: 1500, height: 950 }); sl.on('console', (m) => { if (m.type() === 'error') errors.push('sl: ' + m.text()); }); sl.on('pageerror', (e) => errors.push('sl pageerror: ' + e.message));
+  await sl.goto(URL + '?catalog=sample'); await sl.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)); localStorage.removeItem('designapp.layout.v1'); }); await sl.reload(); await sl.waitForFunction(() => window.__app);
+  await sl.evaluate(() => { const a = window.__app; a.newRoom(30, 20); a.updateLevel(a.levels[0].id, { height: 9, floorThickness: 1 }); a.addLevel({ position: 'basement', copyWalls: true, height: 8 });
+    const pts = []; for (let x = -12; x <= 42; x += 6) for (let y = -12; y <= 36; y += 6) pts.push({ x, y, z: 91 + 0.4 * y }); a.setSite({ points: pts, interval: 1, pad: { polygon: [{ x: -2, y: -2 }, { x: 32, y: -2 }, { x: 32, y: 22 }, { x: -2, y: 22 }], elevation: 100 } }); a.setFoundation({ on: true }); a.setActiveLevel(a.levels[1].id); });
+  ok(await sl.evaluate(() => { const f = window.__app.view.arch.foundation; return f.sloped && f.quantities.walkoutLength > 25 && /walkout/.test(f.notes.join(' ')); }), 'with a survey and a pad the basement foundation finds its walkout wall');
+  await sl.evaluate(() => { const a = window.__app; window.__ui.selection = { type: 'wall', id: Object.values(a.view.project.walls).find((w) => w.level === a.levels[1].id && Math.abs(w.start.y) < 1e-9 && Math.abs(w.end.y) < 1e-9).id }; a.setActiveLevel(a.levels[1].id); });
+  await sl.click('[data-tab=room]'); await sl.click('[data-cmd=addWindow]'); await sl.waitForSelector('#f-type'); await sl.selectOption('#f-type', 'bay-45-7x5'); await sl.fill('#f-Offset', "3'"); await sl.click('#dlg-ok');
+  await sl.waitForFunction(() => Object.values(window.__app.view.project.openings).length === 1);
+  await sl.evaluate(() => { const a = window.__app, id = Object.values(a.view.project.walls).find((w) => w.level === a.levels[1].id && Math.abs(w.start.y) < 1e-9 && Math.abs(w.end.y) < 1e-9).id; a.addOpening(id, 'window', 14, undefined, undefined, undefined, 'win-arch-3660'); a.addOpening(id, 'window', 20, undefined, undefined, undefined, 'win-round-3636'); });
+  ok(await sl.locator('#body-a svg .bay').count() === 1, 'a bay window is drawn projecting from the wall on the plan');
+  await sl.click('[data-tab=view]'); await sl.click('[data-cmd=showExterior]'); await sl.waitForSelector('#body-a svg .h-wall, #body-a svg .h-bay-roof');
+  ok(await sl.locator('#body-a svg .h-bay-roof').count() === 1 && await sl.evaluate(() => [...document.querySelectorAll('#body-a svg polygon.h-frame')].some((q) => q.getAttribute('points').split(' ').length > 20)), 'the house elevation shows the bay and the arched and round windows with their curves');
+  ok(await sl.evaluate(() => document.querySelector('#body-a svg .h-earth')?.tagName === 'polygon'), 'the earth follows the ground');
+  await sl.selectOption('#view-a', '3d'); await sl.waitForSelector('#body-a canvas.three'); await sl.waitForTimeout(700);
+  ok(await sl.evaluate(() => !document.querySelector('#toast.show.error')), 'the 3D view of the hillside house builds without an error');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

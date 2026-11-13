@@ -3,7 +3,7 @@
 // Every edit runs on a copy and is validated before it replaces the document, so a refused change leaves nothing half done.
 import { createProject, migrate, newId } from '../src/core/project.js';
 import { detectRooms } from '../src/core/rooms.js';
-import { wallLength, openingFits } from '../src/core/geometry.js';
+import { wallLength, openingFits, openingProblem } from '../src/core/geometry.js';
 import { OPENING_PRESETS } from '../src/core/openings.js';
 import { openingType, typeDefaults, setCustomOpeningTypes, normalizeOpeningType, casingById } from '../src/core/openingLibrary.js';
 import { createRunsForRoom } from '../src/cabinets/link.js';
@@ -260,7 +260,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         if (!p) throw new Error(`Unknown opening kind "${kind}"`);
         const op = { id: newId('op'), wallId, kind, offset, ...(lib ? { type: lib.type } : {}), width: width ?? p.width, height: height ?? p.height, sill: sill ?? p.sill, ...(wall.verified === false ? { source: 'photo', verified: false } : {}) };
         if (!(op.width > 0 && op.height > 0)) throw new Error('Opening size must be positive');
-        if (!openingFits(wall, op)) throw new Error('Opening does not fit wall');
+        const why = openingProblem(wall, op); if (why) throw new Error(why);
         d.project.openings[op.id] = op;
       });
     },
@@ -299,6 +299,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         if (change.hinge !== undefined) { if (!['start', 'end'].includes(change.hinge)) throw new Error('The hinge is at the start or the end of the wall'); next.hinge = change.hinge; }
         if (change.swing !== undefined) { if (!['left', 'right'].includes(change.swing)) throw new Error('A door swings to the left or the right of the wall'); next.swing = change.swing; }
         if (change.mark !== undefined) next.mark = String(change.mark).slice(0, 8);
+        if (change.outside !== undefined) { if (!['left', 'right'].includes(change.outside)) throw new Error('A bay projects to the left or the right of the wall direction'); next.outside = change.outside; }
         for (const k of ['casing', 'casingOut']) if (change[k] !== undefined) { if (change[k] && change[k] !== 'none' && !casingById(change[k])) throw new Error(`Unknown casing "${change[k]}"`); if (!change[k] || change[k] === 'none') delete next[k]; else next[k] = change[k]; }
         const wall = d.project.walls[op.wallId];
         if (!openingFits(wall, next)) throw new Error('The opening would not fit the wall');
@@ -504,7 +505,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       commit('Change level', (d) => {
         const i = d.project.levels.findIndex((l) => l.id === id); if (i < 0) throw new Error(`No level ${id}`);
         const next = normalizeLevel({ ...d.project.levels[i], ...change, id });
-        if (change.height !== undefined) for (const w of Object.values(d.project.walls)) if ((w.level ?? d.project.levels[0].id) === id && w.height === d.project.levels[i].height) w.height = next.height;
+        if (change.height !== undefined) { const was = normalizeLevel(d.project.levels[i]).height; for (const w of Object.values(d.project.walls)) if ((w.level ?? d.project.levels[0].id) === id && Math.abs((w.height ?? was) - was) < 1e-9) w.height = next.height; }     // walls that were as tall as the level follow it
         d.project.levels[i] = next;
       });
     },

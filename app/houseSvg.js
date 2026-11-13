@@ -1,6 +1,7 @@
 // Draws a house view (exterior elevation or building section, from src/arch/houseViews.js) as SVG text. Pure: drawing in, text out. Feet in; the picture is scaled to fit.
 import { formatLength } from '../src/core/units.js';
 import { openingType } from '../src/core/openingLibrary.js';
+import { shapeOutline, hasShape } from '../src/core/openingShapes.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f1 = (n) => n.toFixed(1);
@@ -9,6 +10,14 @@ const f1 = (n) => n.toFixed(1);
 function openingGlyph(o, x, y, w, h, kind) {
   const lib = openingType(o.type), oper = lib?.operation ?? (o.openingKind === 'door' ? 'swing' : 'fixed'), out = [];
   const fr = Math.max(1.5, Math.min(w, h) * 0.06);
+  if (hasShape(lib)) {                                                                  // an arched or round head: the glazing follows the shape, the corners stay wall
+    const poly = (bx, by, bw, bh) => shapeOutline(lib.shape, bw, bh, lib.riseRatio ?? 0.5).map((q) => `${f1(bx + q.u)},${f1(by + bh - q.v)}`).join(' ');
+    out.push(`<polygon class="${o.openingKind === 'door' ? 'h-door' : 'h-frame'}" points="${poly(x, y, w, h)}"/>`);
+    const gx = x + fr, gy = y + fr, gw = w - 2 * fr, gh = h - 2 * fr;
+    if (o.openingKind === 'window' || (lib.glazing ?? 0) > 0) out.push(`<polygon class="h-glass" points="${poly(gx, gy, gw, gh)}"/>`);
+    const cols = lib.grid?.cols ?? 1; for (let k = 1; k < cols; k++) out.push(`<line class="h-muntin" x1="${f1(gx + (gw * k) / cols)}" x2="${f1(gx + (gw * k) / cols)}" y1="${f1(gy)}" y2="${f1(gy + gh)}"/>`);
+    return out.join('');
+  }
   if (o.openingKind === 'window') {
     out.push(`<rect class="h-frame" x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}"/>`);
     const gx = x + fr, gy = y + fr, gw = w - 2 * fr, gh = h - 2 * fr, grid = lib?.grid ?? { cols: 1, rows: 1 }, leaves = lib?.leaves ?? 1;
@@ -49,7 +58,8 @@ export function houseSvg(d, { width = 760, height = 460, units = 'imperial', uid
   for (const i of d.items) {
     if (i.pts) { const pts = i.pts.map((p) => `${f1(X(p.x))},${f1(Z(p.z))}`).join(' '); o.push(i.kind === 'cut' ? `<polygon class="h-cut" fill="url(#${uid}-hatch)" points="${pts}"/>` : `<polygon class="h-${i.kind}" ${i.fill ? `style="fill:${i.fill}" ` : ''}points="${pts}"/>`); continue; }
     const rx = X(i.x0), ry = Z(i.z1), rw = (i.x1 - i.x0) * sc, rh = (i.z1 - i.z0) * sc;
-    if (i.kind === 'opening' || i.kind === 'cut-opening') o.push(i.kind === 'opening' ? openingGlyph(i, rx, ry, rw, rh) : `<rect class="h-glass" x="${f1(rx)}" y="${f1(ry)}" width="${f1(rw)}" height="${f1(rh)}"/>`);
+    if (i.kind === 'bay-panel') o.push(openingGlyph({ openingKind: 'window', type: null }, rx, ry, rw, rh));
+    else if (i.kind === 'opening' || i.kind === 'cut-opening') o.push(i.kind === 'opening' ? openingGlyph(i, rx, ry, rw, rh) : `<rect class="h-glass" x="${f1(rx)}" y="${f1(ry)}" width="${f1(rw)}" height="${f1(rh)}"/>`);
     else if (i.kind === 'cut') o.push(`<rect class="h-cut" fill="${i.fill && i.what !== 'wall' && i.what !== 'floor' ? 'url(#' + uid + '-hatch)' : 'url(#' + uid + '-hatch)'}" x="${f1(rx)}" y="${f1(ry)}" width="${f1(Math.max(rw, 1.2))}" height="${f1(rh)}"/>`);
     else o.push(`<rect class="h-${i.kind}" ${i.fill ? `style="fill:${i.fill}" ` : ''}x="${f1(rx)}" y="${f1(ry)}" width="${f1(rw)}" height="${f1(rh)}"/>`);
   }

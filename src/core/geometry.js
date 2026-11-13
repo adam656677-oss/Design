@@ -11,8 +11,14 @@ export function wallFootprint(w) {
   ];
 }
 
+// why an opening does not fit its wall, or null: along its length, or too tall to leave a header under the top of the wall
+export function openingProblem(wall, op) {
+  if (!(op.offset >= 0 && op.offset + op.width <= wallLength(wall) + 1e-9)) return 'The opening would run off the wall';
+  if (Number.isFinite(op.height) && (op.sill ?? 0) + op.height >= (wall.height ?? 8) - 1e-6) return `The opening is too tall for this ${wall.height ?? 8} ft wall: there is no room left for a header (the top of the opening is at ${Math.round(((op.sill ?? 0) + op.height) * 100) / 100} ft)`;
+  return null;
+}
 export function openingFits(wall, op) {
-  return op.offset >= 0 && op.offset + op.width <= wallLength(wall);
+  return openingProblem(wall, op) === null;
 }
 
 export function calibrateScale(p1, p2, knownDistance) {

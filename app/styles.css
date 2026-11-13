@@ -233,3 +233,5 @@ svg .h-void { fill: #fbfbf8; stroke: none; }
 svg .chimney { fill: rgba(150, 70, 55, .45); stroke: #6a2a1c; stroke-width: 1.4px; cursor: pointer; } svg .chimney.selected, svg .skylight.selected { stroke: var(--accent); stroke-width: 2.4px; } svg .chimney-x { stroke: #6a2a1c; stroke-width: .8px; pointer-events: none; } svg .skylight { fill: rgba(150, 205, 235, .5); stroke: #2a6f97; stroke-width: 1.4px; cursor: pointer; } svg .skylight-x { stroke: #2a6f97; stroke-width: .8px; pointer-events: none; }
 svg .h-chimney { fill: #9a4a38; stroke: #3a1a10; stroke-width: 1px; } svg .h-chimney-cap { fill: #b9b3a8; stroke: #333; stroke-width: 1px; } svg .h-skylight { stroke: #2a6f97; stroke-width: 1.2px; }
 svg .h-casing { fill: #f3f1ea; stroke: #555; stroke-width: .8px; }
+svg .bay { fill: rgba(200, 225, 240, .35); stroke: #2a6f97; stroke-width: 1px; pointer-events: none; } svg .bay-line { stroke: #2a6f97; stroke-width: 1.8px; pointer-events: none; }
+svg .h-bay-skirt { fill: #e0dccf; stroke: #555; stroke-width: .8px; } svg .h-bay-roof { fill: #7a4a35; stroke: #3a2418; stroke-width: 1px; }

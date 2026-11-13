@@ -26,6 +26,11 @@ export const OPENING_TYPES = [
   W('win-sl-6036', 'Slider, 5 x 3 ft', 60, 36, 42, 'slider', { leaves: 2, grid: { cols: 2, rows: 1 } }), W('win-sl-7248', 'Slider, 6 x 4 ft', 72, 48, 36, 'slider', { leaves: 2, grid: { cols: 2, rows: 1 } }),
   W('win-aw-3624', 'Awning, 3 x 2 ft', 36, 24, 72, 'awning'), W('win-hop-3216', 'Hopper (basement), 32 x 16 in', 32, 16, 72, 'hopper'),
   W('win-bath-3636', 'Bathroom window, 3 x 3 ft', 36, 36, 48, 'slider', { leaves: 2, grid: { cols: 2, rows: 1 } }),
+  W('win-arch-3660', 'Arch-top window, 3 x 5 ft', 36, 60, 30, 'fixed', { shape: 'arch', riseRatio: 0.5, group: 'Shaped' }), W('win-arch-4872', 'Arch-top window, 4 x 6 ft', 48, 72, 24, 'fixed', { shape: 'arch', riseRatio: 0.5, grid: { cols: 2, rows: 1 }, group: 'Shaped' }),
+  W('win-segment-4848', 'Segmental arch window, 4 x 4 ft', 48, 48, 36, 'fixed', { shape: 'arch', riseRatio: 0.2, group: 'Shaped' }), W('win-round-3636', 'Round window, 3 ft', 36, 36, 48, 'fixed', { shape: 'round', group: 'Shaped' }),
+  W('win-round-2424', 'Round window, 2 ft', 24, 24, 60, 'fixed', { shape: 'round', group: 'Shaped' }), D('door-arch-entry-36', 'Arch-top entry door, 3 ft', 36, 96, 'swing', { shape: 'arch', riseRatio: 0.4, glazing: 0.35, group: 'Shaped' }),
+  W('bay-45-7x5', 'Bay window, 45 degrees, 7 ft wide', 84, 60, 30, 'bay', { bay: { angle: 45, depth: 1.5 }, leaves: 3, group: 'Bay' }), W('bay-30-8x5', 'Bay window, 30 degrees, 8 ft wide', 96, 60, 30, 'bay', { bay: { angle: 30, depth: 1.5 }, leaves: 3, group: 'Bay' }),
+  W('bay-box-6x5', 'Box bay window, 6 ft wide', 72, 60, 30, 'bay', { bay: { angle: 90, depth: 1.5 }, leaves: 3, group: 'Bay' }), W('bay-45-10x5', 'Bay window, 45 degrees, 10 ft wide', 120, 60, 30, 'bay', { bay: { angle: 45, depth: 2 }, leaves: 3, group: 'Bay' }),
 ];
 const BY_ID = new Map(OPENING_TYPES.map((t) => [t.id, t]));
 // Types imported from a maker's catalog (see openingCatalog.js) live in the project file and are registered here, so the drawings and the 3D view find them by id. The store sets them
@@ -37,7 +42,7 @@ export const openingType = (id) => BY_ID.get(id) ?? custom.get(id) ?? null;
 export const openingTypesFor = (kind) => [...OPENING_TYPES, ...custom.values()].filter((t) => t.kind === kind);
 
 // a type from outside (a catalog row) made safe: sizes in feet, known kind and operation, a grid of whole numbers; null if it cannot be used
-const OPS = { door: ['swing', 'double-swing', 'sliding', 'bifold', 'pocket', 'garage'], window: ['fixed', 'single-hung', 'double-hung', 'casement', 'slider', 'awning', 'hopper'] };
+const OPS = { door: ['swing', 'double-swing', 'sliding', 'bifold', 'pocket', 'garage'], window: ['fixed', 'single-hung', 'double-hung', 'casement', 'slider', 'awning', 'hopper', 'bay'] };
 export function normalizeOpeningType(raw = {}) {
   const kind = raw.kind === 'door' || raw.kind === 'window' ? raw.kind : null; if (!kind || !raw.id) return null;
   const w = Number(raw.width), h = Number(raw.height), sill = kind === 'door' ? 0 : Number(raw.sill ?? 3);
@@ -45,6 +50,7 @@ export function normalizeOpeningType(raw = {}) {
   const grid = { cols: Math.min(8, Math.max(1, Math.round(Number(raw.grid?.cols) || 1))), rows: Math.min(8, Math.max(1, Math.round(Number(raw.grid?.rows) || 1))) };
   return { id: String(raw.id), name: String(raw.name ?? raw.id).slice(0, 80), kind, width: w, height: h, sill, operation: OPS[kind].includes(raw.operation) ? raw.operation : OPS[kind][0], leaves: Math.min(6, Math.max(1, Math.round(Number(raw.leaves) || 1))), glazing: Math.min(1, Math.max(0, Number(raw.glazing) || 0)),
     ...(kind === 'window' ? { grid } : { panels: 'panel' }), group: String(raw.group ?? '').slice(0, 60), maker: raw.maker ? String(raw.maker).slice(0, 60) : undefined, series: raw.series ? String(raw.series).slice(0, 60) : undefined, sku: raw.sku ? String(raw.sku).slice(0, 40) : undefined,
+    ...(raw.shape === 'arch' || raw.shape === 'round' ? { shape: raw.shape, riseRatio: Math.min(0.5, Math.max(0.1, Number(raw.riseRatio) || 0.5)) } : {}), ...(raw.bay && raw.operation === 'bay' ? { bay: { angle: Math.min(90, Math.max(20, Number(raw.bay.angle) || 45)), depth: Math.min(4, Math.max(0.5, Number(raw.bay.depth) || 1.5)) } } : {}),
     unit: raw.unit && Number(raw.unit.width) > 0 ? { width: Number(raw.unit.width), height: Number(raw.unit.height) } : undefined };
 }
 export const OPERATIONS = OPS;
