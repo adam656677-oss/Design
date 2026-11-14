@@ -396,6 +396,7 @@ const commands = {
   },
   glb() { const r = app.exportGlb(); download(fileName('glb'), r.glb, 'model/gltf-binary'); toast(`Exported 3D model${r.warnings.length ? ` with ${r.warnings.length} warning(s)` : ''}`); },
   ifc() { const r = exportIfc(app.view, { name: app.view.project.name || 'Project' }); download(fileName('ifc'), r.text, 'application/x-step'); toast(`Exported IFC: ${r.counts.walls} walls, ${r.counts.doors} doors, ${r.counts.windows} windows, ${r.counts.slabs} floors, ${r.counts.roofs} roofs, ${r.counts.cabinets} cabinets.${r.notes.length ? ` ${r.notes[0]}.` : ''}`); },
+  glbNoSite() { const r = app.exportGlb({ site: false }); download(fileName('house.glb'), r.glb, 'model/gltf-binary'); toast(`Exported the 3D model without the terrain and retaining walls, grouped by level, for Twinmotion or another viewer with its own landscape${r.warnings.length ? ` (${r.warnings.length} warning(s))` : ''}`); },
   planSvg() { download(fileName('plan.svg'), planSvg(app.view, { units: ui.units }), 'image/svg+xml'); toast('Exported the plan as SVG'); },
   planDxf() { download(fileName('plan.dxf'), planToDxf(app.view), 'application/dxf'); toast('Exported the plan as DXF (inches; layers WALLS, DOORS, WINDOWS, CAB-BASE, CAB-WALL, CAB-TALL, COUNTERTOPS, TRIM, LABELS)'); },
   // PNG: the SVG drawn onto a canvas at twice its size

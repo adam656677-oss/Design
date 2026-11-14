@@ -24,9 +24,14 @@ const concat = (parts) => {
 };
 const filled = (n, byte) => new Uint8Array(n).fill(byte);
 const u32s = (...vals) => { const b = new Uint8Array(4 * vals.length), dv = new DataView(b.buffer); vals.forEach((v, i) => dv.setUint32(4 * i, v, true)); return b; };
+// A name for a material that a person can find in a viewer's material list: the part it covers, without ids ("Wall wall_2_wx5g" is "Wall", "glass op_9_vvhy" is "Glass"); a colour variant of the same name gets its colour appended.
+const materialBase = (n) => {
+  const raw = n.material?.name ?? n.materialName ?? (String(n.name ?? 'Material').replace(/\brun-\S+/gi, '').replace(/\b(?:wall|op|run|lvl|roof|floor)_[0-9a-z_]+/gi, '').replace(/\b(\w+) \1\b/gi, '$1').replace(/\s+\d+$/, '').replace(/\s+/g, ' ').trim() || 'Material');
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+};
 export function buildGlb(nodes, { generator = 'designapp' } = {}) {
   if (!Array.isArray(nodes) || !nodes.length) throw new Error('Nothing to export');
-  const chunks = [], views = [], accessors = [], meshes = [], gltfNodes = [], materials = [], matKey = new Map();
+  const chunks = [], views = [], accessors = [], meshes = [], gltfNodes = [], materials = [], matKey = new Map(), groupOf = [];
   let offset = 0;
   const push = (arr, Type, target) => {
     const buf = new Uint8Array(new Type(arr).buffer);
@@ -52,13 +57,19 @@ export function buildGlb(nodes, { generator = 'designapp' } = {}) {
     if (m.normals) { attrs.NORMAL = accessors.length; accessors.push({ bufferView: push(nor, Float32Array, 34962), componentType: 5126, count, type: 'VEC3' }); }
     const idx = accessors.length;
     accessors.push({ bufferView: push(m.indices, Uint32Array, 34963), componentType: 5125, count: m.indices.length, type: 'SCALAR' });
-    const color = n.color ?? [0.8, 0.8, 0.8, 1], rough = n.material?.roughness ?? 0.8, metal = n.material?.metalness ?? 0, key = `${color.join(',')}|${rough}|${metal}`;
-    if (!matKey.has(key)) { matKey.set(key, materials.length); materials.push({ pbrMetallicRoughness: { baseColorFactor: color, metallicFactor: metal, roughnessFactor: rough }, ...(color[3] < 1 ? { alphaMode: 'BLEND', doubleSided: true } : {}) }); }
+    const base = materialBase(n), color = n.color ?? [0.8, 0.8, 0.8, 1], rough = n.material?.roughness ?? 0.8, metal = n.material?.metalness ?? 0, key = `${color.join(',')}|${rough}|${metal}`;
+    if (!matKey.has(key)) { matKey.set(key, materials.length); materials.push({ name: base, pbrMetallicRoughness: { baseColorFactor: color, metallicFactor: metal, roughnessFactor: rough }, ...(color[3] < 1 ? { alphaMode: 'BLEND', doubleSided: true } : {}) }); }
     meshes.push({ name: n.name, primitives: [{ attributes: attrs, indices: idx, material: matKey.get(key) }] });
-    gltfNodes.push({ name: n.name, mesh: meshes.length - 1, ...(n.extras ? { extras: n.extras } : {}) });
+    gltfNodes.push({ name: n.name, mesh: meshes.length - 1, ...(n.extras ? { extras: n.extras } : {}) }); groupOf.push(n.group ?? null);
   }
+  const seen = new Map(); for (const m of materials) seen.set(m.name, (seen.get(m.name) ?? 0) + 1);
+  for (const m of materials) if (seen.get(m.name) > 1) { const [r, g, b] = m.pbrMetallicRoughness.baseColorFactor; const hex = [r, g, b].map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join(''); m.name = `${m.name} #${hex}`; }
+  // a parent node per group (a level, the roof, the site), so the scene tree of a viewer such as Twinmotion can hide or select a whole floor; nodes with no group stay at the top
+  const top = [], parents = new Map();
+  gltfNodes.forEach((_, i) => { const g = groupOf[i]; if (!g) { top.push(i); return; } if (!parents.has(g)) { parents.set(g, { name: g, children: [] }); } parents.get(g).children.push(i); });
+  for (const p of parents.values()) { gltfNodes.push(p); top.push(gltfNodes.length - 1); }
   const bin = concat(chunks);
-  const json = { asset: { version: '2.0', generator }, scene: 0, scenes: [{ nodes: gltfNodes.map((_, i) => i) }], nodes: gltfNodes, meshes, materials, accessors, bufferViews: views, buffers: [{ byteLength: bin.length }] };
+  const json = { asset: { version: '2.0', generator }, scene: 0, scenes: [{ nodes: top }], nodes: gltfNodes, meshes, materials, accessors, bufferViews: views, buffers: [{ byteLength: bin.length }] };
   const jsonBytes = new TextEncoder().encode(JSON.stringify(json));
   const jb = concat([jsonBytes, filled(pad(jsonBytes.length), 0x20)]);
   const bb = concat([bin, filled(pad(bin.length), 0)]);
