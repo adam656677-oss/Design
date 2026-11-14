@@ -5,7 +5,7 @@
 Last updated 2026-11-13. Everything below is on `main` (the last merged change is pull request #30: stepped footings, retaining walls, bow windows with pitched bay roofs, IFC exchange).
 
 ## Where we are
-- **Tests:** `npm test` shows 974 passing, 0 failing on this branch; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 281 browser checks in headless Chromium and they pass.
+- **Tests:** `npm test` shows 974 passing, 0 failing on this branch; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 283 browser checks in headless Chromium and they pass.
 - **Not tested anywhere:** a real person's Windows machine (the Electron shell and the unsigned installer are built and checked on a Windows runner in CI), auto-update, signing, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
 - **What exists:** a browser app and an Electron shell that draw a multi-storey house (levels, basements, split levels), place real KraftMaid cabinets from the owner's Spec Book and shop-built cabinets, check the layout, and produce plans, exterior elevations, building sections, framing, foundations, roofs, decks, stairs, a site, a door and window schedule, printable sheets, a quote, and GLB, SVG, PNG, DXF, IFC and CSV files. There are no cabinet prices (price book de-scoped), no part-based furniture designer, no photo-real rendering, and the Windows installer is built in CI but not tried on a real Windows machine.
 
