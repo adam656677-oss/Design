@@ -96,6 +96,9 @@ button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focu
 #dock-resize:hover, #dock-resize.active { background: var(--accent); }
 #lib-preview { display: flex; gap: 10px; align-items: center; margin: 0 8px 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--ribbon); }
 #lib-preview[hidden] { display: none; } #lib-preview .front-sketch { padding: 4px; flex: none; } #lib-preview .pv-text { min-width: 0; font-size: 12px; } #lib-preview .pv-text strong { font-size: 13px; }
+#lib-config { margin: 0 8px 8px; padding: 0 8px 8px; border: 1px solid var(--line); border-radius: 6px; } #lib-config[hidden] { display: none; }
+svg .cabinet.ghost-cab { fill: var(--accent); fill-opacity: .25; stroke: var(--accent); stroke-dasharray: 5 3; pointer-events: none; }
+.pane-body.placing-cab, .pane-body.placing-cab svg, .pane-body.placing-cab svg * { cursor: copy; }
 #st-hint { color: var(--muted); margin-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 #dock.no-catalog { grid-template-rows: 0 0 1fr; } #dock.no-catalog #catalog-panel, #dock.no-catalog #dock-split { display: none; }
 #dock.no-side { grid-template-rows: 1fr 0 0; } #dock.no-side #side-panel, #dock.no-side #dock-split { display: none; }

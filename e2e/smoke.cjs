@@ -110,6 +110,14 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await p2.hover('[data-tool=newRoom]'); ok(/New room/.test(await p2.textContent('#st-hint')), 'pointing at a tool explains it in the status bar');
   await p2.click('.prod[data-sku=B-STD]'); ok(await p2.locator('#lib-preview svg.front').count() === 1 && /24" W/.test(await p2.textContent('#lib-preview')), 'the library shows a schematic front and the size of the chosen item');
   await p2.click('#body-a svg .cabinet', { button: 'right' }); ok(/Add fillers/.test(await p2.textContent('#ctx')), 'the right-click menu on a cabinet offers fillers'); await p2.keyboard.press('Escape');
+  // click-to-place: choosing a library item arms it, a ghost follows the pointer, a click next to a wall places it; Add door with nothing selected asks for the wall first
+  await p2.click('.prod[data-sku=W-GLS]'); const qtyBefore = await p2.evaluate(() => window.__app.view.schedule.totalQty);
+  const spot = await p2.evaluate(() => { const w = [...document.querySelectorAll('#body-a svg .wall')][0].getBoundingClientRect(); return { x: w.x + w.width * 0.7, y: w.y - 14 }; });
+  await p2.mouse.move(spot.x, spot.y); await p2.mouse.move(spot.x + 1, spot.y); ok(await p2.locator('#body-a svg .ghost-cab').count() === 1, 'a ghost of the chosen cabinet follows the pointer along the wall');
+  await p2.mouse.click(spot.x, spot.y); ok(await p2.evaluate(() => window.__app.view.schedule.totalQty) === qtyBefore + 1 && await p2.evaluate(() => window.__ui.selection?.type) === 'item', 'clicking places the cabinet there and selects it');
+  await p2.keyboard.press('Control+z'); ok(await p2.evaluate(() => window.__app.view.schedule.totalQty) === qtyBefore, 'undo takes the placed cabinet away again');
+  await p2.keyboard.press('Escape'); await cmd(p2, 'addDoor'); ok(/Click the wall/.test(await p2.textContent('#st-sel')), 'Add door with nothing selected asks for the wall');
+  await p2.dispatchEvent('#body-a svg .wall >> nth=2', 'click'); await p2.waitForSelector('#f-type'); ok(true, 'clicking a wall then opens the door dialog'); await p2.keyboard.press('Escape');
   const roomW = () => p2.evaluate(() => document.querySelector('#body-a svg .room').getBoundingClientRect().width);
   const wBefore = await roomW();
   await p2.click('[aria-label="Zoom in"]'); await p2.click('[aria-label="Zoom in"]');
@@ -248,7 +256,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const r3 = await ctx3.newPage(); r3.on('console', (m) => { if (m.type() === 'error') errors.push('r3: ' + m.text()); }); r3.on('pageerror', (e) => errors.push('r3 pageerror: ' + e.message));
   await r3.goto(URL); await r3.evaluate(() => localStorage.clear()); await r3.reload(); await r3.waitForFunction(() => window.__app);
   await r3.evaluate(() => window.__app.newRoom(14, 10));
-  await r3.click('.prod[data-sku=LS-CORNER]'); await r3.click('#props button.primary');
+  await r3.click('.prod[data-sku=LS-CORNER]'); await r3.click('#lib-config button.primary');
   const corner = await r3.evaluate(() => { const r = window.__app.view.runs[0], i = r.items[0]; return { n: r.items.length, u: i?.u, kind: i?.corner?.kind, w: i?.width, d: i?.depth }; });
   ok(corner.n === 1 && corner.u === 0 && corner.kind === 'lazySusan', 'Add to wall puts a lazy susan into the corner: ' + JSON.stringify(corner));
   ok(await r3.evaluate(() => document.querySelectorAll('#body-a svg .susan').length) === 1, 'the plan draws the lazy susan circle');
@@ -267,7 +275,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const near3 = await r3.evaluate(() => { const v = window.__app.view; return { items: v.schedule.totalQty, conflicts: v.conflicts.length }; });
   ok(near3.items === 2 && near3.conflicts === 0, 'a drop beside the corner cabinet is accepted without overlap: ' + JSON.stringify(near3));
   // the other corner takes a blind corner via the dialog-free Add to wall on a selected wall
-  await r3.click('#body-a svg .wall >> nth=2'); await r3.click('.prod[data-sku=BB-BLIND]'); await r3.click('#props button.primary');
+  await r3.click('#body-a svg .wall >> nth=2'); await r3.click('.prod[data-sku=BB-BLIND]'); await r3.click('#lib-config button.primary');
   ok(await r3.evaluate(() => window.__app.view.runs[2].items.some((i) => i.corner?.kind === 'blind')), 'Add to wall with a wall selected puts the blind corner on that wall');
   ok(await r3.evaluate(() => document.querySelectorAll('#body-a svg .blind').length) === 1, 'the plan marks where the blind part ends');
   // fillers
@@ -286,17 +294,17 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(!(await k.textContent('#catalog-list')).includes('from $'), 'an unpriced catalog shows no prices');
   await k.evaluate(() => window.__app.newRoom(14, 10));
   await k.click('.prod[data-sku=BBC]');
-  ok((await k.textContent('#props')).includes('blind side is set by the corner') && !(await k.locator('#props select').allTextContents()).join('|').includes('Right'), 'a blind corner has no hand choice, it comes from the corner');
-  await k.click('#props button.primary');
+  ok((await k.textContent('#lib-config')).includes('blind side is set by the corner') && !(await k.locator('#lib-config select').allTextContents()).join('|').includes('Right'), 'a blind corner has no hand choice, it comes from the corner');
+  await k.click('#lib-config button.primary');
   const blind = await k.evaluate(() => { const i = window.__app.view.runs[0].items[0]; return { code: i?.code, u: i?.u, hand: i?.snapshot.options.hand }; });
   ok(blind.code === 'BBC39 R' && blind.u === 0 && blind.hand === 'R', 'Add to wall puts BBC39 in the start corner with its blind side facing it: ' + JSON.stringify(blind));
   ok((await k.textContent('#body-a')).includes('BBC39 R'), 'the plan labels it with the order code');
   await k.click('#body-a svg .wall >> nth=2'); await k.click('.prod[data-sku=WBC30]');
   await k.selectOption('#props .kv select >> nth=1', '23.5').catch(() => {});
-  await k.click('#props button.primary');
+  await k.click('#lib-config button.primary');
   const wall = await k.evaluate(() => { const r = window.__app.view.runs[2], i = r.items[0]; return { code: i?.code, bottom: i?.bottom, h: i && i.top - i.bottom }; });
   ok(wall.bottom === 54 && /^WBC30\d+ [LR]$/.test(wall.code), 'a wall blind corner goes on the selected wall with its code: ' + JSON.stringify(wall));
-  await k.click('#body-a svg .wall >> nth=0'); await k.click('.prod[data-sku=EZR36]'); await k.click('#props button.primary');
+  await k.click('#body-a svg .wall >> nth=0'); await k.click('.prod[data-sku=EZR36]'); await k.click('#lib-config button.primary');
   ok(await k.evaluate(() => window.__app.view.runs[0].items.some((i) => i.code === 'EZR36 L')), 'an easy reach corner takes the free corner on that wall: ' + await k.evaluate(() => window.__app.view.runs[0].items.map((i) => i.code).join(',')));
   ok(await k.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'the real corner cabinets raise no checks');
   await k.click('[data-tab=present]'); await cmd(k, 'quote');
@@ -315,14 +323,14 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await sk.evaluate(() => window.__app.newRoom(14, 10));
   ok((await sk.textContent('#catalog-list')).includes('CoreGuard Sink Base') && (await sk.textContent('#catalog-list')).includes('Sink Base Wastebasket'), 'the catalog lists the sink base families');
   await sk.fill('#catalog-search', 'sink'); ok(await sk.locator('#catalog-list .prod').count() >= 12, 'searching "sink" finds the sink bases');
-  await sk.click('.prod[data-sku=SB2D]'); await sk.click('#props button.primary');
+  await sk.click('.prod[data-sku=SB2D]'); await sk.click('#lib-config button.primary');
   const sb = await sk.evaluate(() => { const i = window.__app.view.runs[0].items[0]; return { code: i?.code, u: i?.u, sink: !!i?.sink }; });
   ok(sb.code === 'SB24 BUTT.W' && sb.u === 0 && sb.sink, 'a double door sink base gets its order code: ' + JSON.stringify(sb));
   ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .sink').length) === 1, 'the plan draws a basin in the sink cabinet');
-  await sk.click('.prod[data-sku=SBA36]'); await sk.click('#props button.primary');
+  await sk.click('.prod[data-sku=SBA36]'); await sk.click('#lib-config button.primary');
   const ang = await sk.evaluate(() => { const r = window.__app.view.runs[0], i = r.items.find((x) => x.sku === 'SBA36'); return { code: i?.code, atEnd: i && Math.abs(i.u + i.width - r.lengthIn) < 1e-6 }; });
   ok(ang.code === 'SBA36 L' && ang.atEnd, 'a corner sink goes into the free corner: ' + JSON.stringify(ang));
-  await sk.click('.prod[data-sku=SBCG]'); await sk.click('#props button.primary');
+  await sk.click('.prod[data-sku=SBCG]'); await sk.click('#lib-config button.primary');
   ok(await sk.evaluate(() => window.__app.view.runs[0].items.some((i) => i.code === 'SB24 BUTT.CG' && i.sink.opening.width === 21 + 1 / 16)), 'a CoreGuard sink base carries its printed opening');
   ok(await sk.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'the sink layout raises no checks');
   // ---- countertops on the same layout
@@ -391,7 +399,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok((await sh.textContent('#catalog-list')).includes('Base cabinet (shop-built)'), 'the shop catalog lists the shop-built cabinets');
   await sh.click('[data-tab=present]');
   ok(await (await cmdButton(sh, 'cutList')).isDisabled(), 'the cut list is disabled until a shop-built cabinet is placed');
-  await sh.click('.prod[data-sku=SB-BASE]'); await sh.click('#props button.primary');
+  await sh.click('.prod[data-sku=SB-BASE]'); await sh.click('#lib-config button.primary');
   ok(await sh.evaluate(() => window.__app.view.cutList?.totals.cabinets) === 1, 'a shop-built cabinet placed from the catalog gets a cut list');
   await sh.evaluate(() => { const a = window.__app, r = a.view.runs[0], o = (x) => ({ construction: 'frameless', doors: '2', drawers: '0', shelves: '1', ...x });
     a.place(r.id, 'SB-BASE', { width: 24, height: 34.5, depth: 24, options: o({}) }, 24);
@@ -454,7 +462,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const odd = await sh.evaluate(() => { const s = window.__ui.selection, i = window.__app.view.runs[0].items.find((x) => x.id === s.itemId); return [i.top - i.bottom, i.depth]; });
   ok(odd[0] === 36 && odd[1] === 21, 'height 36 and depth 21 apply: ' + odd);
   ok(await sh.evaluate(() => window.__app.view.cutList.cutList.some((r) => r.name === 'Side' && r.length === 36 && r.width === 20.25)), 'the cut list follows the new size');
-  await sh.click('.prod[data-sku=SB-SINK]'); await sh.click('#props button:has-text("Add to wall")');
+  await sh.click('.prod[data-sku=SB-SINK]'); await sh.click('#lib-config button:has-text("Add to wall")');
   const sink = await sh.evaluate(() => { const i = window.__app.view.runs[0].items.find((x) => x.sku === 'SB-SINK'); return { code: i?.code, ff: i?.design?.falseFronts, width: i?.width }; });
   ok(sink.code === 'CSB36' && sink.ff?.[0] === 5 && sink.width === 36, 'a shop-built sink base starts 36 wide with a 5 in false front: ' + JSON.stringify(sink));
   ok(await sh.evaluate(() => document.querySelectorAll('#body-a svg .sink').length) >= 1, 'the plan draws a basin in the shop-built sink base');
@@ -466,8 +474,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await mx.evaluate(() => window.__app.newRoom(14, 10));
   const mxList = await mx.textContent('#catalog-list');
   ok(mxList.includes('Base cabinet (shop-built)') && mxList.includes('CoreGuard Sink Base'), 'the mixed catalog lists KraftMaid and shop-built cabinets together');
-  await mx.click('.prod[data-sku=B1D]'); await mx.click('#props button:has-text("Add to wall")');
-  await mx.click('.prod[data-sku=SB-BASE]'); await mx.click('#props button:has-text("Add to wall")');
+  await mx.click('.prod[data-sku=B1D]'); await mx.click('#lib-config button:has-text("Add to wall")');
+  await mx.click('.prod[data-sku=SB-BASE]'); await mx.click('#lib-config button:has-text("Add to wall")');
   const mixed = await mx.evaluate(() => window.__app.view.runs[0].items.map((i) => [i.sku, i.snapshot.vendor]));
   ok(mixed.length === 2 && mixed[0][1] !== mixed[1][1] && mixed[1][1] === 'shop-built', 'one wall holds a KraftMaid and a shop-built cabinet: ' + JSON.stringify(mixed));
   ok(await mx.evaluate(() => window.__app.view.cutList.totals.cabinets) === 1, 'the cut list covers only the shop-built one');
@@ -477,8 +485,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(await mx.evaluate(() => document.querySelectorAll('#body-a svg .swing').length) >= 1, 'selecting a single-door cabinet draws its door swing in the plan');
   await mx.evaluate(() => { window.__ui.selection = null; });
   await mx.fill('#catalog-search', 'oven'); ok(await mx.locator('#catalog-list .prod[data-sku=OC3D]').count() === 1 && await mx.locator('#catalog-list .prod[data-sku=OC3S]').count() === 1, 'searching "oven" finds the oven cabinets');
-  await mx.click('.prod[data-sku=OC3D]'); await mx.click('#props button:has-text("Add to wall")');
-  await mx.fill('#catalog-search', 'vanity sink'); await mx.click('.prod[data-sku=VSB-21-34]'); await mx.click('#props button:has-text("Add to wall")');
+  await mx.click('.prod[data-sku=OC3D]'); await mx.click('#lib-config button:has-text("Add to wall")');
+  await mx.fill('#catalog-search', 'vanity sink'); await mx.click('.prod[data-sku=VSB-21-34]'); await mx.click('#lib-config button:has-text("Add to wall")');
   const tallv = await mx.evaluate(() => window.__app.view.runs[0].items.filter((i) => /^(OC|VSB)/.test(i.code)).map((i) => [i.code, i.type, i.top - i.bottom]));
   ok(tallv.length === 2 && tallv[0][0] === 'OC242484D' && tallv[0][1] === 'tall' && tallv[0][2] === 84 && /^VSB\d+2134$/.test(tallv[1][0]) && tallv[1][1] === 'vanity', 'a tall oven cabinet and a vanity sink base take their order codes: ' + JSON.stringify(tallv));
   ok(await mx.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'they raise no checks');

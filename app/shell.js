@@ -85,7 +85,7 @@ export const MENUS = [
   { id: 'room', label: 'Room', groups: [
     { label: 'Walls', items: [{ id: 'drawWalls', label: 'Draw walls', icon: 'draw', toggle: 'drawing' }, { id: 'newRoom', label: 'New room', icon: 'room' }, { id: 'roomProperties', label: 'Room properties', icon: 'room', when: 'hasRooms' }, { id: 'wallLength', label: 'Wall length', icon: 'ruler', when: 'wallSelected' }, { id: 'moveWall', label: 'Move wall', icon: 'move', when: 'wallSelected' }] },
     { label: 'Photo', items: [{ id: 'addPhoto', label: 'Add photo', icon: 'image' }, { id: 'calibratePhoto', label: 'Set scale', icon: 'ruler', when: 'hasPhoto' }, { id: 'photoSettings', label: 'Photo', icon: 'image', when: 'hasPhoto' }, { id: 'traceWalls', label: 'Trace walls', icon: 'draw', when: 'hasPhoto' }] },
-    { label: 'Openings', items: [{ id: 'addDoor', label: 'Add door', icon: 'door', when: 'wallSelected' }, { id: 'addWindow', label: 'Add window', icon: 'window', when: 'wallSelected' }] },
+    { label: 'Openings', items: [{ id: 'addDoor', label: 'Add door', icon: 'door', when: 'hasWalls' }, { id: 'addWindow', label: 'Add window', icon: 'window', when: 'hasWalls' }] },
   ] },
   { id: 'build', label: 'Build', groups: [
     { label: 'Levels', items: [{ id: 'addLevel', label: 'Add level', icon: 'stairs' }, { id: 'levelUp', label: 'Level above', icon: 'up', when: 'hasLevelUp' }, { id: 'levelDown', label: 'Level below', icon: 'down', when: 'hasLevelDown' }, { id: 'levelSettings', label: 'Level settings', icon: 'ruler' }] },
@@ -133,7 +133,7 @@ export const TOOLBARS = [
   { id: 'build', label: 'Build', items: [
     { id: 'selectTool', label: 'Select', icon: 'select', toggle: 'selecting' },
     { id: 'drawWalls', label: 'Walls', icon: 'draw', toggle: 'drawing' }, { id: 'newRoom', label: 'Room', icon: 'room' },
-    { id: 'addDoor', label: 'Door', icon: 'door', when: 'wallSelected' }, { id: 'addWindow', label: 'Window', icon: 'window', when: 'wallSelected' }, SEP,
+    { id: 'addDoor', label: 'Door', icon: 'door', when: 'hasWalls' }, { id: 'addWindow', label: 'Window', icon: 'window', when: 'hasWalls' }, SEP,
     { id: 'addStair', label: 'Stairs', icon: 'stairs', more: ['addStairRailing', 'addGuard'] },
     { id: 'addAutoRoof', label: 'Roof', icon: 'roof', when: 'hasWalls', more: ['addRoof', 'addDormer', 'addChimney', 'addSkylight'] },
     { id: 'addDeck', label: 'Deck', icon: 'deck', when: 'hasWalls', more: ['addPorchRoof', 'addRetainingWall'] },
@@ -158,7 +158,7 @@ export const TOOLBARS = [
 // The narrow palette down the left edge: the tools you reach for most while drawing.
 export const PALETTE = [
   { id: 'selectTool', label: 'Select', icon: 'select', toggle: 'selecting' }, { id: 'drawWalls', label: 'Draw walls', icon: 'draw', toggle: 'drawing' }, { id: 'newRoom', label: 'New room', icon: 'room' },
-  { id: 'addDoor', label: 'Add door', icon: 'door', when: 'wallSelected' }, { id: 'addWindow', label: 'Add window', icon: 'window', when: 'wallSelected' },
+  { id: 'addDoor', label: 'Add door', icon: 'door', when: 'hasWalls' }, { id: 'addWindow', label: 'Add window', icon: 'window', when: 'hasWalls' },
   { id: 'addDimension', label: 'Dimension', icon: 'ruler', when: 'hasWalls' }, { id: 'addNote', label: 'Note', icon: 'note', when: 'hasWalls' }, SEP,
   { id: 'zoomIn', label: 'Zoom in', icon: 'zoomin' }, { id: 'zoomOut', label: 'Zoom out', icon: 'zoomout' }, { id: 'zoomFit', label: 'Fit to view', icon: 'fit' }, { id: 'toggleGrid', label: 'Grid', icon: 'grid', toggle: 'grid' },
 ];

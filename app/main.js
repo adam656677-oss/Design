@@ -136,7 +136,8 @@ async function cmdWallLength() {
   if (r) app.resizeWall(w.id, parseLength(r.Length), { square: r.Corners === 'square' });
 }
 async function cmdOpening(kind) {
-  const w = app.view.project.walls[ui.selection?.id]; if (!w) return;
+  const w = app.view.project.walls[ui.selection?.id];
+  if (!w) { if (!Object.keys(app.view.project.walls).length) return toast('Draw a room first.', true); ui.pickWall = kind === 'door' ? 'addDoor' : 'addWindow'; if (ui.panes[ui.active] !== 'plan') ui.panes[ui.active] = 'plan'; render(); toast(`Click the wall the ${kind} goes in. Esc stops.`); return; }
   const len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
   const types = openingTypesFor(kind), groups = [...new Set(types.map((x) => x.group ?? ''))];
   const r = await askForm(`Add ${kind}`, [
@@ -155,7 +156,34 @@ function cmdAddItem() {
   const at = String(ui.placeOffset ?? '').trim(), wallNo = app.view.runs.indexOf(run) + 1;
   if (corner) app.placeCorner(run.id, ui.config.sku, autoHand(ui.config), at === 'end' || at === 'start' ? at : undefined);
   else app.place(run.id, ui.config.sku, ui.config, at ? feetToInches(parseLength(at, ui.units)) : undefined);
+  ui.placeArmed = false; render();
   toast(`Added ${ui.config.sku} ${corner ? 'in the corner of' : at ? `at ${at} on` : 'to'} wall ${wallNo}`);
+}
+// Where the chosen item would go if placed at a plan point: the nearest wall, the snapped offset (or the corner end), and whether that is allowed.
+function placePreview(sku, cfg, pt) {
+  const n = nearestRun(app.view.runs, pt); if (!n || n.distance > 4) return { valid: false, reason: 'Point at a wall' };
+  const prod = findProduct(catalog, sku), run0 = runById(n.runId);
+  if (prod.corner) return { valid: true, corner: true, runId: n.runId, end: n.u < run0.lengthIn / 2 ? 'start' : 'end', run: run0 };
+  const bottom = productBottom(prod), item = { id: '(new)', width: cfg.width, depth: cfg.depth, bottom, top: bottom + cfg.height, corner: null };
+  const snap = snapMove(run0, item, n.u - cfg.width / 2, { obstacles: crossRunObstacles(run0, app.view.runs) });
+  return { ...snap, runId: n.runId, run: run0, item };
+}
+// Place the chosen item at a plan point (click-to-place and drag and drop), then select it.
+function placeAtPoint(sku, cfg, pt) {
+  const pv = placePreview(sku, cfg, pt);
+  if (!pv.valid) throw new Error(pv.reason === 'Point at a wall' ? 'Click next to a wall.' : `Cannot place there: ${pv.reason}`);
+  if (pv.corner) app.placeCorner(pv.runId, sku, autoHand({ sku, ...cfg }), pv.end); else app.place(pv.runId, sku, cfg, pv.u);
+  const placed = runById(pv.runId).items.reduce((a, c) => (Number(c.id.split('-').pop()) > Number(a.id.split('-').pop()) ? c : a));
+  ui.selection = { type: 'item', runId: pv.runId, itemId: placed.id }; ui.placeArmed = false; render();
+}
+// The ghost of the chosen cabinet under the pointer while placing by click.
+function ghostAt(body, pt) {
+  const svg = body.querySelector('svg'); if (!svg) return;
+  let g = svg.querySelector('.ghost-cab'); const pv = placePreview(ui.product, ui.config, pt);
+  if (!pv.valid || pv.corner) { g?.remove(); $('st-cursor').textContent = pv.corner ? `${ui.product} goes in the ${pv.end === 'start' ? 'first' : 'far'} corner of this wall` : pv.reason === 'Point at a wall' ? 'Point at a wall' : `Cannot place here: ${pv.reason}`; return; }
+  if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'polygon'); g.setAttribute('class', 'cabinet ghost-cab'); svg.append(g); }
+  g.setAttribute('points', cabinetPolygon(pv.run, pv.item, pv.u).map((q) => { const t = body._plan.toScreen(q); return `${t.x.toFixed(2)},${t.y.toFixed(2)}`; }).join(' '));
+  $('st-cursor').textContent = `${ui.product} at ${fmtIn(pv.u)} from the left${pv.snap !== 'none' ? ` · snapped to ${pv.snap}` : ''}`;
 }
 // A blind corner's hand is set by which corner it goes in, so the configurator's hand is dropped before placing.
 function autoHand(cfg) {
@@ -441,7 +469,7 @@ const commands = {
   shortcuts() { const groups = [...new Set(SHORTCUTS.map((s) => s.group))]; showInfo('Keyboard shortcuts', h('div', {}, ...groups.flatMap((g) => [h('h3', { style: 'margin:10px 0 4px' }, g), h('table', { class: 'list' }, ...SHORTCUTS.filter((s) => s.group === g).map((s) => h('tr', {}, h('td', { style: 'white-space:nowrap' }, h('kbd', {}, s.keys)), h('td', {}, s.what))))]))); }, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, traceWalls: cmdTraceWalls, print() { window.print(); },
   layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); }, layoutSide() { ui.layout = 'side'; render(); },
   // the select tool leaves whatever mode is on (drawing, setting a scale) and clears the selection
-  selectTool() { if (ui.draw) toggleDraw(); if (ui.calib) ui.calib = null; ui.placing = null; select(null); },
+  selectTool() { if (ui.draw) toggleDraw(); if (ui.calib) ui.calib = null; ui.placing = null; ui.placeArmed = false; ui.pickWall = null; select(null); },
   levelUp() { stepLevel(1); }, levelDown() { stepLevel(-1); },
   togglePalette() { ui.paletteOpen = !ui.paletteOpen; render(); }, toggleLabels() { ui.simple = !ui.simple; render(); },
   themeLight() { setTheme('light'); }, themeDark() { setTheme('dark'); }, themeAuto() { setTheme('auto'); },
@@ -541,7 +569,7 @@ function flags() {
     hasHost: !!host, userCatalog: !!CATALOGS.find((c) => c.id === catalogId)?.user, hasPhoto: app.references.length > 0, canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
     canDelete: s?.type === 'item' || s?.type === 'opening' || (s?.type === 'arch' && s.kind !== 'site'), hasRooms: v.rooms.length > 0, hasRoof: v.arch.roofs.length > 0, materialTarget: s?.type === 'wall' || (s?.type === 'arch' && (s.kind === 'roofs' || s.kind === 'stairs')), hasSurvey: app.arch.site.points.length > 0, wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
     canAdd: !!ui.product && v.runs.length > 0, lookOn: ui.look.on, explodeOn: ui.explode > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, shopSelected: s?.type === 'item' && isShopItem(itemOf(s)?.item), single: ui.layout === 'single', split: ui.layout === 'split', side: ui.layout === 'side', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
-    paletteOpen: ui.paletteOpen, labelsOn: !ui.simple, selecting: !ui.draw && !ui.calib, grid: ui.grid, themeLight: ui.theme === 'light', themeDark: ui.theme === 'dark', themeAuto: ui.theme === 'auto',
+    paletteOpen: ui.paletteOpen, labelsOn: !ui.simple, selecting: !ui.draw && !ui.calib && !ui.placeArmed && !ui.pickWall, placeArmed: !!ui.placeArmed, grid: ui.grid, themeLight: ui.theme === 'light', themeDark: ui.theme === 'dark', themeAuto: ui.theme === 'auto',
     viewPlan: ui.panes[ui.active] === 'plan', viewElevation: ui.panes[ui.active] === 'elevation', viewExterior: ui.panes[ui.active] === 'exterior', viewSection: ui.panes[ui.active] === 'section', view3d: ui.panes[ui.active] === '3d',
     hasLevelUp: levelIndex() < app.levels.length - 1, hasLevelDown: levelIndex() > 0,
   };
@@ -595,6 +623,7 @@ function renderPreview() {
 function renderCatalog() {
   const list = $('catalog-list'), groups = groupProducts(catalog, ui.search);
   renderPreview();
+  const cfgBox = $('lib-config'); cfgBox.replaceChildren(); cfgBox.hidden = !ui.product; if (ui.product && ui.config) renderConfigurator(cfgBox);
   $('catalog-name').textContent = `${catalog.vendor.name.split(' (')[0]} · ${catalog.revision}`;
   list.replaceChildren(...(groups.length ? groups.map((g) => h('details', { open: true }, h('summary', {}, `${g.type} (${g.products.length})`),
     ...g.products.map((p) => {
@@ -701,10 +730,9 @@ function optionName(group, value) { return catalog.options[group]?.[value]?.name
 function renderConfigurator(box) {
   const prod = findProduct(catalog, ui.product), cfg = ui.config;
   const r = configureProduct(catalog, prod.sku, cfg);
-  const change = (fn) => (e) => { fn(e.target.value); renderProps(); };
+  const change = (fn) => (e) => { fn(e.target.value); renderCatalog(); };
   const dimSel = (d) => h('select', { onchange: change((v) => { cfg[d] = Number(v); }) }, ...dimValues(prod.dims[d]).map((v) => h('option', { value: v, selected: v === cfg[d] }, fmtIn(v))));
-  box.append(h('h3', {}, `${prod.sku} · ${prod.name}`),
-    h('div', { class: 'kv' }, ...field('Width', dimSel('width')), ...field('Height', dimSel('height')), ...field('Depth', dimSel('depth')),
+  box.append(h('div', { class: 'kv' }, ...field('Width', dimSel('width')), ...field('Height', dimSel('height')), ...field('Depth', dimSel('depth')),
       ...Object.entries(prod.options ?? {}).filter(([g]) => !(g === 'hand' && prod.corner?.kind === 'blind')).flatMap(([g, vals]) => field(g.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()),
         h('select', { onchange: change((v) => { cfg.options[g] = v; }) }, ...vals.map((v) => h('option', { value: v, selected: cfg.options[g] === v }, optionName(g, v))))))),
     ...(prod.corner?.kind === 'blind' && prod.options?.hand ? [h('p', { class: 'muted' }, 'The blind side is set by the corner it goes into (R at the start of a wall, L at the end).')] : []),
@@ -712,8 +740,9 @@ function renderConfigurator(box) {
     ...r.warnings.map((w) => h('div', { class: 'problem' }, w)),
     placeBox(prod),
     h('div', { class: 'btnrow' }, h('button', { class: 'primary', type: 'button', disabled: !r.valid || !app.view.runs.length, onclick: () => run('addItem') }, 'Add to wall'),
-      h('button', { class: 'ghost', type: 'button', onclick: () => { ui.product = null; ui.config = null; render(); } }, 'Done')),
-    h('p', { class: 'muted' }, app.view.runs.length ? 'Or drag the catalog item onto the plan.' : 'Draw a room first.'));
+      h('button', { class: 'ghost', type: 'button', 'aria-pressed': String(!!ui.placeArmed), disabled: !r.valid || !app.view.runs.length, title: 'Then click a wall on the plan; the cabinet follows the pointer', onclick: () => { ui.placeArmed = !ui.placeArmed; render(); } }, 'Place by clicking'),
+      h('button', { class: 'ghost', type: 'button', onclick: () => { ui.product = null; ui.config = null; ui.placeArmed = false; render(); } }, 'Done')),
+    h('p', { class: 'muted' }, app.view.runs.length ? (ui.placeArmed ? 'Click a wall on the plan to place it there. Esc stops.' : 'Or drag the item onto the plan.') : 'Draw a room first.'));
 }
 // Where the item goes: a wall and, for a run cabinet, an offset from the start of that wall (blank: the next free spot); for a corner cabinet, which end.
 function placeBox(prod) {
@@ -775,7 +804,6 @@ function renderProps() {
       h('div', { class: 'btnrow' }, h('button', { class: 'danger', type: 'button', onclick: () => run('delete') }, 'Delete')));
   }
   else if (s?.type === 'arch') archUi.renderProps(box, s);
-  if (ui.product) renderConfigurator(box);
   if (!box.children.length && !s) { const list = archUi.summary(); if (list) box.append(list); }
   if (!box.children.length) box.append(h('p', { class: 'muted' }, Object.keys(v.project.walls).length ? 'Click a wall, door, window or cabinet to edit it, or pick an item in the catalog.' : 'Start with Room > New room.'));
 }
@@ -861,7 +889,7 @@ const hideContextMenu = () => { $('ctx').hidden = true; };
 
 function renderStatus() {
   const s = ui.selection, v = app.view;
-  $('st-sel').textContent = ui.draw ? (ui.draw.points.length ? `Drawing walls: ${ui.draw.points.length} point(s) placed` : 'Drawing walls: click a start point') : !s ? 'Nothing selected' : s.type === 'item' ? `Cabinet ${itemOf(s)?.item?.code ?? itemOf(s)?.item?.sku ?? ''}` : s.type === 'wall' ? 'Wall' : 'Opening';
+  $('st-sel').textContent = ui.draw ? (ui.draw.points.length ? `Drawing walls: ${ui.draw.points.length} point(s) placed` : 'Drawing walls: click a start point') : ui.pickWall ? `Click the wall for the ${ui.pickWall === 'addDoor' ? 'door' : 'window'} (Esc stops)` : ui.placeArmed && ui.product ? `Placing ${ui.product}: click a wall (Esc stops)` : selectionTitle();
   $('st-units').textContent = ui.units === 'imperial' ? 'Feet and inches' : 'Metric display';
   $('st-total').textContent = v.schedule.totalQty && (catalog.priced !== false || surfaceLines().some((l) => l.priced)) ? `${catalog.priced === false ? 'Extras' : 'Total'} ${grandTotal()}` : '';
   $('docname').textContent = v.project.name;
@@ -872,6 +900,7 @@ function render() {
   $('workspace').classList.toggle('no-dock', !ui.catalogOpen && !ui.sideOpen); $('workspace').classList.toggle('no-palette', !ui.paletteOpen);
   $('dock').classList.toggle('no-catalog', !ui.catalogOpen); $('dock').classList.toggle('no-side', !ui.sideOpen);
   $('work').classList.toggle('single', ui.layout === 'single'); $('work').classList.toggle('side', ui.layout === 'side');
+  for (const k of ['a', 'b']) $(`body-${k}`).classList.toggle('placing-cab', !!((ui.placeArmed && ui.product) || ui.pickWall) && ui.panes[k] === 'plan');
   $('workspace').style.setProperty('--dock-w', `${ui.dockW}px`);
   renderShellNow(); renderCatalog(); renderBrowser(); renderTimeline(); renderPane('a'); if (ui.layout !== 'single') renderPane('b'); else if (viewports.b) { viewports.b.dispose(); delete viewports.b; $('body-b').replaceChildren(); }
   renderProps(); renderLists(); renderStatus();
@@ -946,7 +975,8 @@ function bind() {
   $('catalog-search').addEventListener('input', (e) => { ui.search = e.target.value; renderCatalog(); });
   $('catalog-list').addEventListener('click', (e) => {
     const b = e.target.closest('.prod'); if (!b) return;
-    ui.product = b.dataset.sku; ui.config = { sku: ui.product, ...defaultConfig(catalog, ui.product) }; render();
+    ui.product = b.dataset.sku; ui.config = { sku: ui.product, ...defaultConfig(catalog, ui.product) }; ui.placeArmed = app.view.runs.length > 0; render();
+    if (ui.placeArmed) toast(`${ui.product}: click a wall on the plan to place it, or Add to wall. Esc stops.`);
   });
   $('catalog-list').addEventListener('dragstart', (e) => { const b = e.target.closest('.prod'); if (b) { e.dataTransfer.setData('text/plain', b.dataset.sku); e.dataTransfer.effectAllowed = 'copy'; } });
   for (const key of ['a', 'b']) {
@@ -958,7 +988,9 @@ function bind() {
       if (ui.draw) { try { drawClick(e, body); } catch (err) { toast(err.message, true); } return; }
       if (ui.calib) { calibClick(e, body).catch((err) => { ui.calib = null; toast(err.message, true); render(); }); return; }
       if (ui.placing) { archUi.placeClick(body, e); return; }
+      if (ui.placeArmed && ui.product && body._toWorld) { try { placeAtPoint(ui.product, ui.config, body._toWorld(e.clientX, e.clientY)); toast(`Placed ${ui.product}`); } catch (err) { toast(err.message, true); } return; }
       const hit = e.target.closest('[data-item]'), wall = e.target.closest('[data-wall]'), op = e.target.closest('[data-opening]'), ar = e.target.closest('[data-arch]');
+      if (ui.pickWall && wall) { const k = ui.pickWall; ui.pickWall = null; ui.selection = { type: 'wall', id: wall.dataset.wall }; run(k); return; }
       if (ar) { const [kind, id] = ar.dataset.arch.split(':'); select({ type: 'arch', kind, id }); }
       else if (hit) select({ type: 'item', runId: hit.dataset.run, itemId: hit.dataset.item });
       else if (op) select({ type: 'opening', id: op.dataset.opening });
@@ -982,7 +1014,7 @@ function bind() {
     // ---- drag a cabinet along its wall, or onto another wall
     let drag = null, odrag = null;
     body.addEventListener('pointerdown', (e) => {
-      if (ui.draw || e.button !== 0 || ui.panes[key] !== 'plan' || !body._toWorld) return;
+      if (ui.draw || ui.placeArmed || e.button !== 0 || ui.panes[key] !== 'plan' || !body._toWorld) return;
       const opHit = e.target.closest('[data-opening]');
       if (opHit) {            // a door or window: slide it along its wall
         const op = app.view.project.openings[opHit.dataset.opening], w = op && app.view.project.walls[op.wallId]; if (!w) return;
@@ -1052,27 +1084,14 @@ function bind() {
         const pv = ui.draw.preview; $('st-cursor').textContent = pv?.length ? `${formatLength(pv.length, ui.units)} at ${Math.round(pv.angleDeg)}\u00b0` : `${fmt(pv?.end.x ?? 0)}, ${fmt(pv?.end.y ?? 0)}`;
         return;
       }
-      if (ui.panes[key] === 'plan' && body._toWorld) { const p = body._toWorld(e.clientX, e.clientY); $('st-cursor').textContent = `${fmt(p.x)}, ${fmt(p.y)}`; } });
+      if (ui.panes[key] === 'plan' && body._toWorld) { const p = body._toWorld(e.clientX, e.clientY); $('st-cursor').textContent = `${fmt(p.x)}, ${fmt(p.y)}`; if (ui.placeArmed && ui.product) ghostAt(body, p); } });
+    body.addEventListener('pointerleave', () => body.querySelector('.ghost-cab')?.remove());
     body.addEventListener('dragover', (e) => { if (ui.panes[key] === 'plan') { e.preventDefault(); body.classList.add('drop'); } });
     body.addEventListener('dragleave', () => body.classList.remove('drop'));
     body.addEventListener('drop', (e) => {
       e.preventDefault(); body.classList.remove('drop');
       const sku = e.dataTransfer.getData('text/plain'); if (!sku || !findProduct(catalog, sku) || !body._toWorld) return;
-      try {
-        const n = nearestRun(app.view.runs, body._toWorld(e.clientX, e.clientY));
-        if (!n || n.distance > 4) throw new Error('Drop the item next to a wall.');
-        const prod = findProduct(catalog, sku), cfg = defaultConfig(catalog, sku), run0 = runById(n.runId);
-        if (prod.corner) {                       // corner cabinets go into the nearer end of the wall, if that end is an inside corner
-          app.placeCorner(n.runId, sku, autoHand({ sku, ...cfg }), n.u < run0.lengthIn / 2 ? 'start' : 'end');
-        } else {
-          const bottom = productBottom(prod), item = { id: '(new)', width: cfg.width, depth: cfg.depth, bottom, top: bottom + cfg.height };
-          const snap = snapMove(run0, item, n.u - cfg.width / 2, { obstacles: crossRunObstacles(run0, app.view.runs) });
-          if (!snap.valid) throw new Error(`Cannot drop there: ${snap.reason}`);
-          app.place(n.runId, sku, cfg, snap.u);
-        }
-        const placed = runById(n.runId).items.reduce((a, c) => (Number(c.id.split('-').pop()) > Number(a.id.split('-').pop()) ? c : a));
-        ui.selection = { type: 'item', runId: n.runId, itemId: placed.id }; render();
-      } catch (err) { toast(err.message, true); }
+      try { placeAtPoint(sku, defaultConfig(catalog, sku), body._toWorld(e.clientX, e.clientY)); } catch (err) { toast(err.message, true); }
     });
   }
   $('catalog-open').addEventListener('change', async (e) => {
@@ -1123,6 +1142,7 @@ function bind() {
     else if (e.key === 'Escape' && (ui.tab || ui.flyout)) { e.preventDefault(); closeMenus(); }
     else if (!typing && !mod && (e.key === 'PageUp' || e.key === 'PageDown')) { e.preventDefault(); stepLevel(e.key === 'PageUp' ? 1 : -1); }
     else if (ui.placing && e.key === 'Escape') { e.preventDefault(); ui.placing = null; toast('Left where it is'); }
+    else if ((ui.placeArmed || ui.pickWall) && e.key === 'Escape') { e.preventDefault(); ui.placeArmed = false; ui.pickWall = null; render(); toast('Stopped placing'); }
     else if (ui.calib && e.key === 'Escape') { e.preventDefault(); ui.calib = null; toast('Stopped setting the photo scale'); render(); }
     else if (ui.draw && e.key === 'Escape') { e.preventDefault(); if (ui.draw.points.length) { ui.draw.points = []; ui.draw.preview = null; render(); } else toggleDraw(); }
     else if (ui.draw && e.key === 'Backspace' && !typing) { e.preventDefault(); ui.draw.points.pop(); refreshPreview(); render(); }
