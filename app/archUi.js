@@ -3,6 +3,7 @@
 import { planRoof } from '../src/arch/roof.js';
 import { planeOf } from '../src/arch/dormers.js';
 import { openingTypesFor } from '../src/core/openingLibrary.js';
+import { allWallTypes, typeThicknessIn } from '../src/arch/wallTypes.js';
 import { TEMPLATES, FINISHES } from '../src/furniture/furniture.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
 import { parseDxf, dxfToWalls, dxfToPoints, feetPerUnit, DXF_UNITS } from '../src/core/dxf.js';
@@ -176,6 +177,32 @@ export function createArchUi(env) {
       const opposite = { south: 'north', north: 'south', east: 'west', west: 'east' }[r.side];
       const id = app.addArch('decks', { kind: r.kind, rect, ledger: opposite, groundDrop: parseLength(r.drop, units()), railing: { on: r.rail === 'on' } });
       sel('decks', id); ui.planView = 'decks'; render(); toast(`${r.kind === 'porch' ? 'Porch' : 'Deck'} added: see the Decks tab and the 3D view. Sizes and spans use placeholder values: have it checked.`);
+    },
+    // ---- wall types ----
+    async wallTypes() {
+      const app = getApp(); if (!Object.keys(app.view.project.walls).length) throw new Error('Draw walls first (Room > New room)');
+      const types = allWallTypes(app.view.arch.wallTypes), opt = (kind) => [['', 'Leave as they are'], ...types.filter((x) => !kind || x.kind === kind).map((x) => [x.id, `${x.label} (${Math.round(typeThicknessIn(x) * 1000) / 1000} in)`])];
+      const levels = app.levels.length > 1 ? [['', 'All levels'], ...app.levels.map((l) => [l.id, l.name])] : [['', 'The whole house']];
+      const r = await askForm('Wall types', [
+        { name: 'exterior', label: 'Outside walls', type: 'select', value: 'ext-2x6-siding', options: opt('exterior'), hint: 'An outside wall has no room on one side. The wall line stays in the middle of the new thickness, so the rooms get a little smaller.' },
+        { name: 'interior', label: 'Inside walls', type: 'select', value: 'int-2x4', options: opt('interior') },
+        { name: 'level', label: 'Apply to', type: 'select', value: app.levels.length > 1 ? app.activeLevel : '', options: levels },
+      ], { ok: 'Apply' });
+      if (!r) return;
+      app.setWallTypes({ exterior: r.exterior || null, interior: r.interior || null, levelId: r.level || null }); render();
+      toast('Wall types applied: the walls have their real thickness, and the 3D view and the GLB show the layers with their own materials. Layer sizes are the usual nominal ones: set them from your own wall sections.');
+    },
+    async customWallType() {
+      const app = getApp(), mats = MATERIALS.filter((m) => m.group === 'wall').map((m) => [m.id, m.name]);
+      const r = await askForm('Custom wall type', [
+        { name: 'label', label: 'Name', value: 'My exterior wall' }, { name: 'outer', label: 'Outside finish', type: 'select', value: 'siding-white', options: [['', 'None'], ...mats] }, { name: 'outerT', label: 'Outside finish thickness (in)', value: '0.5' },
+        { name: 'stud', label: 'Studs', type: 'select', value: '2x6', options: [['2x4', '2x4 (3 1/2 in)'], ['2x6', '2x6 (5 1/2 in)'], ['2x8', '2x8 (7 1/4 in)']] }, { name: 'sheath', label: 'Sheathing and air space (in)', value: '0.5', hint: 'Between the outside finish and the studs; 0 for none' },
+        { name: 'inner', label: 'Inside finish thickness (in)', value: '0.5' },
+      ], { ok: 'Create' });
+      if (!r) return;
+      const depth = { '2x4': 3.5, '2x6': 5.5, '2x8': 7.25 }[r.stud], n = (v) => { const x = Number(v); if (!Number.isFinite(x) || x < 0) throw new Error('Type thicknesses as numbers of inches'); return x; };
+      const layers = [...(r.outer && n(r.outerT) > 0 ? [{ name: MATERIALS.find((m) => m.id === r.outer)?.name ?? 'Finish', thickness: n(r.outerT), role: 'outer', material: r.outer }] : []), ...(n(r.sheath) > 0 ? [{ name: 'Sheathing', thickness: n(r.sheath), role: 'core', material: 'lumber' }] : []), { name: `${r.stud} studs`, thickness: depth, role: 'core', material: 'lumber', stud: r.stud }, ...(n(r.inner) > 0 ? [{ name: 'Drywall', thickness: n(r.inner), role: 'inner', material: 'paint-white' }] : [])];
+      const id = app.addWallType({ label: r.label, kind: 'exterior', layers }); toast(`Wall type "${r.label}" added (${Math.round(typeThicknessIn(app.wallTypeList.find((x) => x.id === id)) * 1000) / 1000} in). Choose it in Build > Wall types or in a wall's properties.`); render();
     },
     // ---- furniture ----
     async addFurniture() {

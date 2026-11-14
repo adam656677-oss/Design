@@ -50,6 +50,7 @@ export function materialFor(materials, kind, id) {
 export function applyMaterials(nodes, materials) {
   if (!materials || (!Object.keys(materials.defaults ?? {}).length && !Object.keys(materials.overrides ?? {}).length)) return nodes;
   return nodes.map((n) => {
+    if (n.material) return n;                                                                            // a layer of a wall type brings its own material
     const m = materialFor(materials, n.extras?.kind, n.extras?.id); if (!m) return n;
     return { ...n, color: m.color, material: { id: m.id, name: m.name, pattern: m.pattern, roughness: m.roughness, metalness: m.metalness, scale: m.scale, hex: m.hex } };
   });

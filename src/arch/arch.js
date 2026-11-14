@@ -14,6 +14,7 @@ import { normalizeChimney, planChimney, normalizeSkylight, planSkylight } from '
 import { normalizeWallFraming, frameProject } from './wallFraming.js';
 import { normalizeFoundation, buildFoundation } from './foundation.js';
 import { normalizeSizeTables, resolveSizeTables, sizeTableProblems } from './sizeTables.js';
+import { normalizeWallTypes, wallTypeById, studOfType } from './wallTypes.js';
 import { normalizeFurniture, planFurniture } from '../furniture/furniture.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
@@ -27,7 +28,7 @@ export const planSection = (s) => ({ section: normalizeSection(s), problems: [],
 export const ARCH_KINDS = { stairs: { normalize: normalizeStair, plan: planStair, label: 'Stair' }, roofs: { normalize: normalizeRoof, plan: planRoof, label: 'Roof' }, floors: { normalize: normalizeFloor, plan: layoutJoists, label: 'Framing' }, sections: { normalize: normalizeSection, plan: planSection, label: 'Section' }, decks: { normalize: normalizeDeck, plan: planDeck, label: 'Deck' }, dormers: { normalize: normalizeDormer, plan: (d) => planDormer(d, []), label: 'Dormer' }, chimneys: { normalize: normalizeChimney, plan: (d) => planChimney(d, []), label: 'Chimney' }, skylights: { normalize: normalizeSkylight, plan: (d) => planSkylight(d, []), label: 'Skylight' }, retainingWalls: { normalize: normalizeRetainingWall, plan: (d) => planRetainingWall(d), label: 'Retaining wall' }, furniture: { normalize: normalizeFurniture, plan: planFurniture, label: 'Furniture' } };
 
 export function normalizeArch(raw = {}) {
-  const out = { site: normalizeSite(raw.site ?? {}), wallFraming: normalizeWallFraming(raw.wallFraming ?? {}), foundation: normalizeFoundation(raw.foundation ?? {}), tables: normalizeSizeTables(raw.tables ?? {}) };
+  const out = { site: normalizeSite(raw.site ?? {}), wallFraming: normalizeWallFraming(raw.wallFraming ?? {}), foundation: normalizeFoundation(raw.foundation ?? {}), tables: normalizeSizeTables(raw.tables ?? {}), wallTypes: normalizeWallTypes(raw.wallTypes ?? {}) };
   for (const [kind, k] of Object.entries(ARCH_KINDS)) {
     out[kind] = {};
     for (const [id, item] of Object.entries(raw[kind] ?? {})) out[kind][id] = k.normalize({ ...item, id });
@@ -43,6 +44,7 @@ export function buildArch(arch, levels = [], project = {}) {
     return ftf ? { ...s, totalRise: feetToInches(ftf), floorThickness: feetToInches(stack.find((l) => l.id === s.levelId).floorThickness) } : s;
   });
   out.stairs = stairItems.map((s) => ARCH_KINDS.stairs.plan(s));
+  out.wallTypes = arch.wallTypes ?? {};
   const tables = resolveSizeTables(arch.tables ?? {}); out.tables = { ...tables, settings: normalizeSizeTables(arch.tables ?? {}), problems: sizeTableProblems(arch.tables ?? {}) };
   out.decks = Object.values(arch.decks ?? {}).map((d) => planDeck(d, tables.mine ? { spanTable: tables.spanTable } : {}));
   out.sections = Object.values(arch.sections ?? {}).map((s) => ARCH_KINDS.sections.plan(s));
@@ -65,7 +67,7 @@ export function buildArch(arch, levels = [], project = {}) {
   const walls = Object.values(project.walls ?? {}), ground = stack[0]?.id;
   const concrete = new Set(stack.filter((l) => l.kind === 'basement').map((l) => l.id));                      // basement walls are poured, not stud framed
   const framed = Object.fromEntries(Object.entries(project.walls ?? {}).filter(([, w]) => !concrete.has(w.level)));
-  out.wallFraming = arch.wallFraming?.on && Object.keys(framed).length ? frameProject(framed, project.openings ?? {}, tables.mine ? { ...arch.wallFraming, headerTable: tables.headerTable } : arch.wallFraming) : null;
+  out.wallFraming = arch.wallFraming?.on && Object.keys(framed).length ? frameProject(framed, project.openings ?? {}, { ...arch.wallFraming, ...(tables.mine ? { headerTable: tables.headerTable } : {}), studOf: (w) => studOfType(wallTypeById(arch.wallTypes, w.type)) }) : null;
   if (out.wallFraming) out.problems.push(...out.wallFraming.problems);
   out.problems.push(...out.tables.problems.map((x) => `Size tables: ${x}`));
   const groundWalls = walls.filter((w) => !ground || (w.level ?? ground) === ground), groundRooms = (project.rooms ?? []).filter((r) => !ground || (r.levelId ?? ground) === ground);

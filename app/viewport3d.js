@@ -67,10 +67,10 @@ export function createViewport(container) {
     camera.position.copy(c).add(v); controls.target.copy(c); controls.update();
   }
 
-  function update(project, runs, surfaces = null, trim = null, extraNodes = [], materials = null) {
+  function update(project, runs, surfaces = null, trim = null, extraNodes = [], materials = null, wallTypes = {}) {
     content.children.slice().forEach((ch) => { content.remove(ch); dispose(ch); });
     let nodes, failure = null;
-    try { nodes = buildProjectNodes(project, { runs, surfaces, trim, extraNodes, materials, openingParts: true, cornerCheck: 'off', ceilings: false }).nodes; } catch (e) { nodes = []; failure = e.message; }
+    try { nodes = buildProjectNodes(project, { wallTypes, runs, surfaces, trim, extraNodes, materials, openingParts: true, cornerCheck: 'off', ceilings: false }).nodes; } catch (e) { nodes = []; failure = e.message; }
     for (const n of nodes) {
       const g = new THREE.BufferGeometry(), p = n.mesh.positions, out = new Float32Array(p.length);
       for (let i = 0; i < p.length; i += 3) { out[i] = p[i] * M; out[i + 1] = p[i + 2] * M; out[i + 2] = -p[i + 1] * M; }

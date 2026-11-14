@@ -4,7 +4,8 @@
 // options.cornerCheck: 'warn' (default) reports cabinets from different runs that occupy the same floor space in warnings and conflicts,
 // 'error' throws instead, 'off' skips the check.
 import { buildOpeningParts } from './openingMesh.js';
-import { applyMaterials } from '../core/materials.js';
+import { applyMaterials, materialFor, materialById } from '../core/materials.js';
+import { wallTypeById, layerPieces, exteriorSides } from '../arch/wallTypes.js';
 import { detectRooms } from '../core/rooms.js';
 import { buildFloor, buildCeiling } from '../core/slabs.js';
 import { OPENING_PRESETS } from '../core/openings.js';
@@ -58,7 +59,7 @@ export function cornerExtensions(walls) {
 
 // which part of the building a node of the architecture (roofs, site, decks) belongs to, as a group in the exported scene
 const archGroup = (kind = '') => (/roof|gable|dormer|chimney|skylight/i.test(kind) ? 'Roof' : /terrain|site|retaining|pad/i.test(kind) ? 'Site' : /deck/i.test(kind) ? 'Deck' : /furniture/i.test(kind) ? 'Furniture' : /foundation|footing|slab|stem|basement/i.test(kind) ? 'Foundation' : /stair/i.test(kind) ? 'Stairs' : /framing|stud|joist|rafter|beam/i.test(kind) ? 'Framing' : 'Other');
-export function buildProjectNodes(project, { registry = createCodeRegistry(), corners = true, floors = true, ceilings = false,
+export function buildProjectNodes(project, { wallTypes = {}, registry = createCodeRegistry(), corners = true, floors = true, ceilings = false,
   floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts', cornerCheck = 'warn', surfaces, trim, extraNodes = [], materials = null, openingParts = false } = {}) {
   if (project.units && project.units !== 'imperial') throw new Error('Only imperial (feet) projects can be exported so far');
   if (!CORNER_CHECKS.includes(cornerCheck)) throw new Error(`cornerCheck must be one of ${CORNER_CHECKS.join(', ')}`);
@@ -75,7 +76,7 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
   for (const run of allRuns) if (!known.has(run.levelId ?? levels[0].id)) throw new Error(`Run ${run.id ?? '?'} refers to missing level ${run.levelId}`);
   for (const level of levels) {
     const walls = Object.values(project.walls ?? {}).filter((w) => w.level === level.id || (levels.length === 1 && !w.level));
-    const ext = corners ? cornerExtensions(walls) : new Map();
+    const ext = corners ? cornerExtensions(walls) : new Map(), sides = walls.some((x) => wallTypeById(wallTypes, x.type)) ? exteriorSides(walls, detectRooms(walls).map((r) => ({ ...r, levelId: level.id }))) : null;
     for (const w of walls) {
       const ops = opMap.get(w.id) ?? [];
       let mesh;
@@ -83,6 +84,18 @@ export function buildProjectNodes(project, { registry = createCodeRegistry(), co
       catch (e) { throw new Error(`Wall ${w.id}: ${e.message}`); }
       const openings = ops.map((o) => ({ id: o.id ?? null, kind: o.kind, codeRefs: labelElement(registry, { kind: o.kind }).labels }));
       ops.forEach((o) => { if (!labelElement(registry, { kind: o.kind }).refs.length) unlabeled.add(o.kind); });
+      const wtype = wallTypeById(wallTypes, w.type);
+      if (wtype && sides) {                                                                          // a wall made of layers: up to three pieces (outside finish, structure, inside finish), each with its own material
+        const L2 = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y), nx = -(w.end.y - w.start.y) / L2, ny = (w.end.x - w.start.x) / L2;
+        const used = new Map();
+        for (const pc of layerPieces(wtype, sides.get(w.id))) {
+          const shifted = { ...w, start: { x: w.start.x + nx * pc.offset, y: w.start.y + ny * pc.offset }, end: { x: w.end.x + nx * pc.offset, y: w.end.y + ny * pc.offset }, thickness: pc.thickness, baseElevation: w.baseElevation ?? level.elevation ?? 0 };
+          let pm; try { pm = buildWallMesh(shifted, ops, ext.get(w.id)); } catch (e) { throw new Error(`Wall ${w.id}: ${e.message}`); }
+          const own = pc.role === 'outer' ? materialFor(materials, 'wall', w.id) : null, mat = own ?? materialById(pc.material), what = pc.role === 'outer' ? 'outside' : pc.role === 'inner' ? 'inside' : 'structure';
+          const nth = (used.get(what) ?? 0) + 1; used.set(what, nth);
+          nodes.push({ group: level.name, name: `Wall ${w.id} ${what}${nth > 1 ? ` ${nth}` : ''}`, mesh: scaleMesh(pm, FEET_TO_INCHES), color: mat?.color ?? [0.9, 0.9, 0.88, 1], ...(mat ? { material: { id: mat.id, name: mat.name, pattern: mat.pattern, roughness: mat.roughness, metalness: mat.metalness, scale: mat.scale, hex: mat.hex } } : {}), extras: label('wall', w.id, { level: level.name, layer: what + (nth > 1 ? ` ${nth}` : ''), layers: pc.name, ...(pc.role === 'core' ? { openings } : {}) }) });
+        }
+      } else
       nodes.push({ group: level.name, name: `Wall ${w.id}`, mesh: scaleMesh(mesh, FEET_TO_INCHES), color: [0.9, 0.9, 0.88, 1], extras: label('wall', w.id, { level: level.name, openings }) });
       if (openingParts) for (const o of ops) for (const part of buildOpeningParts(w, o, level.elevation ?? 0)) {
         const positions = [], indices = []; for (const m of part.mesh) { const base = positions.length / 3; positions.push(...m.positions); for (const i of m.indices) indices.push(i + base); }

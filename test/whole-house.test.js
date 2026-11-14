@@ -17,7 +17,7 @@ function house() {
   app.addOpening(wl(0).id, 'door', 18, 3, 6.67, 0, 'door-entry-36'); app.addOpening(wl(0).id, 'window', 4, 4, 4, 3); app.addOpening(wl(5).id, 'window', 8, 4, 4, 3);
   app.addOpening(wl(4).id, 'window', 4, 7, 4.5, 2.5, 'bay-45-7x5'); app.addOpening(wl(3).id, 'window', 1, 10, 4.5, 2.5, 'bow-5-10x5'); app.addOpening(wl(2).id, 'window', 4, 3, 5, 2, 'win-arch-3660');
   app.addLevel({ name: 'Upstairs', copyWalls: true }); const up = app.levels[1].id; app.addLevel({ name: 'Basement', position: 'basement', copyWalls: true });
-  app.setFoundation({ on: true }); app.setWallFraming({ on: true });
+  app.setWallTypes({ exterior: 'ext-2x6-brick', interior: 'int-2x4' }); app.setFoundation({ on: true }); app.setWallFraming({ on: true });
   const pts = []; for (let x = -20; x <= 60; x += 8) for (let y = -20; y <= 50; y += 8) pts.push({ x, y, z: 96 + 0.1 * y }); app.setSite({ points: pts, interval: 1, pad: { elevation: 100, polygon: [P(-3, -3), P(43, -3), P(43, 31), P(-3, 31)] } });
   app.addArch('roofs', { levelId: up, polygon: L, pitch: 7, type: 'hip' }); app.addArch('stairs', { levelId: ground, x: 20, y: 18, width: 40, shape: 'L' });
   app.addArch('decks', { rect: { x0: 8, y0: -12, x1: 28, y1: 0 }, ledger: 'north', groundDrop: 3.5, stairs: { on: true, side: 'south' } }); app.addArch('retainingWalls', { a: P(-10, 0), b: P(-10, 28), high: 'right', height: 3 });
@@ -33,7 +33,7 @@ test('the whole house exports: GLB with levels as groups, named materials, uniqu
   const leaves = j.nodes.filter((n) => n.mesh !== undefined), names = leaves.map((n) => n.name); assert.equal(new Set(names).size, names.length, 'node names are unique');
   assert.ok(j.materials.every((m) => typeof m.name === 'string' && m.name.length > 1), 'every material has a name'); assert.equal(new Set(j.materials.map((m) => m.name)).size, j.materials.length, 'and the names differ');
   assert.ok(j.materials.some((m) => m.name === 'Glass') && j.materials.some((m) => /Roof/i.test(m.name)), j.materials.map((m) => m.name).join());
-  const lvl = j.nodes.find((n) => n.name === 'Level 1'); assert.ok(lvl.children.length > 10 && lvl.children.every((i) => j.nodes[i].mesh !== undefined));
+  assert.ok(j.materials.some((m) => m.name === 'Brick, red'), 'the brick outside is a named material'); const lvl = j.nodes.find((n) => n.name === 'Level 1'); assert.ok(lvl.children.length > 10 && lvl.children.every((i) => j.nodes[i].mesh !== undefined));
   const bb = j.accessors.filter((a) => a.type === 'VEC3' && a.max); const topY = Math.max(...bb.map((a) => a.max[1])); assert.ok(topY > 6 && topY < 15, `the house top is ${topY} m`);
   const noSite = glbJson(app.exportGlb({ site: false }).glb);
   assert.ok(!noSite.nodes.some((n) => n.name === 'Terrain') && !noSite.nodes.some((n) => /^Retaining/.test(n.name ?? '')) && j.nodes.some((n) => n.name === 'Terrain'), 'no terrain when asked');
