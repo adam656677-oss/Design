@@ -4,6 +4,8 @@
 import { planView, PLAN_VIEWS } from './planView.js';
 import { stackLevels } from '../src/arch/levels.js';
 import { materialById } from '../src/core/materials.js';
+import { buildTakeoff } from '../src/arch/takeoff.js';
+import { PAPERS, SCALES, bodyInches } from '../src/arch/annotations.js';
 import { roomSchedule } from '../src/arch/roomProps.js';
 import { exteriorElevation, buildingSection, defaultSections, FACES } from '../src/arch/houseViews.js';
 import { houseSvg } from './houseSvg.js';
@@ -16,7 +18,6 @@ import { stairSectionSvg } from './archPlan.js';
 
 export const PAGE = { width: 11, height: 8.5 };          // inches
 const PX = 96;                                              // CSS pixels per inch
-const BODY_W = 10 * PX, BODY_H = 6.55 * PX;                // the drawing area inside the margins and title block
 const ROWS_PER_PAGE = 26;
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,14 +27,20 @@ const table = (head, rows, { right = [] } = {}) => `<table class="sh-table"><the
 const r1 = (x) => Math.round(x * 10) / 10;
 const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
-export function buildSheets(view, { catalog, units = 'imperial', date = new Date().toISOString().slice(0, 10), projectName = view.project.name ?? 'Project' } = {}) {
-  const pages = [], cur = catalog.currency;
+const hasHouse0 = (view) => Object.keys(view.project?.walls ?? {}).length > 0 && ((view.arch?.roofs?.length ?? 0) + (view.arch?.decks?.length ?? 0) + (view.arch?.wallFraming ? 1 : 0) + (view.arch?.foundation ? 1 : 0) + (view.arch?.stairs?.length ?? 0) > 0);
+export function buildSheets(view, { catalog, units = 'imperial', date = new Date().toISOString().slice(0, 10), projectName = view.project.name ?? 'Project', setup = view.arch?.sheet ?? { paper: 'letter', scale: 'fit' } } = {}) {
+  const pages = [], cur = catalog.currency, paper = PAPERS[setup.paper] ?? PAPERS.letter, body = bodyInches(PAPERS[setup.paper] ? setup.paper : 'letter'), BODY_W = body.w * PX, BODY_H = body.h * PX, kFont = Math.max(1, Math.min(2.2, paper.w / 11));
   const priced = catalog.priced !== false, shown = (c) => (priced ? money(c, cur) : '');
   const add = (title, html) => pages.push({ title, html });
 
   // floor plan
   const stack = stackLevels(view.project.levels ?? []), multi = stack.length > 1;
-  const planFor = (levelId) => planView(view, { units, fit: { width: BODY_W, height: BODY_H }, show: { ...PLAN_VIEWS.all.show, photo: false }, grid: false, hint: false, minWidth: 100, minHeight: 100, levelId });
+  const chosen = SCALES[setup.scale]?.inPerFt ?? null; let scaleNote = chosen ? '' : 'Drawn to fit the sheet';
+  const planFor = (levelId) => {
+    const base = { units, show: { ...PLAN_VIEWS.all.show, photo: false }, grid: false, hint: false, minWidth: 100, minHeight: 100, levelId };
+    if (chosen) { const p = planView(view, { ...base, scale: chosen * PX, margin: 24 }); if (p.width <= BODY_W + 1 && p.height <= BODY_H + 1) { scaleNote = `Scale ${SCALES[setup.scale].label}`; return p; } scaleNote = `This plan does not fit the ${paper.label} sheet at ${SCALES[setup.scale].label}: drawn to fit instead (choose a smaller scale or a larger sheet)`; }
+    return planView(view, { ...base, fit: { width: BODY_W, height: BODY_H } });
+  };
   const walls = Object.values(view.project.walls), rooms = view.rooms;
   const area = rooms.reduce((a, r) => a + r.area, 0);
   const items = view.runs.reduce((a, r) => a + r.items.length, 0), shopItems = view.cutList?.totals.cabinets ?? 0;
@@ -56,8 +63,9 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
   const partPages = cl ? chunks(cutListRows(cl.cutList), ROWS_PER_PAGE) : [];
   const arch = view.arch, hasSite = !!arch?.site?.terrain?.points?.length, hasDecks = !!arch?.decks?.some((x) => x.totals), hasFraming = !!arch?.floors?.some((f) => f.totals), hasRoof = !!arch?.roofs?.some((r) => r.quantities), hasStairs = !!arch?.stairs?.length, hasWallFraming = !!arch?.wallFraming, hasFoundation = !!arch?.foundation?.quantities;
   const hasOpenings = view.openings.rows.length > 0, hasHouse = walls.length > 0, secList = (arch?.sections?.length ? arch.sections.map((p) => p.section) : defaultSections(view)), secPages = chunks(secList, 2);
+  const takeoff = hasHouse0(view) ? buildTakeoff(view) : { sections: [], rows: [] };
   const hasRoomProps = (view.rooms ?? []).some((r) => r.props), roomRows = hasRoomProps ? roomSchedule(view.rooms, view.project.levels) : [];
-  const sheetNames = ['Cover', ...(multi ? stack.map((l) => `Floor plan: ${l.name}`) : ['Floor plan']), ...(hasHouse ? ['Exterior elevations'] : []), ...(hasHouse && secList.length ? secPages.map((_, i) => `Building sections${secPages.length > 1 ? ` ${i + 1}` : ''}`) : []), ...(hasRoomProps ? ['Room schedule'] : []), ...(hasOpenings ? ['Door and window schedule'] : []), ...(hasFoundation ? ['Foundation plan'] : []), ...(hasWallFraming ? (multi ? stack.map((l) => `Wall framing: ${l.name}`) : ['Wall framing']) : []), ...(hasDecks ? ['Decks and porches'] : []), ...(hasFraming ? ['Framing plan'] : []), ...(hasRoof ? ['Roof plan'] : []), ...(hasStairs ? arch.stairs.map((p) => `Stairs: ${p.stair.name}`) : []), ...(hasSite ? ['Site plan'] : []), ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`), ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
+  const sheetNames = ['Cover', ...(multi ? stack.map((l) => `Floor plan: ${l.name}`) : ['Floor plan']), ...(hasHouse ? ['Exterior elevations'] : []), ...(hasHouse && secList.length ? secPages.map((_, i) => `Building sections${secPages.length > 1 ? ` ${i + 1}` : ''}`) : []), ...(hasRoomProps ? ['Room schedule'] : []), ...(takeoff.rows.length ? ['Material takeoff'] : []), ...(hasOpenings ? ['Door and window schedule'] : []), ...(hasFoundation ? ['Foundation plan'] : []), ...(hasWallFraming ? (multi ? stack.map((l) => `Wall framing: ${l.name}`) : ['Wall framing']) : []), ...(hasDecks ? ['Decks and porches'] : []), ...(hasFraming ? ['Framing plan'] : []), ...(hasRoof ? ['Roof plan'] : []), ...(hasStairs ? arch.stairs.map((p) => `Stairs: ${p.stair.name}`) : []), ...(hasSite ? ['Site plan'] : []), ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`), ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
     ...(sf || tr ? ['Countertops and trim'] : []), ...(cl ? ['Cut list summary', ...partPages.map((_, i) => `Cut list parts${partPages.length > 1 ? ` ${i + 1}` : ''}`)] : []), ...(view.warnings.length ? ['Checks'] : [])];
 
   add('Cover', `<h1>${esc(projectName)}</h1><p class="sh-sub">${esc(catalog.vendor.name)} · ${esc(catalog.collection)} · ${esc(catalog.revision)}</p>${qs.customer ? `<p class="sh-sub">Prepared for ${esc(qs.customer)}</p>` : ''}${qs.company ? `<p class="sh-company"><strong>${esc(qs.company)}</strong>${qs.contact ? `<br>${esc(qs.contact)}` : ''}</p>` : ''}
@@ -66,7 +74,7 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
       <div><h2>Sheets</h2><ol class="sh-index">${sheetNames.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div></div>`);
 
   if (multi) for (const l of stack) add(`Floor plan: ${l.name}`, `<h2>${esc(l.name)}</h2><p class="sh-sub">Floor at ${esc(formatLength(l.elevation, units))}, walls ${esc(formatLength(l.height, units))} high</p><div class="sh-draw">${planFor(l.id).svg}</div>`);
-  else add('Floor plan', `<div class="sh-draw">${planFor(null).svg}</div>`);
+  else add('Floor plan', `<div class="sh-draw">${planFor(null).svg}</div><p class="sh-note">${esc(scaleNote)}</p>`);
   // the house from outside, and cut through
   if (hasHouse) {
     const w2 = Math.floor(BODY_W / 2) - 6, h2 = Math.floor(BODY_H / 2) - 6;
@@ -74,6 +82,7 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
     if (secList.length) secPages.forEach((pair, i) => add(`Building sections${secPages.length > 1 ? ` ${i + 1}` : ''}`, `<div class="sh-stack">${pair.map((s) => `<div>${houseSvg(buildingSection(view, s), { width: BODY_W - 10, height: Math.floor(BODY_H / 2) - 10, units, uid: `se-${i}-${s.id}` })}</div>`).join('')}</div><p class="sh-note">Stairs and framing members are not drawn in a section yet. Walls, floors, slab, stem wall, footings and roof are cut where the line passes through them.</p>`));
   }
   if (hasRoomProps) { const tot = roomRows.reduce((a, r) => a + r.area, 0), vol = roomRows.reduce((a, r) => a + r.volume, 0); add('Room schedule', `${table(['Room', 'Level', 'Use', 'Area (sq ft)', 'Ceiling', 'Volume (cu ft)', 'Floor'], roomRows.map((r) => [r.name, r.level, r.useLabel, r.area, `${r.ceilingKind}, ${formatLength(r.ceiling, units)}`, r.volume, r.floor ? (materialById(r.floor)?.name ?? r.floor) : '']), { right: [3, 5] })}<p class="sh-note">${roomRows.length} rooms, ${Math.round(tot * 100) / 100} sq ft of floor inside the walls, ${Math.round(vol)} cu ft of air. Ceiling heights are the level's unless set on the room.</p>`); }
+  if (takeoff.rows.length) for (const [i, chunk] of chunks(takeoff.sections.flatMap((s) => [{ head: s.title }, ...s.rows]), 34).entries()) add(`Material takeoff${i ? ` ${i + 1}` : ''}`, `${table(['Item', 'Quantity', 'Unit', 'Note'], chunk.map((r) => (r.head ? [r.head, '', '', ''] : [r.item, r.qty, r.unit, r.note])), { right: [1] })}<p class="sh-note">Quantities only, with the waste the engines state: no prices. Areas are net of openings.</p>`);
   if (hasOpenings) add('Door and window schedule', `${table(['Mark', 'Type', 'Size (W x H)', 'Sill', 'Qty', 'Walls'], view.openings.rows.map((r) => [r.mark, r.name, r.size, r.sill, r.qty, r.walls]), { right: [4] })}${view.openings.trim?.length ? `<h3>Casing</h3>${table(['Casing', 'Side', 'Openings', 'Lineal ft', 'With 10% waste'], view.openings.trim.map((r) => [r.name, r.side, r.openings, r.feet, r.feetWithWaste]), { right: [2, 3, 4] })}` : ''}<p class="sh-note">Sizes are the rough openings the walls are framed for. Check the maker's rough opening when ordering a unit; the library sizes are common stock sizes, not any one maker's catalog.</p>`);
   // architecture: framing, roof, stairs and site get a sheet each when the project has them
   const archPlan = (show, extra = '', levelId = null) => { const pl = planView(view, { units, fit: { width: BODY_W, height: BODY_H - 130 }, show: { ...show, photo: false }, grid: false, hint: false, minWidth: 100, minHeight: 100, levelId }); return `<div class="sh-draw">${pl.svg}</div>${extra}`; };
@@ -121,11 +130,11 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
 
   if (view.warnings.length) add('Checks', `<ul class="sh-checks">${view.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`);
 
-  return pages.map((p, i) => ({ ...p, number: i + 1, count: pages.length, html: sheetHtml(p, i + 1, pages.length, view.quoteSettings?.company ? `${view.quoteSettings.company} \u00b7 ${projectName}` : projectName, date) }));
+  return pages.map((p, i) => ({ ...p, number: i + 1, count: pages.length, html: sheetHtml(p, i + 1, pages.length, view.quoteSettings?.company ? `${view.quoteSettings.company} \u00b7 ${projectName}` : projectName, date, paper, kFont) }));
 }
 
 // one page: title, the content, and a title block along the bottom
-function sheetHtml(p, n, count, projectName, date) {
-  return `<section class="sheet" data-sheet="${n}" aria-label="Sheet ${n} of ${count}: ${esc(p.title)}"><header><h2>${esc(p.title)}</h2></header><div class="sh-body">${p.html}</div>` +
+function sheetHtml(p, n, count, projectName, date, paper, kFont) {
+  return `<section class="sheet" style="width:${paper.w}in;height:${paper.h}in;--k:${kFont}" data-sheet="${n}" aria-label="Sheet ${n} of ${count}: ${esc(p.title)}"><header><h2>${esc(p.title)}</h2></header><div class="sh-body">${p.html}</div>` +
     `<footer><span>${esc(projectName)}</span><span>${esc(p.title)}</span><span>Sheet ${n} of ${count}</span><span>${esc(date)}</span></footer></section>`;
 }

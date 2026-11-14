@@ -24,6 +24,7 @@ export function normalizeDeck(raw = {}) {
     postSpacing: n(raw.postSpacing, 8, 4, 12), cantilever: n(raw.cantilever, 1.5, 0, 4), footingDia: n(raw.footingDia, 12, 8, 36), footingDepth: n(raw.footingDepth, 36, 12, 72),
     boardWidth: n(raw.boardWidth, 5.5, 3.5, 11.25), boardGap: n(raw.boardGap, 0.125, 0, 0.5), boardThickness: n(raw.boardThickness, 1, 0.75, 1.5),
     stairs: { on: !!raw.stairs?.on, side: ['south', 'north', 'east', 'west'].includes(raw.stairs?.side) ? raw.stairs.side : 'south', offset: n(raw.stairs?.offset, 0, -50, 50), width: n(raw.stairs?.width, 36, 24, 96), tread: n(raw.stairs?.tread, 10.5, 9, 14), maxRiser: n(raw.stairs?.maxRiser, 7.75, 4, 9) },
+    columns: { on: !!raw.columns?.on, size: n(raw.columns?.size, 6, 4, 12), spacing: n(raw.columns?.spacing, 8, 4, 14), top: n(raw.columns?.top, 8, 5, 20) },
     railing: { on: rail.on !== false, height: n(rail.height, 36, 24, 60), balusterGap: n(rail.balusterGap, 3.75, 2, 8), postSpacing: n(rail.postSpacing, 6, 3, 8) },
   };
 }
@@ -75,6 +76,20 @@ export function planDeck(input, { spanTable } = {}) {
       notes.push(`Stairs: ${risers} risers of ${r2(riser)} in and ${treads} treads of ${sd.tread} in, ${r2(inchesToFeet(run))} ft out from the deck. Every riser must be within 3/8 in of the others; the bottom step lands on a firm pad; handrails are needed on stairs of four risers or more. Limits are common starting values, not a code check.`);
     }
   }
+  // porch columns along the open edge (all four edges of a freestanding deck), standing on the deck up to `top` feet above the floor of the level, with a header beam along each run
+  const columns = [], headers = [];
+  if (d.columns.on) {
+    const sz = inchesToFeet(d.columns.size), farSide = d.ledger === 'none' ? null : { south: 'north', north: 'south', east: 'west', west: 'east' }[d.ledger], inset = sz / 2;
+    for (const [side, a, b] of sides) {
+      if (farSide && side !== farSide) continue;
+      const len = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / len, uy = (b.y - a.y) / len, n = Math.max(1, Math.ceil((len - sz) / d.columns.spacing - 1e-9)), inward = { x: side === 'west' ? inset : side === 'east' ? -inset : 0, y: side === 'south' ? inset : side === 'north' ? -inset : 0 };
+      for (let k = 0; k <= n; k++) { const u = inset + ((len - sz) * k) / n, c = { x: r3(a.x + ux * u + inward.x), y: r3(a.y + uy * u + inward.y) }; if (!columns.some((o) => Math.abs(o.x - c.x) < 1e-6 && Math.abs(o.y - c.y) < 1e-6)) columns.push({ ...c, size: d.columns.size, side }); }
+      headers.push({ side, a: { x: r3(a.x), y: r3(a.y) }, b: { x: r3(b.x), y: r3(b.y) }, length: r3(len) });
+    }
+    if (d.columns.top - d.top < 6.5) problems.push(`The columns are ${r2(d.columns.top - d.top)} ft tall above the deck: under 6 ft 8 in is too low to walk under`);
+    if (d.columns.spacing > 10) notes.push('Columns more than 10 ft apart need a header beam sized for the roof above: this app does not size it.');
+    notes.push('Columns carry the roof: the size, the fastening to the footings and the header beam are not designed here.');
+  }
   let railLines = d.railing.on ? sides.filter(([s]) => s !== d.ledger).map(([side, a, b]) => ({ side, a, b, length: r3(Math.hypot(b.x - a.x, b.y - a.y)) })) : [];
   if (stairs && railLines.length) railLines = railLines.flatMap((l) => { if (l.side !== stairs.side) return [l]; const k = l.side === 'south' || l.side === 'north' ? 'x' : 'y', lo = Math.min(l.a[k], l.b[k]), s0 = stairs.rect[k + '0'], s1 = stairs.rect[k + '1'], mk = (u, v) => { const t0 = (u - l.a[k]) / (l.b[k] - l.a[k]), t1 = (v - l.a[k]) / (l.b[k] - l.a[k]), P = (t) => ({ x: l.a.x + (l.b.x - l.a.x) * t, y: l.a.y + (l.b.y - l.a.y) * t }); return { side: l.side, a: P(t0), b: P(t1), length: r3(Math.hypot(P(t1).x - P(t0).x, P(t1).y - P(t0).y)) }; }; const hi = Math.max(l.a[k], l.b[k]), lowEnd = lo === l.a[k] ? 'a' : 'b'; void lowEnd; return [mk(lo, s0), mk(s1, hi)].map((m) => ({ ...m, a: m.a, b: m.b })).filter((m) => m.length > 0.05).map((m) => ({ ...m, a: lo === l.a[k] ? m.a : m.b, b: lo === l.a[k] ? m.b : m.a })); });
   const railFeet = r2(railLines.reduce((a, l) => a + l.length, 0)), railPosts = railLines.reduce((a, l) => a + Math.ceil(l.length / d.railing.postSpacing) + 1, 0), balusters = railLines.reduce((a, l) => a + Math.ceil(feetToInches(l.length) / (d.railing.balusterGap + 1.5)), 0);
@@ -82,6 +97,7 @@ export function planDeck(input, { spanTable } = {}) {
   const bag = new Map(), buy = (size, lenFt, count = 1) => { const s = stock(lenFt), k = `${size}|${s}`, cur = bag.get(k) ?? { size, stock: s, count: 0 }; cur.count += count; bag.set(k, cur); };
   for (const p of pieces) { const mult = p.kind === 'beam' ? 2 : 1; if (p.length > 20) buy(p.kind === 'beam' ? d.beamSize : d.joistSize, 20, mult * Math.ceil(p.length / 20)); else buy(p.size, p.length, mult); }
   if (stairs) { buy('2x12', stairs.stringerLength + 0.5, stairs.stringers); buy('2x6', inchesToFeet(stairs.width) + 0.5, stairs.treads * stairs.boardsPerTread + 0); }
+  if (columns.length) buy('6x6', Math.max(8, d.columns.top - d.top + 1), columns.length);
   for (const p of posts) void p; if (posts.length) buy(d.postSize === '6x6' ? '6x6' : '4x4', Math.max(4, postHeight + 1.5), posts.length);
   const lumber = [...bag.values()].map((l) => { const dim = l.size === '6x6' ? [5.5, 5.5] : l.size === '4x4' ? [3.5, 3.5] : [LUMBER[l.size].t, LUMBER[l.size].d]; return { ...l, boardFeet: r2((dim[0] * dim[1] / 12) * l.stock * l.count) }; }).sort((a, b) => a.size.localeCompare(b.size) || a.stock - b.stock);
   const footingYards = r2((Math.PI * (inchesToFeet(d.footingDia) / 2) ** 2 * inchesToFeet(d.footingDepth) * posts.length) / 27);
@@ -99,5 +115,5 @@ export function planDeck(input, { spanTable } = {}) {
   if (d.kind === 'porch') notes.push('A porch needs a roof: use Build > Add roof over it, and posts big enough to carry it.');
   notes.push('Footing size and depth, post spacing and the span table are placeholder values: have the deck checked against the code and the soil.');
   if (postHeight < 0.2 && d.groundDrop > 0) notes.push('The posts are very short: check the beam and joist depth against the height of the deck above the ground.');
-  return { deck: d, ok: problems.length === 0, problems, notes, pieces, posts, railLines, stairs, lumber, totals, alongY, rect: d.rect };
+  return { deck: d, ok: problems.length === 0, problems, notes, pieces, posts, railLines, stairs, columns, headers, lumber, totals, alongY, rect: d.rect };
 }

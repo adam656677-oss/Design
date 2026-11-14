@@ -155,6 +155,13 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
       const lr = s.landing; st.push(bx2(lr.x0 * IN, lr.y0 * IN, groundZ - 4, lr.x1 * IN, lr.y1 * IN, groundZ));
       nodes.push({ name: `${d.name} stairs`, mesh: merge(st), color: [0.72, 0.56, 0.38, 1], extras: { kind: 'deck-stairs', id: d.id } });
     }
+    if (dp.columns?.length) {                                                                             // porch columns and the header beam along each run
+      const col = [], top = (d.columns.top + elev(d.levelId)) * IN;
+      for (const c of dp.columns) { const h2 = (c.size / 2); col.push(bx(c.x * IN - h2, c.y * IN - h2, deckTop, c.x * IN + h2, c.y * IN + h2, top)); }
+      for (const hd of dp.headers) { const a = hd.a, b = hd.b, L2 = Math.hypot(b.x - a.x, b.y - a.y) * IN, ux = ((b.x - a.x) * IN) / L2, uy = ((b.y - a.y) * IN) / L2, w2 = d.columns.size / 2, nx = -uy * w2, ny = ux * w2, inward = { x: hd.side === 'west' ? w2 : hd.side === 'east' ? -w2 : 0, y: hd.side === 'south' ? w2 : hd.side === 'north' ? -w2 : 0 };
+        const P = (q, s) => ({ x: q.x * IN + inward.x + nx * s, y: q.y * IN + inward.y + ny * s }); col.push(prism([P(a, -1), P(b, -1), P(b, 1), P(a, 1)], top - 9, top)); }
+      nodes.push({ name: `${d.name} columns`, mesh: merge(col), color: [0.95, 0.94, 0.9, 1], extras: { kind: 'deck-columns', id: d.id } });
+    }
     if (rail.length) nodes.push({ name: `${d.name} railing`, mesh: merge(rail), color: [0.92, 0.9, 0.85, 1], extras: { kind: 'deck-railing', id: d.id } });
   }
 
