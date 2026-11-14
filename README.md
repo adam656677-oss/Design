@@ -15,7 +15,7 @@ npm start        # serves http://localhost:5173/app/
 npm test         # node --test, 521 tests
 ```
 
-The interface has a ribbon, a catalog and browser panel, a work area that shows the floor plan, a wall elevation and a 3D view side by side, a properties panel with an item list and checks, a history timeline and a status bar. docs/UI-SPEC.md says where its layout ideas came from. It reads `data/sample-catalog.json` (invented test data). Walls are drawn by clicking or typing lengths, and cabinets can be dragged along or between walls. Projects save to and open from a `.design.json` file and are autosaved in the browser.
+The interface is laid out like a desktop CAD program: a menu bar and two icon toolbars across the top (with a level selector at the right), a narrow tool palette down the left, a work area of one or two panes where each view (floor plan, cabinet elevation, house elevation, section, 3D) is a tab, a dock on the right with the Library (catalog, search, categories, a Place box for the wall and offset) and Project tree above the Properties, item list and checks, an edit toolbar at the bottom that changes with the selection, a history strip and a status bar. There is a command finder in the title bar (Ctrl+K), a light and a dark look, and Page Up / Page Down move between levels. docs/UI-SPEC.md says where its layout ideas came from. It reads `data/sample-catalog.json` (invented test data). Walls are drawn by clicking or typing lengths, and cabinets can be dragged along or between walls. Projects save to and open from a `.design.json` file and are autosaved in the browser.
 
 Browser check (needs Playwright and Chromium): `NODE_PATH=$(npm root -g) node e2e/smoke.cjs`
 

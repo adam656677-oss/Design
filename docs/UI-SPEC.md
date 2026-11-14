@@ -43,3 +43,19 @@ Wall drawing (Room > Draw walls), cabinet dragging with snapping, square-preserv
 
 ## Not read
 Pages 15 to 41 of the Fusion 360 handout (modelling tutorials, sculpting, rendering, and a section on inserting and calibrating images that may inform the photo-calibration work, WP11).
+
+## 2026-11-14: the desktop shell
+The owner asked for the layout, features and button locations of a current Chief Architect release combined with 20-20's handling of cabinets, and left the calls to the builder (design note: `docs/superpowers/specs/2026-11-14-desktop-shell-design.md`). As before, only the arrangement and the workflow are taken; no name, icon, colour or screenshot of either product is used, and neither product was opened for this work: the arrangement is from the owner's description and common desktop CAD practice.
+
+| Idea | In the app (`app/shell.js`, `app/index.html`, `app/styles.css`) |
+|---|---|
+| Menu bar over compact icon toolbars, a button with related tools opens a flyout | File, Edit, Room, Build, Items, Presentation, View, Help; two toolbars (build; views and cabinets); chevrons open flyouts (Roof: roof over the house, add roof, dormer, chimney, skylight) |
+| Every view is a tab | Each pane's header is a tab strip: Floor plan, Cabinet elevation, House elevation, Section, 3D; one pane, two stacked, or two side by side |
+| Floor selector always in reach | Level control at the right end of the first toolbar (level below, pick, level above, add); Page Up and Page Down |
+| Library docked on the right with a tree and search | Dock: Library (catalog pick, search, categories, items by code and description, configurator) and Project (tree) above Properties, item list and checks, with a splitter |
+| Edit toolbar that changes with the selection | Bottom toolbar: a cabinet gets pack, fillers, gaps, design, delete; a wall gets length, move, door, window, wall types, material, dimension; nothing selected gets the ways to start |
+| 20-20 placement pane (which wall, what offset) | The Place box under the configurator: wall and offset from its start (blank for the next free spot), or which corner for a corner cabinet |
+| 20-20 narrow tool palettes | Palette down the left: select, walls, room, door, window, dimension, note, zoom, fit, grid |
+| Modern extras (the builder's) | Command finder in the title bar (Ctrl+K or /), light and dark look, toolbar labels on or off |
+
+The old ribbon's tab ids are kept as the menu ids, so `data-tab` and `data-cmd` in the browser check still address them; toolbar and edit-toolbar buttons use `data-tool`. Not done: floating or re-docking panels, saved toolbar layouts, dialog based properties.

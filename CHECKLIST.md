@@ -116,8 +116,8 @@ Last updated 2026-11-13. Everything below is on `main` (the last merged change i
 
 ## Phase 2b - Application interface (`app/`, runs in a browser)
 Layout
-- [~] Ribbon (six tabs, standard and simplified), quick-access toolbar, Catalog and Browser tabs, one or two work-area views (plan, wall elevation, 3D), plan view tabs, zoom/fit/grid, right-click menu, properties, item list, checks, history timeline, status bar
-  - names are this project's own; ideas from an older 20-20 Design screenshot and the Autodesk Fusion 360 handout (`docs/UI-SPEC.md`); the current 20-20 interface is unverified
+- [~] Desktop shell (2026-11-14): menu bar, two icon toolbars with flyouts and a level control, tool palette, view tabs in one or two panes (stacked or side by side), right dock with Library (with a Place box: wall and offset) and Project over Properties, item list and checks, an edit toolbar that follows the selection, history strip, status bar, command finder, light and dark look; all 283 browser checks pass on it
+  - names are this project's own; the arrangement follows the owner's description of Chief Architect and 20-20 plus common desktop CAD practice (`docs/UI-SPEC.md`); panels do not float or re-dock, toolbars are not customisable
 - [~] Save/open `.design.json`, crash-safe browser autosave, and with the desktop shell real Save, Save As and a recent-files list (shell not yet run)
 - [~] Wall elevation of one wall: click a cabinet to select it (properties, delete); not draggable there
 - [~] Keyboard shortcut list (`?`) and a remembered screen layout are done (`app/shortcuts.js`); docking panels and localization are not
