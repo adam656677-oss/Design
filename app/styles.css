@@ -99,6 +99,11 @@ button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focu
 #lib-config { margin: 0 8px 8px; padding: 0 8px 8px; border: 1px solid var(--line); border-radius: 6px; } #lib-config[hidden] { display: none; }
 svg .cabinet.ghost-cab { fill: var(--accent); fill-opacity: .25; stroke: var(--accent); stroke-dasharray: 5 3; pointer-events: none; }
 .pane-body.placing-cab, .pane-body.placing-cab svg, .pane-body.placing-cab svg * { cursor: copy; }
+#propdlg { width: 520px; max-width: 92vw; padding: 0; }
+.pd-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px 6px; } .pd-head h2 { margin: 0; flex: 1; font-size: 16px; }
+.pd-tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.pd-tabs button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 6px 12px; color: var(--muted); } .pd-tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+#pd-body { padding: 10px 16px 16px; max-height: 62vh; overflow: auto; } #pd-body h3 { margin: 4px 0 8px; font-size: 14px; } #pd-checks { margin: 0; padding-left: 18px; } #pd-checks li { padding: 2px 0; }
 #st-hint { color: var(--muted); margin-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 #dock.no-catalog { grid-template-rows: 0 0 1fr; } #dock.no-catalog #catalog-panel, #dock.no-catalog #dock-split { display: none; }
 #dock.no-side { grid-template-rows: 1fr 0 0; } #dock.no-side #side-panel, #dock.no-side #dock-split { display: none; }
@@ -142,7 +147,6 @@ svg .cabinet.ghost-cab { fill: var(--accent); fill-opacity: .25; stroke: var(--a
 .navbar { display: inline-flex; gap: 2px; margin-left: auto; }
 .navbar button { min-width: 28px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
 .navbar button[aria-pressed="true"] { background: var(--sel); border-color: var(--accent); }
-.levelchip { position: absolute; top: 38px; right: 14px; z-index: 6; display: flex; gap: 4px; align-items: center; background: var(--panel, #fff); border: 1px solid var(--line, #ccd); border-radius: 6px; padding: 3px 4px; box-shadow: 0 1px 3px rgba(0,0,0,.12); } .levelchip select { max-width: 120px; }
 
 /* the edit toolbar follows the selection; the history strip and status bar sit under it */
 #editbar { display: flex; align-items: center; gap: 2px; min-height: 34px; padding: 2px 8px; background: var(--ribbon); border-top: 1px solid var(--line); overflow-x: auto; }

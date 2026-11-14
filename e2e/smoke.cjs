@@ -116,6 +116,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await p2.mouse.move(spot.x, spot.y); await p2.mouse.move(spot.x + 1, spot.y); ok(await p2.locator('#body-a svg .ghost-cab').count() === 1, 'a ghost of the chosen cabinet follows the pointer along the wall');
   await p2.mouse.click(spot.x, spot.y); ok(await p2.evaluate(() => window.__app.view.schedule.totalQty) === qtyBefore + 1 && await p2.evaluate(() => window.__ui.selection?.type) === 'item', 'clicking places the cabinet there and selects it');
   await p2.keyboard.press('Control+z'); ok(await p2.evaluate(() => window.__app.view.schedule.totalQty) === qtyBefore, 'undo takes the placed cabinet away again');
+  await p2.dblclick('#body-a svg .cabinet'); await p2.waitForSelector('#propdlg[open]'); ok(/B-STD/.test(await p2.textContent('#pd-title')) && await p2.locator('#pd-body .kv select').count() >= 1, 'double-clicking a cabinet opens its properties dialog');
+  await p2.click('#pd-tabs button:has-text("Options")'); ok(/Door Style|Shaker/i.test(await p2.textContent('#pd-body')), 'the Options tab shows the catalog options'); await p2.click('#pd-close'); ok(!(await p2.locator('#propdlg[open]').count()), 'Close shuts the dialog');
   await p2.keyboard.press('Escape'); await cmd(p2, 'addDoor'); ok(/Click the wall/.test(await p2.textContent('#st-sel')), 'Add door with nothing selected asks for the wall');
   await p2.dispatchEvent('#body-a svg .wall >> nth=2', 'click'); await p2.waitForSelector('#f-type'); ok(true, 'clicking a wall then opens the door dialog'); await p2.keyboard.press('Escape');
   const roomW = () => p2.evaluate(() => document.querySelector('#body-a svg .room').getBoundingClientRect().width);
@@ -776,8 +778,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await ms.click('[data-tab=build]'); await cmd(ms, 'addLevel'); await ms.waitForSelector('#dlg-ok'); await ms.click('#dlg-ok');
   await ms.waitForFunction(() => window.__app.levels.length === 2);
   ok(await ms.evaluate(() => window.__app.view.rooms.length) === 2 && await ms.evaluate(() => Object.keys(window.__app.view.project.walls).length) === 12, 'Add level copies the walls onto a second level: two rooms');
-  ok(await ms.locator('.levelchip select').count() === 1 && await ms.locator('#body-a svg .wall.ghost').count() === 6, 'the level chip appears and the walls below are drawn faintly');
-  await ms.selectOption('.levelchip select', await ms.evaluate(() => window.__app.levels[0].id));
+  ok(await ms.locator('#vtabs-a [data-level]').count() === 2 && await ms.locator('#body-a svg .wall.ghost').count() === 6, 'each level gets its own floor plan tab and the walls below are drawn faintly');
+  await ms.click(`#vtabs-a [data-level="${await ms.evaluate(() => window.__app.levels[0].id)}"]`);
   ok(await ms.locator('#body-a svg .wall:not(.ghost)').count() === 6 && await ms.locator('#body-a svg .wall.ghost').count() === 0, 'switching to Level 1 shows its own six walls');
   await cmd(ms, 'addStair'); await ms.waitForSelector('#f-from');
   ok((await ms.inputValue('#f-from')) === (await ms.evaluate(() => window.__app.levels[0].id)), 'a stair on Level 1 offers to climb to the level above');

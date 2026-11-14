@@ -79,7 +79,7 @@ export const MENUS = [
   ] },
   { id: 'home', label: 'Edit', groups: [
     { label: 'History', items: [{ id: 'undo', label: 'Undo', icon: 'undo', when: 'canUndo' }, { id: 'redo', label: 'Redo', icon: 'redo', when: 'canRedo' }] },
-    { label: 'Selection', items: [{ id: 'selectTool', label: 'Select', icon: 'select', toggle: 'selecting' }, { id: 'delete', label: 'Delete', icon: 'trash', when: 'canDelete' }] },
+    { label: 'Selection', items: [{ id: 'selectTool', label: 'Select', icon: 'select', toggle: 'selecting' }, { id: 'properties', label: 'Properties', icon: 'note', when: 'hasSelection' }, { id: 'delete', label: 'Delete', icon: 'trash', when: 'canDelete' }] },
     { label: 'Find', items: [{ id: 'findCommand', label: 'Find a command', icon: 'search' }] },
   ] },
   { id: 'room', label: 'Room', groups: [
@@ -181,10 +181,10 @@ export const findCommands = (text, flags, limit = 8) => {
 export function editTools(selection, flags, title) {
   const t = (id, label) => ({ ...(COMMANDS.get(id) ?? { id, label: id }), ...(label ? { label } : {}) });
   if (!selection) return { title: 'Nothing selected', items: [t('drawWalls'), t('newRoom'), t('addLevel'), t('addFurniture')] };
-  if (selection.type === 'item') return { title, items: [t('pack'), t('addFillers'), t('gaps'), ...(flags.shopSelected ? [t('designCabinet')] : []), t('delete')] };
-  if (selection.type === 'wall') return { title, items: [t('wallLength'), t('moveWall'), t('addDoor'), t('addWindow'), t('wallTypes'), t('selectionMaterial', 'Material'), t('addDimension')] };
-  if (selection.type === 'opening') return { title, items: [t('delete')] };
-  return { title, items: [...(flags.materialTarget ? [t('selectionMaterial', 'Material')] : []), ...(flags.canDelete ? [t('delete')] : [])] };
+  if (selection.type === 'item') return { title, items: [t('properties'), t('pack'), t('addFillers'), t('gaps'), ...(flags.shopSelected ? [t('designCabinet')] : []), t('delete')] };
+  if (selection.type === 'wall') return { title, items: [t('properties'), t('wallLength'), t('moveWall'), t('addDoor'), t('addWindow'), t('wallTypes'), t('selectionMaterial', 'Material'), t('addDimension')] };
+  if (selection.type === 'opening') return { title, items: [t('properties'), t('delete')] };
+  return { title, items: [t('properties'), ...(flags.materialTarget ? [t('selectionMaterial', 'Material')] : []), ...(flags.canDelete ? [t('delete')] : [])] };
 }
 
 // ---------- rendering ----------
