@@ -610,7 +610,7 @@ function renderPane(key) {
       if (!createViewport) { body.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, '3D view is not available: Three.js did not load.')); return; }
       body.replaceChildren(); viewports[key] = createViewport(body);
     }
-    const failed = viewports[key].update(app.view.project, app.view.runs, app.view.surfaces, app.view.trim, archNodes(), app.view.materials);
+    const failed = viewports[key].update(app.view.project, app.view.runs, app.view.surfaces, app.view.trim, archNodes(), app.view.materials, app.view.arch.wallTypes, app.arch.rooms);
     if (failed && failed !== ui.lastViewFail) toast(`The 3D view could not be built: ${failed}`, true); ui.lastViewFail = failed ?? null;
     viewports[key].select(ui.selection?.type === 'item' ? ui.selection.itemId : null);
     const L = viewports[key].look; if (L.on !== ui.look.on || L.azimuth !== ui.look.azimuth || L.elevation !== ui.look.elevation) viewports[key].setLook({ on: ui.look.on, azimuth: ui.look.azimuth, elevation: ui.look.elevation });
@@ -670,7 +670,7 @@ function renderProps() {
     const w = v.project.walls[s.id], len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y), ops = Object.values(v.project.openings).filter((o) => o.wallId === w.id);
     box.append(h('h3', {}, 'Wall'), h('div', { class: 'kv' }, ...field('Length', h('input', { type: 'text', value: formatLength(len, ui.units), 'aria-label': 'Wall length', onchange: (e) => run2(() => app.resizeWall(w.id, parseLength(e.target.value))) })),
       ...field('Move wall', h('input', { type: 'text', placeholder: "+/- distance", 'aria-label': 'Move wall by', title: 'Positive moves toward the room, negative away', onchange: (e) => { const t = e.target.value; e.target.value = ''; if (t.trim()) run2(() => app.moveWall(w.id, parseSigned(t))); } })),
-      ...field('Thickness', h('span', {}, fmt(w.thickness))), ...field('Height', h('span', {}, fmt(w.height))), ...field('Openings', h('span', {}, ops.length ? ops.map((o) => `${o.kind} ${fmt(o.width)}`).join(', ') : 'none'))),
+      ...field('Wall type', h('select', { 'aria-label': 'Wall type', onchange: (e) => run2(() => app.setWallType([w.id], e.target.value || null)) }, h('option', { value: '' }, w.type ? 'Plain wall' : 'Plain wall (no layers)'), ...app.wallTypeList.map((x) => h('option', { value: x.id, selected: x.id === w.type }, x.label)))), ...field('Thickness', h('span', {}, fmt(w.thickness))), ...field('Height', h('span', {}, fmt(w.height))), ...field('Openings', h('span', {}, ops.length ? ops.map((o) => `${o.kind} ${fmt(o.width)}`).join(', ') : 'none'))),
       ...(w.verified === false ? [h('p', { class: 'muted', id: 'wall-unverified' }, 'Traced from a photo and not measured. Type its measured length above, or confirm it as it is.'), h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', onclick: () => run2(() => app.confirmWall(w.id)) }, 'Confirm measurement'))] : []),
       h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', onclick: () => run('addDoor') }, 'Add door'), h('button', { class: 'ghost', type: 'button', onclick: () => run('addWindow') }, 'Add window')));
   } else if (s?.type === 'opening') {

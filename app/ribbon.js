@@ -61,18 +61,20 @@ export const TABS = [
     { label: 'Edit', items: [{ id: 'delete', label: 'Delete', icon: 'trash', when: 'canDelete' }] },
   ] },
   { id: 'room', label: 'Room', groups: [
-    { label: 'Walls', items: [{ id: 'drawWalls', label: 'Draw walls', icon: 'draw', toggle: 'drawing' }, { id: 'newRoom', label: 'New room', icon: 'room' }, { id: 'wallLength', label: 'Wall length', icon: 'ruler', when: 'wallSelected' }, { id: 'moveWall', label: 'Move wall', icon: 'move', when: 'wallSelected' }] },
+    { label: 'Walls', items: [{ id: 'drawWalls', label: 'Draw walls', icon: 'draw', toggle: 'drawing' }, { id: 'newRoom', label: 'New room', icon: 'room' }, { id: 'roomProperties', label: 'Room properties', icon: 'room', when: 'hasRooms' }, { id: 'wallLength', label: 'Wall length', icon: 'ruler', when: 'wallSelected' }, { id: 'moveWall', label: 'Move wall', icon: 'move', when: 'wallSelected' }] },
     { label: 'Photo', items: [{ id: 'addPhoto', label: 'Add photo', icon: 'plan' }, { id: 'calibratePhoto', label: 'Set scale', icon: 'ruler', when: 'hasPhoto' }, { id: 'photoSettings', label: 'Photo', icon: 'elev', when: 'hasPhoto' }, { id: 'traceWalls', label: 'Trace walls', icon: 'draw', when: 'hasPhoto' }] },
     { label: 'Openings', items: [{ id: 'addDoor', label: 'Add door', icon: 'door', when: 'wallSelected' }, { id: 'addWindow', label: 'Add window', icon: 'window', when: 'wallSelected' }] },
   ] },
   { id: 'build', label: 'Build', groups: [
     { label: 'Levels', items: [{ id: 'addLevel', label: 'Add level', icon: 'stairs' }, { id: 'levelSettings', label: 'Level settings', icon: 'ruler' }] },
     { label: 'Stairs', items: [{ id: 'addStair', label: 'Add stairs', icon: 'stairs' }] },
+    { label: 'Railings', items: [{ id: 'addStairRailing', label: 'Stair railing', icon: 'stairs', when: 'hasWalls' }, { id: 'addGuard', label: 'Guard', icon: 'stairs', when: 'hasWalls' }] },
+    { label: 'Walls', items: [{ id: 'wallTypes', label: 'Wall types', icon: 'joists', when: 'hasWalls' }, { id: 'customWallType', label: 'Custom wall type', icon: 'joists' }] },
     { label: 'Framing', items: [{ id: 'wallFramingSettings', label: 'Wall framing', icon: 'joists', when: 'hasRooms' }, { id: 'addFraming', label: 'Add joists', icon: 'joists', when: 'hasRooms' }, { id: 'sizeTables', label: 'Size tables', icon: 'joists' }] },
     { label: 'Deck', items: [{ id: 'addDeck', label: 'Add deck or porch', icon: 'joists', when: 'hasWalls' }, { id: 'addRetainingWall', label: 'Add retaining wall', icon: 'site', when: 'hasWalls' }] },
     { label: 'Sections', items: [{ id: 'addSection', label: 'Add section', icon: 'elev', when: 'hasWalls' }] },
     { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'site', when: 'hasRooms' }] },
-    { label: 'Roof', items: [{ id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' }, { id: 'addDormer', label: 'Add dormer', icon: 'roof', when: 'hasRoof' }, { id: 'addChimney', label: 'Add chimney', icon: 'roof', when: 'hasRoof' }, { id: 'addSkylight', label: 'Add skylight', icon: 'roof', when: 'hasRoof' }] },
+    { label: 'Roof', items: [{ id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' }, { id: 'addAutoRoof', label: 'Roof over the house', icon: 'roof', when: 'hasWalls' }, { id: 'addDormer', label: 'Add dormer', icon: 'roof', when: 'hasRoof' }, { id: 'addChimney', label: 'Add chimney', icon: 'roof', when: 'hasRoof' }, { id: 'addSkylight', label: 'Add skylight', icon: 'roof', when: 'hasRoof' }] },
     { label: 'Site', items: [{ id: 'importSurvey', label: 'Import survey', icon: 'survey' }, { id: 'sitePad', label: 'Building pad', icon: 'site', when: 'hasSurvey' }, { id: 'clearSite', label: 'Clear survey', icon: 'trash', when: 'hasSurvey' }] },
   ] },
   { id: 'items', label: 'Items', groups: [

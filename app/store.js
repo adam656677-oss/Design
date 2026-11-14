@@ -21,6 +21,8 @@ import { normalizeSite } from '../src/arch/terrain.js';
 import { normalizeMaterials, materialById } from '../src/core/materials.js';
 import { normalizeWallFraming } from '../src/arch/wallFraming.js';
 import { normalizeSizeTables } from '../src/arch/sizeTables.js';
+import { roomKey, propsFor, roomCentre, normalizeRoomProps } from '../src/arch/roomProps.js';
+import { normalizeWallType, wallTypeById, typeThicknessFt, exteriorSides, allWallTypes } from '../src/arch/wallTypes.js';
 import { normalizeFoundation } from '../src/arch/foundation.js';
 import { stackLevels, nextElevation, basementElevation, splitElevation, normalizeLevel, DEFAULT_LEVEL_HEIGHT } from '../src/arch/levels.js';
 import { buildArchNodes } from '../src/arch/archMesh.js';
@@ -54,7 +56,7 @@ export function deriveView(doc, catalog) {
   for (const lv of levelList) {
     const walls = allWalls.filter((w) => levelOfWall(w) === lv.id), ids = new Set(walls.map((w) => w.id)), openings = allOpenings.filter((o) => ids.has(o.wallId));
     for (const room of detectRooms(walls)) {
-      const roomIndex = rooms.length; rooms.push({ ...room, levelId: lv.id });
+      const roomIndex = rooms.length; rooms.push({ ...room, levelId: lv.id, key: roomKey(room), props: propsFor(doc.arch?.rooms, room, lv.id) ?? null });
       for (const r of createRunsForRoom(room, walls, openings, { createRun })) {
         const n = seen.get(r.wallId) ?? 0;
         seen.set(r.wallId, n + 1);
@@ -480,6 +482,33 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     },
     // Wall framing and the foundation: switch on and set the sizes. Partial changes are merged.
     setWallFraming(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Wall framing on' : 'Wall framing off') : 'Wall framing settings', (d) => { d.arch.wallFraming = normalizeWallFraming({ ...d.arch.wallFraming, ...change }); }); },
+    // wall types (src/arch/wallTypes.js): a wall made of layers takes the total as its thickness. setWallType(ids, typeId) gives those walls the type (null: back to a plain wall of its present thickness);
+    // setWallTypes({ exterior, interior, levelId }) types every outside wall and every inside wall of a level (or of all levels) at once, the outside being the side with no room beyond it.
+    setWallType(ids, typeId) {
+      commit('Wall type', (d) => {
+        const type = typeId ? wallTypeById(d.arch.wallTypes, typeId) : null; if (typeId && !type) throw new Error(`No wall type "${typeId}"`);
+        for (const id of [].concat(ids)) { const w = d.project.walls[id]; if (!w) throw new Error(`No wall ${id}`); if (type) { w.type = type.id; w.thickness = typeThicknessFt(type); } else delete w.type; }
+      });
+    },
+    setWallTypes({ exterior = null, interior = null, levelId = null } = {}) {
+      commit('Wall types', (d) => {
+        const ex = exterior ? wallTypeById(d.arch.wallTypes, exterior) : null, inn = interior ? wallTypeById(d.arch.wallTypes, interior) : null; if ((exterior && !ex) || (interior && !inn)) throw new Error('Unknown wall type');
+        const levelFirst = d.project.levels[0]?.id, walls = Object.values(d.project.walls).filter((w) => !levelId || (w.level ?? levelFirst) === levelId);
+        const sides = exteriorSides(walls, view.rooms);
+        for (const w of walls) { const isExt = sides.get(w.id) !== null && sides.get(w.id) !== undefined, type = isExt ? ex : inn; if (type) { w.type = type.id; w.thickness = typeThicknessFt(type); } }
+      });
+    },
+    addWallType(def) { const t = normalizeWallType({ ...def, id: newId('wtype') }); if (!t.layers.length) throw new Error('A wall type needs at least one layer'); commit('Add wall type', (d) => { d.arch.wallTypes[t.id] = t; }); return t.id; },
+    get wallTypeList() { return allWallTypes(doc.arch.wallTypes); },
+    // properties of a room (name, use, floor finish, ceiling): kept under the room's key (see src/arch/roomProps.js); an empty change list clears them
+    setRoomProps(key, change) {
+      commit('Room properties', (d) => {
+        const room = view.rooms.find((r) => r.key === key); if (!room) throw new Error('That room is not there any more');
+        const cur = propsFor(d.arch.rooms, room, room.levelId) ?? {}, c = roomCentre(room), next = normalizeRoomProps({ ...cur, ...change, cx: c.x, cy: c.y, levelId: room.levelId });
+        for (const [k, v] of Object.entries(d.arch.rooms)) if (v === cur) delete d.arch.rooms[k];
+        d.arch.rooms[key] = next;
+      });
+    },
     setSizeTables(change) { commit('Size tables', (d) => { d.arch.tables = normalizeSizeTables({ ...d.arch.tables, ...change }); }); },
     setFoundation(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Foundation on' : 'Foundation off') : 'Foundation settings', (d) => { d.arch.foundation = normalizeFoundation({ ...d.arch.foundation, ...change }); }); },
 
@@ -604,6 +633,6 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     },
 
     // site: false leaves the survey terrain, the retaining walls and the pad out, for a viewer such as Twinmotion that has its own landscape
-    exportGlb({ site = true } = {}) { const w = Object.values(doc.project.walls); return exportProjectGlb(doc.project, { runs: view.runs, surfaces: view.surfaces, trim: view.trim, materials: doc.materials, openingParts: true, extraNodes: buildArchNodes(view.arch, { levels: doc.project.levels, ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT }).filter((n) => site || !/terrain|retaining/.test(n.extras?.kind ?? '')) }); },
+    exportGlb({ site = true } = {}) { const w = Object.values(doc.project.walls); return exportProjectGlb(doc.project, { roomProps: doc.arch.rooms, wallTypes: doc.arch.wallTypes, runs: view.runs, surfaces: view.surfaces, trim: view.trim, materials: doc.materials, openingParts: true, extraNodes: buildArchNodes(view.arch, { levels: doc.project.levels, ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT }).filter((n) => site || !/terrain|retaining/.test(n.extras?.kind ?? '')) }); },
   };
 }

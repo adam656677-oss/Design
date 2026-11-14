@@ -14,6 +14,7 @@ export function normalizeRoof(raw = {}) {
   const poly = Array.isArray(raw.polygon) ? raw.polygon.filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y)).map((p) => ({ x: p.x, y: p.y })) : [];
   return { id: String(raw.id ?? ''), name: String(raw.name ?? 'Roof'), type, levelId: String(raw.levelId ?? ''), polygon: poly, pitch: n(raw.pitch, 6, 0, 24), overhang: n(raw.overhang, 12, 0, 60), rakeOverhang: n(raw.rakeOverhang, raw.overhang ?? 12, 0, 60),
     plateHeight: n(raw.plateHeight, 9, 0, 60), spacing: n(raw.spacing, 24, 8, 48), rafterSize: String(raw.rafterSize ?? '2x8'), waste: n(raw.waste, 0.1, 0, 0.5),
+    trim: { soffit: !!raw.trim?.soffit, fascia: !!raw.trim?.fascia, gutters: !!raw.trim?.gutters },
     eaves: Array.isArray(raw.eaves) ? raw.eaves.map(Number).filter(Number.isInteger) : null, shedLow: Number.isInteger(raw.shedLow) ? raw.shedLow : 0 };
 }
 

@@ -116,6 +116,7 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
   for (const room of rooms) {
     o.push(`<polygon class="room" points="${S(room.interior)}"/>`);
     const c = toScreen(centroid(room.interior));
+    if (room.props?.name) o.push(`<text class="room-name" x="${c.x.toFixed(1)}" y="${(c.y - 14).toFixed(1)}" text-anchor="middle">${room.props.name.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))}</text>`);
     o.push(`<text class="area" x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="middle">${Math.round(room.area)} sq ft</text>`);
   }
   for (const w of walls) {

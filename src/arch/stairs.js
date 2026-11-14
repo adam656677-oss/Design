@@ -162,3 +162,13 @@ export function stairOpeningPlan(plan) {
   const pts = [[o.x0, o.y0], [o.x1, o.y0], [o.x1, o.y1], [o.x0, o.y1]].map(([x, y]) => ({ x: s.x + inchesToFeet(x * c - y * n), y: s.y + inchesToFeet(x * n + y * c) }));
   return { x0: Math.min(...pts.map((q) => q.x)), y0: Math.min(...pts.map((q) => q.y)), x1: Math.max(...pts.map((q) => q.x)), y1: Math.max(...pts.map((q) => q.y)) };
 }
+
+// Where each flight starts and which way it runs, in the stair's own inches, the way stairBoxes lays them out: { x, y, dir, across } with the flight's width running along `across` from its first side.
+export function flightFrames(p) {
+  const s = p.stair, w = s.width, T = p.treadDepth, out = [{ x: 0, y: 0, dir: p.flights[0].dir, across: [1, 0] }];
+  if (p.flights[1]) {
+    const y1 = p.flights[0].treads * T, f1 = p.flights[1], left = s.turn === 'left';
+    out.push(s.shape === 'L' ? { x: left ? 0 : w, y: y1, dir: f1.dir, across: [0, 1] } : { x: left ? -w : w, y: y1, dir: f1.dir, across: [1, 0] });
+  }
+  return out;
+}
