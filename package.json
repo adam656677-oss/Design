@@ -7,8 +7,8 @@
     "start": "node serve.mjs",
     "electron": "electron electron/main.cjs",
     "test:electron": "xvfb-run -a node e2e/electron.cjs",
-    "dist:win": "electron-builder --win",
-    "dist:win:zip": "electron-builder --win zip --x64 -c.win.signAndEditExecutable=false"
+    "dist:win": "electron-builder --win --publish never",
+    "dist:win:zip": "electron-builder --win zip --x64 --publish never -c.win.signAndEditExecutable=false"
   },
   "dependencies": {
     "three": "0.170.0"

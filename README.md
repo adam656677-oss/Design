@@ -4,6 +4,9 @@ Windows architecture, cabinet and custom furniture design app.
 
 Planned stack: Electron + React + TypeScript + Three.js. Right now the core model is dependency-free JavaScript, and there is a browser-based interface in `app/` that runs on that core (plain ES modules, Three.js for the 3D view, no build step).
 
+## Get the Windows app
+There is no `.exe` in the repository: a GitHub Action builds it on a Windows machine. Open the repository's **Actions** tab, choose **Windows desktop app**, click **Run workflow** (or open the newest run), and when the run is green download the `design-windows-installer` file under **Artifacts** at the bottom of the run page. Unzip it and run `Design Setup <version>.exe`. It is unsigned, so Windows SmartScreen asks first: **More info**, then **Run anyway**. To try the app without installing: `npm install`, then `npm run electron` (a window) or `npm start` (a browser tab).
+
 ## Run
 
 ```
