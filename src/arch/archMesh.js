@@ -49,6 +49,16 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
     if (gables.length) nodes.push({ name: `Gable ends ${p.roof.name}`, mesh: merge(gables.map((g) => gableWall(g, toIn))), color: [0.9, 0.88, 0.8, 1], extras: { kind: 'gable', id: p.roof.id } });
   }
 
+  // railings: posts, balusters and a top rail that follows the slope of a stair
+  for (const rp of arch.railings ?? []) {
+    if (!rp.runs?.length) continue; const rl = rp.railing, up = elev(rl.levelId) * IN, [cr, cg, cb] = FINISHES[rl.finish] ?? [0.95, 0.95, 0.93];
+    const vbox = (x, y, z0, z1, wi) => prism([{ x: x * IN - wi / 2, y: y * IN - wi / 2 }, { x: x * IN + wi / 2, y: y * IN - wi / 2 }, { x: x * IN + wi / 2, y: y * IN + wi / 2 }, { x: x * IN - wi / 2, y: y * IN + wi / 2 }], z0 * IN + up, z1 * IN + up);
+    const slanted = (a, b, wi, hi) => { const dx = (b.x - a.x) * IN, dy = (b.y - a.y) * IN, L = Math.hypot(dx, dy) || 1, nx = (-dy / L) * (wi / 2), ny = (dx / L) * (wi / 2), z = (q, o) => q.z * IN + up + o, P = (q, s, zo) => [q.x * IN + nx * s, q.y * IN + ny * s, z(q, zo)];
+      const v = [P(a, -1, -hi), P(b, -1, -hi), P(b, 1, -hi), P(a, 1, -hi), P(a, -1, 0), P(b, -1, 0), P(b, 1, 0), P(a, 1, 0)]; return { positions: v.flat(), indices: box(0, 0, 0, 1, 1, 1).indices }; };
+    const parts = [...rp.posts.map((q) => vbox(q.x, q.y, q.z0, q.z1, 3.5)), ...rp.balusters.map((q) => vbox(q.x, q.y, q.z0, q.z1, 1.25)), ...rp.runs.map((run) => slanted(run.a, run.b, 2.5, 1.5)), ...rp.runs.map((run) => slanted({ ...run.a, z: run.a.zb + 0.25 }, { ...run.b, z: run.b.zb + 0.25 }, 2, 1.5))];
+    nodes.push({ name: `${rl.name}`, mesh: merge(parts), color: [cr, cg, cb, 1], extras: { kind: 'railing', id: rl.id } });
+  }
+
   // the edge of a roof: fascia boards, soffit panels, gutters and downspouts
   for (const p of arch.roofs ?? []) {
     const tr = p.trim; if (!tr) continue; const up = elev(p.roof.levelId), Z = (z) => (z + up) * IN, nm = p.roof.name;

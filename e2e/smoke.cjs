@@ -916,6 +916,23 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await sl.click('[data-tab=view]'); await sl.click('[data-cmd=explodeView]'); await sl.waitForFunction(() => document.querySelector('[data-cmd=explodeView]').getAttribute('aria-pressed') === 'true'); await sl.waitForTimeout(400);
   ok(await sl.evaluate(() => !document.querySelector('#toast.show.error')), 'pulling the parts apart in 3D raises no error');
 
+  // wall types, a roof over the house with its edge trim, and a stair railing, on a fresh project
+  const wr = await ctx3.newPage(); await wr.setViewportSize({ width: 1500, height: 950 }); wr.on('console', (m) => { if (m.type() === 'error') errors.push('wr: ' + m.text()); }); wr.on('pageerror', (e) => errors.push('wr pageerror: ' + e.message));
+  await wr.goto(URL + '?catalog=sample'); await wr.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)); localStorage.removeItem('designapp.layout.v1'); }); await wr.reload(); await wr.waitForFunction(() => window.__app);
+  await wr.evaluate(() => { const a = window.__app; a.newRoom(30, 20); a.updateLevel(a.levels[0].id, { height: 9, floorThickness: 1 }); a.addLevel({ name: 'Upstairs', copyWalls: false }); a.setActiveLevel(a.levels[0].id); });
+  await wr.click('[data-tab=build]'); await wr.click('[data-cmd=wallTypes]'); await wr.waitForSelector('#dlg-ok'); await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => Object.values(window.__app.view.project.walls).every((w) => w.type));
+  ok(await wr.evaluate(() => Object.values(window.__app.view.project.walls).every((w) => Math.abs(w.thickness - 7 / 12) < 1e-6)), 'Wall types gives the outside walls their real thickness (7 in with 2x6 studs and siding)');
+  await wr.click('[data-cmd=addAutoRoof]'); await wr.waitForSelector('#dlg-ok'); await wr.selectOption('#f-level', await wr.evaluate(() => window.__app.levels[0].id)); await wr.click('#dlg-ok'); await wr.waitForFunction(() => window.__app.view.arch.roofs.length === 1);
+  ok(await wr.evaluate(() => { const r = window.__app.view.arch.roofs[0]; return r.ok && r.trim?.quantities.gutterFeet > 80 && r.trim.quantities.downspouts >= 2; }), 'Roof over the house follows the outside walls and carries fascia, soffit and gutters');
+  await wr.evaluate(() => { const a = window.__app; a.addArch('stairs', { levelId: a.levels[0].id, x: 4, y: 4, width: 40 }); });
+  await wr.click('[data-cmd=addStairRailing]'); await wr.waitForSelector('#dlg-ok'); await wr.click('#dlg-ok'); await wr.waitForFunction(() => window.__app.view.arch.railings.length >= 1);
+  ok(await wr.evaluate(() => { const a = window.__app.view.arch; return a.railings.some((r) => r.railing.kind === 'stair' && r.runs.length >= 2) && !a.problems.some((p) => /no handrail/.test(p)); }), 'Stair railing follows the stair and clears the no-handrail check');
+
+  await wr.click('[data-tab=room]'); await wr.click('[data-cmd=roomProperties]'); await wr.waitForSelector('#f-room'); await wr.click('#dlg-ok'); await wr.waitForSelector('#f-name'); await wr.fill('#f-name', 'Great room'); await wr.selectOption('#f-use', 'living'); await wr.selectOption('#f-floor', 'oak'); await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.view.rooms.some((r) => r.props?.name === 'Great room'));
+  ok(await wr.evaluate(() => window.__app.view.rooms.find((r) => r.props?.name === 'Great room').props.floor === 'oak') && (await wr.locator('#body-a svg .room-name').count()) >= 1, 'Room properties names the room on the plan and sets its floor finish');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

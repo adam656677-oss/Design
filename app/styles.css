@@ -241,3 +241,7 @@ svg .retain { fill: #6d6d72; stroke: #2a2a2e; stroke-width: 1.2px; cursor: point
 svg .deck-stair { fill: rgba(176, 130, 80, .35); stroke: #7a5230; stroke-width: 1px; pointer-events: none; } svg .deck-landing { fill: rgba(150,150,155,.35); stroke: #666; stroke-width: .8px; stroke-dasharray: 3 2; pointer-events: none; } svg .deck-tread { stroke: #7a5230; stroke-width: .7px; pointer-events: none; }
 
 svg .furn { fill: rgba(190,150,100,.38); stroke: #7a5230; stroke-width: 1.2px; cursor: pointer; } svg .furn.selected { stroke: var(--accent); stroke-width: 2.4px; } svg .furn-front { stroke: #3a2a14; stroke-width: 3px; pointer-events: none; }
+
+svg .rail { stroke: #2a2a2e; stroke-width: 2.4px; cursor: pointer; } svg .rail.selected { stroke: var(--accent); stroke-width: 3.6px; } svg .rail-post { fill: #2a2a2e; pointer-events: none; }
+
+svg .room-name { font-weight: 600; font-size: 13px; fill: #1f2933; pointer-events: none; }

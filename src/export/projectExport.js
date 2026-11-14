@@ -5,6 +5,7 @@
 // 'error' throws instead, 'off' skips the check.
 import { buildOpeningParts } from './openingMesh.js';
 import { applyMaterials, materialFor, materialById } from '../core/materials.js';
+import { propsFor } from '../arch/roomProps.js';
 import { wallTypeById, layerPieces, exteriorSides } from '../arch/wallTypes.js';
 import { detectRooms } from '../core/rooms.js';
 import { buildFloor, buildCeiling } from '../core/slabs.js';
@@ -59,7 +60,7 @@ export function cornerExtensions(walls) {
 
 // which part of the building a node of the architecture (roofs, site, decks) belongs to, as a group in the exported scene
 const archGroup = (kind = '') => (/roof|gable|dormer|chimney|skylight/i.test(kind) ? 'Roof' : /terrain|site|retaining|pad/i.test(kind) ? 'Site' : /deck/i.test(kind) ? 'Deck' : /furniture/i.test(kind) ? 'Furniture' : /foundation|footing|slab|stem|basement/i.test(kind) ? 'Foundation' : /stair/i.test(kind) ? 'Stairs' : /framing|stud|joist|rafter|beam/i.test(kind) ? 'Framing' : 'Other');
-export function buildProjectNodes(project, { wallTypes = {}, registry = createCodeRegistry(), corners = true, floors = true, ceilings = false,
+export function buildProjectNodes(project, { roomProps = {}, wallTypes = {}, registry = createCodeRegistry(), corners = true, floors = true, ceilings = false,
   floorThickness = 0.5, ceilingThickness = 0.1, ceilingHeight, runs, cabinetDetail = 'parts', cornerCheck = 'warn', surfaces, trim, extraNodes = [], materials = null, openingParts = false } = {}) {
   if (project.units && project.units !== 'imperial') throw new Error('Only imperial (feet) projects can be exported so far');
   if (!CORNER_CHECKS.includes(cornerCheck)) throw new Error(`cornerCheck must be one of ${CORNER_CHECKS.join(', ')}`);
@@ -121,7 +122,8 @@ export function buildProjectNodes(project, { wallTypes = {}, registry = createCo
       const base = level.elevation ?? 0;
       if (floors) {
         const slab = buildFloor(room, { thickness: floorThickness, elevation: base });
-        nodes.push({ group: level.name, name: `Floor ${level.name} ${i + 1}`, mesh: scaleMesh(buildSlabMesh(slab), FEET_TO_INCHES), color: [0.6, 0.55, 0.5, 1], extras: label('floor', `${level.name}-${i + 1}`, { area: room.area }) });
+        const rp = propsFor(roomProps, room, level.id), fm = rp?.floor ? materialById(rp.floor) : null;
+        nodes.push({ group: level.name, name: `Floor ${rp?.name || `${level.name} ${i + 1}`}`, mesh: scaleMesh(buildSlabMesh(slab), FEET_TO_INCHES), color: fm?.color ?? [0.6, 0.55, 0.5, 1], ...(fm ? { material: { id: fm.id, name: fm.name, pattern: fm.pattern, roughness: fm.roughness, metalness: fm.metalness, scale: fm.scale, hex: fm.hex } } : {}), extras: label('floor', `${level.name}-${i + 1}`, { area: room.area, ...(rp?.name ? { room: rp.name } : {}) }) });
       }
       if (ceilings) {
         const h = ceilingHeight ?? Math.min(...room.walls.map((id) => project.walls[id].height));

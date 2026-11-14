@@ -610,7 +610,7 @@ function renderPane(key) {
       if (!createViewport) { body.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, '3D view is not available: Three.js did not load.')); return; }
       body.replaceChildren(); viewports[key] = createViewport(body);
     }
-    const failed = viewports[key].update(app.view.project, app.view.runs, app.view.surfaces, app.view.trim, archNodes(), app.view.materials, app.view.arch.wallTypes);
+    const failed = viewports[key].update(app.view.project, app.view.runs, app.view.surfaces, app.view.trim, archNodes(), app.view.materials, app.view.arch.wallTypes, app.arch.rooms);
     if (failed && failed !== ui.lastViewFail) toast(`The 3D view could not be built: ${failed}`, true); ui.lastViewFail = failed ?? null;
     viewports[key].select(ui.selection?.type === 'item' ? ui.selection.itemId : null);
     const L = viewports[key].look; if (L.on !== ui.look.on || L.azimuth !== ui.look.azimuth || L.elevation !== ui.look.elevation) viewports[key].setLook({ on: ui.look.on, azimuth: ui.look.azimuth, elevation: ui.look.elevation });

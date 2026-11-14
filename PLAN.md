@@ -11,3 +11,6 @@ Each step is one pull request: engine and tests first, then plan, 3D and UI, the
 7. **Windows**: try the installer on a real Windows machine; this is the owner's to run.
 
 Not planned: DWG (closed format; DXF is the way in), cabinet prices (de-scoped).
+
+## Architecture batch (requested 2026-11-14)
+A1 wall assemblies (done), A2 roof over the house with eaves, soffit, fascia and gutters (done), A3 railings and guards (done), A4 rooms with names, finishes, ceilings and a schedule (done), A5 annotation tools and sheet setup, A6 porches and entries, A7 extra features from research: a whole-house material takeoff with a "Build all framing" total, room code checks (started in A4), automatic roof trusses.

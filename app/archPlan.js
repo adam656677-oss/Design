@@ -19,6 +19,7 @@ export function archExtent(view, show = {}) {
   if (show.decks) for (const dp of arch.decks ?? []) if (dp.rect) out.push({ x: dp.rect.x0, y: dp.rect.y0 }, { x: dp.rect.x1, y: dp.rect.y1 });
   if (show.retaining) for (const rp of arch.retainingWalls ?? []) if (rp.outline) out.push(...rp.footing);
   if (show.furniture) for (const fp of arch.furniture ?? []) out.push(...fp.footprint);
+  if (show.stairs) for (const rp of arch.railings ?? []) for (const r of rp.runs) out.push(r.a, r.b);
   if (show.roofs) for (const r of arch.roofs) out.push(...(r.outline ?? []));
   if (show.framing) for (const f of arch.floors) if (f.rect) out.push({ x: f.rect.x0, y: f.rect.y0 }, { x: f.rect.x1, y: f.rect.y1 });
   if (show.site) { out.push(...arch.site.terrain.points.map((p) => ({ x: p.x, y: p.y }))); if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon); }
@@ -29,6 +30,12 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
   const arch = view.arch, o = []; if (!arch) return o;
   const sel = (kind, id) => (selection?.type === 'arch' && selection.kind === kind && selection.id === id ? ' selected' : '');
 
+  // railings: the rail as a heavy line, a dot at every post
+  if (show.stairs) for (const rp of arch.railings ?? []) {
+    if (!rp.runs.length || (levelId && rp.railing.levelId && rp.railing.levelId !== levelId)) continue; const id = rp.railing.id;
+    for (const r of rp.runs) { const a = S(r.a), b = S(r.b); o.push(`<line class="rail${sel('railings', id)}" data-arch="railings:${esc(id)}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
+    for (const q of rp.posts) { const c = S(q); o.push(`<rect class="rail-post" x="${f1(c.x - 2.5)}" y="${f1(c.y - 2.5)}" width="5" height="5"/>`); }
+  }
   // furniture: the footprint of each piece with its front edge heavier, and its name and size
   if (show.furniture) for (const fp of arch.furniture ?? []) {
     if (levelId && fp.piece.levelId && fp.piece.levelId !== levelId) continue; const id = fp.piece.id, F = fp.footprint, a = S(F[0]), b = S(F[1]), mid = S({ x: (F[0].x + F[2].x) / 2, y: (F[0].y + F[2].y) / 2 });
