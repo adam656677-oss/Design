@@ -49,6 +49,16 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
     if (gables.length) nodes.push({ name: `Gable ends ${p.roof.name}`, mesh: merge(gables.map((g) => gableWall(g, toIn))), color: [0.9, 0.88, 0.8, 1], extras: { kind: 'gable', id: p.roof.id } });
   }
 
+  // the edge of a roof: fascia boards, soffit panels, gutters and downspouts
+  for (const p of arch.roofs ?? []) {
+    const tr = p.trim; if (!tr) continue; const up = elev(p.roof.levelId), Z = (z) => (z + up) * IN, nm = p.roof.name;
+    const along = (a, b, out, from, to, h0, h1) => { const f = (q, o) => ({ x: (q.x + out.x * o) * IN, y: (q.y + out.y * o) * IN }); return prism([f(a, from), f(b, from), f(b, to), f(a, to)], Z(h0), Z(h1)); };
+    if (tr.fascia.length) nodes.push({ name: `Fascia ${nm}`, mesh: merge(tr.fascia.map((f) => along(f.a, f.b, f.outward, 0, inchesToFeet(1.5), f.bottom, f.top))), color: [0.95, 0.95, 0.93, 1], extras: { kind: 'fascia', id: p.roof.id } });
+    if (tr.soffit.length) nodes.push({ name: `Soffit ${nm}`, mesh: merge(tr.soffit.map((s) => slab(s.poly.map((q) => ({ x: q.x * IN, y: q.y * IN, z: Z(q.z) })), 0.375))), color: [0.93, 0.92, 0.88, 1], extras: { kind: 'soffit', id: p.roof.id } });
+    if (tr.gutters.length) nodes.push({ name: `Gutters ${nm}`, mesh: merge(tr.gutters.map((g) => along(g.a, g.b, g.outward, -g.width / 2, g.width / 2, g.bottom, g.top))), color: [0.8, 0.82, 0.84, 1], extras: { kind: 'gutter', id: p.roof.id } });
+    if (tr.downspouts.length) nodes.push({ name: `Downspouts ${nm}`, mesh: merge(tr.downspouts.map((d) => prism([{ x: d.x * IN - 1.5, y: d.y * IN - 1 }, { x: d.x * IN + 1.5, y: d.y * IN - 1 }, { x: d.x * IN + 1.5, y: d.y * IN + 1 }, { x: d.x * IN - 1.5, y: d.y * IN + 1 }], Z(d.bottom), Z(d.top)))), color: [0.8, 0.82, 0.84, 1], extras: { kind: 'downspout', id: p.roof.id } });
+  }
+
   for (const dm of arch.dormers ?? []) {
     const g = dm.geometry; if (!g) continue;
     const up = elev(dm.levelId), toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: (q.z + up) * IN }), tw = (poly) => twoSided(poly.map(toIn));

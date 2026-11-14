@@ -3,6 +3,7 @@
 import { planRoof } from '../src/arch/roof.js';
 import { planeOf } from '../src/arch/dormers.js';
 import { openingTypesFor } from '../src/core/openingLibrary.js';
+import { exteriorOutline } from '../src/arch/autoRoof.js';
 import { allWallTypes, typeThicknessIn } from '../src/arch/wallTypes.js';
 import { TEMPLATES, FINISHES } from '../src/furniture/furniture.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -60,6 +61,24 @@ export function createArchUi(env) {
       if (!planRoof({ polygon, type: 'hip' }).faces.length) { polygon = rectPoly(bbox(room.footprint)); note = ' The room is not a simple shape, so the roof covers its bounding rectangle: give each wing its own roof for a closer fit.'; }
       const id = getApp().addArch('roofs', { levelId: room.levelId, polygon, type: r.type, pitch: Number(r.pitch), overhang: Number(r.overhang), plateHeight: parseLength(r.plate, units()) });
       sel('roofs', id); ui.planView = 'roof'; render(); toast(`Roof added: see the Roof tab and the 3D view.${note}`);
+    },
+    // a roof over the whole house: the outline of the outside walls of a level, the overhang, and the edge trim
+    async addAutoRoof() {
+      const app = getApp(), walls = Object.values(app.view.project.walls); if (!walls.length) throw new Error('Draw walls first (Room > New room)');
+      const stack = [...app.levels].sort((a, b) => a.elevation - b.elevation).filter((l) => l.kind !== 'basement'), top = stack.at(-1) ?? app.levels[0];
+      const r = await askForm('Roof over the house', [
+        { name: 'level', label: 'On top of', type: 'select', value: top.id, options: app.levels.map((l) => [l.id, l.name]), hint: 'The roof follows the outside walls of this level' },
+        { name: 'type', label: 'Type', type: 'select', value: 'hip', options: [['gable', 'Gable'], ['hip', 'Hip'], ['shed', 'Shed (one slope)'], ['flat', 'Flat']] },
+        { name: 'pitch', label: 'Pitch (rise in 12)', value: '6' }, { name: 'overhang', label: 'Overhang (in)', value: '16', hint: 'How far the eaves reach past the outside of the walls' },
+        { name: 'soffit', label: 'Soffit under the overhang', type: 'select', value: 'on', options: [['on', 'Yes'], ['off', 'No']] }, { name: 'fascia', label: 'Fascia board', type: 'select', value: 'on', options: [['on', 'Yes'], ['off', 'No']] },
+        { name: 'gutters', label: 'Gutters and downspouts', type: 'select', value: 'on', options: [['on', 'Yes'], ['off', 'No']] },
+      ], { ok: 'Add roof' });
+      if (!r) return;
+      const lv = app.levels.find((l) => l.id === r.level), mine = walls.filter((w) => (w.level ?? app.levels[0].id) === lv.id), o = exteriorOutline(mine, app.view.rooms.filter((x) => (x.levelId ?? app.levels[0].id) === lv.id));
+      if (!o.ok) throw new Error(o.problems[0]);
+      const id = app.addArch('roofs', { levelId: lv.id, polygon: o.polygon, type: r.type, pitch: Number(r.pitch), overhang: Number(r.overhang), rakeOverhang: Number(r.overhang), plateHeight: lv.height, trim: { soffit: r.soffit === 'on', fascia: r.fascia === 'on', gutters: r.gutters === 'on' } });
+      const made = app.view.arch.roofs.find((x) => x.roof.id === id); sel('roofs', id); ui.planView = 'roof'; render();
+      toast(made?.ok ? `Roof added over ${lv.name}.${o.problems.length ? ` ${o.problems[0]}.` : ''} Fascia, soffit and gutter sizes are typical, not designed.` : `Roof added but the roof engine reports: ${made?.problems?.[0] ?? 'a problem'}`, !made?.ok);
     },
     // ---- framing ----
     async addFraming() {
@@ -363,11 +382,14 @@ export function createArchUi(env) {
       ...field('Pitch (in 12)', input(String(r.pitch), (v) => up({ pitch: num(v) }), 'Pitch')), ...field('Overhang (in)', input(String(r.overhang), (v) => up({ overhang: num(v), rakeOverhang: num(v) }), 'Overhang')),
       ...field('Wall height', input(fmt(r.plateHeight), (v) => up({ plateHeight: len(v) }), 'Wall height')), ...field('Rafter spacing (in)', input(String(r.spacing), (v) => up({ spacing: num(v) }), 'Rafter spacing')),
       ...field('Rafters', pick(r.rafterSize, Object.keys(LUMBER).map((k) => [k, k]), (v) => up({ rafterSize: v }), 'Rafter size')),
+      ...['soffit', 'fascia', 'gutters'].flatMap((k) => field({ soffit: 'Soffit', fascia: 'Fascia', gutters: 'Gutters' }[k], pick(r.trim?.[k] ? 'on' : 'off', [['on', 'On'], ['off', 'Off']], (v) => up({ trim: { ...(r.trim ?? {}), [k]: v === 'on' } }), k))),
       ...(r.type === 'shed' ? field('Low edge', pick(r.shedLow, p.outline ? r.polygon.map((_, i) => [i, `Edge ${i + 1}`]) : [], (v) => up({ shedLow: num(v) }), 'Low edge')) : [])),
     ...(q ? [h('div', { class: 'kv result' }, ...field('Roof area', h('strong', {}, `${q.roofArea} sq ft (${q.squares} squares, ${q.squaresWithWaste} with ${Math.round(r.waste * 100)}% waste)`)),
       ...field('Ridge height', h('span', {}, `${fmt(q.ridgeHeight)} (${fmt(q.riseOverPlate)} above the walls, ${q.angle} degrees)`)),
       ...field('Ridge / hips', h('span', {}, `${fmt(q.ridgeLength)} / ${fmt(q.hipLength)}`)), ...field('Eaves / rakes', h('span', {}, `${fmt(q.eaveLength)} / ${fmt(q.rakeLength)}`)),
       ...field('Rafters', h('span', {}, `${q.rafters} pieces, ${fmt(q.rafterFeet)} total, longest ${fmt(q.longestRafter)}`)))] : []),
+    ...(p.trim?.quantities ? [h('div', { class: 'kv result' }, ...field('Roof edge', h('span', {}, `fascia ${fmt(p.trim.quantities.fasciaFeet)}, soffit ${p.trim.quantities.soffitArea} sq ft`)), ...(p.trim.quantities.gutterFeet ? field('Gutters', h('span', {}, `${fmt(p.trim.quantities.gutterFeet)}, ${p.trim.quantities.downspouts} downspouts (${fmt(p.trim.quantities.downspoutFeet)})`)) : []))] : []),
+    ...(p.trim?.notes ?? []).map((t) => h('p', { class: 'muted' }, t)),
     ...messages(p), del('roofs', r.id)];
   }
   function floorProps(p) {
