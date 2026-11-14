@@ -80,6 +80,7 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       o.push(`<rect class="deck-landing" x="${f1(LA.x)}" y="${f1(LA.y)}" width="${f1(LB.x - LA.x)}" height="${f1(LB.y - LA.y)}"/>`, `<rect class="deck-stair" x="${f1(A2.x)}" y="${f1(A2.y)}" width="${f1(B2.x - A2.x)}" height="${f1(B2.y - A2.y)}"/>`);
       for (let k = 1; k <= s.treads; k++) { const f = k / (s.treads + 1), a = horiz ? S({ x: r2_.x0, y: s.side === 'south' ? r2_.y1 - (r2_.y1 - r2_.y0) * f : r2_.y0 + (r2_.y1 - r2_.y0) * f }) : S({ x: s.side === 'west' ? r2_.x1 - (r2_.x1 - r2_.x0) * f : r2_.x0 + (r2_.x1 - r2_.x0) * f, y: r2_.y0 }), b = horiz ? S({ x: r2_.x1, y: s.side === 'south' ? r2_.y1 - (r2_.y1 - r2_.y0) * f : r2_.y0 + (r2_.y1 - r2_.y0) * f }) : S({ x: s.side === 'west' ? r2_.x1 - (r2_.x1 - r2_.x0) * f : r2_.x0 + (r2_.x1 - r2_.x0) * f, y: r2_.y1 }); o.push(`<line class="deck-tread" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
     }
+    for (const c of dp.columns ?? []) { const a = S({ x: c.x - c.size / 24, y: c.y + c.size / 24 }), b = S({ x: c.x + c.size / 24, y: c.y - c.size / 24 }); o.push(`<rect class="deck-column" x="${f1(a.x)}" y="${f1(a.y)}" width="${f1(b.x - a.x)}" height="${f1(b.y - a.y)}"/>`); }
     for (const q of dp.posts) { const c = S(q); o.push(`<rect class="deck-post" x="${f1(c.x - 3)}" y="${f1(c.y - 3)}" width="6" height="6"/>`); }
     for (const l of dp.railLines) { const a = S(l.a), b = S(l.b); o.push(`<line class="deck-rail" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
     const c = S({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
@@ -162,6 +163,7 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
     o.push(`<polygon class="roof-outline${sel('roofs', id)}" data-arch="roofs:${esc(id)}" points="${pts(rf.outline, S)}"/>`);
     for (const f of rf.faces) o.push(`<polygon class="roof-face" points="${pts(f.poly2, S)}"/>`);
     for (const l of rf.lines) if (l.kind === 'ridge' || l.kind === 'hip' || l.kind === 'valley') { const a = S(l.a), b = S(l.b); o.push(`<line class="roof-${l.kind}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
+    for (const l of rf.trusses?.lines ?? []) { const a = S(l.a), b = S(l.b); o.push(`<line class="roof-truss" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
     // an arrow down each roof plane, drawn from the middle of its eave edge
     o.push(`<text class="roof-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(rf.roof.type)} ${esc(rf.roof.pitch)}:12</text>`);
   }

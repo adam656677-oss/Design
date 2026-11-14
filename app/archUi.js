@@ -3,6 +3,7 @@
 import { planRoof } from '../src/arch/roof.js';
 import { planeOf } from '../src/arch/dormers.js';
 import { openingTypesFor } from '../src/core/openingLibrary.js';
+import { porchRoofSpec } from '../src/arch/porch.js';
 import { PAPERS, SCALES } from '../src/arch/annotations.js';
 import { ROOM_USES, CEILING_KINDS, roomSchedule } from '../src/arch/roomProps.js';
 import { openingGuardPoints } from '../src/arch/railings.js';
@@ -225,6 +226,22 @@ export function createArchUi(env) {
       const depth = { '2x4': 3.5, '2x6': 5.5, '2x8': 7.25 }[r.stud], n = (v) => { const x = Number(v); if (!Number.isFinite(x) || x < 0) throw new Error('Type thicknesses as numbers of inches'); return x; };
       const layers = [...(r.outer && n(r.outerT) > 0 ? [{ name: MATERIALS.find((m) => m.id === r.outer)?.name ?? 'Finish', thickness: n(r.outerT), role: 'outer', material: r.outer }] : []), ...(n(r.sheath) > 0 ? [{ name: 'Sheathing', thickness: n(r.sheath), role: 'core', material: 'lumber' }] : []), { name: `${r.stud} studs`, thickness: depth, role: 'core', material: 'lumber', stud: r.stud }, ...(n(r.inner) > 0 ? [{ name: 'Drywall', thickness: n(r.inner), role: 'inner', material: 'paint-white' }] : [])];
       const id = app.addWallType({ label: r.label, kind: 'exterior', layers }); toast(`Wall type "${r.label}" added (${Math.round(typeThicknessIn(app.wallTypeList.find((x) => x.id === id)) * 1000) / 1000} in). Choose it in Build > Wall types or in a wall's properties.`); render();
+    },
+    // ---- porches ----
+    async addPorchRoof() {
+      const app = getApp(), decks = app.view.arch.decks.filter((x) => x.rect); if (!decks.length) throw new Error('Add a deck or porch first (Build > Add deck or porch)');
+      const r = await askForm('Roof and columns for a porch', [
+        { name: 'deck', label: 'Over', type: 'select', value: decks[0].deck.id, options: decks.map((x) => [x.deck.id, x.deck.name]) },
+        { name: 'type', label: 'Roof', type: 'select', value: 'shed', options: [['shed', 'Lean-to against the house (shed)'], ['hip', 'Hip'], ['gable', 'Gable']] },
+        { name: 'pitch', label: 'Pitch (rise in 12)', value: '3', hint: 'A lean-to is limited by the height of the wall it meets; the pitch is lowered if it has to be' },
+        { name: 'overhang', label: 'Overhang (in)', value: '12' }, { name: 'columns', label: 'Columns', type: 'select', value: 'on', options: [['on', 'Along the open edge'], ['off', 'None']] },
+      ], { ok: 'Add' });
+      if (!r) return;
+      const dk = decks.find((x) => x.deck.id === r.deck).deck, lv = app.levels.find((l) => l.id === dk.levelId) ?? app.levels[0], spec = porchRoofSpec(dk, lv.height, { type: r.type, pitch: Number(r.pitch), overhang: Number(r.overhang) });
+      if (!spec.ok) throw new Error(spec.problems[0]);
+      const rid = app.addArch('roofs', { levelId: lv.id, name: `${dk.name} roof`, polygon: spec.polygon, type: r.type, pitch: spec.pitch, overhang: spec.overhang, rakeOverhang: spec.rake, plateHeight: spec.columnTop, shedLow: spec.shedLow, trim: { fascia: true, soffit: false, gutters: false } });
+      app.updateArch('decks', dk.id, { columns: { on: r.columns === 'on', size: dk.columns.size, spacing: dk.columns.spacing, top: spec.columnTop } });
+      sel('roofs', rid); ui.planView = 'architecture'; render(); toast(`Porch roof added.${spec.notes.length ? ` ${spec.notes[0]}.` : ''} Columns, roof and fastening are not designed here.`);
     },
     // ---- annotations and sheet setup ----
     async addDimension() { ui.placing = { kind: 'annotations', mode: 'dimension', pts: [] }; ui.planView = 'all'; ui.panes[ui.active] = 'plan'; render(); toast('Click the first point on the plan (it snaps to a wall corner), then the second. Esc cancels.'); },
@@ -460,6 +477,7 @@ export function createArchUi(env) {
       ...field('Pitch (in 12)', input(String(r.pitch), (v) => up({ pitch: num(v) }), 'Pitch')), ...field('Overhang (in)', input(String(r.overhang), (v) => up({ overhang: num(v), rakeOverhang: num(v) }), 'Overhang')),
       ...field('Wall height', input(fmt(r.plateHeight), (v) => up({ plateHeight: len(v) }), 'Wall height')), ...field('Rafter spacing (in)', input(String(r.spacing), (v) => up({ spacing: num(v) }), 'Rafter spacing')),
       ...field('Rafters', pick(r.rafterSize, Object.keys(LUMBER).map((k) => [k, k]), (v) => up({ rafterSize: v }), 'Rafter size')),
+      ...field('Framing', pick(r.framing, [['rafters', 'Rafters, built on site'], ['trusses', 'Trusses, from a maker']], (v) => up({ framing: v }), 'Roof framing')),
       ...['soffit', 'fascia', 'gutters'].flatMap((k) => field({ soffit: 'Soffit', fascia: 'Fascia', gutters: 'Gutters' }[k], pick(r.trim?.[k] ? 'on' : 'off', [['on', 'On'], ['off', 'Off']], (v) => up({ trim: { ...(r.trim ?? {}), [k]: v === 'on' } }), k))),
       ...(r.type === 'shed' ? field('Low edge', pick(r.shedLow, p.outline ? r.polygon.map((_, i) => [i, `Edge ${i + 1}`]) : [], (v) => up({ shedLow: num(v) }), 'Low edge')) : [])),
     ...(q ? [h('div', { class: 'kv result' }, ...field('Roof area', h('strong', {}, `${q.roofArea} sq ft (${q.squares} squares, ${q.squaresWithWaste} with ${Math.round(r.waste * 100)}% waste)`)),
@@ -467,6 +485,8 @@ export function createArchUi(env) {
       ...field('Ridge / hips', h('span', {}, `${fmt(q.ridgeLength)} / ${fmt(q.hipLength)}`)), ...field('Eaves / rakes', h('span', {}, `${fmt(q.eaveLength)} / ${fmt(q.rakeLength)}`)),
       ...field('Rafters', h('span', {}, `${q.rafters} pieces, ${fmt(q.rafterFeet)} total, longest ${fmt(q.longestRafter)}`)))] : []),
     ...(p.trim?.quantities ? [h('div', { class: 'kv result' }, ...field('Roof edge', h('span', {}, `fascia ${fmt(p.trim.quantities.fasciaFeet)}, soffit ${p.trim.quantities.soffitArea} sq ft`)), ...(p.trim.quantities.gutterFeet ? field('Gutters', h('span', {}, `${fmt(p.trim.quantities.gutterFeet)}, ${p.trim.quantities.downspouts} downspouts (${fmt(p.trim.quantities.downspoutFeet)})`)) : []))] : []),
+    ...(p.trusses ? [h('div', { class: 'kv result' }, ...(p.trusses.count ? [...field('Trusses', h('strong', {}, `${p.trusses.count} at ${p.trusses.spacing} in, spanning ${fmt(p.trusses.span)}`)), ...field('Rise', h('span', {}, `${fmt(p.trusses.rise)} over the bearing walls`))] : []))] : []),
+    ...(p.trusses?.problems ?? []).map((t) => h('p', { class: 'warn' }, t)), ...(p.trusses?.notes ?? []).map((t) => h('p', { class: 'muted' }, t)),
     ...(p.trim?.notes ?? []).map((t) => h('p', { class: 'muted' }, t)),
     ...messages(p), del('roofs', r.id)];
   }
@@ -526,6 +546,8 @@ export function createArchUi(env) {
       ...field('Beam', pick(d.beamSize, Object.keys(LUMBER).map((k) => [k, k]), (v) => up({ beamSize: v }), 'Beam size')),
       ...field('Posts', pick(d.postSize, [['6x6', '6x6'], ['4x4', '4x4']], (v) => up({ postSize: v }), 'Post size')),
       ...field('Railing', pick(d.railing.on ? 'on' : 'off', [['on', 'On the open sides'], ['off', 'None']], (v) => up({ railing: { ...d.railing, on: v === 'on' } }), 'Railing')),
+      ...field('Porch columns', pick(d.columns.on ? 'on' : 'off', [['on', 'On'], ['off', 'Off']], (v) => up({ columns: { ...d.columns, on: v === 'on' } }), 'Porch columns')),
+      ...(d.columns.on ? [...field('Column top (ft above the floor)', input(fmt(d.columns.top), (v) => up({ columns: { ...d.columns, top: len(v) } }), 'Column top')), ...field('Column size (in)', input(String(d.columns.size), (v) => up({ columns: { ...d.columns, size: num(v) } }), 'Column size')), ...field('Column spacing (ft)', input(fmt(d.columns.spacing), (v) => up({ columns: { ...d.columns, spacing: len(v) } }), 'Column spacing'))] : []),
       ...field('Stairs to the ground', pick(d.stairs.on ? d.stairs.side : 'off', [['off', 'None'], ['south', 'On the south side'], ['north', 'On the north side'], ['east', 'On the east side'], ['west', 'On the west side']], (v) => up({ stairs: v === 'off' ? { ...d.stairs, on: false } : { ...d.stairs, on: true, side: v } }), 'Stairs')),
       ...(d.stairs.on ? [...field('Stair width', input(fmt(inchesToFeet(d.stairs.width)), (v) => up({ stairs: { ...d.stairs, width: feetToInches(len(v)) } }), 'Stair width')), ...field('Tread depth (in)', input(String(d.stairs.tread), (v) => up({ stairs: { ...d.stairs, tread: num(v) } }), 'Tread depth')), ...field('Along the side', input(fmt(d.stairs.offset), (v) => up({ stairs: { ...d.stairs, offset: len(v) } }), 'Stair position'))] : [])),
     ...(p.stairs ? [h('div', { class: 'kv result' }, ...field('Stairs', h('strong', {}, `${p.stairs.risers} risers of ${p.stairs.riser} in, ${p.stairs.treads} treads of ${p.stairs.treadDepth} in`)), ...field('Run', h('span', {}, `${fmt(inchesToFeet(p.stairs.run))} out, ${p.stairs.stringers} stringers of ${fmt(p.stairs.stringerLength)}`)), ...field('Landing pad', h('span', {}, `${p.stairs.landingYards} cu yd`)))] : []),

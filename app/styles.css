@@ -247,3 +247,7 @@ svg .rail { stroke: #2a2a2e; stroke-width: 2.4px; cursor: pointer; } svg .rail.s
 svg .room-name { font-weight: 600; font-size: 13px; fill: #1f2933; pointer-events: none; }
 
 svg .dim-line, svg .dim-ext, svg .leader-line { stroke: #b4232a; stroke-width: 1px; fill: none; } svg .dim-tick { fill: #b4232a; } svg .dim-text, svg .note-text, svg .north-n { fill: #b4232a; font-family: var(--font, sans-serif); } svg .annot { cursor: pointer; } svg .annot.selected * { stroke: var(--accent); } svg .leader-head { fill: #b4232a; } svg .north-ring { fill: #fff; stroke: #b4232a; stroke-width: 1.2px; } svg .north-arrow { fill: #b4232a; }
+
+svg .deck-column { fill: #fff; stroke: #333; stroke-width: 1.2px; pointer-events: none; }
+
+svg .roof-truss { stroke: #7a5230; stroke-width: 1.2px; pointer-events: none; }

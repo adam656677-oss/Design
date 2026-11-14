@@ -933,6 +933,14 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await wr.waitForFunction(() => window.__app.view.rooms.some((r) => r.props?.name === 'Great room'));
   ok(await wr.evaluate(() => window.__app.view.rooms.find((r) => r.props?.name === 'Great room').props.floor === 'oak') && (await wr.locator('#body-a svg .room-name').count()) >= 1, 'Room properties names the room on the plan and sets its floor finish');
 
+  await wr.evaluate(() => { const a = window.__app; a.addArch('decks', { kind: 'porch', rect: { x0: 7, y0: -8, x1: 23, y1: 0 }, ledger: 'north', groundDrop: 2, top: 0 }); });
+  const roofsBefore = await wr.evaluate(() => window.__app.view.arch.roofs.length);
+  await wr.click('[data-tab=build]'); await wr.click('[data-cmd=addPorchRoof]'); await wr.waitForSelector('#dlg-ok'); await wr.click('#dlg-ok'); await wr.waitForFunction((n) => window.__app.view.arch.roofs.length === n + 1, roofsBefore);
+  ok(await wr.evaluate(() => { const d = window.__app.view.arch.decks[0]; return d.columns.length >= 2 && d.deck.columns.on; }), 'Porch roof and columns puts a lean-to roof over the porch with columns on its open edge');
+  await wr.evaluate(() => { const a = window.__app; a.setSheetSetup({ paper: 'tabloid', scale: '1/4' }); a.addArch('annotations', { kind: 'dimension', levelId: a.levels[0].id, a: { x: 0, y: 0 }, b: { x: 30, y: 0 }, offset: -3 }); });
+  await wr.click('[data-tab=present]'); await wr.click('[data-cmd=sheets]'); await wr.waitForSelector('#sheets:not([hidden]) .sheet');
+  ok((await wr.textContent('#sheets-count')).includes('Tabloid') && await wr.locator('#sheets .sheet').first().evaluate((el) => el.style.width === '17in') && (await wr.locator('#sheets svg .dim-text').count()) >= 1, 'Sheet setup makes tabloid sheets with the floor plan at 1/4 in = 1 ft and the dimension on it'); await wr.click('#sheets-close');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close(); server.kill();
 })().catch((e) => { console.error(e); process.exit(1); });

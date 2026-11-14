@@ -19,6 +19,7 @@ import { normalizeAnnotation, planAnnotation } from './annotations.js';
 import { normalizeRoomsProps, roomChecks } from './roomProps.js';
 import { openingType } from '../core/openingLibrary.js';
 import { normalizeRailing, planRailing } from './railings.js';
+import { planTrusses } from './trusses.js';
 import { planRoofTrim } from './roofTrim.js';
 import { normalizeWallTypes, wallTypeById, studOfType } from './wallTypes.js';
 import { normalizeFurniture, planFurniture } from '../furniture/furniture.js';
@@ -54,7 +55,7 @@ export function buildArch(arch, levels = [], project = {}) {
   const tables = resolveSizeTables(arch.tables ?? {}); out.tables = { ...tables, settings: normalizeSizeTables(arch.tables ?? {}), problems: sizeTableProblems(arch.tables ?? {}) };
   out.decks = Object.values(arch.decks ?? {}).map((d) => planDeck(d, tables.mine ? { spanTable: tables.spanTable } : {}));
   out.sections = Object.values(arch.sections ?? {}).map((s) => ARCH_KINDS.sections.plan(s));
-  out.roofs = Object.values(arch.roofs).map((r) => { const p = ARCH_KINDS.roofs.plan(r), up = stack.find((l) => l.id === p.roof.levelId)?.elevation ?? 0; return { ...p, trim: planRoofTrim(p, { groundZ: -up - 0.5 }) }; });
+  out.roofs = Object.values(arch.roofs).map((r) => { const p = ARCH_KINDS.roofs.plan(r), up = stack.find((l) => l.id === p.roof.levelId)?.elevation ?? 0; return { ...p, trim: planRoofTrim(p, { groundZ: -up - 0.5 }), trusses: planTrusses(p) }; });
   out.dormers = Object.values(arch.dormers ?? {}).map((x) => planDormer(x, out.roofs));
   out.chimneys = Object.values(arch.chimneys ?? {}).map((x) => planChimney(x, out.roofs));
   out.skylights = Object.values(arch.skylights ?? {}).map((x) => planSkylight(x, out.roofs));
