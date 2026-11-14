@@ -4,6 +4,7 @@
 import { planView, PLAN_VIEWS } from './planView.js';
 import { stackLevels } from '../src/arch/levels.js';
 import { materialById } from '../src/core/materials.js';
+import { PAPERS, SCALES, bodyInches } from '../src/arch/annotations.js';
 import { roomSchedule } from '../src/arch/roomProps.js';
 import { exteriorElevation, buildingSection, defaultSections, FACES } from '../src/arch/houseViews.js';
 import { houseSvg } from './houseSvg.js';
@@ -16,7 +17,6 @@ import { stairSectionSvg } from './archPlan.js';
 
 export const PAGE = { width: 11, height: 8.5 };          // inches
 const PX = 96;                                              // CSS pixels per inch
-const BODY_W = 10 * PX, BODY_H = 6.55 * PX;                // the drawing area inside the margins and title block
 const ROWS_PER_PAGE = 26;
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,14 +26,19 @@ const table = (head, rows, { right = [] } = {}) => `<table class="sh-table"><the
 const r1 = (x) => Math.round(x * 10) / 10;
 const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
-export function buildSheets(view, { catalog, units = 'imperial', date = new Date().toISOString().slice(0, 10), projectName = view.project.name ?? 'Project' } = {}) {
-  const pages = [], cur = catalog.currency;
+export function buildSheets(view, { catalog, units = 'imperial', date = new Date().toISOString().slice(0, 10), projectName = view.project.name ?? 'Project', setup = view.arch?.sheet ?? { paper: 'letter', scale: 'fit' } } = {}) {
+  const pages = [], cur = catalog.currency, paper = PAPERS[setup.paper] ?? PAPERS.letter, body = bodyInches(PAPERS[setup.paper] ? setup.paper : 'letter'), BODY_W = body.w * PX, BODY_H = body.h * PX, kFont = Math.max(1, Math.min(2.2, paper.w / 11));
   const priced = catalog.priced !== false, shown = (c) => (priced ? money(c, cur) : '');
   const add = (title, html) => pages.push({ title, html });
 
   // floor plan
   const stack = stackLevels(view.project.levels ?? []), multi = stack.length > 1;
-  const planFor = (levelId) => planView(view, { units, fit: { width: BODY_W, height: BODY_H }, show: { ...PLAN_VIEWS.all.show, photo: false }, grid: false, hint: false, minWidth: 100, minHeight: 100, levelId });
+  const chosen = SCALES[setup.scale]?.inPerFt ?? null; let scaleNote = chosen ? '' : 'Drawn to fit the sheet';
+  const planFor = (levelId) => {
+    const base = { units, show: { ...PLAN_VIEWS.all.show, photo: false }, grid: false, hint: false, minWidth: 100, minHeight: 100, levelId };
+    if (chosen) { const p = planView(view, { ...base, scale: chosen * PX, margin: 24 }); if (p.width <= BODY_W + 1 && p.height <= BODY_H + 1) { scaleNote = `Scale ${SCALES[setup.scale].label}`; return p; } scaleNote = `This plan does not fit the ${paper.label} sheet at ${SCALES[setup.scale].label}: drawn to fit instead (choose a smaller scale or a larger sheet)`; }
+    return planView(view, { ...base, fit: { width: BODY_W, height: BODY_H } });
+  };
   const walls = Object.values(view.project.walls), rooms = view.rooms;
   const area = rooms.reduce((a, r) => a + r.area, 0);
   const items = view.runs.reduce((a, r) => a + r.items.length, 0), shopItems = view.cutList?.totals.cabinets ?? 0;
@@ -66,7 +71,7 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
       <div><h2>Sheets</h2><ol class="sh-index">${sheetNames.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div></div>`);
 
   if (multi) for (const l of stack) add(`Floor plan: ${l.name}`, `<h2>${esc(l.name)}</h2><p class="sh-sub">Floor at ${esc(formatLength(l.elevation, units))}, walls ${esc(formatLength(l.height, units))} high</p><div class="sh-draw">${planFor(l.id).svg}</div>`);
-  else add('Floor plan', `<div class="sh-draw">${planFor(null).svg}</div>`);
+  else add('Floor plan', `<div class="sh-draw">${planFor(null).svg}</div><p class="sh-note">${esc(scaleNote)}</p>`);
   // the house from outside, and cut through
   if (hasHouse) {
     const w2 = Math.floor(BODY_W / 2) - 6, h2 = Math.floor(BODY_H / 2) - 6;
@@ -121,11 +126,11 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
 
   if (view.warnings.length) add('Checks', `<ul class="sh-checks">${view.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`);
 
-  return pages.map((p, i) => ({ ...p, number: i + 1, count: pages.length, html: sheetHtml(p, i + 1, pages.length, view.quoteSettings?.company ? `${view.quoteSettings.company} \u00b7 ${projectName}` : projectName, date) }));
+  return pages.map((p, i) => ({ ...p, number: i + 1, count: pages.length, html: sheetHtml(p, i + 1, pages.length, view.quoteSettings?.company ? `${view.quoteSettings.company} \u00b7 ${projectName}` : projectName, date, paper, kFont) }));
 }
 
 // one page: title, the content, and a title block along the bottom
-function sheetHtml(p, n, count, projectName, date) {
-  return `<section class="sheet" data-sheet="${n}" aria-label="Sheet ${n} of ${count}: ${esc(p.title)}"><header><h2>${esc(p.title)}</h2></header><div class="sh-body">${p.html}</div>` +
+function sheetHtml(p, n, count, projectName, date, paper, kFont) {
+  return `<section class="sheet" style="width:${paper.w}in;height:${paper.h}in;--k:${kFont}" data-sheet="${n}" aria-label="Sheet ${n} of ${count}: ${esc(p.title)}"><header><h2>${esc(p.title)}</h2></header><div class="sh-body">${p.html}</div>` +
     `<footer><span>${esc(projectName)}</span><span>${esc(p.title)}</span><span>Sheet ${n} of ${count}</span><span>${esc(date)}</span></footer></section>`;
 }

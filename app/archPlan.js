@@ -2,6 +2,7 @@
 // and the plan points the drawing covers, so planView can include them in its extent. Classes are styled in styles.css.
 import { formatLength } from '../src/core/units.js';
 import { inchesToFeet, feetToInches } from '../src/core/scale.js';
+import { dimensionGeometry } from '../src/arch/annotations.js';
 import { STUD_SIZES } from '../src/arch/wallFraming.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -20,6 +21,7 @@ export function archExtent(view, show = {}) {
   if (show.retaining) for (const rp of arch.retainingWalls ?? []) if (rp.outline) out.push(...rp.footing);
   if (show.furniture) for (const fp of arch.furniture ?? []) out.push(...fp.footprint);
   if (show.stairs) for (const rp of arch.railings ?? []) for (const r of rp.runs) out.push(r.a, r.b);
+  if (show.annotations) for (const ap of arch.annotations ?? []) { const a = ap.annotation; out.push(a.a); if (a.kind === 'north') out.push({ x: a.a.x + 2.5, y: a.a.y + 2.5 }, { x: a.a.x - 2.5, y: a.a.y - 2.5 }); if (a.kind === 'text') out.push({ x: a.a.x + Math.min(12, a.text.length * 0.5), y: a.a.y }); if (a.kind === 'dimension') { const g = dimensionGeometry(a); out.push(...g.line); } else if (a.kind === 'leader') out.push(a.b); }
   if (show.roofs) for (const r of arch.roofs) out.push(...(r.outline ?? []));
   if (show.framing) for (const f of arch.floors) if (f.rect) out.push({ x: f.rect.x0, y: f.rect.y0 }, { x: f.rect.x1, y: f.rect.y1 });
   if (show.site) { out.push(...arch.site.terrain.points.map((p) => ({ x: p.x, y: p.y }))); if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon); }
@@ -30,6 +32,23 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
   const arch = view.arch, o = []; if (!arch) return o;
   const sel = (kind, id) => (selection?.type === 'arch' && selection.kind === kind && selection.id === id ? ' selected' : '');
 
+  // annotations: dimension strings, notes, leaders and the north arrow
+  if (show.annotations) for (const ap of arch.annotations ?? []) {
+    const a = ap.annotation; if (levelId && a.levelId && a.levelId !== levelId) continue; const id = a.id, fs = { S: 10, M: 12, L: 16 }[a.size], cls = `annot${sel('annotations', id)}`, tx = (s) => esc(s);
+    if (a.kind === 'dimension') {
+      const g = dimensionGeometry(a), p1 = S(g.line[0]), p2 = S(g.line[1]), m = S(g.mid), label = a.text.trim() || formatLength(ap.length, units), ang = -g.angle, flip = ang > 90 || ang < -90 ? ang + 180 : ang;
+      o.push(`<g class="${cls}" data-arch="annotations:${esc(id)}"><line class="dim-line" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`, ...g.ext.map(([u, v]) => { const e1 = S(u), e2 = S(v); return `<line class="dim-ext" x1="${f1(e1.x)}" y1="${f1(e1.y)}" x2="${f1(e2.x)}" y2="${f1(e2.y)}"/>`; }),
+        ...[p1, p2].map((q) => `<circle class="dim-tick" cx="${f1(q.x)}" cy="${f1(q.y)}" r="2.4"/>`), `<text class="dim-text" x="${f1(m.x)}" y="${f1(m.y - 3)}" text-anchor="middle" font-size="${fs}" transform="rotate(${f1(flip)} ${f1(m.x)} ${f1(m.y)})">${tx(label)}</text></g>`);
+    } else if (a.kind === 'text') {
+      const c = S(a.a); o.push(`<g class="${cls}" data-arch="annotations:${esc(id)}">${a.text.split('\n').map((line, k) => `<text class="note-text" x="${f1(c.x)}" y="${f1(c.y + k * (fs + 3))}" font-size="${fs}">${tx(line)}</text>`).join('')}</g>`);
+    } else if (a.kind === 'leader') {
+      const tip = S(a.a), end = S(a.b), ang = Math.atan2(tip.y - end.y, tip.x - end.x), h1 = { x: tip.x - Math.cos(ang - 0.4) * 9, y: tip.y - Math.sin(ang - 0.4) * 9 }, h2 = { x: tip.x - Math.cos(ang + 0.4) * 9, y: tip.y - Math.sin(ang + 0.4) * 9 };
+      o.push(`<g class="${cls}" data-arch="annotations:${esc(id)}"><line class="leader-line" x1="${f1(end.x)}" y1="${f1(end.y)}" x2="${f1(tip.x)}" y2="${f1(tip.y)}"/><polygon class="leader-head" points="${f1(tip.x)},${f1(tip.y)} ${f1(h1.x)},${f1(h1.y)} ${f1(h2.x)},${f1(h2.y)}"/><text class="note-text" x="${f1(end.x + 4)}" y="${f1(end.y - 4)}" font-size="${fs}">${tx(a.text)}</text></g>`);
+    } else if (a.kind === 'north') {
+      const c = S(a.a), r = { S: 18, M: 28, L: 40 }[a.size];
+      o.push(`<g class="${cls}" data-arch="annotations:${esc(id)}" transform="rotate(${-a.angle} ${f1(c.x)} ${f1(c.y)})"><circle class="north-ring" cx="${f1(c.x)}" cy="${f1(c.y)}" r="${r}"/><polygon class="north-arrow" points="${f1(c.x)},${f1(c.y - r - 6)} ${f1(c.x - r * 0.35)},${f1(c.y + r * 0.5)} ${f1(c.x)},${f1(c.y + r * 0.2)} ${f1(c.x + r * 0.35)},${f1(c.y + r * 0.5)}"/><text class="north-n" x="${f1(c.x)}" y="${f1(c.y - r - 10)}" text-anchor="middle" font-size="${fs + 2}">N</text></g>`);
+    }
+  }
   // railings: the rail as a heavy line, a dot at every post
   if (show.stairs) for (const rp of arch.railings ?? []) {
     if (!rp.runs.length || (levelId && rp.railing.levelId && rp.railing.levelId !== levelId)) continue; const id = rp.railing.id;

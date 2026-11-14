@@ -3,6 +3,7 @@
 import { planRoof } from '../src/arch/roof.js';
 import { planeOf } from '../src/arch/dormers.js';
 import { openingTypesFor } from '../src/core/openingLibrary.js';
+import { PAPERS, SCALES } from '../src/arch/annotations.js';
 import { ROOM_USES, CEILING_KINDS, roomSchedule } from '../src/arch/roomProps.js';
 import { openingGuardPoints } from '../src/arch/railings.js';
 import { exteriorOutline } from '../src/arch/autoRoof.js';
@@ -225,6 +226,28 @@ export function createArchUi(env) {
       const layers = [...(r.outer && n(r.outerT) > 0 ? [{ name: MATERIALS.find((m) => m.id === r.outer)?.name ?? 'Finish', thickness: n(r.outerT), role: 'outer', material: r.outer }] : []), ...(n(r.sheath) > 0 ? [{ name: 'Sheathing', thickness: n(r.sheath), role: 'core', material: 'lumber' }] : []), { name: `${r.stud} studs`, thickness: depth, role: 'core', material: 'lumber', stud: r.stud }, ...(n(r.inner) > 0 ? [{ name: 'Drywall', thickness: n(r.inner), role: 'inner', material: 'paint-white' }] : [])];
       const id = app.addWallType({ label: r.label, kind: 'exterior', layers }); toast(`Wall type "${r.label}" added (${Math.round(typeThicknessIn(app.wallTypeList.find((x) => x.id === id)) * 1000) / 1000} in). Choose it in Build > Wall types or in a wall's properties.`); render();
     },
+    // ---- annotations and sheet setup ----
+    async addDimension() { ui.placing = { kind: 'annotations', mode: 'dimension', pts: [] }; ui.planView = 'all'; ui.panes[ui.active] = 'plan'; render(); toast('Click the first point on the plan (it snaps to a wall corner), then the second. Esc cancels.'); },
+    async addNote() {
+      const r = await askForm('Note', [{ name: 'text', label: 'Text', value: '', hint: 'Use \\n for a new line' }, { name: 'size', label: 'Size', type: 'select', value: 'M', options: [['S', 'Small'], ['M', 'Medium'], ['L', 'Large']] }], { ok: 'Place' }); if (!r) return;
+      if (!String(r.text).trim()) throw new Error('Type some text'); ui.placing = { kind: 'annotations', mode: 'text', pts: [], text: String(r.text).replace(/\\n/g, '\n') }; ui.planView = 'all'; ui.panes[ui.active] = 'plan'; render(); toast('Click the plan where the note goes. Esc cancels.');
+    },
+    async addLeader() {
+      const r = await askForm('Leader', [{ name: 'text', label: 'Text', value: '' }], { ok: 'Place' }); if (!r) return; if (!String(r.text).trim()) throw new Error('Type some text');
+      ui.placing = { kind: 'annotations', mode: 'leader', pts: [], text: String(r.text) }; ui.planView = 'all'; ui.panes[ui.active] = 'plan'; render(); toast('Click the thing the arrow points at, then where the note goes. Esc cancels.');
+    },
+    async addNorthArrow() {
+      const r = await askForm('North arrow', [{ name: 'angle', label: 'Direction of north on the plan (degrees)', value: '0', hint: '0 means north is the top of the plan; 90 means it points right' }], { ok: 'Place' }); if (!r) return;
+      ui.placing = { kind: 'annotations', mode: 'north', pts: [], angle: Number(r.angle) || 0 }; ui.planView = 'all'; ui.panes[ui.active] = 'plan'; render(); toast('Click the plan where the north arrow goes. Esc cancels.');
+    },
+    async sheetSetup() {
+      const app = getApp(), cur = app.arch.sheet;
+      const r = await askForm('Sheet setup', [
+        { name: 'paper', label: 'Paper', type: 'select', value: cur.paper, options: Object.entries(PAPERS).map(([k, v]) => [k, v.label]), hint: 'Landscape. Printing from the browser or Electron uses this size for the PDF.' },
+        { name: 'scale', label: 'Floor plan scale', type: 'select', value: cur.scale, options: Object.entries(SCALES).map(([k, v]) => [k, v.label]), hint: 'A plan that does not fit the sheet at this scale is drawn to fit, and the sheet says so' },
+      ], { ok: 'Apply' });
+      if (!r) return; app.setSheetSetup({ paper: r.paper, scale: r.scale }); toast(`Sheets are ${PAPERS[r.paper].label}, floor plans at ${SCALES[r.scale].label}. Open Presentation > Sheets to see them.`); render();
+    },
     // ---- rooms ----
     async roomProperties() {
       const app = getApp(), rooms = app.view.rooms; if (!rooms.length) throw new Error('Draw walls that close into a room first (Room > New room)');
@@ -387,11 +410,21 @@ export function createArchUi(env) {
   function stairOpeningPlan(p) { return stairOpeningRect(p); }
 
   // click-to-place: the next plan click moves the thing to that point
+  // a click on the plan while placing: a stair (move it), or an annotation (a dimension takes two clicks, a leader two, a note and a north arrow one); points snap to a wall's corner when one is close
+  const snapPoint = (w) => { let best = null, bd = 0.6; for (const wl of Object.values(getApp().view.project.walls)) for (const q of [wl.start, wl.end]) { const d = Math.hypot(q.x - w.x, q.y - w.y); if (d < bd) { bd = d; best = q; } } return best ? { x: best.x, y: best.y } : { x: Math.round(w.x * 4) / 4, y: Math.round(w.y * 4) / 4 }; };
   function placeClick(body, e) {
-    const pl = ui.placing; ui.placing = null;
-    if (!body._toWorld) return;
-    const w = body._toWorld(e.clientX, e.clientY);
-    run2(() => { getApp().updateArch(pl.kind, pl.id, { x: Math.round(w.x * 4) / 4, y: Math.round(w.y * 4) / 4 }); });
+    const pl = ui.placing;
+    if (!body._toWorld) { ui.placing = null; return; }
+    const w = body._toWorld(e.clientX, e.clientY), app = getApp();
+    if (pl.kind === 'annotations') {
+      const pt = snapPoint(w); pl.pts.push(pt);
+      if ((pl.mode === 'dimension' || pl.mode === 'leader') && pl.pts.length < 2) { toast(pl.mode === 'dimension' ? 'Now click the second point' : 'Now click where the note goes'); return; }
+      ui.placing = null;
+      run2(() => { const base = { levelId: app.activeLevel }, id = pl.mode === 'dimension' ? app.addArch('annotations', { ...base, kind: 'dimension', a: pl.pts[0], b: pl.pts[1], offset: 2 }) : pl.mode === 'leader' ? app.addArch('annotations', { ...base, kind: 'leader', a: pl.pts[0], b: pl.pts[1], text: pl.text }) : pl.mode === 'north' ? app.addArch('annotations', { ...base, kind: 'north', a: pt, angle: pl.angle ?? 0 }) : app.addArch('annotations', { ...base, kind: 'text', a: pt, text: pl.text }); sel('annotations', id); ui.planView = 'all'; render(); });
+      return;
+    }
+    ui.placing = null;
+    run2(() => { app.updateArch(pl.kind, pl.id, { x: Math.round(w.x * 4) / 4, y: Math.round(w.y * 4) / 4 }); });
   }
 
   // ---- properties ----
@@ -532,6 +565,18 @@ export function createArchUi(env) {
     h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: () => run2(() => up({ parts: [...partsNow(), { name: `Part ${p.parts.length + 1}`, kind: 'board', w: 12, d: 3.5, h: 0.75, x: 0, y: 0, z: 0 }] })) }, 'Add a part'), ...(f.parts ? [h('button', { type: 'button', onclick: () => run2(() => up({ parts: null })) }, 'Back to the template')] : [])),
     ...messages(p), del('furniture', f.id)];
   }
+  function annotationProps(p) {
+    const a = p.annotation, up = (c) => getApp().updateArch('annotations', a.id, c), pt = (key, label) => ['x', 'y'].flatMap((ax) => field(`${label} ${ax}`, input(fmt(a[key][ax]), (v) => up({ [key]: { ...a[key], [ax]: len(v) } }), `${label} ${ax}`)));
+    return [h('h3', {}, a.name), h('div', { class: 'kv' },
+      ...field('Name', input(a.name, (v) => up({ name: v }), 'Name')),
+      ...(a.kind !== 'north' ? field(a.kind === 'dimension' ? 'Text (empty: the length)' : 'Text', input(a.text, (v) => up({ text: v.replace(/\\n/g, '\n') }), 'Text')) : []),
+      ...(a.kind === 'dimension' ? [...field('Offset (ft)', input(fmt(a.offset), (v) => up({ offset: len(v) }), 'Offset')), ...pt('a', 'From'), ...pt('b', 'To')] : []),
+      ...(a.kind === 'text' ? pt('a', 'At') : []), ...(a.kind === 'leader' ? [...pt('a', 'Points at'), ...pt('b', 'Note at')] : []),
+      ...(a.kind === 'north' ? [...pt('a', 'At'), ...field('Direction (degrees)', input(String(a.angle), (v) => up({ angle: num(v) }), 'Direction'))] : []),
+      ...field('Size', pick(a.size, [['S', 'Small'], ['M', 'Medium'], ['L', 'Large']], (v) => up({ size: v }), 'Size'))),
+    ...(a.kind === 'dimension' ? [h('p', { class: 'muted' }, `${fmt(p.length)} between the points. A dimension reads the distance unless you type other text.`)] : []),
+    ...messages(p), del('annotations', a.id)];
+  }
   function railingProps(p) {
     const r = p.railing, up = (c) => getApp().updateArch('railings', r.id, c), q = p.quantities;
     const ptRow = (pt, i) => h('div', { class: 'kv' }, ...field(`Point ${i + 1} x`, input(fmt(pt.x), (v) => up({ points: r.points.map((z, k) => (k === i ? { ...z, x: len(v) } : z)) }), `Point ${i + 1} x`)), ...field(`Point ${i + 1} y`, input(fmt(pt.y), (v) => up({ points: r.points.map((z, k) => (k === i ? { ...z, y: len(v) } : z)) }), `Point ${i + 1} y`)));
@@ -576,6 +621,7 @@ export function createArchUi(env) {
     else if (s.kind === 'skylights') { const p = arch.skylights.find((x) => x.skylight.id === s.id); if (p) kids = penetrationProps('skylights', p); }
     else if (s.kind === 'dormers') { const p = arch.dormers.find((x) => x.dormer.id === s.id); if (p) kids = dormerProps(p); }
     else if (s.kind === 'decks') { const p = arch.decks.find((x) => x.deck.id === s.id); if (p) kids = deckProps(p); }
+    else if (s.kind === 'annotations') { const p = arch.annotations.find((x) => x.annotation.id === s.id); if (p) kids = annotationProps(p); }
     else if (s.kind === 'railings') { const p = arch.railings.find((x) => x.railing.id === s.id); if (p) kids = railingProps(p); }
     else if (s.kind === 'furniture') { const p = arch.furniture.find((x) => x.piece.id === s.id); if (p) kids = furnitureProps(p); }
     else if (s.kind === 'retainingWalls') { const p = arch.retainingWalls.find((x) => x.wall.id === s.id); if (p) kids = retainingProps(p); }
@@ -595,6 +641,7 @@ export function createArchUi(env) {
     for (const p of arch.skylights) rows.push(['skylights', p.skylight.id, p.skylight.name, p.quantities ? `${p.quantities.area} sq ft` : 'not on a roof']);
     for (const p of arch.dormers) rows.push(['dormers', p.dormer.id, p.dormer.name, p.quantities ? `ridge ${fmt(p.quantities.ridgeHeight)}, ${p.quantities.roofArea} sq ft` : 'not on a roof']);
     for (const p of arch.decks) rows.push(['decks', p.deck.id, p.deck.name, p.totals ? `${p.totals.area} sq ft, ${p.totals.joists} x ${p.deck.joistSize}` : 'needs a rectangle']);
+    for (const p of arch.annotations ?? []) rows.push(['annotations', p.annotation.id, p.annotation.name, p.annotation.kind === 'dimension' ? fmt(p.length) : (p.annotation.text || 'north arrow').slice(0, 30)]);
     for (const p of arch.railings ?? []) rows.push(['railings', p.railing.id, p.railing.name, p.quantities ? `${fmt(p.quantities.railFeet)}, ${p.quantities.balusters} balusters` : 'needs points']);
     for (const p of arch.furniture ?? []) rows.push(['furniture', p.piece.id, p.piece.name, `${fmt(inchesToFeet(p.bounds.w))} x ${fmt(inchesToFeet(p.bounds.d))} x ${fmt(inchesToFeet(p.bounds.h))}, ${p.bom.parts} parts`]);
     for (const p of arch.retainingWalls ?? []) rows.push(['retainingWalls', p.wall.id, p.wall.name, p.quantities ? `${fmt(p.quantities.maxHeight)} high, ${p.quantities.totalYards} cu yd${p.quantities.engineer ? ', engineer' : ''}` : 'needs two ends']);

@@ -19,6 +19,7 @@ import { buildSheets } from './sheets.js';
 import { writeSafe, readSafe } from '../src/core/safeSave.js';
 import { planSvg, planToDxf } from './planExport.js';
 import { exportIfc } from '../src/export/ifc.js';
+import { PAPERS, SCALES } from '../src/arch/annotations.js';
 import { sunPosition } from '../src/core/sun.js';
 import { SHORTCUTS, sanitizeLayout, pickLayout } from './shortcuts.js';
 import { addUserCatalog, listUserCatalogs, readUserCatalog, removeUserCatalog } from './userCatalogs.js';
@@ -226,9 +227,10 @@ async function cmdDesign() {
 // Presentation sheets: letter landscape pages shown over the app; Print (or Save as PDF) prints only the sheets.
 function closeSheets() { $('sheets').hidden = true; $('sheets-pages').replaceChildren(); document.body.classList.remove('sheeting'); }
 function cmdSheets() {
-  const pages = buildSheets(app.view, { catalog, units: ui.units, projectName: app.view.project.name || 'Project' });
+  const pages = buildSheets(app.view, { catalog, units: ui.units, projectName: app.view.project.name || 'Project', setup: app.arch.sheet });
+  const paper = PAPERS[app.arch.sheet.paper]; let st = document.getElementById('page-size'); if (!st) { st = document.createElement('style'); st.id = 'page-size'; document.head.append(st); } st.textContent = `@page { size: ${paper.w}in ${paper.h}in; margin: 0; }`;
   $('sheets-pages').innerHTML = pages.map((p) => p.html).join('');
-  $('sheets-count').textContent = `${pages.length} sheets, letter landscape`;
+  $('sheets-count').textContent = `${pages.length} sheets, ${paper.label}, ${SCALES[app.arch.sheet.scale].label}`;
   $('sheets').hidden = false; document.body.classList.add('sheeting'); $('sheets-pages').scrollTop = 0;
 }
 $('sheets-print').addEventListener('click', () => window.print());

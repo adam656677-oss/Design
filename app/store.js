@@ -21,6 +21,7 @@ import { normalizeSite } from '../src/arch/terrain.js';
 import { normalizeMaterials, materialById } from '../src/core/materials.js';
 import { normalizeWallFraming } from '../src/arch/wallFraming.js';
 import { normalizeSizeTables } from '../src/arch/sizeTables.js';
+import { normalizeSheetSetup } from '../src/arch/annotations.js';
 import { roomKey, propsFor, roomCentre, normalizeRoomProps } from '../src/arch/roomProps.js';
 import { normalizeWallType, wallTypeById, typeThicknessFt, exteriorSides, allWallTypes } from '../src/arch/wallTypes.js';
 import { normalizeFoundation } from '../src/arch/foundation.js';
@@ -509,6 +510,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         d.arch.rooms[key] = next;
       });
     },
+    setSheetSetup(change) { commit('Sheet setup', (d) => { d.arch.sheet = normalizeSheetSetup({ ...d.arch.sheet, ...change }); }); },
     setSizeTables(change) { commit('Size tables', (d) => { d.arch.tables = normalizeSizeTables({ ...d.arch.tables, ...change }); }); },
     setFoundation(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Foundation on' : 'Foundation off') : 'Foundation settings', (d) => { d.arch.foundation = normalizeFoundation({ ...d.arch.foundation, ...change }); }); },
 

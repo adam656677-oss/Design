@@ -68,6 +68,7 @@ export const TABS = [
   { id: 'build', label: 'Build', groups: [
     { label: 'Levels', items: [{ id: 'addLevel', label: 'Add level', icon: 'stairs' }, { id: 'levelSettings', label: 'Level settings', icon: 'ruler' }] },
     { label: 'Stairs', items: [{ id: 'addStair', label: 'Add stairs', icon: 'stairs' }] },
+    { label: 'Annotate', items: [{ id: 'addDimension', label: 'Dimension', icon: 'ruler', when: 'hasWalls' }, { id: 'addNote', label: 'Note', icon: 'trim', when: 'hasWalls' }, { id: 'addLeader', label: 'Leader', icon: 'trim', when: 'hasWalls' }, { id: 'addNorthArrow', label: 'North arrow', icon: 'site', when: 'hasWalls' }] },
     { label: 'Railings', items: [{ id: 'addStairRailing', label: 'Stair railing', icon: 'stairs', when: 'hasWalls' }, { id: 'addGuard', label: 'Guard', icon: 'stairs', when: 'hasWalls' }] },
     { label: 'Walls', items: [{ id: 'wallTypes', label: 'Wall types', icon: 'joists', when: 'hasWalls' }, { id: 'customWallType', label: 'Custom wall type', icon: 'joists' }] },
     { label: 'Framing', items: [{ id: 'wallFramingSettings', label: 'Wall framing', icon: 'joists', when: 'hasRooms' }, { id: 'addFraming', label: 'Add joists', icon: 'joists', when: 'hasRooms' }, { id: 'sizeTables', label: 'Size tables', icon: 'joists' }] },
@@ -86,7 +87,7 @@ export const TABS = [
     { label: 'Shop', items: [{ id: 'designCabinet', label: 'Design cabinet', icon: 'cutlist', when: 'shopSelected' }, { id: 'shopPrices', label: 'Shop prices', icon: 'ruler' }] },
   ] },
   { id: 'present', label: 'Presentation', groups: [
-    { label: 'Documents', items: [{ id: 'quote', label: 'Quote', icon: 'quote', when: 'hasItems' }, { id: 'quoteSettings', label: 'Quote settings', icon: 'ruler' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'cutList', label: 'Cut list', icon: 'cutlist', when: 'hasCutList' }, { id: 'cutCsv', label: 'Cut list (CSV)', icon: 'csv', when: 'hasCutList' }, { id: 'sheets', label: 'Sheets (PDF)', icon: 'plan', when: 'hasWalls' }, { id: 'print', label: 'Print', icon: 'print' }] },
+    { label: 'Documents', items: [{ id: 'quote', label: 'Quote', icon: 'quote', when: 'hasItems' }, { id: 'quoteSettings', label: 'Quote settings', icon: 'ruler' }, { id: 'sheetSetup', label: 'Sheet setup (paper, scale)', icon: 'ruler' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'cutList', label: 'Cut list', icon: 'cutlist', when: 'hasCutList' }, { id: 'cutCsv', label: 'Cut list (CSV)', icon: 'csv', when: 'hasCutList' }, { id: 'sheets', label: 'Sheets (PDF)', icon: 'plan', when: 'hasWalls' }, { id: 'print', label: 'Print', icon: 'print' }] },
     { label: '3D', items: [{ id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' }] },
     { label: 'Materials', items: [{ id: 'materials', label: 'Materials', icon: 'counter', when: 'hasWalls' }, { id: 'selectionMaterial', label: 'Material of selection', icon: 'counter', when: 'materialTarget' }] },
   ] },
