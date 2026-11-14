@@ -57,5 +57,10 @@ The owner asked for the layout, features and button locations of a current Chief
 | 20-20 placement pane (which wall, what offset) | The Place box under the configurator: wall and offset from its start (blank for the next free spot), or which corner for a corner cabinet |
 | 20-20 narrow tool palettes | Palette down the left: select, walls, room, door, window, dimension, note, zoom, fit, grid |
 | Modern extras (the builder's) | Command finder in the title bar (Ctrl+K or /), light and dark look, toolbar labels on or off |
+| Layer display options: tick what the drawing shows | The Layers list at the right end of the plan tabs: a checkbox per layer (dimensions, doors and windows, cabinets, countertops, trim, furniture, stairs and railings, roofs, floor and wall framing, foundation, decks, retaining walls, site, section lines, notes, photo); a change makes a custom set, a preset tab replaces it; remembered with the layout |
+| 20-20 item preview in the catalog pane | A schematic front (doors, drawers, false fronts guessed from the type and the name, since the catalogs carry sizes and not door layouts) with the size and type, under the search box |
+| Hint for the tool under the pointer | The status bar names the tool and its menu path while the pointer is on it |
+| Right-click on anything | Cabinet: properties, pack, fillers, gaps, design, delete; door or window; wall: length, move, door, window, wall types, material, dimension; roof, stairs, deck and the rest: properties, material, dormer and skylight on a roof, delete; empty plan: room, draw walls, level, grid, fit, layers. Double-click brings the properties into view |
+| Dock width | Drag the dock's left edge (or arrow keys on it); remembered with the layout |
 
 The old ribbon's tab ids are kept as the menu ids, so `data-tab` and `data-cmd` in the browser check still address them; toolbar and edit-toolbar buttons use `data-tool`. Not done: floating or re-docking panels, saved toolbar layouts, dialog based properties.

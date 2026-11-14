@@ -12,7 +12,7 @@ export const SHORTCUTS = [
 ];
 
 // Which parts of the screen are remembered between visits.
-export const LAYOUT_KEYS = ['layout', 'panes', 'catalogOpen', 'sideOpen', 'paletteOpen', 'ltab', 'planView', 'grid', 'units', 'simple', 'theme'];
+export const LAYOUT_KEYS = ['layout', 'panes', 'catalogOpen', 'sideOpen', 'paletteOpen', 'ltab', 'planView', 'grid', 'units', 'simple', 'theme', 'layers', 'dockW'];
 const PANE_KINDS = ['plan', 'elevation', 'exterior', 'section', '3d'], LAYOUTS = ['single', 'split', 'side'], UNITS = ['imperial', 'metric'], THEMES = ['auto', 'light', 'dark'];
 // Takes whatever was stored and returns only the parts that are valid; anything odd is dropped so a bad value cannot break the screen.
 export function sanitizeLayout(raw) {
@@ -25,6 +25,8 @@ export function sanitizeLayout(raw) {
   if (typeof raw.planView === 'string' && /^[a-z]{3,20}$/.test(raw.planView)) out.planView = raw.planView;
   if (UNITS.includes(raw.units)) out.units = raw.units;
   if (THEMES.includes(raw.theme)) out.theme = raw.theme;
+  if (raw.layers && typeof raw.layers === 'object' && !Array.isArray(raw.layers)) { const L = Object.fromEntries(Object.entries(raw.layers).filter(([k, v]) => /^[a-zA-Z]{3,20}$/.test(k) && typeof v === 'boolean')); if (Object.keys(L).length) out.layers = L; }
+  if (Number.isFinite(raw.dockW) && raw.dockW >= 240 && raw.dockW <= 720) out.dockW = Math.round(raw.dockW);
   return out;
 }
 export const pickLayout = (ui) => Object.fromEntries(LAYOUT_KEYS.map((k) => [k, ui[k]]));

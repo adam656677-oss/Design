@@ -30,12 +30,14 @@
     <div class="pane" id="pane-b"><div class="pane-head"><div class="vtabs" id="vtabs-b" role="tablist" aria-label="View in second pane"></div><span class="pane-extra" id="extra-b"></span></div><div class="pane-body" id="body-b"></div><div class="pane-foot" id="foot-b"></div></div>
   </section>
   <aside id="dock" aria-label="Side windows">
+    <div id="dock-resize" role="separator" aria-orientation="vertical" aria-label="Resize the dock" tabindex="0"></div>
     <div id="catalog-panel" aria-label="Library">
       <div class="side-tabs" role="tablist" aria-label="Library and project"><button type="button" role="tab" data-ltab="catalog" aria-selected="true">Library</button><button type="button" role="tab" data-ltab="browser" aria-selected="false">Project</button></div>
       <div id="ltab-catalog">
         <div class="panel-head"><span id="catalog-name">Catalog</span></div>
         <select id="catalog-select" aria-label="Catalog" class="catalog-select"></select>
         <input id="catalog-search" type="search" placeholder="Search by code or name" aria-label="Search catalog">
+        <div id="lib-preview" aria-label="Preview of the chosen item" hidden></div>
         <div id="catalog-list"></div>
       </div>
       <div id="ltab-browser" hidden><div id="browser"></div></div>
@@ -53,7 +55,7 @@
 </main>
 <div id="editbar" role="toolbar" aria-label="Edit the selection"></div>
 <div id="timeline" role="group" aria-label="History"></div>
-<footer id="status"><span id="st-sel">Nothing selected</span><span class="spacer"></span><span id="st-cursor"></span><span id="st-units"></span><span id="st-total"></span></footer>
+<footer id="status"><span id="st-sel">Nothing selected</span><span id="st-hint"></span><span class="spacer"></span><span id="st-cursor"></span><span id="st-units"></span><span id="st-total"></span></footer>
 <div id="ctx" role="menu" hidden></div>
 <dialog id="dlg"><form method="dialog" id="dlg-form"><h2 id="dlg-title"></h2><div id="dlg-body"></div><menu><button value="cancel" class="ghost">Cancel</button><button value="ok" class="primary" id="dlg-ok">OK</button></menu></form></dialog>
 <div id="sheets" hidden><div id="sheets-bar"><strong>Presentation sheets</strong><span id="sheets-count"></span><button type="button" class="primary" id="sheets-print">Print or save as PDF</button><button type="button" class="ghost" id="sheets-close">Close</button></div><div id="sheets-pages"></div></div>

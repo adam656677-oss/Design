@@ -6,7 +6,7 @@ import { previewSegment, pointAlong, closesLoop, segmentsFromPoints, overlaySvg 
 import { snapMove, chooseTarget } from './dragMove.js';
 import { crossRunObstacles } from '../src/cabinets/crossrun.js';
 import { productBottom } from '../src/cabinets/run.js';
-import { renderShell, findCommands, ICONS } from './shell.js';
+import { renderShell, findCommands, ICONS, COMMANDS } from './shell.js';
 import { askForm, showInfo, toast } from './dialogs.js';
 import { dimValues, defaultConfig, groupProducts, formatMoney } from './catalogUi.js';
 import { importCatalog, configureProduct, findProduct } from '../src/catalog/catalog.js';
@@ -77,8 +77,11 @@ async function saveToHost(existing) {
   if (saved) { ui.file = saved; toast(`Saved ${saved.name}`); }
 }
 const ui = { explode: 0, look: { on: false, azimuth: 225, elevation: 45, latitude: 40, month: 6, day: 21, hour: 15 }, face: 'south', sectionId: null, tab: null, flyout: null, simple: false, theme: 'auto', layout: 'split', panes: { a: 'plan', b: 'elevation' }, active: 'a', units: 'imperial',
-  catalogOpen: true, sideOpen: true, paletteOpen: true, selection: null, product: null, config: null, search: '', elevationRun: null, placeRun: '', placeOffset: '',
+  catalogOpen: true, sideOpen: true, paletteOpen: true, layers: null, dockW: 330, selection: null, product: null, config: null, search: '', elevationRun: null, placeRun: '', placeOffset: '',
   ltab: 'catalog', planView: 'all', grid: true, zoom: 1, draw: null };
+// Every plan layer that can be shown or hidden on its own (the presets in PLAN_VIEWS are sets of these).
+const LAYERS = [['dims', 'Dimensions'], ['openings', 'Doors and windows'], ['cabinets', 'Cabinets'], ['tops', 'Countertops'], ['trim', 'Trim'], ['furniture', 'Furniture'], ['stairs', 'Stairs and railings'], ['roofs', 'Roofs'], ['framing', 'Floor framing'], ['wallFraming', 'Wall framing'], ['foundation', 'Foundation'], ['decks', 'Decks'], ['retaining', 'Retaining walls'], ['site', 'Site'], ['sections', 'Section lines'], ['annotations', 'Notes and dimensions'], ['photo', 'Photo']];
+const planShow = () => (ui.planView === 'custom' && ui.layers ? ui.layers : (PLAN_VIEWS[ui.planView] ?? PLAN_VIEWS.all).show);
 const VIEW_KINDS = [['plan', 'Floor plan'], ['elevation', 'Cabinet elevation'], ['exterior', 'House elevation'], ['section', 'Section'], ['3d', '3D']];
 let app, catalog;
 const money = (cents) => (catalog.priced === false ? '\u2014' : formatMoney(cents, catalog.currency));
@@ -571,8 +574,27 @@ function renderFinder() {
 }
 function runFound(id) { $('cmd-find').value = ''; $('cmd-results').hidden = true; run(id); }
 
+// A schematic front for a library item: the catalog gives sizes and a type, not the door layout, so this is a guess from the type and the name.
+function previewInput(prod, cfg) {
+  const W = cfg.width, H = cfg.height, name = `${prod.name ?? ''}`.toLowerCase(), doors = W >= 30 ? 2 : 1;
+  if (prod.type === 'wall') return { type: 'wall', width: W, height: H, doors };
+  if (prod.type === 'tall') return { type: 'tall', width: W, height: H, doors };
+  if (prod.corner) return { type: 'base', width: W, height: H, doors: 1 };
+  if (/drawer/.test(name)) { const n = /4|four/.test(name) ? 4 : 3, top = 6, rest = (H - 4.5 - top - 1.5) / (n - 1); return { type: 'base', width: W, height: H, drawerFronts: [top, ...Array(n - 1).fill(rest)] }; }
+  if (prod.sink || /sink/.test(name)) return { type: 'base', width: W, height: H, falseFronts: [6], doors };
+  return { type: 'base', width: W, height: H, drawerFronts: [6], doors };
+}
+function renderPreview() {
+  const box = $('lib-preview'); box.replaceChildren(); box.hidden = !ui.product;
+  if (!ui.product) return;
+  const prod = findProduct(catalog, ui.product), cfg = ui.config; if (!prod || !cfg) return;
+  const sketch = h('div', { class: 'front-sketch' });
+  try { sketch.innerHTML = frontSketch(frontLayout(previewInput(prod, cfg)), { maxWidth: 110, maxHeight: 120, label: `Schematic front of ${prod.sku}` }); } catch { sketch.textContent = ''; }
+  box.append(sketch, h('div', { class: 'pv-text' }, h('strong', {}, prod.sku), h('div', {}, prod.name), h('div', { class: 'muted' }, `${fmtIn(cfg.width)} W × ${fmtIn(cfg.height)} H × ${fmtIn(cfg.depth)} D`), h('div', { class: 'muted' }, `${prod.type}${prod.corner ? `, ${prod.corner.kind} corner` : ''} · schematic front`)));
+}
 function renderCatalog() {
   const list = $('catalog-list'), groups = groupProducts(catalog, ui.search);
+  renderPreview();
   $('catalog-name').textContent = `${catalog.vendor.name.split(' (')[0]} · ${catalog.revision}`;
   list.replaceChildren(...(groups.length ? groups.map((g) => h('details', { open: true }, h('summary', {}, `${g.type} (${g.products.length})`),
     ...g.products.map((p) => {
@@ -598,7 +620,7 @@ function renderPane(key) {
       const pts = [...Object.values(app.view.project.walls).flatMap((w) => [w.start, w.end]), ...ui.draw.points];
       if (pts.length) { const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y); include = [{ x: Math.min(...xs) - 6, y: Math.min(...ys) - 6 }, { x: Math.max(...xs) + 6, y: Math.max(...ys) + 6 }]; }
     }
-    const p = planView(app.view, { selection: ui.selection, units: ui.units, fit, show: PLAN_VIEWS[ui.planView].show, grid: ui.grid, zoom: ui.zoom, include, hint: !ui.draw, marks: ui.calib?.points ?? [], levelId: app.activeLevel });
+    const p = planView(app.view, { selection: ui.selection, units: ui.units, fit, show: planShow(), grid: ui.grid, zoom: ui.zoom, include, hint: !ui.draw, marks: ui.calib?.points ?? [], levelId: app.activeLevel });
     body._plan = p; body.classList.toggle('drawing', !!ui.draw || !!ui.calib);
     body.innerHTML = p.svg;
     body.scrollLeft = keep.x; body.scrollTop = keep.y;
@@ -634,6 +656,15 @@ function renderPane(key) {
       h('button', { type: 'button', 'aria-label': 'Fit plan to view', title: 'Fit to view', onclick: () => run('zoomFit') }, 'Fit'),
       h('button', { type: 'button', 'aria-label': 'Grid', 'aria-pressed': String(ui.grid), title: 'Show or hide the grid', onclick: () => run('toggleGrid') }, 'Grid')));
     foot.append(...Object.entries(PLAN_VIEWS).map(([id, v]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(ui.planView === id), onclick: () => { ui.planView = id; render(); } }, v.label)));
+    // the layer list: tick what the plan shows; any change makes a custom set that the presets can replace again
+    const show = planShow();
+    const placePop = (d) => { const pop = d.querySelector('.layers-pop'), r = d.querySelector('summary').getBoundingClientRect(); if (pop) { pop.style.right = `${Math.max(4, innerWidth - r.right)}px`; pop.style.bottom = `${innerHeight - r.top + 2}px`; } };
+    foot.append(h('details', { class: 'layers', ontoggle: (e) => { ui.layersOpen = e.target.open; placePop(e.target); }, open: ui.layersOpen || null }, h('summary', { role: 'tab', 'aria-selected': String(ui.planView === 'custom'), title: 'Show or hide each layer of the plan' }, 'Layers'),
+      h('div', { class: 'layers-pop', role: 'group', 'aria-label': 'Plan layers' }, ...LAYERS.map(([k, label]) => h('label', {}, h('input', { type: 'checkbox', 'data-layer': k, checked: show[k] !== false && (show[k] || k === 'photo') ? true : null, onchange: (e) => {
+        ui.layers = { ...Object.fromEntries(LAYERS.map(([kk]) => [kk, show[kk] !== false && (show[kk] || kk === 'photo')])), [k]: e.target.checked }; ui.planView = 'custom'; render();
+      } }), label)),
+        h('div', { class: 'btnrow' }, h('button', { type: 'button', class: 'ghost', onclick: () => { ui.layers = null; ui.planView = 'all'; render(); } }, 'Show all')))));
+    if (ui.layersOpen) placePop(foot.querySelector('.layers'));
     body._toWorld = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return p.toWorld(q.x, q.y); };
   } else if (kind === 'elevation') {
     const runs = app.view.runs, cur = runForSelection() ?? runById(ui.elevationRun) ?? runs.find((r) => r.items.length) ?? runs[0];
@@ -815,10 +846,12 @@ function showContextMenu(e, hit) {
   const m = $('ctx'), items = [];
   const add = (label, fn, cls = '') => items.push(h('button', { type: 'button', role: 'menuitem', class: cls, onclick: () => { hideContextMenu(); fn(); } }, label));
   const head = (t) => items.push(h('div', { class: 'ctx-head' }, t));
-  if (hit?.type === 'item') { const it = itemOf(hit)?.item; head(it?.code ?? it?.sku ?? 'Cabinet'); add('Properties', () => select(hit)); add('Pack wall left', () => { select(hit); run('pack'); }); add('Delete', () => { select(hit); run('delete'); }, 'danger'); }
-  else if (hit?.type === 'opening') { head('Opening'); add('Properties', () => select(hit)); add('Delete', () => { select(hit); run('delete'); }, 'danger'); }
-  else if (hit?.type === 'wall') { head('Wall'); add('Wall length\u2026', () => { select(hit); run('wallLength'); }); add('Add door\u2026', () => { select(hit); run('addDoor'); }); add('Add window\u2026', () => { select(hit); run('addWindow'); }); }
-  else { head('Plan'); add('New room\u2026', () => run('newRoom')); add(ui.grid ? 'Hide grid' : 'Show grid', () => run('toggleGrid')); add('Fit to view', () => run('zoomFit')); }
+  const sep = () => items.push(h('hr'));
+  if (hit?.type === 'item') { const it = itemOf(hit)?.item; head(it?.code ?? it?.sku ?? 'Cabinet'); add('Properties', () => select(hit)); add('Pack wall left', () => { select(hit); run('pack'); }); add('Add fillers', () => { select(hit); run('addFillers'); }); add('Show gaps', () => { select(hit); run('gaps'); }); if (isShopItem(it)) add('Design cabinet\u2026', () => { select(hit); run('designCabinet'); }); sep(); add('Delete', () => { select(hit); run('delete'); }, 'danger'); }
+  else if (hit?.type === 'opening') { head(app.view.project.openings[hit.id]?.kind === 'door' ? 'Door' : 'Window'); add('Properties', () => select(hit)); sep(); add('Delete', () => { select(hit); run('delete'); }, 'danger'); }
+  else if (hit?.type === 'wall') { head('Wall'); add('Wall length\u2026', () => { select(hit); run('wallLength'); }); add('Move wall\u2026', () => { select(hit); run('moveWall'); }); add('Add door\u2026', () => { select(hit); run('addDoor'); }); add('Add window\u2026', () => { select(hit); run('addWindow'); }); sep(); add('Wall types\u2026', () => { select(hit); run('wallTypes'); }); add('Material\u2026', () => { select(hit); run('selectionMaterial'); }); add('Dimension', () => { select(hit); run('addDimension'); }); }
+  else if (hit?.type === 'arch') { select(hit); head(selectionTitle()); add('Properties', () => select(hit)); const f = flags(); if (f.materialTarget) add('Material\u2026', () => run('selectionMaterial')); if (hit.kind === 'roofs') { add('Add dormer\u2026', () => run('addDormer')); add('Add skylight\u2026', () => run('addSkylight')); } if (f.canDelete) { sep(); add('Delete', () => run('delete'), 'danger'); } }
+  else { head('Plan'); add('New room\u2026', () => run('newRoom')); add(ui.draw ? 'Stop drawing walls' : 'Draw walls', () => run('drawWalls')); add('Add level\u2026', () => run('addLevel')); sep(); add(ui.grid ? 'Hide grid' : 'Show grid', () => run('toggleGrid')); add('Fit to view', () => run('zoomFit')); add('Layers\u2026', () => { ui.layersOpen = true; render(); }); }
   if (hit) select(hit);
   m.replaceChildren(...items); m.hidden = false;
   m.style.left = `${Math.min(e.clientX, innerWidth - 210)}px`; m.style.top = `${Math.min(e.clientY, innerHeight - 40 - items.length * 30)}px`;
@@ -839,6 +872,7 @@ function render() {
   $('workspace').classList.toggle('no-dock', !ui.catalogOpen && !ui.sideOpen); $('workspace').classList.toggle('no-palette', !ui.paletteOpen);
   $('dock').classList.toggle('no-catalog', !ui.catalogOpen); $('dock').classList.toggle('no-side', !ui.sideOpen);
   $('work').classList.toggle('single', ui.layout === 'single'); $('work').classList.toggle('side', ui.layout === 'side');
+  $('workspace').style.setProperty('--dock-w', `${ui.dockW}px`);
   renderShellNow(); renderCatalog(); renderBrowser(); renderTimeline(); renderPane('a'); if (ui.layout !== 'single') renderPane('b'); else if (viewports.b) { viewports.b.dispose(); delete viewports.b; $('body-b').replaceChildren(); }
   renderProps(); renderLists(); renderStatus();
   safe(() => localStorage.setItem(LAYOUT_KEY, JSON.stringify(pickLayout(ui))));      // the arrangement of the screen is remembered
@@ -864,6 +898,21 @@ function bind() {
   // with a menu open, pointing at another title switches to it
   $('tabs').addEventListener('mouseover', (e) => { const t = e.target.closest('[data-tab]'); if (t && ui.tab && ui.tab !== t.dataset.tab) { ui.tab = t.dataset.tab; renderShellNow(); } });
   $('toolbars').addEventListener('change', (e) => { if (e.target.dataset.levelPick) { app.setActiveLevel(e.target.value); ui.selection = null; render(); } });
+  // pointing at a tool says in the status bar what it does and where it lives
+  document.addEventListener('mouseover', (e) => {
+    const b = e.target.closest('[data-tool], [data-cmd], .vtab, [data-tab]'); const hint = $('st-hint');
+    if (!b) { hint.textContent = ''; return; }
+    const c = COMMANDS.get(b.dataset.tool ?? b.dataset.cmd);
+    hint.textContent = c ? `${c.label} \u2014 ${c.path}${b.disabled ? ' (not available now)' : ''}` : b.title || b.textContent;
+  });
+  const resize = $('dock-resize');
+  resize.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); resize.setPointerCapture(e.pointerId); resize.classList.add('active');
+    const move = (ev) => { ui.dockW = Math.round(Math.max(240, Math.min(innerWidth - ev.clientX, 720))); $('workspace').style.setProperty('--dock-w', `${ui.dockW}px`); };
+    const up = () => { resize.classList.remove('active'); resize.removeEventListener('pointermove', move); resize.removeEventListener('pointerup', up); render(); };
+    resize.addEventListener('pointermove', move); resize.addEventListener('pointerup', up);
+  });
+  resize.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); ui.dockW = Math.max(240, Math.min(ui.dockW + (e.key === 'ArrowLeft' ? 24 : -24), 720)); render(); } });
   $('cmd-find').addEventListener('input', renderFinder);
   $('cmd-find').addEventListener('focus', renderFinder);
   $('cmd-find').addEventListener('keydown', (e) => {
@@ -916,13 +965,18 @@ function bind() {
       else if (wall) select({ type: 'wall', id: wall.dataset.wall });
       else select(null);
     });
-    body.addEventListener('dblclick', () => { if (ui.draw && ui.panes[key] === 'plan') { try { finishDraw(false); } catch (err) { toast(err.message, true); } } });
+    body.addEventListener('dblclick', (e) => {
+      if (ui.panes[key] !== 'plan') return;
+      if (ui.draw) { try { finishDraw(false); } catch (err) { toast(err.message, true); } return; }
+      if (ui.selection && e.target.closest('[data-item], [data-wall], [data-opening], [data-arch]')) { if (!ui.sideOpen) { ui.sideOpen = true; render(); } $('side-panel').scrollTop = 0; $('props').querySelector('input, select, button')?.focus({ preventScroll: true }); }
+    });
     body.addEventListener('contextmenu', (e) => {
       if (ui.panes[key] !== 'plan') return;
       e.preventDefault();
       if (ui.draw) { try { finishDraw(false); } catch (err) { toast(err.message, true); } return; }
-      const it = e.target.closest('[data-item]'), op = e.target.closest('[data-opening]'), w = e.target.closest('[data-wall]');
-      showContextMenu(e, it ? { type: 'item', runId: it.dataset.run, itemId: it.dataset.item } : op ? { type: 'opening', id: op.dataset.opening } : w ? { type: 'wall', id: w.dataset.wall } : null);
+      const it = e.target.closest('[data-item]'), op = e.target.closest('[data-opening]'), w = e.target.closest('[data-wall]'), ar = e.target.closest('[data-arch]');
+      const archHit = ar && (([kind, id]) => ({ type: 'arch', kind, id }))(ar.dataset.arch.split(':'));
+      showContextMenu(e, archHit ?? (it ? { type: 'item', runId: it.dataset.run, itemId: it.dataset.item } : op ? { type: 'opening', id: op.dataset.opening } : w ? { type: 'wall', id: w.dataset.wall } : null));
     });
     body.addEventListener('wheel', (e) => { if (ui.panes[key] === 'plan' && e.ctrlKey) { e.preventDefault(); run(e.deltaY < 0 ? 'zoomIn' : 'zoomOut'); } }, { passive: false });
     // ---- drag a cabinet along its wall, or onto another wall

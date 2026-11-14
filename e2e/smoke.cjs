@@ -103,6 +103,13 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await p2.click('#foot-a button:has-text("Architecture")');
   ok(await p2.locator('#body-a svg .cabinet').count() === 0 && await p2.locator('#body-a svg .opening').count() === 1, 'Architecture tab hides cabinets and keeps openings');
   await p2.click('#foot-a button:has-text("All")');
+  // the layer list, the hover hint and the library preview of the new shell
+  await p2.click('#foot-a .layers summary'); await p2.uncheck('#foot-a [data-layer=cabinets]');
+  ok(await p2.locator('#body-a svg .cabinet').count() === 0 && await p2.locator('#foot-a .layers summary[aria-selected="true"]').count() === 1, 'unticking Cabinets in the layer list hides them and marks a custom layer set');
+  await p2.click('#foot-a button:has-text("All")'); ok(await p2.locator('#body-a svg .cabinet').count() === 1, 'the All preset shows the cabinets again');
+  await p2.hover('[data-tool=newRoom]'); ok(/New room/.test(await p2.textContent('#st-hint')), 'pointing at a tool explains it in the status bar');
+  await p2.click('.prod[data-sku=B-STD]'); ok(await p2.locator('#lib-preview svg.front').count() === 1 && /24" W/.test(await p2.textContent('#lib-preview')), 'the library shows a schematic front and the size of the chosen item');
+  await p2.click('#body-a svg .cabinet', { button: 'right' }); ok(/Add fillers/.test(await p2.textContent('#ctx')), 'the right-click menu on a cabinet offers fillers'); await p2.keyboard.press('Escape');
   const roomW = () => p2.evaluate(() => document.querySelector('#body-a svg .room').getBoundingClientRect().width);
   const wBefore = await roomW();
   await p2.click('[aria-label="Zoom in"]'); await p2.click('[aria-label="Zoom in"]');
