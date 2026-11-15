@@ -21,7 +21,7 @@ import { normalizeSite } from '../src/arch/terrain.js';
 import { normalizeMaterials, materialById } from '../src/core/materials.js';
 import { normalizeWallFraming } from '../src/arch/wallFraming.js';
 import { normalizeSizeTables } from '../src/arch/sizeTables.js';
-import { normalizeSheetSetup } from '../src/arch/annotations.js';
+import { normalizeSheetSetup, normalizeTextStyle, normalizeCamera } from '../src/arch/annotations.js';
 import { roomKey, propsFor, roomCentre, normalizeRoomProps } from '../src/arch/roomProps.js';
 import { normalizeWallType, wallTypeById, typeThicknessFt, exteriorSides, allWallTypes } from '../src/arch/wallTypes.js';
 import { normalizeFoundation } from '../src/arch/foundation.js';
@@ -511,6 +511,11 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       });
     },
     setSheetSetup(change) { commit('Sheet setup', (d) => { d.arch.sheet = normalizeSheetSetup({ ...d.arch.sheet, ...change }); }); },
+    // Text and dimension style (size, dimension end marks, length format) for the plan and the sheets.
+    setTextStyle(change) { commit('Text style', (d) => { d.arch.text = normalizeTextStyle({ ...d.arch.text, ...change }); }); },
+    // Saved 3D views, kept in the project file.
+    addCamera(props) { const cam = normalizeCamera({ ...props, id: newId('view') }); if (!cam) throw new Error('A saved view needs a position and a target'); if (!cam.name.trim()) throw new Error('Give the view a name'); commit(`Save view ${cam.name}`, (d) => { d.arch.cameras = [...(d.arch.cameras ?? []), cam]; }); return cam.id; },
+    removeCamera(id) { commit('Forget view', (d) => { if (!(d.arch.cameras ?? []).some((c) => c.id === id)) throw new Error(`No saved view ${id}`); d.arch.cameras = d.arch.cameras.filter((c) => c.id !== id); }); },
     setSizeTables(change) { commit('Size tables', (d) => { d.arch.tables = normalizeSizeTables({ ...d.arch.tables, ...change }); }); },
     setFoundation(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Foundation on' : 'Foundation off') : 'Foundation settings', (d) => { d.arch.foundation = normalizeFoundation({ ...d.arch.foundation, ...change }); }); },
 

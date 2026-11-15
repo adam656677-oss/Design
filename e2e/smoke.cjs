@@ -724,6 +724,12 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await ar.fill('#props input[aria-label="Rotation in degrees"]', '90'); await ar.keyboard.press('Tab');
   await ar.waitForFunction(() => window.__app.view.arch.stairs[0].stair.rotation === 90);
   ok(true, 'the stair can be rotated from its properties');
+  // a dimension snapped to two wall corners follows the wall when its length changes
+  await cmd(ar, 'addDimension'); await archClick(0, 0); await archClick(20, 0); await ar.waitForFunction(() => window.__app.view.arch.annotations.length === 1);
+  ok(await ar.evaluate(() => window.__app.view.arch.annotations[0].length) === 20, 'a dimension between two wall corners reads the wall length');
+  await ar.evaluate(() => { const a = window.__app, w = Object.values(a.view.project.walls).find((x) => x.start.y === 0 && x.end.y === 0); a.resizeWall(w.id, 24); });
+  ok(await ar.evaluate(() => window.__app.view.arch.annotations[0].length) === 24, 'the dimension follows the wall it is anchored to');
+  await ar.evaluate(() => window.__app.goTo(window.__app.history.position - 2));
   await cmd(ar, 'addFraming'); await ar.selectOption('#f-stair', await ar.evaluate(() => window.__app.view.arch.stairs[0].stair.id)); await ar.click('#dlg-ok');
   await ar.waitForFunction(() => window.__app.view.arch.floors.length === 1);
   ok(await ar.evaluate(() => { const f = window.__app.view.arch.floors[0]; return f.totals.joists > 10 && f.totals.headers >= 2 && f.totals.trimmers >= 1 && f.floor.openings.length === 1; }), 'joists are laid out with the stair opening framed by headers and a trimmer');
@@ -920,6 +926,11 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(await sl.evaluate(() => document.querySelector('#body-a svg .h-earth')?.tagName === 'polygon'), 'the earth follows the ground');
   await sl.click('#vtabs-a [data-view=\"3d\"]'); await sl.waitForSelector('#body-a canvas.three'); await sl.waitForTimeout(700);
   ok(await sl.evaluate(() => !document.querySelector('#toast.show.error')), 'the 3D view of the hillside house builds without an error');
+  // a saved view: listed in the 3D pane, kept in the project, printed on the sheets
+  await sl.click('#pane-a .pane-head button:has-text("Save view")'); await sl.waitForSelector('#f-name'); await sl.fill('#f-name', 'From the street'); await sl.click('#dlg-ok');
+  await sl.waitForFunction(() => window.__app.view.arch.cameras.length === 1);
+  ok(await sl.locator('#cams-a option:has-text("From the street")').count() === 1, 'a saved view is listed in the 3D pane');
+  await cmd(sl, 'sheets'); await sl.waitForSelector('#sheets:not([hidden]) .sheet'); ok(await sl.locator('.sheet[aria-label*="3D views"] img').count() === 1, 'the sheets print the saved view as a picture'); await sl.click('#sheets-close');
 
   // render mode on the hillside house: sun and shadows, a sun study, and a saved image
   await sl.click('[data-tab=view]'); await cmd(sl, 'renderMode'); await sl.waitForFunction(() => document.querySelector('[data-tool=renderMode]').getAttribute('aria-pressed') === 'true');

@@ -65,5 +65,9 @@ The owner asked for the layout, features and button locations of a current Chief
 | Hint for the tool under the pointer | The status bar names the tool and its menu path while the pointer is on it |
 | Right-click on anything | Cabinet: properties, pack, fillers, gaps, design, delete; door or window; wall: length, move, door, window, wall types, material, dimension; roof, stairs, deck and the rest: properties, material, dormer and skylight on a roof, delete; empty plan: room, draw walls, level, grid, fit, layers. Double-click brings the properties into view |
 | Dock width | Drag the dock's left edge (or arrow keys on it); remembered with the layout |
+| Dimensions that follow the walls | A dimension placed on two wall corners is anchored to those corners (`aRef`, `bRef` in the project file) and reads the new length when the wall is resized or moved; a point whose wall is gone keeps its last place |
+| Text and dimension style (one dialog) | Presentation > Text and dimension style: text size (small, medium, large), dimension ends (dots, architectural slashes, arrows) and how lengths are written (feet and inches, inches, decimal feet); applied to the plan and the printed sheets, kept in the project |
+| Saved cameras | Save view in the 3D pane (or View > 3D camera): a named camera position kept in the project, listed in the 3D pane, printed on a "3D views" sheet as pictures drawn at print time |
+| Dealer order form | A sheet per cabinet line (the vendor, or shop-built): quantity, order code, description, W x H x D, hinging, door style and finish, and the marks on the plan; identical cabinets counted together |
 
 The old ribbon's tab ids are kept as the menu ids, so `data-tab` and `data-cmd` in the browser check still address them; toolbar and edit-toolbar buttons use `data-tool`. Not done: floating or re-docking panels, saved toolbar layouts, dialog based properties.

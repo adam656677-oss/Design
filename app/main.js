@@ -20,7 +20,7 @@ import { writeSafe, readSafe } from '../src/core/safeSave.js';
 import { planSvg, planToDxf } from './planExport.js';
 import { exportIfc } from '../src/export/ifc.js';
 import { buildTakeoff, takeoffCsv } from '../src/arch/takeoff.js';
-import { PAPERS, SCALES } from '../src/arch/annotations.js';
+import { PAPERS, SCALES, TEXT_SIZES, DIM_TICKS, DIM_FORMATS } from '../src/arch/annotations.js';
 import { sunPosition } from '../src/core/sun.js';
 import { SHORTCUTS, sanitizeLayout, pickLayout } from './shortcuts.js';
 import { addUserCatalog, listUserCatalogs, readUserCatalog, removeUserCatalog } from './userCatalogs.js';
@@ -261,8 +261,20 @@ async function cmdDesign() {
 }
 // Presentation sheets: letter landscape pages shown over the app; Print (or Save as PDF) prints only the sheets.
 function closeSheets() { $('sheets').hidden = true; $('sheets-pages').replaceChildren(); document.body.classList.remove('sheeting'); }
+// Pictures of the saved 3D views for the sheets: a viewport is built out of sight, pointed at each view in turn, and thrown away.
+function cameraImages() {
+  const cams = app.view.arch.cameras; if (!cams.length || !createViewport) return [];
+  const box = h('div', { style: 'position:fixed;left:-4000px;top:0;width:960px;height:600px' }); document.body.append(box);
+  try {
+    const vp = createViewport(box);
+    vp.update(app.view.project, app.view.runs, app.view.surfaces, app.view.trim, archNodes(), app.view.materials, app.view.arch.wallTypes, app.arch.rooms);
+    vp.setLook({ on: ui.look.on, azimuth: ui.look.azimuth, elevation: ui.look.elevation });
+    const out = cams.map((c) => { vp.setCameraState(c); return { name: c.name, dataUrl: vp.image(1) }; });
+    vp.dispose(); return out;
+  } catch (e) { console.warn('3D views could not be drawn for the sheets', e); return []; } finally { box.remove(); }
+}
 function cmdSheets() {
-  const pages = buildSheets(app.view, { catalog, units: ui.units, projectName: app.view.project.name || 'Project', setup: app.arch.sheet });
+  const pages = buildSheets(app.view, { catalog, units: ui.units, projectName: app.view.project.name || 'Project', setup: app.arch.sheet, images: cameraImages() });
   const paper = PAPERS[app.arch.sheet.paper]; let st = document.getElementById('page-size'); if (!st) { st = document.createElement('style'); st.id = 'page-size'; document.head.append(st); } st.textContent = `@page { size: ${paper.w}in ${paper.h}in; margin: 0; }`;
   $('sheets-pages').innerHTML = pages.map((p) => p.html).join('');
   $('sheets-count').textContent = `${pages.length} sheets, ${paper.label}, ${SCALES[app.arch.sheet.scale].label}`;
@@ -474,6 +486,27 @@ const commands = {
   togglePalette() { ui.paletteOpen = !ui.paletteOpen; render(); }, toggleLabels() { ui.simple = !ui.simple; render(); },
   themeLight() { setTheme('light'); }, themeDark() { setTheme('dark'); }, themeAuto() { setTheme('auto'); },
   findCommand() { const f = $('cmd-find'); f.focus(); f.select(); },
+  // text and dimension style for the plan and the sheets
+  async textStyle() {
+    const t = app.arch.text;
+    const r = await askForm('Text and dimension style', [
+      { name: 'size', label: 'Text size', type: 'select', value: t.size, options: Object.entries(TEXT_SIZES).map(([k, v]) => [k, v.label]) },
+      { name: 'ticks', label: 'Dimension ends', type: 'select', value: t.ticks, options: Object.entries(DIM_TICKS) },
+      { name: 'format', label: 'Lengths written as', type: 'select', value: t.format, options: Object.entries(DIM_FORMATS), hint: 'Applies to the plan and the printed sheets; metric display is always metres' },
+    ], { ok: 'Apply' });
+    if (r) { app.setTextStyle(r); toast('Text style applied to the plan and the sheets'); }
+  },
+  // saved 3D views: where the camera stands and what it looks at, kept in the project file
+  async saveCamera() {
+    const vp = viewports[ui.active] ?? Object.values(viewports)[0]; if (!vp) throw new Error('Show a 3D view first, turn it to the view you want, then save it');
+    const r = await askForm('Save this view', [{ name: 'name', label: 'Name', value: `View ${app.view.arch.cameras.length + 1}`, hint: 'Saved views are listed in the 3D pane and printed on the sheets' }], { ok: 'Save' });
+    if (!r) return; app.addCamera({ name: r.name, ...vp.getCameraState() }); toast(`Saved ${r.name}`);
+  },
+  async forgetCamera() {
+    const cams = app.view.arch.cameras; if (!cams.length) throw new Error('There are no saved views');
+    const r = await askForm('Forget a saved view', [{ name: 'id', label: 'View', type: 'select', value: cams[0].id, options: cams.map((c) => [c.id, c.name]) }], { ok: 'Forget' });
+    if (r) app.removeCamera(r.id);
+  },
   properties() { openPropDialog(); },
   about() { showInfo('About this app', h('div', {}, h('p', {}, 'A Windows architecture, cabinet and custom furniture design app: a floor plan, wall elevations, house elevations, sections and a 3D view over one tested model, with real vendor cabinets, shop-built cabinets and printable sheets.'), h('p', { class: 'muted' }, 'Every size table is a placeholder until you enter your own, and every check says so. See CHECKLIST.md in the project for what is done and what is not.'))); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showExterior() { ui.panes[ui.active] = 'exterior'; render(); }, showSection() { ui.panes[ui.active] = 'section'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
@@ -573,7 +606,7 @@ function flags() {
     canAdd: !!ui.product && v.runs.length > 0, lookOn: ui.look.on, explodeOn: ui.explode > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, shopSelected: s?.type === 'item' && isShopItem(itemOf(s)?.item), single: ui.layout === 'single', split: ui.layout === 'split', side: ui.layout === 'side', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
     paletteOpen: ui.paletteOpen, labelsOn: !ui.simple, hasSelection: !!s, selecting: !ui.draw && !ui.calib && !ui.placeArmed && !ui.pickWall, placeArmed: !!ui.placeArmed, grid: ui.grid, themeLight: ui.theme === 'light', themeDark: ui.theme === 'dark', themeAuto: ui.theme === 'auto',
     viewPlan: ui.panes[ui.active] === 'plan', viewElevation: ui.panes[ui.active] === 'elevation', viewExterior: ui.panes[ui.active] === 'exterior', viewSection: ui.panes[ui.active] === 'section', view3d: ui.panes[ui.active] === '3d',
-    hasLevelUp: levelIndex() < app.levels.length - 1, hasLevelDown: levelIndex() > 0,
+    hasLevelUp: levelIndex() < app.levels.length - 1, hasLevelDown: levelIndex() > 0, hasCameras: app.view.arch.cameras.length > 0, has3d: Object.keys(viewports).length > 0,
   };
 }
 const levelIndex = () => app.levels.findIndex((l) => l.id === app.activeLevel);
@@ -715,6 +748,9 @@ function renderPane(key) {
       if (!createViewport) { body.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, '3D view is not available: Three.js did not load.')); return; }
       body.replaceChildren(); viewports[key] = createViewport(body);
     }
+    const cams = app.view.arch.cameras;
+    extra.append(h('label', {}, 'View ', h('select', { 'aria-label': 'Saved view', id: `cams-${key}`, onchange: (e) => { const c = cams.find((x) => x.id === e.target.value); if (c) viewports[key].setCameraState(c); e.target.value = ''; } }, h('option', { value: '' }, cams.length ? 'Saved views\u2026' : 'No saved views'), ...cams.map((c) => h('option', { value: c.id }, c.name)))),
+      h('button', { type: 'button', title: 'Keep this camera position with the project', onclick: () => { ui.active = key; run('saveCamera'); } }, 'Save view'));
     const failed = viewports[key].update(app.view.project, app.view.runs, app.view.surfaces, app.view.trim, archNodes(), app.view.materials, app.view.arch.wallTypes, app.arch.rooms);
     if (failed && failed !== ui.lastViewFail) toast(`The 3D view could not be built: ${failed}`, true); ui.lastViewFail = failed ?? null;
     viewports[key].select(ui.selection?.type === 'item' ? ui.selection.itemId : null);

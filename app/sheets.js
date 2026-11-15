@@ -28,7 +28,7 @@ const r1 = (x) => Math.round(x * 10) / 10;
 const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
 const hasHouse0 = (view) => Object.keys(view.project?.walls ?? {}).length > 0 && ((view.arch?.roofs?.length ?? 0) + (view.arch?.decks?.length ?? 0) + (view.arch?.wallFraming ? 1 : 0) + (view.arch?.foundation ? 1 : 0) + (view.arch?.stairs?.length ?? 0) > 0);
-export function buildSheets(view, { catalog, units = 'imperial', date = new Date().toISOString().slice(0, 10), projectName = view.project.name ?? 'Project', setup = view.arch?.sheet ?? { paper: 'letter', scale: 'fit' } } = {}) {
+export function buildSheets(view, { catalog, units = 'imperial', date = new Date().toISOString().slice(0, 10), projectName = view.project.name ?? 'Project', setup = view.arch?.sheet ?? { paper: 'letter', scale: 'fit' }, images = [] } = {}) {
   const pages = [], cur = catalog.currency, paper = PAPERS[setup.paper] ?? PAPERS.letter, body = bodyInches(PAPERS[setup.paper] ? setup.paper : 'letter'), BODY_W = body.w * PX, BODY_H = body.h * PX, kFont = Math.max(1, Math.min(2.2, paper.w / 11));
   const priced = catalog.priced !== false, shown = (c) => (priced ? money(c, cur) : '');
   const add = (title, html) => pages.push({ title, html });
@@ -54,6 +54,9 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
   const rowPages = chunks(rows, ROWS_PER_PAGE);
 
   const sf = view.surfaces, tr = view.trim, cl = view.cutList;
+  // the order form: what to send the dealer, one table per cabinet line, identical cabinets counted together
+  const orderGroups = orderForm(view, catalog), orderPages = orderGroups.flatMap((g) => chunks(g.rows, ROWS_PER_PAGE).map((rows, i, all) => ({ ...g, rows, part: all.length > 1 ? ` ${i + 1}` : '' })));
+  const viewPages = chunks(images.filter((im) => im?.dataUrl), 2);
   // totals under the item list: cabinets, the priced extras, then markup, discount and tax if they change anything
   const extras = extraLines(view).filter((l) => l.priced), qs = view.quoteSettings, sub = (priced ? view.schedule.totalCents : 0) + extras.reduce((a, l) => a + l.cents, 0), sums = quoteTotals(sub, qs);
   const totalsHtml = (priced || extras.length) ? `${table(['Totals', ''], [...(priced ? [['Cabinets', money(view.schedule.totalCents, cur)]] : []), ...extras.map((l) => [l.label, money(l.cents, cur)]),
@@ -65,7 +68,7 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
   const hasOpenings = view.openings.rows.length > 0, hasHouse = walls.length > 0, secList = (arch?.sections?.length ? arch.sections.map((p) => p.section) : defaultSections(view)), secPages = chunks(secList, 2);
   const takeoff = hasHouse0(view) ? buildTakeoff(view) : { sections: [], rows: [] };
   const hasRoomProps = (view.rooms ?? []).some((r) => r.props), roomRows = hasRoomProps ? roomSchedule(view.rooms, view.project.levels) : [];
-  const sheetNames = ['Cover', ...(multi ? stack.map((l) => `Floor plan: ${l.name}`) : ['Floor plan']), ...(hasHouse ? ['Exterior elevations'] : []), ...(hasHouse && secList.length ? secPages.map((_, i) => `Building sections${secPages.length > 1 ? ` ${i + 1}` : ''}`) : []), ...(hasRoomProps ? ['Room schedule'] : []), ...(takeoff.rows.length ? ['Material takeoff'] : []), ...(hasOpenings ? ['Door and window schedule'] : []), ...(hasFoundation ? ['Foundation plan'] : []), ...(hasWallFraming ? (multi ? stack.map((l) => `Wall framing: ${l.name}`) : ['Wall framing']) : []), ...(hasDecks ? ['Decks and porches'] : []), ...(hasFraming ? ['Framing plan'] : []), ...(hasRoof ? ['Roof plan'] : []), ...(hasStairs ? arch.stairs.map((p) => `Stairs: ${p.stair.name}`) : []), ...(hasSite ? ['Site plan'] : []), ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`), ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
+  const sheetNames = ['Cover', ...(multi ? stack.map((l) => `Floor plan: ${l.name}`) : ['Floor plan']), ...(hasHouse ? ['Exterior elevations'] : []), ...(hasHouse && secList.length ? secPages.map((_, i) => `Building sections${secPages.length > 1 ? ` ${i + 1}` : ''}`) : []), ...(hasRoomProps ? ['Room schedule'] : []), ...(takeoff.rows.length ? ['Material takeoff'] : []), ...(hasOpenings ? ['Door and window schedule'] : []), ...(hasFoundation ? ['Foundation plan'] : []), ...(hasWallFraming ? (multi ? stack.map((l) => `Wall framing: ${l.name}`) : ['Wall framing']) : []), ...(hasDecks ? ['Decks and porches'] : []), ...(hasFraming ? ['Framing plan'] : []), ...(hasRoof ? ['Roof plan'] : []), ...(hasStairs ? arch.stairs.map((p) => `Stairs: ${p.stair.name}`) : []), ...(hasSite ? ['Site plan'] : []), ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`), ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []), ...orderPages.map((g) => `Order form: ${g.line}${g.part}`), ...viewPages.map((_, i) => `3D views${viewPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(sf || tr ? ['Countertops and trim'] : []), ...(cl ? ['Cut list summary', ...partPages.map((_, i) => `Cut list parts${partPages.length > 1 ? ` ${i + 1}` : ''}`)] : []), ...(view.warnings.length ? ['Checks'] : [])];
 
   add('Cover', `<h1>${esc(projectName)}</h1><p class="sh-sub">${esc(catalog.vendor.name)} · ${esc(catalog.collection)} · ${esc(catalog.revision)}</p>${qs.customer ? `<p class="sh-sub">Prepared for ${esc(qs.customer)}</p>` : ''}${qs.company ? `<p class="sh-company"><strong>${esc(qs.company)}</strong>${qs.contact ? `<br>${esc(qs.contact)}` : ''}</p>` : ''}
@@ -128,10 +131,34 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
       chunk.map((r) => [r.qty, r.part, r.length_in, r.width_in, r.thickness_in, r.material, r.grain, r.cabinets]), { right: [0] })));
   }
 
+  for (const g of orderPages) add(`Order form: ${g.line}${g.part}`, `${table(['Qty', 'Code', 'Description', 'W x H x D', 'Hinge', 'Door style / finish', 'Marks'], g.rows.map((r) => [r.qty, r.code, r.name, r.size, r.hinge, r.finish, r.marks]), { right: [0] })}<p class="sh-note">${g.count} cabinet${g.count === 1 ? '' : 's'} from ${esc(g.line)}. Codes are the catalog's order codes; hinging is as placed on the plan. Check sizes and hinging against the plan before ordering.</p>`);
+  viewPages.forEach((pair, i) => add(`3D views${viewPages.length > 1 ? ` ${i + 1}` : ''}`, `<div class="sh-views">${pair.map((im) => `<figure><img src="${im.dataUrl}" alt="${esc(im.name)}"><figcaption>${esc(im.name)}</figcaption></figure>`).join('')}</div><p class="sh-note">Saved views drawn by the lit 3D view at the time of printing: a shaded view, not a photo rendering.</p>`));
   if (view.warnings.length) add('Checks', `<ul class="sh-checks">${view.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`);
 
   return pages.map((p, i) => ({ ...p, number: i + 1, count: pages.length, html: sheetHtml(p, i + 1, pages.length, view.quoteSettings?.company ? `${view.quoteSettings.company} \u00b7 ${projectName}` : projectName, date, paper, kFont) }));
 }
+
+// The order form: cabinets grouped by the line they come from (the vendor named in the catalog, or shop-built), identical cabinets counted together, with the marks that say where each goes.
+export function orderForm(view, catalog) {
+  // the line a cabinet comes from: the catalog's vendor, or one part of a combined catalog's name ("KraftMaid + Shop-built cabinets")
+  const lineName = (vendorId) => {
+    const id = String(vendorId ?? ''); if (/^shop/.test(id)) return 'Shop-built';
+    if (catalog.vendor?.id === id) return catalog.vendor.name.split(' (')[0];
+    const part = (catalog.vendor?.name ?? '').split(/\s*\+\s*/).find((p) => p.toLowerCase().startsWith(id.toLowerCase()));
+    return part ?? (id ? id.charAt(0).toUpperCase() + id.slice(1) : catalog.vendor?.name ?? 'Catalog');
+  };
+  const optName = (g, v) => catalog.options?.[g]?.[v]?.name ?? v;
+  const groups = new Map();
+  for (const run of view.runs) for (const it of run.items) {
+    const line = lineName(it.snapshot?.vendor), key = `${it.code ?? it.sku}|${it.hand ?? ''}|${JSON.stringify(it.snapshot?.options ?? {})}|${it.width}x${it.top - it.bottom}x${it.depth}`;
+    if (!groups.has(line)) groups.set(line, new Map());
+    const g = groups.get(line), mark = view.schedule.rows.find((r) => r.locations.split(' ').includes(`${run.id}:${it.id}`))?.mark ?? '';
+    if (!g.has(key)) g.set(key, { qty: 0, code: it.code ?? it.sku, name: it.snapshot?.name ?? it.sku, size: `${inchesText(it.width)} x ${inchesText(it.top - it.bottom)} x ${inchesText(it.depth)}`, hinge: it.hand ? (it.hand === 'L' ? 'Left' : 'Right') : (it.snapshot?.options?.hand ? optName('hand', it.snapshot.options.hand) : ''), finish: Object.entries(it.snapshot?.options ?? {}).filter(([k]) => k !== 'hand').map(([k, v]) => optName(k, v)).join(', '), marks: [] });
+    const row = g.get(key); row.qty += 1; if (mark && !row.marks.includes(mark)) row.marks.push(mark);
+  }
+  return [...groups].map(([line, g]) => { const rows = [...g.values()].sort((a, b) => a.code.localeCompare(b.code)).map((r) => ({ ...r, marks: r.marks.join(', ') })); return { line, rows, count: rows.reduce((a, r) => a + r.qty, 0) }; });
+}
+const inchesText = (inches) => { const w = Math.floor(inches), f = inches - w, t = { 0.125: ' 1/8', 0.25: ' 1/4', 0.375: ' 3/8', 0.5: ' 1/2', 0.625: ' 5/8', 0.75: ' 3/4', 0.875: ' 7/8' }[Math.round(f * 8) / 8] ?? ''; return `${w}${t}"`; };
 
 // one page: title, the content, and a title block along the bottom
 function sheetHtml(p, n, count, projectName, date, paper, kFont) {

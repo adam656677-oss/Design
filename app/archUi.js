@@ -428,7 +428,7 @@ export function createArchUi(env) {
 
   // click-to-place: the next plan click moves the thing to that point
   // a click on the plan while placing: a stair (move it), or an annotation (a dimension takes two clicks, a leader two, a note and a north arrow one); points snap to a wall's corner when one is close
-  const snapPoint = (w) => { let best = null, bd = 0.6; for (const wl of Object.values(getApp().view.project.walls)) for (const q of [wl.start, wl.end]) { const d = Math.hypot(q.x - w.x, q.y - w.y); if (d < bd) { bd = d; best = q; } } return best ? { x: best.x, y: best.y } : { x: Math.round(w.x * 4) / 4, y: Math.round(w.y * 4) / 4 }; };
+  const snapPoint = (w) => { let best = null, bd = 0.6; for (const wl of Object.values(getApp().view.project.walls)) for (const end of ['start', 'end']) { const q = wl[end], d = Math.hypot(q.x - w.x, q.y - w.y); if (d < bd) { bd = d; best = { x: q.x, y: q.y, ref: { wallId: wl.id, end } }; } } return best ?? { x: Math.round(w.x * 4) / 4, y: Math.round(w.y * 4) / 4 }; };
   function placeClick(body, e) {
     const pl = ui.placing;
     if (!body._toWorld) { ui.placing = null; return; }
@@ -437,7 +437,7 @@ export function createArchUi(env) {
       const pt = snapPoint(w); pl.pts.push(pt);
       if ((pl.mode === 'dimension' || pl.mode === 'leader') && pl.pts.length < 2) { toast(pl.mode === 'dimension' ? 'Now click the second point' : 'Now click where the note goes'); return; }
       ui.placing = null;
-      run2(() => { const base = { levelId: app.activeLevel }, id = pl.mode === 'dimension' ? app.addArch('annotations', { ...base, kind: 'dimension', a: pl.pts[0], b: pl.pts[1], offset: 2 }) : pl.mode === 'leader' ? app.addArch('annotations', { ...base, kind: 'leader', a: pl.pts[0], b: pl.pts[1], text: pl.text }) : pl.mode === 'north' ? app.addArch('annotations', { ...base, kind: 'north', a: pt, angle: pl.angle ?? 0 }) : app.addArch('annotations', { ...base, kind: 'text', a: pt, text: pl.text }); sel('annotations', id); ui.planView = 'all'; render(); });
+      run2(() => { const base = { levelId: app.activeLevel }, id = pl.mode === 'dimension' ? app.addArch('annotations', { ...base, kind: 'dimension', a: pl.pts[0], b: pl.pts[1], aRef: pl.pts[0].ref, bRef: pl.pts[1].ref, offset: 2 }) : pl.mode === 'leader' ? app.addArch('annotations', { ...base, kind: 'leader', a: pl.pts[0], b: pl.pts[1], text: pl.text }) : pl.mode === 'north' ? app.addArch('annotations', { ...base, kind: 'north', a: pt, angle: pl.angle ?? 0 }) : app.addArch('annotations', { ...base, kind: 'text', a: pt, text: pl.text }); sel('annotations', id); ui.planView = 'all'; render(); });
       return;
     }
     ui.placing = null;
