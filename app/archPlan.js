@@ -2,7 +2,7 @@
 // and the plan points the drawing covers, so planView can include them in its extent. Classes are styled in styles.css.
 import { formatLength } from '../src/core/units.js';
 import { inchesToFeet, feetToInches } from '../src/core/scale.js';
-import { dimensionGeometry } from '../src/arch/annotations.js';
+import { dimensionGeometry, formatDim, TEXT_SIZES } from '../src/arch/annotations.js';
 import { STUD_SIZES } from '../src/arch/wallFraming.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -28,17 +28,20 @@ export function archExtent(view, show = {}) {
   return out;
 }
 
-export function archLayers(view, { show = {}, S, scale, units = 'imperial', selection = null, levelId = null, stack = [] } = {}) {
+export function archLayers(view, { show = {}, S, scale, units = 'imperial', selection = null, levelId = null, stack = [], text = null } = {}) {
   const arch = view.arch, o = []; if (!arch) return o;
+  const kText = TEXT_SIZES[text?.size]?.k ?? 1, ticks = text?.ticks ?? 'dot';
+  // the mark at each end of a dimension line: a dot, an architect's slash, or an arrowhead pointing in
+  const endMark = (q, ang, into) => ticks === 'tick' ? `<line class="dim-line" x1="${f1(q.x - 4)}" y1="${f1(q.y + 4)}" x2="${f1(q.x + 4)}" y2="${f1(q.y - 4)}" transform="rotate(${f1(ang)} ${f1(q.x)} ${f1(q.y)})"/>` : ticks === 'arrow' ? `<polygon class="dim-tick" points="${f1(q.x)},${f1(q.y)} ${f1(q.x + into * 9)},${f1(q.y - 3)} ${f1(q.x + into * 9)},${f1(q.y + 3)}" transform="rotate(${f1(ang)} ${f1(q.x)} ${f1(q.y)})"/>` : `<circle class="dim-tick" cx="${f1(q.x)}" cy="${f1(q.y)}" r="2.4"/>`;
   const sel = (kind, id) => (selection?.type === 'arch' && selection.kind === kind && selection.id === id ? ' selected' : '');
 
   // annotations: dimension strings, notes, leaders and the north arrow
   if (show.annotations) for (const ap of arch.annotations ?? []) {
-    const a = ap.annotation; if (levelId && a.levelId && a.levelId !== levelId) continue; const id = a.id, fs = { S: 10, M: 12, L: 16 }[a.size], cls = `annot${sel('annotations', id)}`, tx = (s) => esc(s);
+    const a = ap.annotation; if (levelId && a.levelId && a.levelId !== levelId) continue; const id = a.id, fs = Math.round({ S: 10, M: 12, L: 16 }[a.size] * kText), cls = `annot${sel('annotations', id)}`, tx = (s) => esc(s);
     if (a.kind === 'dimension') {
-      const g = dimensionGeometry(a), p1 = S(g.line[0]), p2 = S(g.line[1]), m = S(g.mid), label = a.text.trim() || formatLength(ap.length, units), ang = -g.angle, flip = ang > 90 || ang < -90 ? ang + 180 : ang;
+      const g = dimensionGeometry(a), p1 = S(g.line[0]), p2 = S(g.line[1]), m = S(g.mid), label = a.text.trim() || formatDim(ap.length, units, text, formatLength), ang = -g.angle, flip = ang > 90 || ang < -90 ? ang + 180 : ang;
       o.push(`<g class="${cls}" data-arch="annotations:${esc(id)}"><line class="dim-line" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`, ...g.ext.map(([u, v]) => { const e1 = S(u), e2 = S(v); return `<line class="dim-ext" x1="${f1(e1.x)}" y1="${f1(e1.y)}" x2="${f1(e2.x)}" y2="${f1(e2.y)}"/>`; }),
-        ...[p1, p2].map((q) => `<circle class="dim-tick" cx="${f1(q.x)}" cy="${f1(q.y)}" r="2.4"/>`), `<text class="dim-text" x="${f1(m.x)}" y="${f1(m.y - 3)}" text-anchor="middle" font-size="${fs}" transform="rotate(${f1(flip)} ${f1(m.x)} ${f1(m.y)})">${tx(label)}</text></g>`);
+        endMark(p1, ang, 1), endMark(p2, ang, -1), `<text class="dim-text" x="${f1(m.x)}" y="${f1(m.y - 3)}" text-anchor="middle" font-size="${fs}" transform="rotate(${f1(flip)} ${f1(m.x)} ${f1(m.y)})">${tx(label)}</text></g>`);
     } else if (a.kind === 'text') {
       const c = S(a.a); o.push(`<g class="${cls}" data-arch="annotations:${esc(id)}">${a.text.split('\n').map((line, k) => `<text class="note-text" x="${f1(c.x)}" y="${f1(c.y + k * (fs + 3))}" font-size="${fs}">${tx(line)}</text>`).join('')}</g>`);
     } else if (a.kind === 'leader') {

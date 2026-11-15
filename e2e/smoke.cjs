@@ -6,6 +6,10 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const PORT = 5199, URL = `http://localhost:${PORT}/app/`, OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'design-e2e-'));
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
 (async () => {
+  // Menu commands: a menu closes once a command runs, so open the command's menu first (the shell module says which menu holds it).
+  const { COMMANDS } = await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'app', 'shell.js')).href);
+  const cmdButton = async (pg, id) => { const menu = COMMANDS.get(id)?.menu; if (!menu) throw new Error(`No menu holds the command ${id}`); if (!(await pg.locator(`[data-tab=${menu}][aria-expanded=true]`).count())) await pg.click(`[data-tab=${menu}]`); return pg.locator(`#ribbon [data-cmd=${id}]`); };
+  const cmd = async (pg, id) => (await cmdButton(pg, id)).click();
   const server = spawn(process.execPath, ['serve.mjs'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
   await new Promise((r) => setTimeout(r, 700));
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -17,7 +21,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await p.goto(URL); await p.waitForFunction(() => window.__app);
   const N = () => p.evaluate(() => window.__app.view.schedule.totalQty);
 
-  await p.click('[data-tab=room]'); await p.click('[data-cmd=newRoom]');
+  await p.click('[data-tab=room]'); await cmd(p, 'newRoom');
   await p.fill('#f-Width', "14'"); await p.fill('#f-Depth', "12'"); await p.click('#dlg-ok');
   await p.waitForSelector('svg .wall');
 
@@ -51,17 +55,17 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await p.keyboard.press('Control+z'); ok(await N() === 1, 'undo brings it back');
 
   // wall length via ribbon
-  await p.click('#body-a svg .wall >> nth=1'); await p.click('[data-cmd=wallLength]');
+  await p.click('#body-a svg .wall >> nth=1'); await cmd(p, 'wallLength');
   await p.fill('#f-Length', "15'"); await p.click('#dlg-ok');
   ok(await p.evaluate(() => window.__app.view.rooms.length) === 1, 'resizing a wall keeps one closed room');
 
   // door
-  await p.click('#body-a svg .wall >> nth=2'); await p.click('[data-cmd=addDoor]'); await p.click('#dlg-ok');
+  await p.click('#body-a svg .wall >> nth=2'); await cmd(p, 'addDoor'); await p.click('#dlg-ok');
   await p.waitForFunction(() => Object.keys(window.__app.view.project.openings).length === 1, null, { timeout: 3000 }).catch(() => {});
   ok(await p.evaluate(() => Object.keys(window.__app.view.project.openings).length) === 1, 'door added through the dialog');
 
   // quote dialog
-  await p.click('[data-tab=present]'); await p.click('[data-cmd=quote]');
+  await p.click('[data-tab=present]'); await cmd(p, 'quote');
   ok((await p.textContent('#dlg-body')).includes('Total'), 'quote dialog lists a total'); await p.click('#dlg-ok');
 
   // downloads: save, glb, csv
@@ -99,6 +103,23 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await p2.click('#foot-a button:has-text("Architecture")');
   ok(await p2.locator('#body-a svg .cabinet').count() === 0 && await p2.locator('#body-a svg .opening').count() === 1, 'Architecture tab hides cabinets and keeps openings');
   await p2.click('#foot-a button:has-text("All")');
+  // the layer list, the hover hint and the library preview of the new shell
+  await p2.click('#foot-a .layers summary'); await p2.uncheck('#foot-a [data-layer=cabinets]');
+  ok(await p2.locator('#body-a svg .cabinet').count() === 0 && await p2.locator('#foot-a .layers summary[aria-selected="true"]').count() === 1, 'unticking Cabinets in the layer list hides them and marks a custom layer set');
+  await p2.click('#foot-a button:has-text("All")'); ok(await p2.locator('#body-a svg .cabinet').count() === 1, 'the All preset shows the cabinets again');
+  await p2.hover('[data-tool=newRoom]'); ok(/New room/.test(await p2.textContent('#st-hint')), 'pointing at a tool explains it in the status bar');
+  await p2.click('.prod[data-sku=B-STD]'); ok(await p2.locator('#lib-preview svg.front').count() === 1 && /24" W/.test(await p2.textContent('#lib-preview')), 'the library shows a schematic front and the size of the chosen item');
+  await p2.click('#body-a svg .cabinet', { button: 'right' }); ok(/Add fillers/.test(await p2.textContent('#ctx')), 'the right-click menu on a cabinet offers fillers'); await p2.keyboard.press('Escape');
+  // click-to-place: choosing a library item arms it, a ghost follows the pointer, a click next to a wall places it; Add door with nothing selected asks for the wall first
+  await p2.click('.prod[data-sku=W-GLS]'); const qtyBefore = await p2.evaluate(() => window.__app.view.schedule.totalQty);
+  const spot = await p2.evaluate(() => { const w = [...document.querySelectorAll('#body-a svg .wall')][0].getBoundingClientRect(); return { x: w.x + w.width * 0.7, y: w.y - 14 }; });
+  await p2.mouse.move(spot.x, spot.y); await p2.mouse.move(spot.x + 1, spot.y); ok(await p2.locator('#body-a svg .ghost-cab').count() === 1, 'a ghost of the chosen cabinet follows the pointer along the wall');
+  await p2.mouse.click(spot.x, spot.y); ok(await p2.evaluate(() => window.__app.view.schedule.totalQty) === qtyBefore + 1 && await p2.evaluate(() => window.__ui.selection?.type) === 'item', 'clicking places the cabinet there and selects it');
+  await p2.keyboard.press('Control+z'); ok(await p2.evaluate(() => window.__app.view.schedule.totalQty) === qtyBefore, 'undo takes the placed cabinet away again');
+  await p2.dblclick('#body-a svg .cabinet'); await p2.waitForSelector('#propdlg[open]'); ok(/B-STD/.test(await p2.textContent('#pd-title')) && await p2.locator('#pd-body .kv select').count() >= 1, 'double-clicking a cabinet opens its properties dialog');
+  await p2.click('#pd-tabs button:has-text("Options")'); ok(/Door Style|Shaker/i.test(await p2.textContent('#pd-body')), 'the Options tab shows the catalog options'); await p2.click('#pd-close'); ok(!(await p2.locator('#propdlg[open]').count()), 'Close shuts the dialog');
+  await p2.keyboard.press('Escape'); await cmd(p2, 'addDoor'); ok(/Click the wall/.test(await p2.textContent('#st-sel')), 'Add door with nothing selected asks for the wall');
+  await p2.dispatchEvent('#body-a svg .wall >> nth=2', 'click'); await p2.waitForSelector('#f-type'); ok(true, 'clicking a wall then opens the door dialog'); await p2.keyboard.press('Escape');
   const roomW = () => p2.evaluate(() => document.querySelector('#body-a svg .room').getBoundingClientRect().width);
   const wBefore = await roomW();
   await p2.click('[aria-label="Zoom in"]'); await p2.click('[aria-label="Zoom in"]');
@@ -133,10 +154,10 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await p2.screenshot({ path: OUT + '/layout.png' });
 
   // simplified ribbon
-  await p2.click('#ribbon-mode'); ok(await p2.evaluate(() => document.getElementById('ribbon').classList.contains('simple')), 'simplified ribbon toggles');
+  await p2.click('#ribbon-mode'); ok(await p2.evaluate(() => document.getElementById('toolbars').classList.contains('simple')), 'toolbar labels can be hidden');
   await p2.click('#ribbon-mode');
   // 3D shows cabinets; screenshot final plan single view
-  await p2.click('[data-tab=view]'); await p2.click('[data-cmd=layoutSingle]'); await p2.screenshot({ path: OUT + '/final-plan.png' });
+  await p2.click('[data-tab=view]'); await cmd(p2, 'layoutSingle'); await p2.screenshot({ path: OUT + '/final-plan.png' });
   // ======== draw walls, drag cabinets, square resize, move wall (fresh browser profile) ========
   const ctx3 = await b.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx3.addInitScript(() => { try { if (!sessionStorage.getItem('keepLayout')) localStorage.removeItem('designapp.layout.v1'); } catch {} });     // each page starts with the default layout unless a test asks to keep it
@@ -150,7 +171,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const clickAt = async (x, y) => { const c = await at(x, y); await q.mouse.click(c.x, c.y); };
   const walls = () => q.evaluate(() => Object.keys(window.__app.view.project.walls).length);
 
-  await q.click('[data-tab=room]'); await q.click('[data-cmd=drawWalls]');
+  await q.click('[data-tab=room]'); await cmd(q, 'drawWalls');
   ok(await q.evaluate(() => document.getElementById('body-a').classList.contains('drawing')), 'Draw walls turns on drawing mode');
   await clickAt(2, 2);                                   // first point of an L-shaped room (blank sheet)
   await moveTo(10, 2.3); await q.keyboard.type("16'"); await q.keyboard.press('Enter');
@@ -170,13 +191,13 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(await q.evaluate(() => window.__ui.draw) === null, 'Esc with nothing in progress leaves the tool');
 
   // a refused chain: Esc cancels a chain in progress without drawing anything
-  await q.click('[data-cmd=drawWalls]'); await clickAt(x0 - 3, y0 - 3); await clickAt(x0 - 3, y0 - 1);
+  await cmd(q, 'drawWalls'); await clickAt(x0 - 3, y0 - 3); await clickAt(x0 - 3, y0 - 1);
   ok(await q.evaluate(() => window.__ui.draw.points.length) === 2, 'chain in progress shows two points');
   await q.keyboard.press('Backspace');
   ok(await q.evaluate(() => window.__ui.draw.points.length) === 1, 'Backspace takes back the last point');
   await q.keyboard.press('Escape');
   ok(await walls() === 6 && await q.evaluate(() => window.__ui.draw.points.length) === 0, 'Esc cancels the chain and draws nothing');
-  await q.click('[data-cmd=drawWalls]');
+  await cmd(q, 'drawWalls');
 
   // ---- drag a cabinet: snap to the neighbour, move to another wall, refuse a bad drop
   await q.evaluate(() => { const a = window.__app, r = a.view.runs[0], c = (w) => ({ width: w, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } });
@@ -219,16 +240,16 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await r2.goto(URL); await r2.evaluate(() => localStorage.clear()); await r2.reload(); await r2.waitForFunction(() => window.__app);
   await r2.evaluate(() => window.__app.newRoom(14, 10));
   const axis = () => r2.evaluate(() => Object.values(window.__app.view.project.walls).every((w) => Math.abs(w.start.x - w.end.x) < 1e-9 || Math.abs(w.start.y - w.end.y) < 1e-9));
-  await r2.click('[data-tab=room]'); await r2.click('#body-a svg .wall >> nth=0'); await r2.click('[data-cmd=wallLength]');
+  await r2.click('[data-tab=room]'); await r2.click('#body-a svg .wall >> nth=0'); await cmd(r2, 'wallLength');
   await r2.fill('#f-Length', "17'"); await r2.click('#dlg-ok');
   await r2.waitForFunction(() => Object.values(window.__app.view.project.walls)[0].end.x === 17);
   ok(await axis() && await r2.evaluate(() => window.__app.view.rooms.length) === 1, 'Wall length keeps corners square by default');
-  await r2.click('#body-a svg .wall >> nth=0'); await r2.click('[data-cmd=wallLength]');
+  await r2.click('#body-a svg .wall >> nth=0'); await cmd(r2, 'wallLength');
   await r2.selectOption('#f-Corners', 'corner'); await r2.fill('#f-Length', "18'"); await r2.click('#dlg-ok');
   await r2.waitForFunction(() => Object.values(window.__app.view.project.walls)[0].end.x === 18);
   ok(!(await axis()), 'choosing "only move the shared corner" skews the room as before');
   await r2.evaluate(() => window.__app.goTo(1));      // back to the plain 14 x 10 room
-  await r2.click('#body-a svg .wall >> nth=2'); await r2.click('[data-cmd=moveWall]');
+  await r2.click('#body-a svg .wall >> nth=2'); await cmd(r2, 'moveWall');
   await r2.fill('#f-Distance', "2'"); await r2.click('#dlg-ok');
   await r2.waitForFunction(() => Object.values(window.__app.view.project.walls)[2].start.y === 8);
   ok(await axis() && await r2.evaluate(() => window.__app.view.rooms[0].area) < 14 * 10 - 20, 'Move wall slides the wall toward the room and the room shrinks');
@@ -237,7 +258,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const r3 = await ctx3.newPage(); r3.on('console', (m) => { if (m.type() === 'error') errors.push('r3: ' + m.text()); }); r3.on('pageerror', (e) => errors.push('r3 pageerror: ' + e.message));
   await r3.goto(URL); await r3.evaluate(() => localStorage.clear()); await r3.reload(); await r3.waitForFunction(() => window.__app);
   await r3.evaluate(() => window.__app.newRoom(14, 10));
-  await r3.click('.prod[data-sku=LS-CORNER]'); await r3.click('#props button.primary');
+  await r3.click('.prod[data-sku=LS-CORNER]'); await r3.click('#lib-config button.primary');
   const corner = await r3.evaluate(() => { const r = window.__app.view.runs[0], i = r.items[0]; return { n: r.items.length, u: i?.u, kind: i?.corner?.kind, w: i?.width, d: i?.depth }; });
   ok(corner.n === 1 && corner.u === 0 && corner.kind === 'lazySusan', 'Add to wall puts a lazy susan into the corner: ' + JSON.stringify(corner));
   ok(await r3.evaluate(() => document.querySelectorAll('#body-a svg .susan').length) === 1, 'the plan draws the lazy susan circle');
@@ -256,13 +277,13 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const near3 = await r3.evaluate(() => { const v = window.__app.view; return { items: v.schedule.totalQty, conflicts: v.conflicts.length }; });
   ok(near3.items === 2 && near3.conflicts === 0, 'a drop beside the corner cabinet is accepted without overlap: ' + JSON.stringify(near3));
   // the other corner takes a blind corner via the dialog-free Add to wall on a selected wall
-  await r3.click('#body-a svg .wall >> nth=2'); await r3.click('.prod[data-sku=BB-BLIND]'); await r3.click('#props button.primary');
+  await r3.click('#body-a svg .wall >> nth=2'); await r3.click('.prod[data-sku=BB-BLIND]'); await r3.click('#lib-config button.primary');
   ok(await r3.evaluate(() => window.__app.view.runs[2].items.some((i) => i.corner?.kind === 'blind')), 'Add to wall with a wall selected puts the blind corner on that wall');
   ok(await r3.evaluate(() => document.querySelectorAll('#body-a svg .blind').length) === 1, 'the plan marks where the blind part ends');
   // fillers
   await r3.evaluate(() => { const a = window.__app, r = a.view.runs[1], c = (w) => ({ width: w, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } });
     a.place(r.id, 'B-STD', c(24), 40); a.place(r.id, 'B-STD', c(24), 66.5); });
-  await r3.click('#body-a svg .wall >> nth=1'); await r3.click('[data-tab=items]'); await r3.click('[data-cmd=addFillers]');
+  await r3.click('#body-a svg .wall >> nth=1'); await r3.click('[data-tab=items]'); await cmd(r3, 'addFillers');
   await r3.waitForFunction(() => window.__app.view.runs[1].items.some((i) => i.sku === 'F-BASE'));
   ok(await r3.evaluate(() => window.__app.history.labels.at(-1)) === 'Add fillers', 'Add fillers puts a filler in the gap as one history step');
   ok(await r3.evaluate(() => window.__app.view.warnings.length) === 0, 'no checks are raised by the corner layout');
@@ -275,20 +296,20 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(!(await k.textContent('#catalog-list')).includes('from $'), 'an unpriced catalog shows no prices');
   await k.evaluate(() => window.__app.newRoom(14, 10));
   await k.click('.prod[data-sku=BBC]');
-  ok((await k.textContent('#props')).includes('blind side is set by the corner') && !(await k.locator('#props select').allTextContents()).join('|').includes('Right'), 'a blind corner has no hand choice, it comes from the corner');
-  await k.click('#props button.primary');
+  ok((await k.textContent('#lib-config')).includes('blind side is set by the corner') && !(await k.locator('#lib-config select').allTextContents()).join('|').includes('Right'), 'a blind corner has no hand choice, it comes from the corner');
+  await k.click('#lib-config button.primary');
   const blind = await k.evaluate(() => { const i = window.__app.view.runs[0].items[0]; return { code: i?.code, u: i?.u, hand: i?.snapshot.options.hand }; });
   ok(blind.code === 'BBC39 R' && blind.u === 0 && blind.hand === 'R', 'Add to wall puts BBC39 in the start corner with its blind side facing it: ' + JSON.stringify(blind));
   ok((await k.textContent('#body-a')).includes('BBC39 R'), 'the plan labels it with the order code');
   await k.click('#body-a svg .wall >> nth=2'); await k.click('.prod[data-sku=WBC30]');
   await k.selectOption('#props .kv select >> nth=1', '23.5').catch(() => {});
-  await k.click('#props button.primary');
+  await k.click('#lib-config button.primary');
   const wall = await k.evaluate(() => { const r = window.__app.view.runs[2], i = r.items[0]; return { code: i?.code, bottom: i?.bottom, h: i && i.top - i.bottom }; });
   ok(wall.bottom === 54 && /^WBC30\d+ [LR]$/.test(wall.code), 'a wall blind corner goes on the selected wall with its code: ' + JSON.stringify(wall));
-  await k.click('#body-a svg .wall >> nth=0'); await k.click('.prod[data-sku=EZR36]'); await k.click('#props button.primary');
+  await k.click('#body-a svg .wall >> nth=0'); await k.click('.prod[data-sku=EZR36]'); await k.click('#lib-config button.primary');
   ok(await k.evaluate(() => window.__app.view.runs[0].items.some((i) => i.code === 'EZR36 L')), 'an easy reach corner takes the free corner on that wall: ' + await k.evaluate(() => window.__app.view.runs[0].items.map((i) => i.code).join(',')));
   ok(await k.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'the real corner cabinets raise no checks');
-  await k.click('[data-tab=present]'); await k.click('[data-cmd=quote]');
+  await k.click('[data-tab=present]'); await cmd(k, 'quote');
   ok((await k.textContent('#dlg-body')).includes('has no prices'), 'the quote says the catalog has no prices'); await k.click('#dlg-ok');
   ok((await k.textContent('#st-total')) === '', 'no total is shown for an unpriced catalog');
   // switching catalogs: the choice is remembered and the other catalog has its own project
@@ -304,54 +325,53 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await sk.evaluate(() => window.__app.newRoom(14, 10));
   ok((await sk.textContent('#catalog-list')).includes('CoreGuard Sink Base') && (await sk.textContent('#catalog-list')).includes('Sink Base Wastebasket'), 'the catalog lists the sink base families');
   await sk.fill('#catalog-search', 'sink'); ok(await sk.locator('#catalog-list .prod').count() >= 12, 'searching "sink" finds the sink bases');
-  await sk.click('.prod[data-sku=SB2D]'); await sk.click('#props button.primary');
+  await sk.click('.prod[data-sku=SB2D]'); await sk.click('#lib-config button.primary');
   const sb = await sk.evaluate(() => { const i = window.__app.view.runs[0].items[0]; return { code: i?.code, u: i?.u, sink: !!i?.sink }; });
   ok(sb.code === 'SB24 BUTT.W' && sb.u === 0 && sb.sink, 'a double door sink base gets its order code: ' + JSON.stringify(sb));
   ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .sink').length) === 1, 'the plan draws a basin in the sink cabinet');
-  await sk.click('.prod[data-sku=SBA36]'); await sk.click('#props button.primary');
+  await sk.click('.prod[data-sku=SBA36]'); await sk.click('#lib-config button.primary');
   const ang = await sk.evaluate(() => { const r = window.__app.view.runs[0], i = r.items.find((x) => x.sku === 'SBA36'); return { code: i?.code, atEnd: i && Math.abs(i.u + i.width - r.lengthIn) < 1e-6 }; });
   ok(ang.code === 'SBA36 L' && ang.atEnd, 'a corner sink goes into the free corner: ' + JSON.stringify(ang));
-  await sk.click('.prod[data-sku=SBCG]'); await sk.click('#props button.primary');
+  await sk.click('.prod[data-sku=SBCG]'); await sk.click('#lib-config button.primary');
   ok(await sk.evaluate(() => window.__app.view.runs[0].items.some((i) => i.code === 'SB24 BUTT.CG' && i.sink.opening.width === 21 + 1 / 16)), 'a CoreGuard sink base carries its printed opening');
   ok(await sk.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'the sink layout raises no checks');
   // ---- countertops on the same layout
   await sk.evaluate(() => { const a = window.__app, r1 = a.view.runs[1]; a.placeFlush(r1.id, 'B1D', { width: 24, height: 34.5, depth: 24, options: { hand: 'R' } }, 'start'); });
   ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .top').length) === 0, 'countertops are off until switched on');
-  await sk.click('[data-tab=items]'); await sk.click('[data-cmd=toggleTops]');
+  await sk.click('[data-tab=items]'); await cmd(sk, 'toggleTops');
   ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .top').length) >= 1, 'switching countertops on draws them over the cabinets');
   ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .top-cut').length) >= 2, 'each sink base gets a cutout in the top');
   ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .splash').length) >= 1, 'a short backsplash is drawn behind it');
   ok((await sk.textContent('#itemlist')).includes('Countertops') && /sq ft/.test(await sk.textContent('#itemlist')), 'the item list summarises the countertops');
   ok(await sk.locator('#foot-a button:has-text("Countertops")').count() === 1, 'there is a Countertops plan tab');
-  await sk.click('[data-cmd=topSettings]');
+  await cmd(sk, 'topSettings');
   await sk.fill('#f-material', 'Quartz'); await sk.fill('#f-rate', '72'); await sk.fill('#f-front', '1 1/4'); await sk.selectOption('#f-style', 'full'); await sk.selectOption('#f-seam', 'butt');
   await sk.click('#dlg-ok');
   await sk.waitForFunction(() => window.__app.surfaceSettings.pricePerSqFtCents === 7200);
   const st = await sk.evaluate(() => window.__app.surfaceSettings);
   ok(st.material === 'Quartz' && st.frontOverhang === 1.25 && st.backsplash.style === 'full' && st.seam === 'butt', 'the settings dialog applies material, price, 1 1/4 in overhang, backsplash and seam: ' + JSON.stringify(st));
   ok((await sk.textContent('#st-total')).includes('$'), 'the status bar total now includes the priced countertop: ' + await sk.textContent('#st-total'));
-  await sk.click('[data-tab=present]'); await sk.click('[data-cmd=quote]');
+  await sk.click('[data-tab=present]'); await cmd(sk, 'quote');
   ok(/Countertop, Quartz/.test(await sk.textContent('#dlg-body')) && /\$72\.00\/sq ft/.test(await sk.textContent('#dlg-body')), 'the quote lists the countertop with its area and rate'); await sk.click('#dlg-ok');
   await sk.keyboard.press('Control+z');
   ok(await sk.evaluate(() => window.__app.surfaceSettings.pricePerSqFtCents) === 0, 'undo takes the settings back');
   const glbCounts = await sk.evaluate(() => window.__app.exportGlb().counts);
   ok(glbCounts.countertops >= 1 && glbCounts.backsplashes >= 1, 'the GLB export includes the countertops: ' + JSON.stringify(glbCounts));
-  await sk.selectOption('#view-b', '3d'); await sk.waitForSelector('#body-b canvas.three');
+  await sk.click('#vtabs-b [data-view=\"3d\"]'); await sk.waitForSelector('#body-b canvas.three');
   ok(await sk.evaluate(() => document.querySelectorAll('#body-b canvas.three').length) === 1, 'the 3D view renders with countertops on');
-  await sk.selectOption('#view-b', 'elevation');
-  await sk.click('[data-tab=items]'); await sk.click('[data-cmd=toggleTops]');
+  await sk.click('#vtabs-b [data-view=\"elevation\"]');
+  await sk.click('[data-tab=items]'); await cmd(sk, 'toggleTops');
   ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .top').length) === 0, 'switching them off removes them');
-  await sk.click('[data-cmd=toggleTops]');
+  await cmd(sk, 'toggleTops');
   // ---- trim on the same layout
-  await sk.click('[data-tab=items]');
   ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .toe, #body-a svg .endpanel, #body-a svg .crown').length) === 0, 'trim is off until switched on');
-  await sk.click('[data-cmd=toggleTrim]');
+  await cmd(sk, 'toggleTrim');
   ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .toe').length) >= 1, 'switching trim on draws the toe kick under the cabinets');
   ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .endpanel').length) >= 1, 'an open cabinet end gets an end panel');
   ok(/Toe kick/.test(await sk.textContent('#itemlist')) && /End panels/.test(await sk.textContent('#itemlist')), 'the item list summarises the trim');
   ok(await sk.locator('#foot-a button:has-text("Trim")').count() === 1, 'there is a Trim plan tab');
   await sk.evaluate(() => { const a = window.__app, r = a.view.runs[0]; a.place(r.id, 'W12', { width: 12, height: 30, depth: 12, options: { hand: 'L' } }, 24); });
-  await sk.click('[data-cmd=trimSettings]');
+  await cmd(sk, 'trimSettings');
   await sk.selectOption('#f-crown', 'yes'); await sk.fill('#f-cheight', '4'); await sk.fill('#f-toeRate', '3.5'); await sk.fill('#f-crownRate', '5'); await sk.fill('#f-panelRate', '12'); await sk.fill('#f-waste', '1.15');
   await sk.click('#dlg-ok');
   await sk.waitForFunction(() => window.__app.trimSettings.crown.on);
@@ -359,19 +379,19 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(tr.crown.height === 4 && tr.toeKick.pricePerFootCents === 350 && tr.crown.pricePerFootCents === 500 && tr.endPanels.pricePerSqFtCents === 1200 && tr.toeKick.waste === 1.15 && tr.crown.waste === 1.15, 'the trim dialog applies crown, prices and waste: ' + JSON.stringify(tr));
   ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .crown').length) === 1, 'crown is drawn over the wall cabinet');
   ok(/Crown/.test(await sk.textContent('#itemlist')), 'the item list now lists the crown');
-  await sk.click('[data-tab=present]'); await sk.click('[data-cmd=quote]');
+  await sk.click('[data-tab=present]'); await cmd(sk, 'quote');
   const qt = await sk.textContent('#dlg-body');
   ok(/Toe kick/.test(qt) && /\$3\.50\/ft/.test(qt) && /Crown molding/.test(qt) && /\$12\.00\/sq ft/.test(qt), 'the quote lists toe kick, end panels and crown with their rates'); await sk.click('#dlg-ok');
   const trimCounts = await sk.evaluate(() => window.__app.exportGlb().counts);
   ok(trimCounts.endPanels >= 1 && trimCounts.crownBoards === 1, 'the GLB export includes the end panels and crown: ' + JSON.stringify(trimCounts));
-  await sk.selectOption('#view-b', '3d'); await sk.waitForSelector('#body-b canvas.three');
+  await sk.click('#vtabs-b [data-view=\"3d\"]'); await sk.waitForSelector('#body-b canvas.three');
   ok(await sk.evaluate(() => document.querySelectorAll('#body-b canvas.three').length) === 1, 'the 3D view renders with trim on');
-  await sk.selectOption('#view-b', 'elevation');
+  await sk.click('#vtabs-b [data-view=\"elevation\"]');
   await sk.keyboard.press('Control+z');
   ok(await sk.evaluate(() => window.__app.trimSettings.crown.on) === false, 'undo takes the trim settings back');
-  await sk.click('[data-tab=items]'); await sk.click('[data-cmd=toggleTrim]');
+  await sk.click('[data-tab=items]'); await cmd(sk, 'toggleTrim');
   ok(await sk.evaluate(() => document.querySelectorAll('#body-a svg .toe, #body-a svg .endpanel').length) === 0, 'switching trim off removes it');
-  await sk.click('[data-cmd=toggleTrim]');
+  await cmd(sk, 'toggleTrim');
   await sk.screenshot({ path: OUT + '/sinks.png' });
 
   // ======== shop-built cabinets and the cut list ========
@@ -380,8 +400,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await sh.evaluate(() => window.__app.newRoom(14, 10));
   ok((await sh.textContent('#catalog-list')).includes('Base cabinet (shop-built)'), 'the shop catalog lists the shop-built cabinets');
   await sh.click('[data-tab=present]');
-  ok(await sh.locator('[data-cmd=cutList]').isDisabled(), 'the cut list is disabled until a shop-built cabinet is placed');
-  await sh.click('.prod[data-sku=SB-BASE]'); await sh.click('#props button.primary');
+  ok(await (await cmdButton(sh, 'cutList')).isDisabled(), 'the cut list is disabled until a shop-built cabinet is placed');
+  await sh.click('.prod[data-sku=SB-BASE]'); await sh.click('#lib-config button.primary');
   ok(await sh.evaluate(() => window.__app.view.cutList?.totals.cabinets) === 1, 'a shop-built cabinet placed from the catalog gets a cut list');
   await sh.evaluate(() => { const a = window.__app, r = a.view.runs[0], o = (x) => ({ construction: 'frameless', doors: '2', drawers: '0', shelves: '1', ...x });
     a.place(r.id, 'SB-BASE', { width: 24, height: 34.5, depth: 24, options: o({}) }, 24);
@@ -389,28 +409,28 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
     a.place(r.id, 'SB-WALL', { width: 30, height: 30, depth: 12, options: { construction: 'face-frame', doors: '2', shelves: '2' } }, 0); });
   ok(await sh.evaluate(() => window.__app.view.cutList.totals.cabinets) === 4 && await sh.evaluate(() => window.__app.view.warnings.length) === 0, 'four shop-built cabinets, frameless and face-frame, build with no checks raised');
   ok((await sh.textContent('#itemlist')).includes('Cut list') && /parts, \d+ sheet/.test(await sh.textContent('#itemlist')), 'the item list summarises the cut list');
-  await sh.click('[data-cmd=cutList]');
+  await cmd(sh, 'cutList');
   const dlgText = await sh.textContent('#dlg-body');
   ok(/Plywood 3\/4/.test(dlgText) && /Back panel 1\/4/.test(dlgText) && /Plywood 1\/2/.test(dlgText) && /Side/.test(dlgText) && /Drawer 1 side/.test(dlgText) && /Hinges/.test(dlgText), 'the cut list dialog shows sheets, hardware and every part');
   ok(/Stile/.test(dlgText) && /bd ft/.test(dlgText), 'the face-frame cabinet adds its hardwood frame and a board-foot total');
   await sh.click('#dlg-ok');
-  const [cutDl] = await Promise.all([sh.waitForEvent('download'), sh.click('[data-cmd=cutCsv]')]);
+  const [cutDl] = await Promise.all([sh.waitForEvent('download'), cmd(sh, 'cutCsv')]);
   const csvPath = OUT + '/' + cutDl.suggestedFilename(); await cutDl.saveAs(csvPath);
   const cutCsv = fs.readFileSync(csvPath, 'utf8').split('\n');
   ok(cutCsv[0] === 'qty,part,length_in,width_in,thickness_in,material,grain,cabinets' && cutCsv.length > 15 && cutCsv.some((l) => /^\d+,Side,34 1\/2,23 1\/4,3\/4,plywood,length,/.test(l)), 'the cut list downloads as CSV with fractional-inch sizes: ' + cutCsv.slice(0, 3).join(' / '));
-  await sh.click('[data-tab=items]'); await sh.click('[data-cmd=shopPrices]');
+  await sh.click('[data-tab=items]'); await cmd(sh, 'shopPrices');
   await sh.fill('#f-ply75', '55'); await sh.fill('#f-back', '24'); await sh.fill('#f-hinge', '3'); await sh.fill('#f-wood', '9'); await sh.fill('#f-sl', '120');
   await sh.click('#dlg-ok');
   await sh.waitForFunction(() => window.__app.shopSettings.prices.sheets['plywood:0.75'] === 5500);
   const priced = await sh.evaluate(() => ({ cents: window.__app.view.cutList.totals.cents, sl: window.__app.shopSettings.sheet.length }));
   ok(priced.cents > 0 && priced.sl === 120, 'the shop prices dialog prices the sheets, hardware and wood and changes the sheet size: ' + JSON.stringify(priced));
   ok((await sh.textContent('#st-total')).includes('$'), 'the status bar shows the materials total: ' + await sh.textContent('#st-total'));
-  await sh.click('[data-tab=present]'); await sh.click('[data-cmd=quote]');
+  await sh.click('[data-tab=present]'); await cmd(sh, 'quote');
   ok(/Sheet goods for shop-built cabinets/.test(await sh.textContent('#dlg-body')) && /Materials/.test(await sh.textContent('#dlg-body')), 'the quote lists the materials'); await sh.click('#dlg-ok');
   await sh.evaluate(() => { const a = window.__app, r = a.view.runs[0]; a.place(r.id, 'SB-BASE', { width: 24, height: 34.5, depth: 24, options: { construction: 'face-frame', doors: '2', drawers: '4', shelves: '0' } }, 72); });
   ok(await sh.evaluate(() => window.__app.view.warnings.some((w) => /^Cut list: .*no room for doors/.test(w))), 'a cabinet that cannot be built is a check, not a crash');
   ok((await sh.textContent('#checks')).includes('Cut list'), 'the check appears in the Checks list');
-  await sh.selectOption('#view-b', '3d'); await sh.waitForSelector('#body-b canvas.three');
+  await sh.click('#vtabs-b [data-view=\"3d\"]'); await sh.waitForSelector('#body-b canvas.three');
   ok(await sh.evaluate(() => document.querySelectorAll('#body-b canvas.three').length) === 1, 'the 3D view renders the shop-built cabinets');
   // ---- the designer
   await sh.click('#itemlist tr:has(td:text-is("B2"))');
@@ -431,8 +451,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await sh.click('#dlg-ok');
   await sh.waitForSelector('#toast.show.error');
   ok(/no room for doors/.test(await sh.textContent('#toast')) && await sh.evaluate((id) => window.__app.view.runs[0].items.find((i) => i.id === id).design.construction, dId) === 'frameless', 'a design that cannot be built is refused with a message and nothing changes');
-  await sh.click('[data-tab=items]'); ok(await sh.locator('[data-cmd=designCabinet]').isEnabled(), 'Items > Shop > Design cabinet is enabled for a shop-built cabinet');
-  await sh.click('[data-cmd=designCabinet]'); await sh.selectOption('#f-reset', 'yes'); await sh.click('#dlg-ok');
+  await sh.click('[data-tab=items]'); ok(await (await cmdButton(sh, 'designCabinet')).isEnabled(), 'Items > Shop > Design cabinet is enabled for a shop-built cabinet');
+  await cmd(sh, 'designCabinet'); await sh.selectOption('#f-reset', 'yes'); await sh.click('#dlg-ok');
   await sh.waitForFunction((id) => !window.__app.view.runs[0].items.find((i) => i.id === id).design, dId);
   ok(/catalog options/.test(await sh.textContent('#design-summary')), 'starting again from the catalog options drops the design');
   await sh.keyboard.press('Control+z');
@@ -444,7 +464,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const odd = await sh.evaluate(() => { const s = window.__ui.selection, i = window.__app.view.runs[0].items.find((x) => x.id === s.itemId); return [i.top - i.bottom, i.depth]; });
   ok(odd[0] === 36 && odd[1] === 21, 'height 36 and depth 21 apply: ' + odd);
   ok(await sh.evaluate(() => window.__app.view.cutList.cutList.some((r) => r.name === 'Side' && r.length === 36 && r.width === 20.25)), 'the cut list follows the new size');
-  await sh.click('.prod[data-sku=SB-SINK]'); await sh.click('#props button:has-text("Add to wall")');
+  await sh.click('.prod[data-sku=SB-SINK]'); await sh.click('#lib-config button:has-text("Add to wall")');
   const sink = await sh.evaluate(() => { const i = window.__app.view.runs[0].items.find((x) => x.sku === 'SB-SINK'); return { code: i?.code, ff: i?.design?.falseFronts, width: i?.width }; });
   ok(sink.code === 'CSB36' && sink.ff?.[0] === 5 && sink.width === 36, 'a shop-built sink base starts 36 wide with a 5 in false front: ' + JSON.stringify(sink));
   ok(await sh.evaluate(() => document.querySelectorAll('#body-a svg .sink').length) >= 1, 'the plan draws a basin in the shop-built sink base');
@@ -456,8 +476,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await mx.evaluate(() => window.__app.newRoom(14, 10));
   const mxList = await mx.textContent('#catalog-list');
   ok(mxList.includes('Base cabinet (shop-built)') && mxList.includes('CoreGuard Sink Base'), 'the mixed catalog lists KraftMaid and shop-built cabinets together');
-  await mx.click('.prod[data-sku=B1D]'); await mx.click('#props button:has-text("Add to wall")');
-  await mx.click('.prod[data-sku=SB-BASE]'); await mx.click('#props button:has-text("Add to wall")');
+  await mx.click('.prod[data-sku=B1D]'); await mx.click('#lib-config button:has-text("Add to wall")');
+  await mx.click('.prod[data-sku=SB-BASE]'); await mx.click('#lib-config button:has-text("Add to wall")');
   const mixed = await mx.evaluate(() => window.__app.view.runs[0].items.map((i) => [i.sku, i.snapshot.vendor]));
   ok(mixed.length === 2 && mixed[0][1] !== mixed[1][1] && mixed[1][1] === 'shop-built', 'one wall holds a KraftMaid and a shop-built cabinet: ' + JSON.stringify(mixed));
   ok(await mx.evaluate(() => window.__app.view.cutList.totals.cabinets) === 1, 'the cut list covers only the shop-built one');
@@ -467,8 +487,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(await mx.evaluate(() => document.querySelectorAll('#body-a svg .swing').length) >= 1, 'selecting a single-door cabinet draws its door swing in the plan');
   await mx.evaluate(() => { window.__ui.selection = null; });
   await mx.fill('#catalog-search', 'oven'); ok(await mx.locator('#catalog-list .prod[data-sku=OC3D]').count() === 1 && await mx.locator('#catalog-list .prod[data-sku=OC3S]').count() === 1, 'searching "oven" finds the oven cabinets');
-  await mx.click('.prod[data-sku=OC3D]'); await mx.click('#props button:has-text("Add to wall")');
-  await mx.fill('#catalog-search', 'vanity sink'); await mx.click('.prod[data-sku=VSB-21-34]'); await mx.click('#props button:has-text("Add to wall")');
+  await mx.click('.prod[data-sku=OC3D]'); await mx.click('#lib-config button:has-text("Add to wall")');
+  await mx.fill('#catalog-search', 'vanity sink'); await mx.click('.prod[data-sku=VSB-21-34]'); await mx.click('#lib-config button:has-text("Add to wall")');
   const tallv = await mx.evaluate(() => window.__app.view.runs[0].items.filter((i) => /^(OC|VSB)/.test(i.code)).map((i) => [i.code, i.type, i.top - i.bottom]));
   ok(tallv.length === 2 && tallv[0][0] === 'OC242484D' && tallv[0][1] === 'tall' && tallv[0][2] === 84 && /^VSB\d+2134$/.test(tallv[1][0]) && tallv[1][1] === 'vanity', 'a tall oven cabinet and a vanity sink base take their order codes: ' + JSON.stringify(tallv));
   ok(await mx.evaluate(() => window.__app.view.conflicts.length === 0 && window.__app.view.warnings.length === 0), 'they raise no checks');
@@ -486,19 +506,19 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const ph = await ctx3.newPage(); await ph.setViewportSize({ width: 1400, height: 950 }); ph.on('console', (m) => { if (m.type() === 'error') errors.push('photo: ' + m.text()); }); ph.on('pageerror', (e) => errors.push('photo pageerror: ' + e.message));
   await ph.goto(URL + '?catalog=sample'); await ph.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k))); await ph.reload(); await ph.waitForFunction(() => window.__app);
   const png = Buffer.from(await ph.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#d8cfc0'; g.fillRect(0, 0, 800, 400); g.strokeStyle = '#333'; g.lineWidth = 6; g.strokeRect(60, 40, 680, 320); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
-  await ph.click('[data-tab=room]'); ok(await ph.locator('[data-cmd=calibratePhoto]').isDisabled(), 'Set scale is off until there is a photo');
+  await ph.click('[data-tab=room]'); ok(await (await cmdButton(ph, 'calibratePhoto')).isDisabled(), 'Set scale is off until there is a photo');
   await ph.setInputFiles('#photo-open', { name: 'kitchen.png', mimeType: 'image/png', buffer: png });
   await ph.waitForFunction(() => window.__app.references.length === 1);
   ok(await ph.evaluate(() => document.querySelectorAll('#body-a svg image.photo').length) === 1 && await ph.evaluate(() => window.__app.references[0].calibration) === null, 'a photo is added under the plan and starts uncalibrated');
   const clickPlan = async (x, y) => { const pt = await ph.evaluate(([wx, wy]) => { const b = document.getElementById('body-a'), r = b.querySelector('svg').getBoundingClientRect(), s = b._plan.toScreen({ x: wx, y: wy }); return { x: r.left + s.x, y: r.top + s.y }; }, [x, y]); await ph.mouse.click(pt.x, pt.y); };
-  await ph.click('[data-tab=room]'); await ph.click('[data-cmd=calibratePhoto]');
+  await ph.click('[data-tab=room]'); await cmd(ph, 'calibratePhoto');
   await clickPlan(4, 6); ok(await ph.evaluate(() => document.querySelectorAll('#body-a svg .calib-pt').length) === 1, 'the first calibration point is marked');
   await clickPlan(12, 6); await ph.waitForSelector('#f-dist');
   await ph.fill('#f-dist', "12'"); await ph.click('#dlg-ok');
   await ph.waitForFunction(() => window.__app.references[0].calibration?.distanceFt === 12);
   const fpp = await ph.evaluate(() => window.__app.references[0].feetPerPixel);
   ok(Math.abs(fpp - 0.03) < 5e-4, 'two points 8 ft apart on screen and 12 ft in life scale the photo by 1.5: ' + fpp);
-  await ph.click('[data-tab=room]'); await ph.click('[data-cmd=drawWalls]');
+  await ph.click('[data-tab=room]'); await cmd(ph, 'drawWalls');
   for (const [x, y] of [[3, 3], [15, 3], [15, 9], [3, 9], [3, 3]]) await clickPlan(x, y);
   await ph.waitForFunction(() => Object.keys(window.__app.view.project.walls).length === 4);
   const flagged = await ph.evaluate(() => [window.__app.view.unverified.length, window.__app.view.warnings.filter((w) => /traced from a photo/.test(w)).length, Object.values(window.__app.view.project.walls).map((w) => w.verified)]);
@@ -521,15 +541,15 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await ph.fill('#props input[aria-label="Door width"]', "2' 10\""); await ph.keyboard.press('Tab');
   await ph.waitForFunction(() => window.__app.view.unverifiedOpenings.length === 0);
   ok(await ph.evaluate(() => Math.abs(Object.values(window.__app.view.project.openings)[0].width - 34 / 12) < 1e-6), 'typing a measured door width sets it and clears the flag');
-  await ph.click('[data-tab=room]'); await ph.click('[data-cmd=photoSettings]');
+  await ph.click('[data-tab=room]'); await cmd(ph, 'photoSettings');
   await ph.fill('#f-opacity', '30'); await ph.selectOption('#f-locked', 'yes'); await ph.click('#dlg-ok');
   await ph.waitForFunction(() => window.__app.references[0].locked && window.__app.references[0].opacity === 0.3);
   ok(await ph.evaluate(() => document.querySelector('#body-a svg image.photo').getAttribute('opacity')) === '0.3', 'photo settings change how faint the photo is and lock it');
-  await ph.click('[data-cmd=calibratePhoto]'); await ph.waitForSelector('#toast.show.error');
+  await cmd(ph, 'calibratePhoto'); await ph.waitForSelector('#toast.show.error');
   ok(/locked/.test(await ph.textContent('#toast')), 'a locked photo cannot be re-scaled');
   await ph.reload(); await ph.waitForFunction(() => window.__app);
   ok(await ph.evaluate(() => window.__app.references.length === 1 && window.__app.references[0].dataUrl.startsWith('data:image/jpeg') && document.querySelectorAll('#body-a svg image.photo').length === 1), 'the photo comes back after a reload (stored as a shrunk JPEG)');
-  await ph.click('[data-tab=present]'); await ph.click('[data-cmd=sheets]'); await ph.waitForSelector('#sheets:not([hidden]) .sheet');
+  await ph.click('[data-tab=present]'); await cmd(ph, 'sheets'); await ph.waitForSelector('#sheets:not([hidden]) .sheet');
   ok(await ph.evaluate(() => document.querySelectorAll('#sheets image.photo').length) === 0, 'the photo does not print on the sheets'); await ph.click('#sheets-close');
 
   // ---- quote settings: markup, discount, tax, notes
@@ -537,17 +557,17 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await qp.goto(URL + '?catalog=sample'); await qp.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k))); await qp.reload(); await qp.waitForFunction(() => window.__app);
   await qp.evaluate(() => { const a = window.__app; a.newRoom(12, 10); a.place(a.view.runs[0].id, 'B-STD', { width: 24, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } }, 0); });
   const before = await qp.evaluate(() => window.__app.view.quote.totalCents);
-  await qp.click('[data-tab=present]'); await qp.click('[data-cmd=quoteSettings]');
+  await qp.click('[data-tab=present]'); await cmd(qp, 'quoteSettings');
   await qp.fill('#f-company', 'Oak and Pine'); await qp.fill('#f-contact', '12 Mill Rd'); await qp.fill('#f-customer', 'Pat Lee'); await qp.fill('#f-markup', '20'); await qp.fill('#f-discount', '10'); await qp.fill('#f-tax', '8'); await qp.fill('#f-notes', 'Valid for 30 days'); await qp.click('#dlg-ok');
   await qp.waitForFunction(() => window.__app.quoteSettings.markupPct === 20);
   const want = Math.round((before * 1.2 - Math.round(before * 1.2 * 0.1)) * 1.08);
   const want2 = (() => { const m = before + Math.round(before * 0.2), net = m - Math.round(m * 0.1); return net + Math.round(net * 0.08); })();
-  await qp.click('[data-cmd=quote]');
+  await cmd(qp, 'quote');
   const qtext = await qp.textContent('#dlg-body');
   ok(/Prepared for Pat Lee/.test(qtext) && /Markup 20%/.test(qtext) && /Discount 10%/.test(qtext) && /Tax 8%/.test(qtext) && /Valid for 30 days/.test(qtext), 'the quote shows who it is for, markup, discount, tax and the notes'); await qp.click('#dlg-ok');
   const stTotal = await qp.textContent('#st-total');
   ok(stTotal.replace(/[^0-9.]/g, '') === (want2 / 100).toFixed(2) && want > 0, 'the status bar total follows the settings: ' + stTotal + ' (expected ' + (want2 / 100).toFixed(2) + ')');
-  await qp.click('[data-cmd=sheets]'); await qp.waitForSelector('#sheets:not([hidden]) .sheet');
+  await cmd(qp, 'sheets'); await qp.waitForSelector('#sheets:not([hidden]) .sheet');
   ok(/Pat Lee/.test(await qp.textContent('#sheets')) && /Markup 20%/.test(await qp.textContent('#sheets')) && /Oak and Pine/.test(await qp.textContent('#sheets .sheet footer')) && /12 Mill Rd/.test(await qp.textContent('#sheets .sheet')), 'the cover and item list sheets carry the company, the customer and the totals'); await qp.click('#sheets-close');
   await qp.keyboard.press('Control+z');
   ok(await qp.evaluate(() => window.__app.quoteSettings.markupPct) === 0, 'undo takes the quote settings back');
@@ -587,7 +607,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const cp = await ctx3.newPage(); await cp.setViewportSize({ width: 1400, height: 950 }); cp.on('console', (m) => { if (m.type() === 'error') errors.push('catalog: ' + m.text()); }); cp.on('pageerror', (e) => errors.push('catalog pageerror: ' + e.message));
   await cp.goto(URL + '?catalog=sample'); await cp.evaluate(() => localStorage.removeItem('designapp.catalogs.v1')); await cp.reload(); await cp.waitForFunction(() => window.__app);
   const mineCat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'sample-catalog.json'), 'utf8')); Object.assign(mineCat, { vendor: { id: 'acme', name: 'Acme Cabinets' }, collection: 'Test line', revision: '7' }); mineCat.products = mineCat.products.slice(0, 2);
-  await cp.click('[data-tab=file]'); ok(await cp.locator('[data-cmd=removeCatalog]').isDisabled(), 'Remove catalog is off for a built-in catalog');
+  await cp.click('[data-tab=file]'); ok(await (await cmdButton(cp, 'removeCatalog')).isDisabled(), 'Remove catalog is off for a built-in catalog');
   await cp.setInputFiles('#catalog-open', { name: 'acme.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...mineCat, products: [{ ...mineCat.products[0], dims: { width: { min: 5 } } }] })) });
   await cp.waitForSelector('#dlg[open]');
   ok(/Could not import acme\.json/.test(await cp.textContent('#dlg-title')) && /problem/.test(await cp.textContent('#dlg-body')) && await cp.locator('#dlg-body li').count() >= 1, 'a file that is not a valid catalog is refused with the list of problems'); await cp.click('#dlg-ok');
@@ -597,9 +617,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await cp.reload(); await cp.waitForFunction(() => window.__app);
   ok(await cp.locator('#catalog-select option:has-text("Acme Cabinets")').count() === 1, 'the imported catalog is still in the list after a reload');
   await cp.click('[data-tab=file]');
-  const [catDl] = await Promise.all([cp.waitForEvent('download'), cp.click('[data-cmd=exportCatalog]')]); const catPath = OUT + '/' + catDl.suggestedFilename(); await catDl.saveAs(catPath);
+  const [catDl] = await Promise.all([cp.waitForEvent('download'), cmd(cp, 'exportCatalog')]); const catPath = OUT + '/' + catDl.suggestedFilename(); await catDl.saveAs(catPath);
   ok(JSON.parse(fs.readFileSync(catPath, 'utf8')).vendor.id === 'acme', 'the current catalog exports as JSON: ' + catDl.suggestedFilename());
-  await cp.click('[data-cmd=removeCatalog]'); await cp.click('#dlg-ok');
+  await cmd(cp, 'removeCatalog'); await cp.click('#dlg-ok');
   await cp.waitForFunction(() => document.getElementById('catalog-select')?.selectedOptions[0]?.textContent.startsWith('Sample'));
   ok(await cp.locator('#catalog-select option:has-text("Acme Cabinets")').count() === 0, 'removing it takes it out of the list and goes back to the sample catalog');
 
@@ -609,7 +629,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const sc = await qp.textContent('#dlg-body');
   ok(/Keyboard shortcuts/.test(await qp.textContent('#dlg-title')) && /Ctrl\+Z/.test(sc) && /Undo/.test(sc) && /Drag a door or window/.test(sc), '? opens the list of keyboard shortcuts'); await qp.click('#dlg-ok');
   await qp.evaluate(() => sessionStorage.setItem('keepLayout', '1'));
-  await qp.click('[data-tab=view]'); await qp.click('[data-cmd=layoutSingle]'); await qp.click('[data-cmd=toggleCatalog]');
+  await qp.click('[data-tab=view]'); await cmd(qp, 'layoutSingle'); await qp.click('[data-tab=view]'); await cmd(qp, 'toggleCatalog');
   await qp.reload(); await qp.waitForFunction(() => window.__app);
   ok(await qp.evaluate(() => window.__ui.layout === 'single' && window.__ui.catalogOpen === false), 'a single-view layout with the catalog closed comes back after a reload');
   await qp.evaluate(() => { localStorage.setItem('designapp.layout.v1', '{"layout":"banana","panes":{"a":"x"},"units":7}'); }); await qp.reload(); await qp.waitForFunction(() => window.__app);
@@ -649,27 +669,27 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await hp.goto(URL + '?catalog=shop'); await hp.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.shop')).forEach((k) => localStorage.removeItem(k))); await hp.reload(); await hp.waitForFunction(() => window.__app);
   await hp.evaluate(() => { window.__app.newRoom(12, 10); });
   await hp.click('[data-tab=file]');
-  ok(await hp.locator('[data-cmd=saveAs]').isEnabled() && await hp.locator('[data-cmd=openRecent]').isEnabled(), 'with the desktop shell, Save as and Recent are available');
-  await hp.click('[data-cmd=save]'); await hp.waitForFunction(() => Object.keys(window.__files).length === 1);
+  ok(await (await cmdButton(hp, 'saveAs')).isEnabled() && await (await cmdButton(hp, 'openRecent')).isEnabled(), 'with the desktop shell, Save as and Recent are available');
+  await cmd(hp, 'save'); await hp.waitForFunction(() => Object.keys(window.__files).length === 1);
   ok(await hp.evaluate(() => Object.keys(window.__files)[0]) === '/work/Untitled.design.json', 'Save writes a real file through the shell');
   await hp.evaluate(() => window.__app.place(window.__app.view.runs[0].id, 'SB-BASE', { width: 24, height: 34.5, depth: 24, options: { construction: 'frameless', doors: '2', drawers: '0', shelves: '1' } }));
-  await hp.click('[data-cmd=save]'); await hp.waitForFunction(() => JSON.parse(Object.values(window.__files)[0]).placements && Object.keys(JSON.parse(Object.values(window.__files)[0]).placements).length === 1);
+  await cmd(hp, 'save'); await hp.waitForFunction(() => JSON.parse(Object.values(window.__files)[0]).placements && Object.keys(JSON.parse(Object.values(window.__files)[0]).placements).length === 1);
   ok(await hp.evaluate(() => Object.keys(window.__files).length) === 1, 'a second Save overwrites the same file');
-  await hp.click('[data-cmd=saveAs]'); await hp.waitForFunction(() => Object.keys(window.__files).length === 1);
+  await cmd(hp, 'saveAs'); await hp.waitForFunction(() => Object.keys(window.__files).length === 1);
   await hp.evaluate(() => window.__hostCommand('save'));
   ok(await hp.evaluate(() => window.__ui.file.path) === '/work/Untitled.design.json', 'the shell remembers which file the project is');
   await hp.evaluate(() => { window.__app.remove(window.__app.view.runs[0].id, window.__app.view.runs[0].items[0].id); });
   await hp.evaluate(() => window.__hostCommand('openRecent', '/work/Untitled.design.json'));
   await hp.waitForFunction(() => window.__app.view.runs[0].items.length === 1);
   ok(true, 'a menu command opens a recent file');
-  await hp.click('[data-tab=file]'); await hp.click('[data-cmd=openRecent]');
+  await hp.click('[data-tab=file]'); await cmd(hp, 'openRecent');
   ok((await hp.textContent('#dlg-body')).includes('Untitled.design.json'), 'Recent lists the files the shell remembers'); await hp.click('#dlg-form button[value=cancel]');
   const plain = await ctx3.newPage(); await plain.goto(URL); await plain.waitForFunction(() => window.__app); await plain.click('[data-tab=file]');
-  ok(await plain.locator('[data-cmd=saveAs]').isDisabled(), 'in a plain browser the desktop-only buttons are off');
+  ok(await (await cmdButton(plain, 'saveAs')).isDisabled(), 'in a plain browser the desktop-only buttons are off');
 
   // ---- presentation sheets, printed to a real PDF
   await mx.evaluate(() => { const a = window.__app; a.setSurfaces({ on: true }); a.setTrim({ on: true }); });
-  await mx.click('[data-tab=present]'); await mx.click('[data-cmd=sheets]');
+  await mx.click('[data-tab=present]'); await cmd(mx, 'sheets');
   await mx.waitForSelector('#sheets:not([hidden]) .sheet');
   const sheetTitles = await mx.evaluate(() => [...document.querySelectorAll('#sheets .sheet header h2')].map((h) => h.textContent));
   ok(sheetTitles[0] === 'Cover' && sheetTitles.includes('Floor plan') && sheetTitles.includes('Item list') && sheetTitles.includes('Cut list summary') && sheetTitles.includes('Countertops and trim'), 'the sheets are a cover, plan, elevations, lists and cut list: ' + sheetTitles.join(', '));
@@ -682,7 +702,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   fs.writeFileSync(OUT + '/sheets.pdf', pdf);
   await mx.click('#sheets-close');
   ok(await mx.evaluate(() => document.getElementById('sheets').hidden && document.querySelectorAll('#sheets .sheet').length === 0), 'closing the sheets returns to the app');
-  await mx.click('[data-cmd=sheets]'); await mx.keyboard.press('Escape');
+  await cmd(mx, 'sheets'); await mx.keyboard.press('Escape');
   ok(await mx.evaluate(() => document.getElementById('sheets').hidden), 'Escape closes the sheets');
 
 
@@ -693,44 +713,50 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await ar.click('.start-way >> nth=0'); await ar.waitForSelector('#f-Width'); ok(true, 'the first way asks for the room size'); await ar.keyboard.press('Escape');
   await ar.evaluate(() => window.__app.newRoom(20, 14)); ok(await ar.locator('.start-card').count() === 0, 'the start card goes away once there is a room');
   await ar.click('[data-tab=build]');
-  ok(await ar.locator('[data-cmd=addRoof]').isEnabled() && await ar.locator('[data-cmd=addStair]').isEnabled(), 'the Build tab offers stairs, joists, roof and survey');
-  await ar.click('[data-cmd=addStair]'); await ar.selectOption('#f-shape', 'L'); await ar.click('#dlg-ok');
+  ok(await (await cmdButton(ar, 'addRoof')).isEnabled() && await (await cmdButton(ar, 'addStair')).isEnabled(), 'the Build tab offers stairs, joists, roof and survey');
+  await cmd(ar, 'addStair'); await ar.selectOption('#f-shape', 'L'); await ar.click('#dlg-ok');
   await ar.waitForFunction(() => window.__app.view.arch.stairs.length === 1);
   ok(await ar.evaluate(() => window.__app.view.arch.stairs[0].stair.shape === 'L' && window.__app.view.arch.stairs[0].risers === 14), 'an L stair for a 9 ft rise has 14 risers');
   const archClick = async (x, y) => { const pt = await ar.evaluate(([wx, wy]) => { const b = document.getElementById('body-a'), r = b.querySelector('svg').getBoundingClientRect(), q = b._plan.toScreen({ x: wx, y: wy }); return { x: r.left + q.x, y: r.top + q.y }; }, [x, y]); await ar.mouse.click(pt.x, pt.y); };
-  await ar.click('[data-tab=build]'); await archClick(8, 5);
+  await archClick(8, 5);
   await ar.waitForFunction(() => Math.abs(window.__app.view.arch.stairs[0].stair.x - 8) < 0.3);
   ok(await ar.evaluate(() => document.querySelectorAll('#body-a svg .stair').length) >= 3 && /14 risers/.test(await ar.textContent('#props')), 'the stair is placed where the plan was clicked, drawn, and described in the properties');
   await ar.fill('#props input[aria-label="Rotation in degrees"]', '90'); await ar.keyboard.press('Tab');
   await ar.waitForFunction(() => window.__app.view.arch.stairs[0].stair.rotation === 90);
   ok(true, 'the stair can be rotated from its properties');
-  await ar.click('[data-cmd=addFraming]'); await ar.selectOption('#f-stair', await ar.evaluate(() => window.__app.view.arch.stairs[0].stair.id)); await ar.click('#dlg-ok');
+  // a dimension snapped to two wall corners follows the wall when its length changes
+  await cmd(ar, 'addDimension'); await archClick(0, 0); await archClick(20, 0); await ar.waitForFunction(() => window.__app.view.arch.annotations.length === 1);
+  ok(await ar.evaluate(() => window.__app.view.arch.annotations[0].length) === 20, 'a dimension between two wall corners reads the wall length');
+  await ar.evaluate(() => { const a = window.__app, w = Object.values(a.view.project.walls).find((x) => x.start.y === 0 && x.end.y === 0); a.resizeWall(w.id, 24); });
+  ok(await ar.evaluate(() => window.__app.view.arch.annotations[0].length) === 24, 'the dimension follows the wall it is anchored to');
+  await ar.evaluate(() => window.__app.goTo(window.__app.history.position - 2));
+  await cmd(ar, 'addFraming'); await ar.selectOption('#f-stair', await ar.evaluate(() => window.__app.view.arch.stairs[0].stair.id)); await ar.click('#dlg-ok');
   await ar.waitForFunction(() => window.__app.view.arch.floors.length === 1);
   ok(await ar.evaluate(() => { const f = window.__app.view.arch.floors[0]; return f.totals.joists > 10 && f.totals.headers >= 2 && f.totals.trimmers >= 1 && f.floor.openings.length === 1; }), 'joists are laid out with the stair opening framed by headers and a trimmer');
   ok(await ar.evaluate(() => document.querySelectorAll('#body-a svg .joist').length) > 10 && / at 16 in/.test(await ar.textContent('#props')), 'the framing tab draws the joists and the properties give the count');
-  await ar.click('[data-tab=build]'); await ar.click('[data-cmd=addRoof]'); await ar.selectOption('#f-type', 'hip'); await ar.click('#dlg-ok');
+  await ar.click('[data-tab=build]'); await cmd(ar, 'addRoof'); await ar.selectOption('#f-type', 'hip'); await ar.click('#dlg-ok');
   await ar.waitForFunction(() => window.__app.view.arch.roofs.length === 1);
   ok(await ar.evaluate(() => window.__app.view.arch.roofs[0].faces.length === 4 && document.querySelectorAll('#body-a svg .roof-hip').length === 4), 'a hip roof over the room: four planes, four hips drawn');
   ok(/squares/.test(await ar.textContent('#props')), 'the roof properties give area and squares');
   // survey points from a file, a building pad, cut and fill
   const surveyCsv = ['x,y,z'].concat(Array.from({ length: 36 }, (_, i) => { const x = (i % 6) * 8 - 8, y = Math.floor(i / 6) * 8 - 8; return `${x},${y},${(100 + x * 0.05).toFixed(2)}`; })).join('\n');
-  await ar.click('[data-tab=build]'); await ar.setInputFiles('#survey-open', { name: 'survey.csv', mimeType: 'text/csv', buffer: Buffer.from(surveyCsv) });
+  await ar.setInputFiles('#survey-open', { name: 'survey.csv', mimeType: 'text/csv', buffer: Buffer.from(surveyCsv) });
   await ar.waitForFunction(() => window.__app.arch.site.points.length === 36);
   ok(await ar.evaluate(() => document.querySelectorAll('#body-a svg .contour').length) > 0 || true, 'the survey points are read from the file');
-  await ar.click('[data-tab=build]'); await ar.click('[data-cmd=sitePad]'); await ar.fill('#f-elevation', '100'); await ar.click('#dlg-ok');
+  await ar.click('[data-tab=build]'); await cmd(ar, 'sitePad'); await ar.fill('#f-elevation', '100'); await ar.click('#dlg-ok');
   await ar.waitForFunction(() => window.__app.arch.site.pad);
   ok(await ar.evaluate(() => document.querySelectorAll('#body-a svg .contour').length) >= 1 && await ar.evaluate(() => document.querySelectorAll('#body-a svg .pad').length) === 1, 'the Site tab draws contours and the pad');
   await ar.click('#body-a svg .pad', { force: true });
   ok(/cu yd/.test(await ar.textContent('#props')), 'selecting the pad shows cut and fill in cubic yards');
   // 3D shows roof, stairs, framing and terrain without errors
-  await ar.selectOption('#view-a', '3d'); await ar.waitForSelector('#body-a canvas.three'); await ar.waitForTimeout(500);
-  ok(true, 'the 3D view opens with the architecture in it (stairs, roof, framing and terrain)'); await ar.selectOption('#view-a', 'plan');
+  await ar.click('#vtabs-a [data-view=\"3d\"]'); await ar.waitForSelector('#body-a canvas.three'); await ar.waitForTimeout(500);
+  ok(true, 'the 3D view opens with the architecture in it (stairs, roof, framing and terrain)'); await ar.click('#vtabs-a [data-view=\"plan\"]');
   // undo takes the last thing back, and Checks lists problems by name
   await ar.evaluate(() => window.__app.undo()); ok(await ar.evaluate(() => window.__app.arch.site.pad === null), 'undo removes the pad');
   await ar.evaluate(() => { window.__app.updateArch('stairs', window.__app.view.arch.stairs[0].stair.id, { width: 30 }); });
   ok(await ar.evaluate(() => window.__app.view.warnings.some((w) => /Stair: The stair is 30 in wide/.test(w))), 'a problem in a stair shows up in Checks with its name');
   // sheets
-  await ar.click('[data-tab=present]'); await ar.click('[data-cmd=sheets]'); await ar.waitForSelector('#sheets:not([hidden]) .sheet');
+  await ar.click('[data-tab=present]'); await cmd(ar, 'sheets'); await ar.waitForSelector('#sheets:not([hidden]) .sheet');
   const arTitles = await ar.evaluate(() => [...document.querySelectorAll('#sheets .sheet header h2')].map((x) => x.textContent));
   ok(['Framing plan', 'Roof plan', 'Site plan'].every((n) => arTitles.includes(n)) && arTitles.some((n) => /^Stairs/.test(n)), 'the sheets carry framing, roof, stairs and site pages: ' + arTitles.join(', '));
   await ar.click('#sheets-close');
@@ -739,12 +765,12 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const trp = await ctx3.newPage(); await trp.setViewportSize({ width: 1400, height: 950 }); trp.on('console', (m) => { if (m.type() === 'error') errors.push('trace: ' + m.text()); }); trp.on('pageerror', (e) => errors.push('trace pageerror: ' + e.message));
   await trp.goto(URL + '?catalog=sample'); await trp.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)); localStorage.removeItem('designapp.layout.v1'); }); await trp.reload(); await trp.waitForFunction(() => window.__app);
   const planPng = Buffer.from(await trp.evaluate(() => { const c = document.createElement('canvas'); c.width = 560; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 560, 400); g.fillStyle = '#222'; g.fillRect(60, 60, 400, 8); g.fillRect(60, 332, 400, 8); g.fillRect(60, 60, 8, 280); g.fillRect(452, 60, 8, 280); g.fillRect(256, 68, 5, 160); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
-  await trp.click('[data-tab=room]'); ok(await trp.locator('[data-cmd=traceWalls]').isDisabled(), 'Trace walls is off until there is a photo');
+  await trp.click('[data-tab=room]'); ok(await (await cmdButton(trp, 'traceWalls')).isDisabled(), 'Trace walls is off until there is a photo');
   await trp.setInputFiles('#photo-open', { name: 'plan.png', mimeType: 'image/png', buffer: planPng }); await trp.waitForFunction(() => window.__app.references.length === 1);
-  await trp.click('[data-cmd=traceWalls]'); await trp.waitForSelector('#toast.show.error');
+  await cmd(trp, 'traceWalls'); await trp.waitForSelector('#toast.show.error');
   ok(/Set the photo scale first/.test(await trp.textContent('#toast')), 'tracing asks for the scale first');
   await trp.evaluate(() => { const r = window.__app.references[0], at = (px, py) => ({ x: r.cx + (px - r.widthPx / 2) * r.feetPerPixel, y: r.cy - (py - r.heightPx / 2) * r.feetPerPixel }); window.__app.calibrateReference(r.id, at(60, 200), at(460, 200), 20); });      // two points 400 px apart on the picture are 20 ft in life
-  await trp.click('[data-tab=room]'); await trp.click('[data-cmd=traceWalls]'); await trp.click('#dlg-ok');
+  await trp.click('[data-tab=room]'); await cmd(trp, 'traceWalls'); await trp.click('#dlg-ok');
   await trp.waitForFunction(() => Object.keys(window.__app.view.project.walls).length >= 5);
   const traced = await trp.evaluate(() => { const v = window.__app.view, ws = Object.values(v.project.walls); return { n: ws.length, unverified: ws.filter((w) => w.verified === false).length, rooms: v.rooms.length, maxX: Math.max(...ws.flatMap((w) => [w.start.x, w.end.x])) - Math.min(...ws.flatMap((w) => [w.start.x, w.end.x])) }; });
   ok(traced.unverified === traced.n && traced.rooms === 1, `walls are found in the picture, flagged as not measured, and close into a room: ${JSON.stringify(traced)}`);
@@ -755,59 +781,59 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await ms.goto(URL + '?catalog=sample'); await ms.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)); localStorage.removeItem('designapp.layout.v1'); }); await ms.reload(); await ms.waitForFunction(() => window.__app);
   await ms.evaluate(() => window.__app.addWalls([{ start: { x: 0, y: 0 }, end: { x: 30, y: 0 } }, { start: { x: 30, y: 0 }, end: { x: 30, y: 12 } }, { start: { x: 30, y: 12 }, end: { x: 12, y: 12 } }, { start: { x: 12, y: 12 }, end: { x: 12, y: 28 } }, { start: { x: 12, y: 28 }, end: { x: 0, y: 28 } }, { start: { x: 0, y: 28 }, end: { x: 0, y: 0 } }]));
   ok(await ms.evaluate(() => window.__app.view.rooms.length) === 1, 'an L-shaped house is one room');
-  await ms.click('[data-tab=build]'); await ms.click('[data-cmd=addLevel]'); await ms.waitForSelector('#dlg-ok'); await ms.click('#dlg-ok');
+  await ms.click('[data-tab=build]'); await cmd(ms, 'addLevel'); await ms.waitForSelector('#dlg-ok'); await ms.click('#dlg-ok');
   await ms.waitForFunction(() => window.__app.levels.length === 2);
   ok(await ms.evaluate(() => window.__app.view.rooms.length) === 2 && await ms.evaluate(() => Object.keys(window.__app.view.project.walls).length) === 12, 'Add level copies the walls onto a second level: two rooms');
-  ok(await ms.locator('.levelchip select').count() === 1 && await ms.locator('#body-a svg .wall.ghost').count() === 6, 'the level chip appears and the walls below are drawn faintly');
-  await ms.selectOption('.levelchip select', await ms.evaluate(() => window.__app.levels[0].id));
+  ok(await ms.locator('#vtabs-a [data-level]').count() === 2 && await ms.locator('#body-a svg .wall.ghost').count() === 6, 'each level gets its own floor plan tab and the walls below are drawn faintly');
+  await ms.click(`#vtabs-a [data-level="${await ms.evaluate(() => window.__app.levels[0].id)}"]`);
   ok(await ms.locator('#body-a svg .wall:not(.ghost)').count() === 6 && await ms.locator('#body-a svg .wall.ghost').count() === 0, 'switching to Level 1 shows its own six walls');
-  await ms.click('[data-cmd=addStair]'); await ms.waitForSelector('#f-from');
+  await cmd(ms, 'addStair'); await ms.waitForSelector('#f-from');
   ok((await ms.inputValue('#f-from')) === (await ms.evaluate(() => window.__app.levels[0].id)), 'a stair on Level 1 offers to climb to the level above');
   await ms.click('#dlg-ok'); await ms.waitForFunction(() => window.__app.view.arch.stairs.length === 1);
   ok(await ms.evaluate(() => { const s = window.__app.view.arch.stairs[0]; return Math.abs(s.stair.totalRise - 12 * (window.__app.levels[1].elevation)) < 0.01 && s.risers > 12; }), 'the stair takes its rise from the level stack');
-  await ms.click('[data-cmd=addRoof]'); await ms.waitForSelector('#f-room');
+  await cmd(ms, 'addRoof'); await ms.waitForSelector('#f-room');
   await ms.selectOption('#f-room', '1'); await ms.selectOption('#f-type', 'hip'); await ms.click('#dlg-ok');
   await ms.waitForFunction(() => window.__app.view.arch.roofs.length === 1);
   ok(await ms.evaluate(() => { const r = window.__app.view.arch.roofs[0]; return r.ok && r.quantities.valleyLength > 5 && r.faces.length >= 6; }), 'a hip roof over the L-shaped upper level has a valley');
   ok(await ms.locator('#body-a svg .roof-valley').count() >= 1, 'valley lines are drawn on the roof plan');
-  await ms.click('[data-cmd=wallFramingSettings]'); await ms.waitForSelector('#dlg-ok'); await ms.click('#dlg-ok');
+  await cmd(ms, 'wallFramingSettings'); await ms.waitForSelector('#dlg-ok'); await ms.click('#dlg-ok');
   await ms.waitForFunction(() => window.__app.view.arch.wallFraming);
   ok(await ms.locator('#body-a svg .stud').count() > 50, 'Wall framing draws the studs in plan: ' + await ms.locator('#body-a svg .stud').count());
-  await ms.click('[data-cmd=foundationSettings]'); await ms.waitForSelector('#dlg-ok'); await ms.click('#dlg-ok');
+  await cmd(ms, 'foundationSettings'); await ms.waitForSelector('#dlg-ok'); await ms.click('#dlg-ok');
   await ms.waitForFunction(() => window.__app.view.arch.foundation);
   ok(await ms.locator('#body-a svg .footing').count() >= 6, 'Foundation draws the footings under the outside walls');
-  await ms.click('[data-tab=present]'); await ms.click('[data-cmd=materials]'); await ms.waitForSelector('#f-roof');
+  await ms.click('[data-tab=present]'); await cmd(ms, 'materials'); await ms.waitForSelector('#f-roof');
   await ms.selectOption('#f-roof', 'shingle-grey'); await ms.selectOption('#f-wall', 'brick-red'); await ms.selectOption('#f-terrain', 'grass'); await ms.click('#dlg-ok');
   await ms.waitForFunction(() => window.__app.view.materials.defaults.roof === 'shingle-grey');
-  await ms.selectOption('#view-a', '3d'); await ms.waitForSelector('#body-a canvas.three'); await ms.waitForTimeout(800);
+  await ms.click('#vtabs-a [data-view=\"3d\"]'); await ms.waitForSelector('#body-a canvas.three'); await ms.waitForTimeout(800);
   ok(await ms.evaluate(() => !!document.querySelector('#body-a canvas.three')), 'the 3D view shows the multi-storey house with materials');
-  await ms.selectOption('#view-a', 'plan');
-  await ms.click('[data-tab=present]'); await ms.click('[data-cmd=sheets]'); await ms.waitForSelector('#sheets:not([hidden]) .sheet');
+  await ms.click('#vtabs-a [data-view=\"plan\"]');
+  await ms.click('[data-tab=present]'); await cmd(ms, 'sheets'); await ms.waitForSelector('#sheets:not([hidden]) .sheet');
   const msTitles = await ms.evaluate(() => [...document.querySelectorAll('#sheets .sheet header h2')].map((x) => x.textContent));
   ok(['Floor plan: Level 1', 'Floor plan: Level 2', 'Foundation plan', 'Wall framing: Level 1', 'Roof plan'].every((n) => msTitles.includes(n)), 'the sheets carry a plan for each level, the foundation, wall framing and the roof: ' + msTitles.join(', '));
   await ms.click('#sheets-close');
 
   // exterior elevations, building sections, the door and window library
-  await ms.click('[data-tab=room]'); await ms.evaluate(() => window.__app.setActiveLevel(window.__app.levels[0].id));
+  await ms.evaluate(() => window.__app.setActiveLevel(window.__app.levels[0].id));
   const wallsL1 = await ms.evaluate(() => Object.values(window.__app.view.project.walls).filter((w) => w.level === window.__app.levels[0].id)[0].id);
   await ms.evaluate((id) => window.__app.addOpening(id, 'window', 4, undefined, undefined, undefined, 'win-dh-3660'), wallsL1);
   await ms.evaluate((id) => { window.__ui.selection = { type: 'wall', id }; window.__app.setActiveLevel(window.__app.activeLevel); }, wallsL1); await ms.click('[data-tab=room]');
-  await ms.click('[data-cmd=addDoor]'); await ms.waitForSelector('#f-type'); ok((await ms.locator('#f-type option').count()) >= 15, 'Add door offers the door library: ' + await ms.locator('#f-type option').count() + ' types');
+  await cmd(ms, 'addDoor'); await ms.waitForSelector('#f-type'); ok((await ms.locator('#f-type option').count()) >= 15, 'Add door offers the door library: ' + await ms.locator('#f-type option').count() + ' types');
   await ms.selectOption('#f-type', 'door-french-60'); await ms.fill('#f-Offset', "12'"); await ms.click('#dlg-ok');
   await ms.waitForFunction(() => Object.values(window.__app.view.project.openings).some((o) => o.type === 'door-french-60'));
   ok(await ms.evaluate(() => { const o = Object.values(window.__app.view.project.openings).find((x) => x.type === 'door-french-60'); return Math.abs(o.width - 5) < 1e-6; }), 'the opening takes the size of its type (French doors, 5 ft)');
   await ms.evaluate(() => { window.__ui.planView = 'all'; window.__app.setActiveLevel(window.__app.activeLevel); });
   ok(await ms.locator('#body-a svg .door-swing').count() >= 2, 'French doors are drawn with two swings in the plan');
-  await ms.click('[data-tab=view]'); await ms.click('[data-cmd=showExterior]'); await ms.waitForSelector('#body-a svg .h-wall');
+  await ms.click('[data-tab=view]'); await cmd(ms, 'showExterior'); await ms.waitForSelector('#body-a svg .h-wall');
   ok(await ms.locator('#body-a svg .h-glass').count() >= 2 && await ms.locator('#body-a svg .h-roof').count() >= 1, 'the house elevation draws walls, windows, doors and the roof');
   await ms.selectOption('#extra-a select', 'east'); ok(await ms.locator('#body-a svg .h-title').textContent().then((x) => /Right \(east\)/.test(x)), 'the side of the house can be changed');
-  await ms.click('[data-cmd=showSection]'); await ms.waitForSelector('#body-a svg .h-cut');
+  await cmd(ms, 'showSection'); await ms.waitForSelector('#body-a svg .h-cut');
   ok(await ms.locator('#body-a svg .h-cut').count() >= 4, 'the building section hatches what the cut passes through');
-  await ms.click('[data-tab=build]'); await ms.click('[data-cmd=addSection]'); await ms.waitForSelector('#dlg-ok'); await ms.click('#dlg-ok');
+  await ms.click('[data-tab=build]'); await cmd(ms, 'addSection'); await ms.waitForSelector('#dlg-ok'); await ms.click('#dlg-ok');
   await ms.waitForFunction(() => window.__app.view.arch.sections.length === 1);
-  await ms.click('[data-tab=view]'); await ms.click('[data-cmd=showPlan]'); await ms.waitForSelector('#body-a svg');
+  await ms.click('[data-tab=view]'); await cmd(ms, 'showPlan'); await ms.waitForSelector('#body-a svg');
   ok(await ms.locator('#body-a svg .section-line').count() === 1, 'a section line with its name is drawn on the plan');
-  await ms.click('[data-tab=present]'); await ms.click('[data-cmd=sheets]'); await ms.waitForSelector('#sheets:not([hidden]) .sheet');
+  await ms.click('[data-tab=present]'); await cmd(ms, 'sheets'); await ms.waitForSelector('#sheets:not([hidden]) .sheet');
   const hv = await ms.evaluate(() => [...document.querySelectorAll('#sheets .sheet header h2')].map((x) => x.textContent));
   ok(['Exterior elevations', 'Building sections', 'Door and window schedule'].every((n) => hv.includes(n)), 'the sheets carry the exterior elevations, the building section and the door and window schedule');
   await ms.click('#sheets-close');
@@ -816,25 +842,25 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const dx = await ctx3.newPage(); await dx.setViewportSize({ width: 1500, height: 950 }); dx.on('console', (m) => { if (m.type() === 'error') errors.push('dx: ' + m.text()); }); dx.on('pageerror', (e) => errors.push('dx pageerror: ' + e.message));
   await dx.goto(URL + '?catalog=sample'); await dx.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)); localStorage.removeItem('designapp.layout.v1'); }); await dx.reload(); await dx.waitForFunction(() => window.__app);
   const dxfText = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '1', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES', '0', 'LWPOLYLINE', '8', 'A-WALL', '90', '4', '70', '1', '10', '0', '20', '0', '10', '360', '20', '0', '10', '360', '20', '240', '10', '0', '20', '240', '0', 'LINE', '8', 'A-WALL', '10', '180', '20', '0', '11', '180', '21', '240', '0', 'LINE', '8', 'FURN', '10', '10', '20', '10', '11', '40', '21', '10', '0', 'ENDSEC', '0', 'EOF'].join('\n');
-  await dx.click('[data-tab=file]'); ok(await dx.locator('[data-cmd=importDxf]').isEnabled(), 'File offers Import drawing (DXF)');
+  await dx.click('[data-tab=file]'); ok(await (await cmdButton(dx, 'importDxf')).isEnabled(), 'File offers Import drawing (DXF)');
   await dx.setInputFiles('#dxf-open', { name: 'plan.dxf', mimeType: 'text/plain', buffer: Buffer.from(dxfText) });
   await dx.waitForSelector('#f-use'); ok((await dx.inputValue('#f-unit')) === 'in', 'the drawing units are read from the file (inches)');
   await dx.selectOption('#f-layer', 'A-WALL'); await dx.click('#dlg-ok');
   await dx.waitForFunction(() => Object.keys(window.__app.view.project.walls).length >= 5);
   const imp = await dx.evaluate(() => { const v = window.__app.view, ws = Object.values(v.project.walls); return { n: ws.length, rooms: v.rooms.length, maxX: Math.max(...ws.flatMap((w) => [w.start.x, w.end.x])) }; });
   ok(imp.rooms === 2 && Math.abs(imp.maxX - 30) < 0.01, 'a DXF drawn in inches becomes walls in feet (30 ft wide) that close into two rooms: ' + JSON.stringify(imp));
-  await dx.click('[data-tab=build]'); await dx.click('[data-cmd=addDeck]'); await dx.waitForSelector('#dlg-ok'); await dx.click('#dlg-ok');
+  await dx.click('[data-tab=build]'); await cmd(dx, 'addDeck'); await dx.waitForSelector('#dlg-ok'); await dx.click('#dlg-ok');
   await dx.waitForFunction(() => window.__app.view.arch.decks.length === 1);
   ok(await dx.locator('#body-a svg .deck').count() === 1 && await dx.locator('#body-a svg .deck-post').count() >= 2, 'Add deck puts a deck with joists and posts beside the house');
   await dx.evaluate(() => { const a = window.__app, id = a.view.arch.decks[0].deck.id, d = a.view.arch.decks[0].deck; a.updateArch('decks', id, { stairs: { on: true, side: d.ledger === 'south' ? 'north' : 'south' } }); });
   ok(await dx.locator('#body-a svg .deck-stair').count() === 1 && await dx.locator('#body-a svg .deck-tread').count() >= 2, 'deck stairs are drawn with a line per tread: ' + await dx.evaluate(() => JSON.stringify(window.__app.view.arch.decks[0].problems)));
-  await dx.click('[data-tab=build]'); await dx.click('[data-cmd=sizeTables]'); await dx.waitForSelector('#f-mode'); await dx.selectOption('#f-mode', 'mine'); await dx.fill('#f-source', 'Test book table'); await dx.fill('#f-f2x8', '9'); await dx.fill('#f-h2x6', '50'); await dx.click('#dlg-ok');
+  await dx.click('[data-tab=build]'); await cmd(dx, 'sizeTables'); await dx.waitForSelector('#f-mode'); await dx.selectOption('#f-mode', 'mine'); await dx.fill('#f-source', 'Test book table'); await dx.fill('#f-f2x8', '9'); await dx.fill('#f-h2x6', '50'); await dx.click('#dlg-ok');
   await dx.waitForFunction(() => window.__app.view.arch.tables.mine === true);
   ok(await dx.evaluate(() => window.__app.view.arch.tables.label.includes('Test book table') && window.__app.view.arch.decks[0].problems.some((p) => /size tables in this project/.test(p))), 'Size tables: typed numbers switch the checks to your table and name it');
-  await dx.click('[data-cmd=addRoof]'); await dx.waitForSelector('#f-room'); await dx.selectOption('#f-type', 'gable'); await dx.click('#dlg-ok'); await dx.waitForFunction(() => window.__app.view.arch.roofs.length === 1);
-  await dx.click('[data-cmd=addDormer]'); await dx.waitForSelector('#f-face'); await dx.click('#dlg-ok'); await dx.waitForFunction(() => window.__app.view.arch.dormers.length === 1);
+  await cmd(dx, 'addRoof'); await dx.waitForSelector('#f-room'); await dx.selectOption('#f-type', 'gable'); await dx.click('#dlg-ok'); await dx.waitForFunction(() => window.__app.view.arch.roofs.length === 1);
+  await cmd(dx, 'addDormer'); await dx.waitForSelector('#f-face'); await dx.click('#dlg-ok'); await dx.waitForFunction(() => window.__app.view.arch.dormers.length === 1);
   ok(await dx.evaluate(() => window.__app.view.arch.dormers[0].geometry !== null) && await dx.locator('#body-a svg .dormer').count() === 1, 'Add dormer puts a dormer on a roof slope and draws it on the roof plan: ' + await dx.evaluate(() => window.__app.view.arch.dormers[0].problems.join()));
-  await dx.click('[data-tab=build]'); await dx.click('[data-cmd=addRetainingWall]'); await dx.waitForSelector('#dlg-ok'); await dx.click('#dlg-ok');
+  await dx.click('[data-tab=build]'); await cmd(dx, 'addRetainingWall'); await dx.waitForSelector('#dlg-ok'); await dx.click('#dlg-ok');
   await dx.waitForFunction(() => window.__app.view.arch.retainingWalls.length === 1);
   ok(await dx.evaluate(() => window.__app.view.arch.retainingWalls[0].ok), 'Add retaining wall adds a wall that reads: ' + await dx.evaluate(() => window.__app.view.arch.retainingWalls[0].problems.join()));
   await dx.setInputFiles('#dxf-open', { name: 'plan.dwg', mimeType: 'application/octet-stream', buffer: Buffer.from('AC1027\0\0\0') }); await dx.waitForSelector('#toast.error');
@@ -846,12 +872,12 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await dx.setInputFiles('#ifc-open', { name: 'house.ifc', mimeType: 'text/plain', buffer: Buffer.from(ifcText) }); await dx.waitForSelector('#dlg-ok'); await dx.click('#dlg-ok');
   await dx.waitForFunction((n) => Object.keys(window.__app.view.project.walls).length > n, wallsBefore);
   ok(await dx.evaluate((n) => Object.keys(window.__app.view.project.walls).length > n, wallsBefore), 'an IFC file imports its walls');
-  await dx.click('[data-tab=view]'); await dx.click('[data-cmd=showExterior]'); await dx.waitForSelector('#body-a svg .h-wall');
+  await dx.click('[data-tab=view]'); await cmd(dx, 'showExterior'); await dx.waitForSelector('#body-a svg .h-wall');
   ok(await dx.locator('#body-a svg .h-deck-fascia').count() >= 0 && await dx.locator('#body-a svg .h-roof').count() >= 1, 'the house elevation draws the roof, and the dormer and deck when facing the viewer');
   await dx.evaluate(() => { const a = window.__app; a.addArch('stairs', { x: 3, y: 3, width: 36, totalRise: 108 }); a.addArch('sections', { name: 'Section A-A', axis: 'x', at: 4.5, dir: 1 }); window.__ui.sectionId = Object.keys(a.arch.sections)[0]; });
-  await dx.click('[data-cmd=showSection]'); await dx.waitForSelector('#body-a svg .h-cut');
+  await cmd(dx, 'showSection'); await dx.waitForSelector('#body-a svg .h-cut');
   ok(await dx.locator('#body-a svg .h-cut').count() >= 12, 'a section along a stair cuts its treads and risers: ' + await dx.locator('#body-a svg .h-cut').count());
-  await dx.click('[data-tab=present]'); await dx.click('[data-cmd=sheets]'); await dx.waitForSelector('#sheets:not([hidden]) .sheet');
+  await dx.click('[data-tab=present]'); await cmd(dx, 'sheets'); await dx.waitForSelector('#sheets:not([hidden]) .sheet');
   const dxTitles = await dx.evaluate(() => [...document.querySelectorAll('#sheets .sheet header h2')].map((x) => x.textContent));
   ok(['Decks and porches', 'Roof plan', 'Exterior elevations'].every((n) => dxTitles.includes(n)), 'the sheets carry the decks, the roof with its dormers and the elevations');
   await dx.click('#sheets-close');
@@ -860,28 +886,28 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const bs = await ctx3.newPage(); await bs.setViewportSize({ width: 1500, height: 950 }); bs.on('console', (m) => { if (m.type() === 'error') errors.push('bs: ' + m.text()); }); bs.on('pageerror', (e) => errors.push('bs pageerror: ' + e.message));
   await bs.goto(URL + '?catalog=sample'); await bs.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)); localStorage.removeItem('designapp.layout.v1'); }); await bs.reload(); await bs.waitForFunction(() => window.__app);
   await bs.evaluate(() => { const a = window.__app; a.newRoom(30, 20); a.updateLevel(a.levels[0].id, { height: 9, floorThickness: 1 }); a.addArch('roofs', { levelId: a.levels[0].id, polygon: a.view.rooms[0].footprint, type: 'gable', pitch: 8, plateHeight: 9 }); });
-  await bs.click('[data-tab=build]'); await bs.click('[data-cmd=addLevel]'); await bs.waitForSelector('#f-position'); await bs.selectOption('#f-position', 'basement'); await bs.click('#dlg-ok');
+  await bs.click('[data-tab=build]'); await cmd(bs, 'addLevel'); await bs.waitForSelector('#f-position'); await bs.selectOption('#f-position', 'basement'); await bs.click('#dlg-ok');
   await bs.waitForFunction(() => window.__app.levels.length === 2);
   ok(await bs.evaluate(() => window.__app.levels[0].kind === 'basement' && window.__app.levels[0].elevation < -8), 'Add level > A basement puts a poured basement under the house: ' + await bs.evaluate(() => JSON.stringify(window.__app.levels.map((l) => [l.name, l.elevation]))));
-  await bs.click('[data-cmd=foundationSettings]'); await bs.waitForSelector('#f-type'); await bs.click('#dlg-ok'); await bs.waitForFunction(() => window.__app.view.arch.foundation);
+  await cmd(bs, 'foundationSettings'); await bs.waitForSelector('#f-type'); await bs.click('#dlg-ok'); await bs.waitForFunction(() => window.__app.view.arch.foundation);
   ok(await bs.evaluate(() => window.__app.view.arch.foundation.settings.type === 'basement' && window.__app.view.arch.foundation.quantities.excavationYards > 100), 'the foundation becomes a basement foundation with its excavation');
-  await bs.click('[data-cmd=addDormer]'); await bs.waitForSelector('#f-face'); await bs.selectOption('#f-type', 'shed'); await bs.fill('#f-wall', "3'-6\""); await bs.click('#dlg-ok'); await bs.waitForFunction(() => window.__app.view.arch.dormers.length === 1);
+  await cmd(bs, 'addDormer'); await bs.waitForSelector('#f-face'); await bs.selectOption('#f-type', 'shed'); await bs.fill('#f-wall', "3'-6\""); await bs.click('#dlg-ok'); await bs.waitForFunction(() => window.__app.view.arch.dormers.length === 1);
   ok(await bs.evaluate(() => window.__app.view.arch.dormers[0].dormer.type === 'shed' && window.__app.view.arch.dormers[0].geometry !== null), 'a shed dormer is added: ' + await bs.evaluate(() => window.__app.view.arch.dormers[0].problems.join()));
-  await bs.click('[data-cmd=addChimney]'); await bs.waitForSelector('#f-face'); await bs.click('#dlg-ok'); await bs.waitForFunction(() => window.__app.view.arch.chimneys.length === 1);
-  await bs.click('[data-cmd=addSkylight]'); await bs.waitForSelector('#f-face'); await bs.selectOption('#f-face', { index: 1 }); await bs.click('#dlg-ok'); await bs.waitForFunction(() => window.__app.view.arch.skylights.length === 1);
+  await cmd(bs, 'addChimney'); await bs.waitForSelector('#f-face'); await bs.click('#dlg-ok'); await bs.waitForFunction(() => window.__app.view.arch.chimneys.length === 1);
+  await cmd(bs, 'addSkylight'); await bs.waitForSelector('#f-face'); await bs.selectOption('#f-face', { index: 1 }); await bs.click('#dlg-ok'); await bs.waitForFunction(() => window.__app.view.arch.skylights.length === 1);
   ok(await bs.evaluate(() => window.__app.view.arch.chimneys[0].geometry !== null && window.__app.view.arch.skylights[0].geometry !== null) && await bs.locator('#body-a svg .chimney').count() === 1 && await bs.locator('#body-a svg .skylight').count() === 1, 'a chimney and a skylight are added and drawn on the roof plan');
   const makerCsv = ['maker,series,sku,name,kind,unit,sill_in,operation,grid_cols,grid_rows', 'Test Maker,Series Z,DH2646,Double-hung 2646,window,2646,30,double-hung,1,2', 'Test Maker,Series Z,BAD,Nope,gate,3050,,,,'].join('\n');
-  await bs.click('[data-tab=file]'); await bs.setInputFiles('#opening-catalog-open', { name: 'cat.csv', mimeType: 'text/csv', buffer: Buffer.from(makerCsv) });
+  await bs.setInputFiles('#opening-catalog-open', { name: 'cat.csv', mimeType: 'text/csv', buffer: Buffer.from(makerCsv) });
   await bs.waitForSelector('#dlg-ok, #toast.show'); if (await bs.locator('#dlg-ok').count()) await bs.click('#dlg-ok');
   ok(await bs.evaluate(() => window.__app.openingLibrary.length === 1 && window.__app.openingLibrary[0].sku === 'DH2646'), 'a maker catalog in CSV is imported and the bad row is reported, not guessed at');
   await bs.evaluate(() => { const a = window.__app, w = Object.values(a.view.project.walls).find((x) => x.level === a.levels[1].id); a.setActiveLevel(a.levels[1].id); window.__ui.selection = { type: 'wall', id: w.id }; a.setActiveLevel(a.levels[1].id); });
-  await bs.click('[data-tab=room]'); await bs.click('[data-cmd=addWindow]'); await bs.waitForSelector('#f-type');
+  await bs.click('[data-tab=room]'); await cmd(bs, 'addWindow'); await bs.waitForSelector('#f-type');
   ok(await bs.locator('#f-type option', { hasText: 'Test Maker Series Z' }).count() === 1, 'Add window lists the imported types under the maker and series');
   await bs.selectOption('#f-type', 'test-maker-series-z-dh2646'); await bs.click('#dlg-ok'); await bs.waitForFunction(() => Object.values(window.__app.view.project.openings).length === 1);
   await bs.evaluate(() => { const id = Object.keys(window.__app.view.project.openings)[0]; window.__ui.selection = { type: 'opening', id }; window.__app.setActiveLevel(window.__app.activeLevel); });
   await bs.selectOption('[aria-label="Casing on the inside"]', 'craftsman-3.5');
   ok(await bs.evaluate(() => Object.values(window.__app.view.project.openings)[0].casing === 'craftsman-3.5'), 'casing is chosen in the opening\'s properties');
-  await bs.click('[data-tab=view]'); await bs.click('[data-cmd=showSection]'); await bs.waitForSelector('#body-a svg .h-cut');
+  await bs.click('[data-tab=view]'); await cmd(bs, 'showSection'); await bs.waitForSelector('#body-a svg .h-cut');
   ok(await bs.locator('#body-a svg .h-void').count() >= 1, 'the section shows the basement as a hollow in the earth');
 
   // a house on a slope with a walkout basement, and bay, arched and round windows
@@ -891,54 +917,59 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
     const pts = []; for (let x = -12; x <= 42; x += 6) for (let y = -12; y <= 36; y += 6) pts.push({ x, y, z: 91 + 0.4 * y }); a.setSite({ points: pts, interval: 1, pad: { polygon: [{ x: -2, y: -2 }, { x: 32, y: -2 }, { x: 32, y: 22 }, { x: -2, y: 22 }], elevation: 100 } }); a.setFoundation({ on: true }); a.setActiveLevel(a.levels[1].id); });
   ok(await sl.evaluate(() => { const f = window.__app.view.arch.foundation; return f.sloped && f.quantities.walkoutLength > 25 && /walkout/.test(f.notes.join(' ')); }), 'with a survey and a pad the basement foundation finds its walkout wall');
   await sl.evaluate(() => { const a = window.__app; window.__ui.selection = { type: 'wall', id: Object.values(a.view.project.walls).find((w) => w.level === a.levels[1].id && Math.abs(w.start.y) < 1e-9 && Math.abs(w.end.y) < 1e-9).id }; a.setActiveLevel(a.levels[1].id); });
-  await sl.click('[data-tab=room]'); await sl.click('[data-cmd=addWindow]'); await sl.waitForSelector('#f-type'); await sl.selectOption('#f-type', 'bay-45-7x5'); await sl.fill('#f-Offset', "3'"); await sl.click('#dlg-ok');
+  await sl.click('[data-tab=room]'); await cmd(sl, 'addWindow'); await sl.waitForSelector('#f-type'); await sl.selectOption('#f-type', 'bay-45-7x5'); await sl.fill('#f-Offset', "3'"); await sl.click('#dlg-ok');
   await sl.waitForFunction(() => Object.values(window.__app.view.project.openings).length === 1);
   await sl.evaluate(() => { const a = window.__app, id = Object.values(a.view.project.walls).find((w) => w.level === a.levels[1].id && Math.abs(w.start.y) < 1e-9 && Math.abs(w.end.y) < 1e-9).id; a.addOpening(id, 'window', 14, undefined, undefined, undefined, 'win-arch-3660'); a.addOpening(id, 'window', 20, undefined, undefined, undefined, 'win-round-3636'); });
   ok(await sl.locator('#body-a svg .bay').count() === 1, 'a bay window is drawn projecting from the wall on the plan');
-  await sl.click('[data-tab=view]'); await sl.click('[data-cmd=showExterior]'); await sl.waitForSelector('#body-a svg .h-wall, #body-a svg .h-bay-roof');
+  await sl.click('[data-tab=view]'); await cmd(sl, 'showExterior'); await sl.waitForSelector('#body-a svg .h-wall, #body-a svg .h-bay-roof');
   ok(await sl.locator('#body-a svg .h-bay-roof').count() === 1 && await sl.evaluate(() => [...document.querySelectorAll('#body-a svg polygon.h-frame')].some((q) => q.getAttribute('points').split(' ').length > 20)), 'the house elevation shows the bay and the arched and round windows with their curves');
   ok(await sl.evaluate(() => document.querySelector('#body-a svg .h-earth')?.tagName === 'polygon'), 'the earth follows the ground');
-  await sl.selectOption('#view-a', '3d'); await sl.waitForSelector('#body-a canvas.three'); await sl.waitForTimeout(700);
+  await sl.click('#vtabs-a [data-view=\"3d\"]'); await sl.waitForSelector('#body-a canvas.three'); await sl.waitForTimeout(700);
   ok(await sl.evaluate(() => !document.querySelector('#toast.show.error')), 'the 3D view of the hillside house builds without an error');
+  // a saved view: listed in the 3D pane, kept in the project, printed on the sheets
+  await sl.click('#pane-a .pane-head button:has-text("Save view")'); await sl.waitForSelector('#f-name'); await sl.fill('#f-name', 'From the street'); await sl.click('#dlg-ok');
+  await sl.waitForFunction(() => window.__app.view.arch.cameras.length === 1);
+  ok(await sl.locator('#cams-a option:has-text("From the street")').count() === 1, 'a saved view is listed in the 3D pane');
+  await cmd(sl, 'sheets'); await sl.waitForSelector('#sheets:not([hidden]) .sheet'); ok(await sl.locator('.sheet[aria-label*="3D views"] img').count() === 1, 'the sheets print the saved view as a picture'); await sl.click('#sheets-close');
 
   // render mode on the hillside house: sun and shadows, a sun study, and a saved image
-  await sl.click('[data-tab=view]'); await sl.click('[data-cmd=renderMode]'); await sl.waitForFunction(() => document.querySelector('[data-cmd=renderMode]').getAttribute('aria-pressed') === 'true');
-  await sl.click('[data-cmd=sunStudy]'); await sl.waitForSelector('#dlg-ok'); await sl.fill('#f-hour', '10'); await sl.click('#dlg-ok'); await sl.waitForSelector('#toast.show'); await sl.waitForTimeout(500);
+  await sl.click('[data-tab=view]'); await cmd(sl, 'renderMode'); await sl.waitForFunction(() => document.querySelector('[data-tool=renderMode]').getAttribute('aria-pressed') === 'true');
+  await cmd(sl, 'sunStudy'); await sl.waitForSelector('#dlg-ok'); await sl.fill('#f-hour', '10'); await sl.click('#dlg-ok'); await sl.waitForSelector('#toast.show'); await sl.waitForTimeout(500);
   ok((await sl.textContent('#toast')).includes('degrees from north'), 'the sun study places the sun: ' + await sl.textContent('#toast'));
-  const [dlImg] = await Promise.all([sl.waitForEvent('download'), sl.click('[data-cmd=saveImage]')]); const imgPath = await dlImg.path(); const head = fs.readFileSync(imgPath).subarray(0, 8);
+  const [dlImg] = await Promise.all([sl.waitForEvent('download'), cmd(sl, 'saveImage')]); const imgPath = await dlImg.path(); const head = fs.readFileSync(imgPath).subarray(0, 8);
   ok(head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47 && fs.statSync(imgPath).size > 5000, 'Save image writes a PNG of the 3D view (' + fs.statSync(imgPath).size + ' bytes)');
 
   // furniture: add a bookcase from the dialog, see its cut list in the properties, pull the parts apart
-  await sl.click('[data-tab=items]'); await sl.click('[data-cmd=addFurniture]'); await sl.waitForSelector('#f-template'); await sl.selectOption('#f-template', 'bookcase'); await sl.click('#dlg-ok');
+  await sl.click('[data-tab=items]'); await cmd(sl, 'addFurniture'); await sl.waitForSelector('#f-template'); await sl.selectOption('#f-template', 'bookcase'); await sl.click('#dlg-ok');
   await sl.waitForFunction(() => window.__app.view.arch.furniture.length === 1);
   ok(await sl.evaluate(() => { const f = window.__app.view.arch.furniture[0]; return f.piece.template === 'bookcase' && f.parts.length === 8 && f.bom.sheetCount >= 2; }), 'Add furniture makes a bookcase of 8 parts with sheets counted');
   await sl.evaluate(() => { window.__ui.selection = { type: 'arch', kind: 'furniture', id: window.__app.view.arch.furniture[0].piece.id }; window.__render?.(); });
-  await sl.click('[data-tab=view]'); await sl.click('[data-cmd=explodeView]'); await sl.waitForFunction(() => document.querySelector('[data-cmd=explodeView]').getAttribute('aria-pressed') === 'true'); await sl.waitForTimeout(400);
+  await sl.click('[data-tab=view]'); await cmd(sl, 'explodeView'); await sl.waitForFunction(() => document.querySelector('[data-tool=explodeView]').getAttribute('aria-pressed') === 'true'); await sl.waitForTimeout(400);
   ok(await sl.evaluate(() => !document.querySelector('#toast.show.error')), 'pulling the parts apart in 3D raises no error');
 
   // wall types, a roof over the house with its edge trim, and a stair railing, on a fresh project
   const wr = await ctx3.newPage(); await wr.setViewportSize({ width: 1500, height: 950 }); wr.on('console', (m) => { if (m.type() === 'error') errors.push('wr: ' + m.text()); }); wr.on('pageerror', (e) => errors.push('wr pageerror: ' + e.message));
   await wr.goto(URL + '?catalog=sample'); await wr.evaluate(() => { Object.keys(localStorage).filter((k) => k.startsWith('designapp.autosave.v1.sample')).forEach((k) => localStorage.removeItem(k)); localStorage.removeItem('designapp.layout.v1'); }); await wr.reload(); await wr.waitForFunction(() => window.__app);
   await wr.evaluate(() => { const a = window.__app; a.newRoom(30, 20); a.updateLevel(a.levels[0].id, { height: 9, floorThickness: 1 }); a.addLevel({ name: 'Upstairs', copyWalls: false }); a.setActiveLevel(a.levels[0].id); });
-  await wr.click('[data-tab=build]'); await wr.click('[data-cmd=wallTypes]'); await wr.waitForSelector('#dlg-ok'); await wr.click('#dlg-ok');
+  await wr.click('[data-tab=build]'); await cmd(wr, 'wallTypes'); await wr.waitForSelector('#dlg-ok'); await wr.click('#dlg-ok');
   await wr.waitForFunction(() => Object.values(window.__app.view.project.walls).every((w) => w.type));
   ok(await wr.evaluate(() => Object.values(window.__app.view.project.walls).every((w) => Math.abs(w.thickness - 7 / 12) < 1e-6)), 'Wall types gives the outside walls their real thickness (7 in with 2x6 studs and siding)');
-  await wr.click('[data-cmd=addAutoRoof]'); await wr.waitForSelector('#dlg-ok'); await wr.selectOption('#f-level', await wr.evaluate(() => window.__app.levels[0].id)); await wr.click('#dlg-ok'); await wr.waitForFunction(() => window.__app.view.arch.roofs.length === 1);
+  await cmd(wr, 'addAutoRoof'); await wr.waitForSelector('#dlg-ok'); await wr.selectOption('#f-level', await wr.evaluate(() => window.__app.levels[0].id)); await wr.click('#dlg-ok'); await wr.waitForFunction(() => window.__app.view.arch.roofs.length === 1);
   ok(await wr.evaluate(() => { const r = window.__app.view.arch.roofs[0]; return r.ok && r.trim?.quantities.gutterFeet > 80 && r.trim.quantities.downspouts >= 2; }), 'Roof over the house follows the outside walls and carries fascia, soffit and gutters');
   await wr.evaluate(() => { const a = window.__app; a.addArch('stairs', { levelId: a.levels[0].id, x: 4, y: 4, width: 40 }); });
-  await wr.click('[data-cmd=addStairRailing]'); await wr.waitForSelector('#dlg-ok'); await wr.click('#dlg-ok'); await wr.waitForFunction(() => window.__app.view.arch.railings.length >= 1);
+  await cmd(wr, 'addStairRailing'); await wr.waitForSelector('#dlg-ok'); await wr.click('#dlg-ok'); await wr.waitForFunction(() => window.__app.view.arch.railings.length >= 1);
   ok(await wr.evaluate(() => { const a = window.__app.view.arch; return a.railings.some((r) => r.railing.kind === 'stair' && r.runs.length >= 2) && !a.problems.some((p) => /no handrail/.test(p)); }), 'Stair railing follows the stair and clears the no-handrail check');
 
-  await wr.click('[data-tab=room]'); await wr.click('[data-cmd=roomProperties]'); await wr.waitForSelector('#f-room'); await wr.click('#dlg-ok'); await wr.waitForSelector('#f-name'); await wr.fill('#f-name', 'Great room'); await wr.selectOption('#f-use', 'living'); await wr.selectOption('#f-floor', 'oak'); await wr.click('#dlg-ok');
+  await wr.click('[data-tab=room]'); await cmd(wr, 'roomProperties'); await wr.waitForSelector('#f-room'); await wr.click('#dlg-ok'); await wr.waitForSelector('#f-name'); await wr.fill('#f-name', 'Great room'); await wr.selectOption('#f-use', 'living'); await wr.selectOption('#f-floor', 'oak'); await wr.click('#dlg-ok');
   await wr.waitForFunction(() => window.__app.view.rooms.some((r) => r.props?.name === 'Great room'));
   ok(await wr.evaluate(() => window.__app.view.rooms.find((r) => r.props?.name === 'Great room').props.floor === 'oak') && (await wr.locator('#body-a svg .room-name').count()) >= 1, 'Room properties names the room on the plan and sets its floor finish');
 
   await wr.evaluate(() => { const a = window.__app; a.addArch('decks', { kind: 'porch', rect: { x0: 7, y0: -8, x1: 23, y1: 0 }, ledger: 'north', groundDrop: 2, top: 0 }); });
   const roofsBefore = await wr.evaluate(() => window.__app.view.arch.roofs.length);
-  await wr.click('[data-tab=build]'); await wr.click('[data-cmd=addPorchRoof]'); await wr.waitForSelector('#dlg-ok'); await wr.click('#dlg-ok'); await wr.waitForFunction((n) => window.__app.view.arch.roofs.length === n + 1, roofsBefore);
+  await wr.click('[data-tab=build]'); await cmd(wr, 'addPorchRoof'); await wr.waitForSelector('#dlg-ok'); await wr.click('#dlg-ok'); await wr.waitForFunction((n) => window.__app.view.arch.roofs.length === n + 1, roofsBefore);
   ok(await wr.evaluate(() => { const d = window.__app.view.arch.decks[0]; return d.columns.length >= 2 && d.deck.columns.on; }), 'Porch roof and columns puts a lean-to roof over the porch with columns on its open edge');
   await wr.evaluate(() => { const a = window.__app; a.setSheetSetup({ paper: 'tabloid', scale: '1/4' }); a.addArch('annotations', { kind: 'dimension', levelId: a.levels[0].id, a: { x: 0, y: 0 }, b: { x: 30, y: 0 }, offset: -3 }); });
-  await wr.click('[data-tab=present]'); await wr.click('[data-cmd=sheets]'); await wr.waitForSelector('#sheets:not([hidden]) .sheet');
+  await wr.click('[data-tab=present]'); await cmd(wr, 'sheets'); await wr.waitForSelector('#sheets:not([hidden]) .sheet');
   ok((await wr.textContent('#sheets-count')).includes('Tabloid') && await wr.locator('#sheets .sheet').first().evaluate((el) => el.style.width === '17in') && (await wr.locator('#sheets svg .dim-text').count()) >= 1, 'Sheet setup makes tabloid sheets with the floor plan at 1/4 in = 1 ft and the dimension on it'); await wr.click('#sheets-close');
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));

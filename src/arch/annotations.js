@@ -4,11 +4,38 @@ const num = (v, d, lo, hi) => (Number.isFinite(Number(v)) && v !== '' && v !== n
 const pt = (p, d = { x: 0, y: 0 }) => (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)) ? { x: Number(p.x), y: Number(p.y) } : d);
 
 export const ANNOTATION_KINDS = ['dimension', 'text', 'leader', 'north'];
+// An anchor ties a point to the start or end of a wall, so a dimension follows the wall when it moves.
+const anchor = (r) => (r && typeof r.wallId === 'string' && r.wallId && ['start', 'end'].includes(r.end) ? { wallId: r.wallId, end: r.end } : null);
 export function normalizeAnnotation(raw = {}) {
   const kind = ANNOTATION_KINDS.includes(raw.kind) ? raw.kind : 'text';
-  return { id: String(raw.id ?? ''), name: String(raw.name ?? ({ dimension: 'Dimension', text: 'Note', leader: 'Leader', north: 'North arrow' }[kind])).slice(0, 60), levelId: String(raw.levelId ?? ''), kind, a: pt(raw.a), b: pt(raw.b, { x: 1, y: 1 }),
+  const out = { id: String(raw.id ?? ''), name: String(raw.name ?? ({ dimension: 'Dimension', text: 'Note', leader: 'Leader', north: 'North arrow' }[kind])).slice(0, 60), levelId: String(raw.levelId ?? ''), kind, a: pt(raw.a), b: pt(raw.b, { x: 1, y: 1 }),
     offset: num(raw.offset, 2, -50, 50), text: String(raw.text ?? '').slice(0, 400), size: ['S', 'M', 'L'].includes(raw.size) ? raw.size : 'M', angle: num(raw.angle, 0, -360, 360) };
+  const aRef = anchor(raw.aRef), bRef = anchor(raw.bRef); if (aRef) out.aRef = aRef; if (bRef) out.bRef = bRef;
+  return out;
 }
+// The annotation with its anchored points moved to where their walls are now; a point whose wall is gone keeps its last place.
+export function resolveAnchors(a, walls = {}) {
+  const at = (ref, fallback) => { const w = ref && walls[ref.wallId]; return w ? { x: w[ref.end].x, y: w[ref.end].y } : fallback; };
+  if (!a.aRef && !a.bRef) return a;
+  return { ...a, a: at(a.aRef, a.a), b: at(a.bRef, a.b) };
+}
+
+// Text and dimension style for the plan and the sheets: text size, the mark at the ends of a dimension, and how a length is written.
+export const TEXT_SIZES = { S: { label: 'Small', k: 0.85 }, M: { label: 'Medium', k: 1 }, L: { label: 'Large', k: 1.25 } };
+export const DIM_TICKS = { dot: 'Dots', tick: 'Slashes (architectural)', arrow: 'Arrows' };
+export const DIM_FORMATS = { ftin: 'Feet and inches (12\'-6")', in: 'Inches (150")', decimal: 'Decimal feet (12.50 ft)' };
+export function normalizeTextStyle(raw = {}) { return { size: TEXT_SIZES[raw.size] ? raw.size : 'M', ticks: DIM_TICKS[raw.ticks] ? raw.ticks : 'dot', format: DIM_FORMATS[raw.format] ? raw.format : 'ftin' }; }
+// A length in feet written in the chosen format (metric display ignores the format: it is always metres).
+export function formatDim(feet, units, style, formatLength) {
+  if (units !== 'imperial' || !style || style.format === 'ftin') return formatLength(feet, units);
+  if (style.format === 'in') { const inches = Math.round(feet * 12 * 8) / 8, whole = Math.floor(inches), frac = inches - whole, f = { 0.125: '1/8', 0.25: '1/4', 0.375: '3/8', 0.5: '1/2', 0.625: '5/8', 0.75: '3/4', 0.875: '7/8' }[frac]; return `${whole}${f ? ` ${f}` : ''}"`; }
+  return `${(Math.round(feet * 100) / 100).toFixed(2)} ft`;
+}
+
+// Saved 3D views: a name, where the camera stands and what it looks at (metres, the 3D scene's frame).
+const vec = (v) => (Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(Number(n))) ? v.map(Number) : null);
+export function normalizeCamera(raw = {}) { const position = vec(raw.position), target = vec(raw.target); return position && target ? { id: String(raw.id ?? ''), name: String(raw.name ?? 'View').slice(0, 60), position, target } : null; }
+export function normalizeCameras(raw = []) { return (Array.isArray(raw) ? raw : []).map(normalizeCamera).filter(Boolean); }
 export function planAnnotation(input) {
   const a = normalizeAnnotation(input), problems = [], notes = [];
   const length = Math.hypot(a.b.x - a.a.x, a.b.y - a.a.y);

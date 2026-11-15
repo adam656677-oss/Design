@@ -6,6 +6,7 @@ import { stackLevels } from '../src/arch/levels.js';
 import { openingType } from '../src/core/openingLibrary.js';
 import { bayPlan } from '../src/core/openingShapes.js';
 import { formatLength } from '../src/core/units.js';
+import { formatDim, TEXT_SIZES } from '../src/arch/annotations.js';
 import { inchesToFeet } from '../src/core/scale.js';
 import { cornerEndOf } from '../src/cabinets/crossrun.js';
 import { referenceCorners } from '../src/core/references.js';
@@ -75,8 +76,9 @@ export function cornerMarks(run, it, u = it.u) {
   return [];
 }
 
-export function planView(view, { scale = 40, margin = 70, selection = null, units = 'imperial', minWidth = 480, minHeight = 320, fit = null, show = SHOW_ALL, grid = false, zoom = 1, include = [], hint = true, marks = [], levelId = null } = {}) {
+export function planView(view, { scale = 40, margin = 70, selection = null, units = 'imperial', minWidth = 480, minHeight = 320, fit = null, show = SHOW_ALL, grid = false, zoom = 1, include = [], hint = true, marks = [], levelId = null, text = view.arch?.text ?? null } = {}) {
   if (fit) { minWidth = fit.width; minHeight = fit.height; }
+  const kText = TEXT_SIZES[text?.size]?.k ?? 1, dim = (feet) => formatDim(feet, units, text, formatLength);
   // one level at a time: its walls, rooms and cabinets, with the walls of the level below shown faintly under it
   const stack = stackLevels(view.project.levels ?? []), multi = stack.length > 1, lv = multi ? (stack.find((l) => l.id === levelId) ?? stack[0]) : null;
   const wallLevel = (w) => (stack.some((l) => l.id === w.level) ? w.level : stack[0]?.id);
@@ -100,7 +102,7 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
   const toWorld = (sx, sy) => ({ x: minX + (sx - mx) / scale, y: maxY - (sy - my) / scale });
   const S = (poly) => pts(poly.map(toScreen));
   const showTops = !!(view.surfaces && show.tops), showTrim = !!(view.trim && show.trim);
-  const o = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="sans-serif" font-size="11">`];
+  const o = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="sans-serif" font-size="${(11 * kText).toFixed(1)}">`];
 
   if (grid) {
     const x0 = Math.floor(toWorld(0, 0).x), x1 = Math.ceil(toWorld(width, 0).x), y0 = Math.floor(toWorld(0, height).y), y1 = Math.ceil(toWorld(0, 0).y);
@@ -190,13 +192,13 @@ export function planView(view, { scale = 40, margin = 70, selection = null, unit
     for (const p of view.trim.endPanels) o.push(`<polygon class="endpanel" data-item="${esc(p.itemId)}" points="${S(p.polygon)}"/>`);
     for (const c of view.trim.crown.boards) o.push(`<polygon class="crown" points="${S(c.polygon)}"/>`);
   }
-  o.push(...archLayers(view, { show, S: toScreen, scale, units, selection, levelId: lv?.id ?? null, stack }));
+  o.push(...archLayers(view, { show, S: toScreen, scale, units, selection, levelId: lv?.id ?? null, stack, text }));
   if (show.dims) for (const w of walls) {
     const L = wallLength(w), d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L };
     const mid = toScreen({ x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 });
     // dimension sits a fixed 18 px outside the room (right of the wall direction for a counter-clockwise room; screen y is flipped)
     const c = { x: mid.x + d.y * 18, y: mid.y + d.x * 18 };
-    o.push(`<text class="dim" x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="middle" data-wall="${esc(w.id)}">${esc(formatLength(L, units))}</text>`);
+    o.push(`<text class="dim" x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="middle" data-wall="${esc(w.id)}">${esc(dim(L))}</text>`);
   }
   if (marks.length) {
     const m = marks.map(toScreen);

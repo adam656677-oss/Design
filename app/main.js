@@ -6,7 +6,7 @@ import { previewSegment, pointAlong, closesLoop, segmentsFromPoints, overlaySvg 
 import { snapMove, chooseTarget } from './dragMove.js';
 import { crossRunObstacles } from '../src/cabinets/crossrun.js';
 import { productBottom } from '../src/cabinets/run.js';
-import { renderRibbon } from './ribbon.js';
+import { renderShell, findCommands, ICONS, COMMANDS } from './shell.js';
 import { askForm, showInfo, toast } from './dialogs.js';
 import { dimValues, defaultConfig, groupProducts, formatMoney } from './catalogUi.js';
 import { importCatalog, configureProduct, findProduct } from '../src/catalog/catalog.js';
@@ -20,7 +20,7 @@ import { writeSafe, readSafe } from '../src/core/safeSave.js';
 import { planSvg, planToDxf } from './planExport.js';
 import { exportIfc } from '../src/export/ifc.js';
 import { buildTakeoff, takeoffCsv } from '../src/arch/takeoff.js';
-import { PAPERS, SCALES } from '../src/arch/annotations.js';
+import { PAPERS, SCALES, TEXT_SIZES, DIM_TICKS, DIM_FORMATS } from '../src/arch/annotations.js';
 import { sunPosition } from '../src/core/sun.js';
 import { SHORTCUTS, sanitizeLayout, pickLayout } from './shortcuts.js';
 import { addUserCatalog, listUserCatalogs, readUserCatalog, removeUserCatalog } from './userCatalogs.js';
@@ -76,9 +76,13 @@ async function saveToHost(existing) {
   const saved = await host.save({ text: app.save(), name: fileName('design.json'), path: existing ?? undefined });
   if (saved) { ui.file = saved; toast(`Saved ${saved.name}`); }
 }
-const ui = { explode: 0, look: { on: false, azimuth: 225, elevation: 45, latitude: 40, month: 6, day: 21, hour: 15 }, face: 'south', sectionId: null, tab: 'home', simple: false, layout: 'split', panes: { a: 'plan', b: 'elevation' }, active: 'a', units: 'imperial',
-  catalogOpen: true, sideOpen: true, selection: null, product: null, config: null, search: '', elevationRun: null,
+const ui = { explode: 0, look: { on: false, azimuth: 225, elevation: 45, latitude: 40, month: 6, day: 21, hour: 15 }, face: 'south', sectionId: null, tab: null, flyout: null, simple: false, theme: 'auto', layout: 'split', panes: { a: 'plan', b: 'elevation' }, active: 'a', units: 'imperial',
+  catalogOpen: true, sideOpen: true, paletteOpen: true, layers: null, dockW: 330, selection: null, product: null, config: null, search: '', elevationRun: null, placeRun: '', placeOffset: '',
   ltab: 'catalog', planView: 'all', grid: true, zoom: 1, draw: null };
+// Every plan layer that can be shown or hidden on its own (the presets in PLAN_VIEWS are sets of these).
+const LAYERS = [['dims', 'Dimensions'], ['openings', 'Doors and windows'], ['cabinets', 'Cabinets'], ['tops', 'Countertops'], ['trim', 'Trim'], ['furniture', 'Furniture'], ['stairs', 'Stairs and railings'], ['roofs', 'Roofs'], ['framing', 'Floor framing'], ['wallFraming', 'Wall framing'], ['foundation', 'Foundation'], ['decks', 'Decks'], ['retaining', 'Retaining walls'], ['site', 'Site'], ['sections', 'Section lines'], ['annotations', 'Notes and dimensions'], ['photo', 'Photo']];
+const planShow = () => (ui.planView === 'custom' && ui.layers ? ui.layers : (PLAN_VIEWS[ui.planView] ?? PLAN_VIEWS.all).show);
+const VIEW_KINDS = [['plan', 'Floor plan'], ['elevation', 'Cabinet elevation'], ['exterior', 'House elevation'], ['section', 'Section'], ['3d', '3D']];
 let app, catalog;
 const money = (cents) => (catalog.priced === false ? '\u2014' : formatMoney(cents, catalog.currency));
 const viewports = {}; // pane key -> viewport
@@ -132,7 +136,8 @@ async function cmdWallLength() {
   if (r) app.resizeWall(w.id, parseLength(r.Length), { square: r.Corners === 'square' });
 }
 async function cmdOpening(kind) {
-  const w = app.view.project.walls[ui.selection?.id]; if (!w) return;
+  const w = app.view.project.walls[ui.selection?.id];
+  if (!w) { if (!Object.keys(app.view.project.walls).length) return toast('Draw a room first.', true); ui.pickWall = kind === 'door' ? 'addDoor' : 'addWindow'; if (ui.panes[ui.active] !== 'plan') ui.panes[ui.active] = 'plan'; render(); toast(`Click the wall the ${kind} goes in. Esc stops.`); return; }
   const len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
   const types = openingTypesFor(kind), groups = [...new Set(types.map((x) => x.group ?? ''))];
   const r = await askForm(`Add ${kind}`, [
@@ -144,12 +149,41 @@ async function cmdOpening(kind) {
   app.addOpening(w.id, kind, off, undefined, undefined, undefined, r.type);
 }
 function cmdAddItem() {
-  const run = targetRun();
+  const run = runById(ui.placeRun) ?? targetRun();
   if (!ui.product) return toast('Pick an item in the catalog first.', true);
   if (!run) return toast('Draw a room first (Room > New room).', true);
   const corner = !!findProduct(catalog, ui.config.sku)?.corner;
-  if (corner) app.placeCorner(run.id, ui.config.sku, autoHand(ui.config)); else app.place(run.id, ui.config.sku, ui.config);
-  toast(`Added ${ui.config.sku} ${corner ? 'in the corner of' : 'to'} wall ${app.view.runs.indexOf(run) + 1}`);
+  const at = String(ui.placeOffset ?? '').trim(), wallNo = app.view.runs.indexOf(run) + 1;
+  if (corner) app.placeCorner(run.id, ui.config.sku, autoHand(ui.config), at === 'end' || at === 'start' ? at : undefined);
+  else app.place(run.id, ui.config.sku, ui.config, at ? feetToInches(parseLength(at, ui.units)) : undefined);
+  ui.placeArmed = false; render();
+  toast(`Added ${ui.config.sku} ${corner ? 'in the corner of' : at ? `at ${at} on` : 'to'} wall ${wallNo}`);
+}
+// Where the chosen item would go if placed at a plan point: the nearest wall, the snapped offset (or the corner end), and whether that is allowed.
+function placePreview(sku, cfg, pt) {
+  const n = nearestRun(app.view.runs, pt); if (!n || n.distance > 4) return { valid: false, reason: 'Point at a wall' };
+  const prod = findProduct(catalog, sku), run0 = runById(n.runId);
+  if (prod.corner) return { valid: true, corner: true, runId: n.runId, end: n.u < run0.lengthIn / 2 ? 'start' : 'end', run: run0 };
+  const bottom = productBottom(prod), item = { id: '(new)', width: cfg.width, depth: cfg.depth, bottom, top: bottom + cfg.height, corner: null };
+  const snap = snapMove(run0, item, n.u - cfg.width / 2, { obstacles: crossRunObstacles(run0, app.view.runs) });
+  return { ...snap, runId: n.runId, run: run0, item };
+}
+// Place the chosen item at a plan point (click-to-place and drag and drop), then select it.
+function placeAtPoint(sku, cfg, pt) {
+  const pv = placePreview(sku, cfg, pt);
+  if (!pv.valid) throw new Error(pv.reason === 'Point at a wall' ? 'Click next to a wall.' : `Cannot place there: ${pv.reason}`);
+  if (pv.corner) app.placeCorner(pv.runId, sku, autoHand({ sku, ...cfg }), pv.end); else app.place(pv.runId, sku, cfg, pv.u);
+  const placed = runById(pv.runId).items.reduce((a, c) => (Number(c.id.split('-').pop()) > Number(a.id.split('-').pop()) ? c : a));
+  ui.selection = { type: 'item', runId: pv.runId, itemId: placed.id }; ui.placeArmed = false; render();
+}
+// The ghost of the chosen cabinet under the pointer while placing by click.
+function ghostAt(body, pt) {
+  const svg = body.querySelector('svg'); if (!svg) return;
+  let g = svg.querySelector('.ghost-cab'); const pv = placePreview(ui.product, ui.config, pt);
+  if (!pv.valid || pv.corner) { g?.remove(); $('st-cursor').textContent = pv.corner ? `${ui.product} goes in the ${pv.end === 'start' ? 'first' : 'far'} corner of this wall` : pv.reason === 'Point at a wall' ? 'Point at a wall' : `Cannot place here: ${pv.reason}`; return; }
+  if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'polygon'); g.setAttribute('class', 'cabinet ghost-cab'); svg.append(g); }
+  g.setAttribute('points', cabinetPolygon(pv.run, pv.item, pv.u).map((q) => { const t = body._plan.toScreen(q); return `${t.x.toFixed(2)},${t.y.toFixed(2)}`; }).join(' '));
+  $('st-cursor').textContent = `${ui.product} at ${fmtIn(pv.u)} from the left${pv.snap !== 'none' ? ` · snapped to ${pv.snap}` : ''}`;
 }
 // A blind corner's hand is set by which corner it goes in, so the configurator's hand is dropped before placing.
 function autoHand(cfg) {
@@ -227,8 +261,20 @@ async function cmdDesign() {
 }
 // Presentation sheets: letter landscape pages shown over the app; Print (or Save as PDF) prints only the sheets.
 function closeSheets() { $('sheets').hidden = true; $('sheets-pages').replaceChildren(); document.body.classList.remove('sheeting'); }
+// Pictures of the saved 3D views for the sheets: a viewport is built out of sight, pointed at each view in turn, and thrown away.
+function cameraImages() {
+  const cams = app.view.arch.cameras; if (!cams.length || !createViewport) return [];
+  const box = h('div', { style: 'position:fixed;left:-4000px;top:0;width:960px;height:600px' }); document.body.append(box);
+  try {
+    const vp = createViewport(box);
+    vp.update(app.view.project, app.view.runs, app.view.surfaces, app.view.trim, archNodes(), app.view.materials, app.view.arch.wallTypes, app.arch.rooms);
+    vp.setLook({ on: ui.look.on, azimuth: ui.look.azimuth, elevation: ui.look.elevation });
+    const out = cams.map((c) => { vp.setCameraState(c); return { name: c.name, dataUrl: vp.image(1) }; });
+    vp.dispose(); return out;
+  } catch (e) { console.warn('3D views could not be drawn for the sheets', e); return []; } finally { box.remove(); }
+}
 function cmdSheets() {
-  const pages = buildSheets(app.view, { catalog, units: ui.units, projectName: app.view.project.name || 'Project', setup: app.arch.sheet });
+  const pages = buildSheets(app.view, { catalog, units: ui.units, projectName: app.view.project.name || 'Project', setup: app.arch.sheet, images: cameraImages() });
   const paper = PAPERS[app.arch.sheet.paper]; let st = document.getElementById('page-size'); if (!st) { st = document.createElement('style'); st.id = 'page-size'; document.head.append(st); } st.textContent = `@page { size: ${paper.w}in ${paper.h}in; margin: 0; }`;
   $('sheets-pages').innerHTML = pages.map((p) => p.html).join('');
   $('sheets-count').textContent = `${pages.length} sheets, ${paper.label}, ${SCALES[app.arch.sheet.scale].label}`;
@@ -433,7 +479,36 @@ const commands = {
   },
   // the list of keyboard shortcuts and gestures, grouped
   shortcuts() { const groups = [...new Set(SHORTCUTS.map((s) => s.group))]; showInfo('Keyboard shortcuts', h('div', {}, ...groups.flatMap((g) => [h('h3', { style: 'margin:10px 0 4px' }, g), h('table', { class: 'list' }, ...SHORTCUTS.filter((s) => s.group === g).map((s) => h('tr', {}, h('td', { style: 'white-space:nowrap' }, h('kbd', {}, s.keys)), h('td', {}, s.what))))]))); }, addPhoto() { $('photo-open').click(); }, calibratePhoto: cmdCalibratePhoto, photoSettings: cmdPhotoSettings, traceWalls: cmdTraceWalls, print() { window.print(); },
-  layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); },
+  layoutSingle() { ui.layout = 'single'; render(); }, layoutSplit() { ui.layout = 'split'; render(); }, layoutSide() { ui.layout = 'side'; render(); },
+  // the select tool leaves whatever mode is on (drawing, setting a scale) and clears the selection
+  selectTool() { if (ui.draw) toggleDraw(); if (ui.calib) ui.calib = null; ui.placing = null; ui.placeArmed = false; ui.pickWall = null; select(null); },
+  levelUp() { stepLevel(1); }, levelDown() { stepLevel(-1); },
+  togglePalette() { ui.paletteOpen = !ui.paletteOpen; render(); }, toggleLabels() { ui.simple = !ui.simple; render(); },
+  themeLight() { setTheme('light'); }, themeDark() { setTheme('dark'); }, themeAuto() { setTheme('auto'); },
+  findCommand() { const f = $('cmd-find'); f.focus(); f.select(); },
+  // text and dimension style for the plan and the sheets
+  async textStyle() {
+    const t = app.arch.text;
+    const r = await askForm('Text and dimension style', [
+      { name: 'size', label: 'Text size', type: 'select', value: t.size, options: Object.entries(TEXT_SIZES).map(([k, v]) => [k, v.label]) },
+      { name: 'ticks', label: 'Dimension ends', type: 'select', value: t.ticks, options: Object.entries(DIM_TICKS) },
+      { name: 'format', label: 'Lengths written as', type: 'select', value: t.format, options: Object.entries(DIM_FORMATS), hint: 'Applies to the plan and the printed sheets; metric display is always metres' },
+    ], { ok: 'Apply' });
+    if (r) { app.setTextStyle(r); toast('Text style applied to the plan and the sheets'); }
+  },
+  // saved 3D views: where the camera stands and what it looks at, kept in the project file
+  async saveCamera() {
+    const vp = viewports[ui.active] ?? Object.values(viewports)[0]; if (!vp) throw new Error('Show a 3D view first, turn it to the view you want, then save it');
+    const r = await askForm('Save this view', [{ name: 'name', label: 'Name', value: `View ${app.view.arch.cameras.length + 1}`, hint: 'Saved views are listed in the 3D pane and printed on the sheets' }], { ok: 'Save' });
+    if (!r) return; app.addCamera({ name: r.name, ...vp.getCameraState() }); toast(`Saved ${r.name}`);
+  },
+  async forgetCamera() {
+    const cams = app.view.arch.cameras; if (!cams.length) throw new Error('There are no saved views');
+    const r = await askForm('Forget a saved view', [{ name: 'id', label: 'View', type: 'select', value: cams[0].id, options: cams.map((c) => [c.id, c.name]) }], { ok: 'Forget' });
+    if (r) app.removeCamera(r.id);
+  },
+  properties() { openPropDialog(); },
+  about() { showInfo('About this app', h('div', {}, h('p', {}, 'A Windows architecture, cabinet and custom furniture design app: a floor plan, wall elevations, house elevations, sections and a 3D view over one tested model, with real vendor cabinets, shop-built cabinets and printable sheets.'), h('p', { class: 'muted' }, 'Every size table is a placeholder until you enter your own, and every check says so. See CHECKLIST.md in the project for what is done and what is not.'))); },
   showPlan() { ui.panes[ui.active] = 'plan'; render(); }, showExterior() { ui.panes[ui.active] = 'exterior'; render(); }, showSection() { ui.panes[ui.active] = 'section'; render(); }, showElevation() { ui.panes[ui.active] = 'elevation'; render(); }, show3d() { ui.panes[ui.active] = '3d'; render(); },
   // render mode: sun, shadows and sky in the 3D views; the sun study places the sun from a latitude, a date and an hour of solar time
   explodeView() { ui.explode = ui.explode ? 0 : 0.7; render(); toast(ui.explode ? 'Parts pulled apart in the 3D view' : 'Parts back together'); },
@@ -461,7 +536,15 @@ const commands = {
   units() { ui.units = ui.units === 'imperial' ? 'metric' : 'imperial'; toast(`Showing ${ui.units} lengths. The project is stored in feet.`); render(); },
 };
 const cam = (k) => Object.values(viewports).forEach((v) => v.setCamera(k));
+function stepLevel(by) {
+  const L = app.levels, i = L.findIndex((l) => l.id === app.activeLevel), j = i + by;
+  if (i < 0 || j < 0 || j >= L.length) return toast(by > 0 ? 'This is the top level (Build > Add level to add one)' : 'This is the lowest level');
+  app.setActiveLevel(L[j].id); ui.selection = null; render(); toast(`Showing ${L[j].name}`);
+}
+function setTheme(t) { ui.theme = t; render(); }
+const closeMenus = () => { const was = ui.tab || ui.flyout; ui.tab = null; ui.flyout = null; if (was) renderShellNow(); };
 async function run(cmd) {
+  ui.lastClick = null;                     // a command between two clicks means they were not a double-click
   try { await commands[cmd]?.(); } catch (e) { toast(e.message, true); console.warn(e); }      // a refused edit is a message for the user, not a program error
 }
 
@@ -520,16 +603,62 @@ function flags() {
   return {
     hasHost: !!host, userCatalog: !!CATALOGS.find((c) => c.id === catalogId)?.user, hasPhoto: app.references.length > 0, canUndo: app.canUndo, canRedo: app.canRedo, hasWalls: Object.keys(v.project.walls).length > 0, hasItems: v.schedule.totalQty > 0,
     canDelete: s?.type === 'item' || s?.type === 'opening' || (s?.type === 'arch' && s.kind !== 'site'), hasRooms: v.rooms.length > 0, hasRoof: v.arch.roofs.length > 0, materialTarget: s?.type === 'wall' || (s?.type === 'arch' && (s.kind === 'roofs' || s.kind === 'stairs')), hasSurvey: app.arch.site.points.length > 0, wallSelected: s?.type === 'wall', runSelected: !!runForSelection(),
-    canAdd: !!ui.product && v.runs.length > 0, lookOn: ui.look.on, explodeOn: ui.explode > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, shopSelected: s?.type === 'item' && isShopItem(itemOf(s)?.item), single: ui.layout === 'single', split: ui.layout === 'split', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
+    canAdd: !!ui.product && v.runs.length > 0, lookOn: ui.look.on, explodeOn: ui.explode > 0, drawing: !!ui.draw, topsOn: app.surfaceSettings.on, trimOn: app.trimSettings.on, hasCutList: !!app.view.cutList, shopSelected: s?.type === 'item' && isShopItem(itemOf(s)?.item), single: ui.layout === 'single', split: ui.layout === 'split', side: ui.layout === 'side', catalogOpen: ui.catalogOpen, sideOpen: ui.sideOpen,
+    paletteOpen: ui.paletteOpen, labelsOn: !ui.simple, hasSelection: !!s, selecting: !ui.draw && !ui.calib && !ui.placeArmed && !ui.pickWall, placeArmed: !!ui.placeArmed, grid: ui.grid, themeLight: ui.theme === 'light', themeDark: ui.theme === 'dark', themeAuto: ui.theme === 'auto',
+    viewPlan: ui.panes[ui.active] === 'plan', viewElevation: ui.panes[ui.active] === 'elevation', viewExterior: ui.panes[ui.active] === 'exterior', viewSection: ui.panes[ui.active] === 'section', view3d: ui.panes[ui.active] === '3d',
+    hasLevelUp: levelIndex() < app.levels.length - 1, hasLevelDown: levelIndex() > 0, hasCameras: app.view.arch.cameras.length > 0, has3d: Object.keys(viewports).length > 0,
   };
 }
-function renderRibbonNow() {
-  renderRibbon({ tabsEl: $('tabs'), bodyEl: $('ribbon'), quickEl: $('quick'), activeTab: ui.tab, flags: flags(), simple: ui.simple });
-  $('ribbon-mode').textContent = ui.simple ? 'Standard ribbon' : 'Simplify ribbon';
+const levelIndex = () => app.levels.findIndex((l) => l.id === app.activeLevel);
+// What the selection is called, for the edit toolbar and the status bar.
+function selectionTitle() {
+  const s = ui.selection; if (!s) return 'Nothing selected';
+  if (s.type === 'item') return `Cabinet ${itemOf(s)?.item?.code ?? itemOf(s)?.item?.sku ?? ''}`;
+  if (s.type === 'wall') { const i = Object.keys(app.view.project.walls).indexOf(s.id); return `Wall ${i + 1}`; }
+  if (s.type === 'opening') return app.view.project.openings[s.id]?.kind === 'door' ? 'Door' : 'Window';
+  if (s.type === 'arch') return { roofs: 'Roof', stairs: 'Stairs', framing: 'Framing', decks: 'Deck', site: 'Site', dormers: 'Dormer', chimneys: 'Chimney', skylights: 'Skylight', retainingWalls: 'Retaining wall', furniture: 'Furniture', railings: 'Railing', sections: 'Section line', annotations: 'Annotation' }[s.kind] ?? 'Selection';
+  return 'Selection';
 }
+function renderShellNow() {
+  document.documentElement.dataset.theme = ui.theme === 'auto' ? '' : ui.theme;
+  if (ui.theme === 'auto') delete document.documentElement.dataset.theme;
+  renderShell({ menubarEl: $('tabs'), menuEl: $('ribbon'), toolbarsEl: $('toolbars'), flyoutEl: $('flyout'), paletteEl: $('palette'), editbarEl: $('editbar'), quickEl: $('quick'),
+    openMenu: ui.tab, flyout: ui.flyout, flags: flags(), simple: ui.simple, levels: app.levels, activeLevel: app.activeLevel, selection: ui.selection, selectionTitle: selectionTitle() });
+  $('ribbon-mode').textContent = ui.simple ? 'Show labels' : 'Hide labels';
+  const dark = ui.theme === 'dark' || (ui.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  $('theme-mode').textContent = dark ? 'Light' : 'Dark';
+}
+// The command finder: matching commands under the box; Enter runs the first enabled one.
+function renderFinder() {
+  const box = $('cmd-results'), text = $('cmd-find').value, hits = findCommands(text, flags());
+  box.hidden = !hits.length; if (!hits.length) { box.replaceChildren(); return; }
+  const icon = (name) => { const t = document.createElement('template'); t.innerHTML = ICONS[name] ?? ''; return t.content.firstChild; };
+  box.replaceChildren(...hits.map((c, i) => h('button', { type: 'button', role: 'option', 'aria-selected': String(i === 0), disabled: !c.enabled, onclick: () => runFound(c.id) }, icon(c.icon), c.label, h('small', {}, c.path))));
+}
+function runFound(id) { $('cmd-find').value = ''; $('cmd-results').hidden = true; run(id); }
 
+// A schematic front for a library item: the catalog gives sizes and a type, not the door layout, so this is a guess from the type and the name.
+function previewInput(prod, cfg) {
+  const W = cfg.width, H = cfg.height, name = `${prod.name ?? ''}`.toLowerCase(), doors = W >= 30 ? 2 : 1;
+  if (prod.type === 'wall') return { type: 'wall', width: W, height: H, doors };
+  if (prod.type === 'tall') return { type: 'tall', width: W, height: H, doors };
+  if (prod.corner) return { type: 'base', width: W, height: H, doors: 1 };
+  if (/drawer/.test(name)) { const n = /4|four/.test(name) ? 4 : 3, top = 6, rest = (H - 4.5 - top - 1.5) / (n - 1); return { type: 'base', width: W, height: H, drawerFronts: [top, ...Array(n - 1).fill(rest)] }; }
+  if (prod.sink || /sink/.test(name)) return { type: 'base', width: W, height: H, falseFronts: [6], doors };
+  return { type: 'base', width: W, height: H, drawerFronts: [6], doors };
+}
+function renderPreview() {
+  const box = $('lib-preview'); box.replaceChildren(); box.hidden = !ui.product;
+  if (!ui.product) return;
+  const prod = findProduct(catalog, ui.product), cfg = ui.config; if (!prod || !cfg) return;
+  const sketch = h('div', { class: 'front-sketch' });
+  try { sketch.innerHTML = frontSketch(frontLayout(previewInput(prod, cfg)), { maxWidth: 110, maxHeight: 120, label: `Schematic front of ${prod.sku}` }); } catch { sketch.textContent = ''; }
+  box.append(sketch, h('div', { class: 'pv-text' }, h('strong', {}, prod.sku), h('div', {}, prod.name), h('div', { class: 'muted' }, `${fmtIn(cfg.width)} W × ${fmtIn(cfg.height)} H × ${fmtIn(cfg.depth)} D`), h('div', { class: 'muted' }, `${prod.type}${prod.corner ? `, ${prod.corner.kind} corner` : ''} · schematic front`)));
+}
 function renderCatalog() {
   const list = $('catalog-list'), groups = groupProducts(catalog, ui.search);
+  renderPreview();
+  const cfgBox = $('lib-config'); cfgBox.replaceChildren(); cfgBox.hidden = !ui.product; if (ui.product && ui.config) renderConfigurator(cfgBox);
   $('catalog-name').textContent = `${catalog.vendor.name.split(' (')[0]} · ${catalog.revision}`;
   list.replaceChildren(...(groups.length ? groups.map((g) => h('details', { open: true }, h('summary', {}, `${g.type} (${g.products.length})`),
     ...g.products.map((p) => {
@@ -540,11 +669,12 @@ function renderCatalog() {
 }
 
 function renderPane(key) {
-  const kind = ui.panes[key], body = $(`body-${key}`), sel = $(`view-${key}`), extra = $(`extra-${key}`);
+  const kind = ui.panes[key], body = $(`body-${key}`), extra = $(`extra-${key}`);
   const foot = $(`foot-${key}`);
-  sel.value = kind; extra.replaceChildren(); foot.replaceChildren();
-  $(`pane-${key}`).style.outline = ui.layout === 'split' && ui.active === key ? '2px solid var(--accent)' : '';
-  if (kind !== 'plan') $(`pane-${key}`).querySelectorAll('.levelchip').forEach((n) => n.remove());
+  const planTabs = app.levels.length > 1 ? app.levels.slice().reverse().map((l) => h('button', { type: 'button', class: 'vtab', role: 'tab', 'data-view': 'plan', 'data-level': l.id, 'aria-selected': String(kind === 'plan' && l.id === app.activeLevel), title: `Floor plan of ${l.name}` }, l.name)) : [h('button', { type: 'button', class: 'vtab', role: 'tab', 'data-view': 'plan', 'aria-selected': String(kind === 'plan'), title: 'Floor plan' }, 'Floor plan')];
+  $(`vtabs-${key}`).replaceChildren(...planTabs, ...VIEW_KINDS.filter(([v]) => v !== 'plan').map(([v, t]) => h('button', { type: 'button', class: 'vtab', role: 'tab', 'data-view': v, 'aria-selected': String(v === kind), title: t }, t)));
+  extra.replaceChildren(); foot.replaceChildren();
+  $(`pane-${key}`).classList.toggle('active', ui.layout !== 'single' && ui.active === key);
   if (kind !== '3d' && viewports[key]) { viewports[key].dispose(); delete viewports[key]; body.replaceChildren(); }
   if (kind === 'plan') {
     const fit = { width: Math.max(300, body.clientWidth - 2), height: Math.max(200, body.clientHeight - 2) };
@@ -554,7 +684,7 @@ function renderPane(key) {
       const pts = [...Object.values(app.view.project.walls).flatMap((w) => [w.start, w.end]), ...ui.draw.points];
       if (pts.length) { const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y); include = [{ x: Math.min(...xs) - 6, y: Math.min(...ys) - 6 }, { x: Math.max(...xs) + 6, y: Math.max(...ys) + 6 }]; }
     }
-    const p = planView(app.view, { selection: ui.selection, units: ui.units, fit, show: PLAN_VIEWS[ui.planView].show, grid: ui.grid, zoom: ui.zoom, include, hint: !ui.draw, marks: ui.calib?.points ?? [], levelId: app.activeLevel });
+    const p = planView(app.view, { selection: ui.selection, units: ui.units, fit, show: planShow(), grid: ui.grid, zoom: ui.zoom, include, hint: !ui.draw, marks: ui.calib?.points ?? [], levelId: app.activeLevel });
     body._plan = p; body.classList.toggle('drawing', !!ui.draw || !!ui.calib);
     body.innerHTML = p.svg;
     body.scrollLeft = keep.x; body.scrollTop = keep.y;
@@ -580,17 +710,21 @@ function renderPane(key) {
         h('button', { type: 'button', class: 'ghost', onclick: () => run('drawWalls') }, 'Done')));
       if (ui.draw.refocus) { ui.draw.refocus = false; setTimeout(() => len.focus(), 0); }
     }
-    // the level chip floats over the top right of the plan so the pane header keeps its room
-    const paneEl = $(`pane-${key}`); paneEl.querySelectorAll('.levelchip').forEach((n) => n.remove());
-    paneEl.append(h('div', { class: 'levelchip', role: 'group', 'aria-label': 'Level' },
-      ...(app.levels.length > 1 ? [h('select', { 'aria-label': 'Level to show and draw on', title: 'The level you are drawing on', onchange: (e) => { app.setActiveLevel(e.target.value); ui.selection = null; render(); } }, ...app.levels.map((l) => h('option', { value: l.id, selected: l.id === app.activeLevel }, l.name)))] : []),
-      h('button', { type: 'button', title: 'Add a level above this one', onclick: () => run('addLevel') }, '+ Level')));
     extra.append(h('span', { class: 'navbar', role: 'group', 'aria-label': 'Plan navigation' },
       h('button', { type: 'button', 'aria-label': 'Zoom out', title: 'Zoom out (Ctrl + mouse wheel)', onclick: () => run('zoomOut') }, '\u2212'),
       h('button', { type: 'button', 'aria-label': 'Zoom in', title: 'Zoom in (Ctrl + mouse wheel)', onclick: () => run('zoomIn') }, '+'),
       h('button', { type: 'button', 'aria-label': 'Fit plan to view', title: 'Fit to view', onclick: () => run('zoomFit') }, 'Fit'),
       h('button', { type: 'button', 'aria-label': 'Grid', 'aria-pressed': String(ui.grid), title: 'Show or hide the grid', onclick: () => run('toggleGrid') }, 'Grid')));
     foot.append(...Object.entries(PLAN_VIEWS).map(([id, v]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(ui.planView === id), onclick: () => { ui.planView = id; render(); } }, v.label)));
+    // the layer list: tick what the plan shows; any change makes a custom set that the presets can replace again
+    const show = planShow();
+    const placePop = (d) => { const pop = d.querySelector('.layers-pop'), r = d.querySelector('summary').getBoundingClientRect(); if (pop) { pop.style.right = `${Math.max(4, innerWidth - r.right)}px`; pop.style.bottom = `${innerHeight - r.top + 2}px`; } };
+    foot.append(h('details', { class: 'layers', ontoggle: (e) => { ui.layersOpen = e.target.open; placePop(e.target); }, open: ui.layersOpen || null }, h('summary', { role: 'tab', 'aria-selected': String(ui.planView === 'custom'), title: 'Show or hide each layer of the plan' }, 'Layers'),
+      h('div', { class: 'layers-pop', role: 'group', 'aria-label': 'Plan layers' }, ...LAYERS.map(([k, label]) => h('label', {}, h('input', { type: 'checkbox', 'data-layer': k, checked: show[k] !== false && (show[k] || k === 'photo') ? true : null, onchange: (e) => {
+        ui.layers = { ...Object.fromEntries(LAYERS.map(([kk]) => [kk, show[kk] !== false && (show[kk] || kk === 'photo')])), [k]: e.target.checked }; ui.planView = 'custom'; render();
+      } }), label)),
+        h('div', { class: 'btnrow' }, h('button', { type: 'button', class: 'ghost', onclick: () => { ui.layers = null; ui.planView = 'all'; render(); } }, 'Show all')))));
+    if (ui.layersOpen) placePop(foot.querySelector('.layers'));
     body._toWorld = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return p.toWorld(q.x, q.y); };
   } else if (kind === 'elevation') {
     const runs = app.view.runs, cur = runForSelection() ?? runById(ui.elevationRun) ?? runs.find((r) => r.items.length) ?? runs[0];
@@ -614,6 +748,9 @@ function renderPane(key) {
       if (!createViewport) { body.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, '3D view is not available: Three.js did not load.')); return; }
       body.replaceChildren(); viewports[key] = createViewport(body);
     }
+    const cams = app.view.arch.cameras;
+    extra.append(h('label', {}, 'View ', h('select', { 'aria-label': 'Saved view', id: `cams-${key}`, onchange: (e) => { const c = cams.find((x) => x.id === e.target.value); if (c) viewports[key].setCameraState(c); e.target.value = ''; } }, h('option', { value: '' }, cams.length ? 'Saved views\u2026' : 'No saved views'), ...cams.map((c) => h('option', { value: c.id }, c.name)))),
+      h('button', { type: 'button', title: 'Keep this camera position with the project', onclick: () => { ui.active = key; run('saveCamera'); } }, 'Save view'));
     const failed = viewports[key].update(app.view.project, app.view.runs, app.view.surfaces, app.view.trim, archNodes(), app.view.materials, app.view.arch.wallTypes, app.arch.rooms);
     if (failed && failed !== ui.lastViewFail) toast(`The 3D view could not be built: ${failed}`, true); ui.lastViewFail = failed ?? null;
     viewports[key].select(ui.selection?.type === 'item' ? ui.selection.itemId : null);
@@ -627,18 +764,29 @@ function optionName(group, value) { return catalog.options[group]?.[value]?.name
 function renderConfigurator(box) {
   const prod = findProduct(catalog, ui.product), cfg = ui.config;
   const r = configureProduct(catalog, prod.sku, cfg);
-  const change = (fn) => (e) => { fn(e.target.value); renderProps(); };
+  const change = (fn) => (e) => { fn(e.target.value); renderCatalog(); };
   const dimSel = (d) => h('select', { onchange: change((v) => { cfg[d] = Number(v); }) }, ...dimValues(prod.dims[d]).map((v) => h('option', { value: v, selected: v === cfg[d] }, fmtIn(v))));
-  box.append(h('h3', {}, `${prod.sku} · ${prod.name}`),
-    h('div', { class: 'kv' }, ...field('Width', dimSel('width')), ...field('Height', dimSel('height')), ...field('Depth', dimSel('depth')),
+  box.append(h('div', { class: 'kv' }, ...field('Width', dimSel('width')), ...field('Height', dimSel('height')), ...field('Depth', dimSel('depth')),
       ...Object.entries(prod.options ?? {}).filter(([g]) => !(g === 'hand' && prod.corner?.kind === 'blind')).flatMap(([g, vals]) => field(g.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()),
         h('select', { onchange: change((v) => { cfg.options[g] = v; }) }, ...vals.map((v) => h('option', { value: v, selected: cfg.options[g] === v }, optionName(g, v))))))),
     ...(prod.corner?.kind === 'blind' && prod.options?.hand ? [h('p', { class: 'muted' }, 'The blind side is set by the corner it goes into (R at the start of a wall, L at the end).')] : []),
     r.valid ? h('div', { class: 'price' }, money(r.priceCents)) : h('div', {}, ...r.problems.map((p) => h('div', { class: 'problem' }, p))),
     ...r.warnings.map((w) => h('div', { class: 'problem' }, w)),
+    placeBox(prod),
     h('div', { class: 'btnrow' }, h('button', { class: 'primary', type: 'button', disabled: !r.valid || !app.view.runs.length, onclick: () => run('addItem') }, 'Add to wall'),
-      h('button', { class: 'ghost', type: 'button', onclick: () => { ui.product = null; ui.config = null; render(); } }, 'Done')),
-    h('p', { class: 'muted' }, app.view.runs.length ? `Goes on ${runForSelection() ? 'the selected wall' : 'the first wall'}, or drag the catalog item onto the plan.` : 'Draw a room first.'));
+      h('button', { class: 'ghost', type: 'button', 'aria-pressed': String(!!ui.placeArmed), disabled: !r.valid || !app.view.runs.length, title: 'Then click a wall on the plan; the cabinet follows the pointer', onclick: () => { ui.placeArmed = !ui.placeArmed; render(); } }, 'Place by clicking'),
+      h('button', { class: 'ghost', type: 'button', onclick: () => { ui.product = null; ui.config = null; ui.placeArmed = false; render(); } }, 'Done')),
+    h('p', { class: 'muted' }, app.view.runs.length ? (ui.placeArmed ? 'Click a wall on the plan to place it there. Esc stops.' : 'Or drag the item onto the plan.') : 'Draw a room first.'));
+}
+// Where the item goes: a wall and, for a run cabinet, an offset from the start of that wall (blank: the next free spot); for a corner cabinet, which end.
+function placeBox(prod) {
+  const runs = app.view.runs; if (!runs.length) return null;
+  const cur = runById(ui.placeRun) ?? runForSelection() ?? runs[0];
+  const wallSel = h('select', { 'aria-label': 'Wall to place on', onchange: (e) => { ui.placeRun = e.target.value; } }, ...runs.map((r, i) => h('option', { value: r.id, selected: r.id === cur.id }, `Wall ${i + 1}: ${fmtIn(r.lengthIn)}${r.items.length ? `, ${r.items.length} item(s)` : ''}`)));
+  const at = prod.corner
+    ? h('select', { 'aria-label': 'Which corner', onchange: (e) => { ui.placeOffset = e.target.value; } }, h('option', { value: '', selected: !/^(start|end)$/.test(ui.placeOffset) }, 'The free corner'), h('option', { value: 'start', selected: ui.placeOffset === 'start' }, 'Corner at the start of the wall'), h('option', { value: 'end', selected: ui.placeOffset === 'end' }, 'Corner at the end of the wall'))
+    : h('input', { type: 'text', 'aria-label': 'Offset from the start of the wall', placeholder: 'next free spot', value: /^(start|end)$/.test(ui.placeOffset) ? '' : ui.placeOffset, oninput: (e) => { ui.placeOffset = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); run('addItem'); } } });
+  return h('div', { class: 'place' }, h('h4', {}, 'Place'), h('div', { class: 'kv' }, ...field('Wall', wallSel), ...field(prod.corner ? 'Corner' : 'Offset', at)));
 }
 
 // the front sketch and design summary of a shop-built cabinet, with the button for the designer
@@ -648,8 +796,8 @@ function shopDesignBlock(it) {
   return h('div', { class: 'design' }, sketch, h('p', { class: 'muted', id: 'design-summary' }, `${describeDesign(d)}${d.custom ? '' : ' (catalog options)'}`),
     h('div', { class: 'btnrow' }, h('button', { class: 'primary', type: 'button', onclick: () => run('designCabinet') }, 'Design\u2026')));
 }
-function renderProps() {
-  const box = $('props'); box.replaceChildren();
+function renderProps(box = $('props')) {
+  box.replaceChildren();
   const s = ui.selection, v = app.view;
   if (s?.type === 'item') {
     const f = itemOf(s), it = f?.item, prod = it && findProduct(catalog, it.sku);
@@ -666,8 +814,8 @@ function renderProps() {
             value: it.applianceSize ? `${fmtIn(it.applianceSize.width).replace('"', '')} x ${fmtIn(it.applianceSize.height).replace('"', '')}` : '', placeholder: `${fmtIn(cutOutRange(it).minWidth).replace('"', '')}-${fmtIn(cutOutRange(it).maxWidth).replace('"', '')} x ${fmtIn(cutOutRange(it).minHeight).replace('"', '')}-${fmtIn(cutOutRange(it).maxHeight).replace('"', '')}`,
             onchange: (e) => run2(() => { const t = e.target.value.trim(); if (!t) { app.setAppliance(s.runId, s.itemId, null); return; } const [w, hh, ...rest] = t.split(/\s*[x\u00d7,]\s*/i); if (!hh || rest.length) throw new Error('Type the appliance as width x height, for example 24 x 28'); app.setAppliance(s.runId, s.itemId, { width: toInches(w), height: toInches(hh) }); }) })) : []),
           ...(it.corner ? field('Corner', h('span', {}, { blind: 'blind corner', lazySusan: 'lazy susan', diagonal: 'diagonal corner' }[it.corner.kind])) : []),
-          ...(isShopItem(it) ? [] : Object.entries(it.snapshot.options).flatMap(([g, val]) => field(g, h('span', {}, optionName(g, val))))), ...field('Price', h('strong', {}, money(it.priceCents)))),
-        ...(isShopItem(it) ? [shopDesignBlock(it)] : []),
+          ...field('Price', h('strong', {}, money(it.priceCents)))),
+        ...(isShopItem(it) ? [h('div', { class: 'opts' }, shopDesignBlock(it))] : Object.keys(it.snapshot.options).length ? [h('div', { class: 'kv opts' }, ...Object.entries(it.snapshot.options).flatMap(([g, val]) => field(g.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()), h('span', {}, optionName(g, val)))))] : []),
         h('div', { class: 'btnrow' }, h('button', { class: 'danger', type: 'button', onclick: () => run('delete') }, 'Delete')));
     }
   } else if (s?.type === 'wall') {
@@ -690,7 +838,6 @@ function renderProps() {
       h('div', { class: 'btnrow' }, h('button', { class: 'danger', type: 'button', onclick: () => run('delete') }, 'Delete')));
   }
   else if (s?.type === 'arch') archUi.renderProps(box, s);
-  if (ui.product) renderConfigurator(box);
   if (!box.children.length && !s) { const list = archUi.summary(); if (list) box.append(list); }
   if (!box.children.length) box.append(h('p', { class: 'muted' }, Object.keys(v.project.walls).length ? 'Click a wall, door, window or cabinet to edit it, or pick an item in the catalog.' : 'Start with Room > New room.'));
 }
@@ -761,10 +908,12 @@ function showContextMenu(e, hit) {
   const m = $('ctx'), items = [];
   const add = (label, fn, cls = '') => items.push(h('button', { type: 'button', role: 'menuitem', class: cls, onclick: () => { hideContextMenu(); fn(); } }, label));
   const head = (t) => items.push(h('div', { class: 'ctx-head' }, t));
-  if (hit?.type === 'item') { const it = itemOf(hit)?.item; head(it?.code ?? it?.sku ?? 'Cabinet'); add('Properties', () => select(hit)); add('Pack wall left', () => { select(hit); run('pack'); }); add('Delete', () => { select(hit); run('delete'); }, 'danger'); }
-  else if (hit?.type === 'opening') { head('Opening'); add('Properties', () => select(hit)); add('Delete', () => { select(hit); run('delete'); }, 'danger'); }
-  else if (hit?.type === 'wall') { head('Wall'); add('Wall length\u2026', () => { select(hit); run('wallLength'); }); add('Add door\u2026', () => { select(hit); run('addDoor'); }); add('Add window\u2026', () => { select(hit); run('addWindow'); }); }
-  else { head('Plan'); add('New room\u2026', () => run('newRoom')); add(ui.grid ? 'Hide grid' : 'Show grid', () => run('toggleGrid')); add('Fit to view', () => run('zoomFit')); }
+  const sep = () => items.push(h('hr'));
+  if (hit?.type === 'item') { const it = itemOf(hit)?.item; head(it?.code ?? it?.sku ?? 'Cabinet'); add('Properties\u2026', () => { select(hit); openPropDialog(); }); add('Pack wall left', () => { select(hit); run('pack'); }); add('Add fillers', () => { select(hit); run('addFillers'); }); add('Show gaps', () => { select(hit); run('gaps'); }); if (isShopItem(it)) add('Design cabinet\u2026', () => { select(hit); run('designCabinet'); }); sep(); add('Delete', () => { select(hit); run('delete'); }, 'danger'); }
+  else if (hit?.type === 'opening') { head(app.view.project.openings[hit.id]?.kind === 'door' ? 'Door' : 'Window'); add('Properties\u2026', () => { select(hit); openPropDialog(); }); sep(); add('Delete', () => { select(hit); run('delete'); }, 'danger'); }
+  else if (hit?.type === 'wall') { head('Wall'); add('Wall length\u2026', () => { select(hit); run('wallLength'); }); add('Move wall\u2026', () => { select(hit); run('moveWall'); }); add('Add door\u2026', () => { select(hit); run('addDoor'); }); add('Add window\u2026', () => { select(hit); run('addWindow'); }); sep(); add('Wall types\u2026', () => { select(hit); run('wallTypes'); }); add('Material\u2026', () => { select(hit); run('selectionMaterial'); }); add('Dimension', () => { select(hit); run('addDimension'); }); }
+  else if (hit?.type === 'arch') { select(hit); head(selectionTitle()); add('Properties\u2026', () => { select(hit); openPropDialog(); }); const f = flags(); if (f.materialTarget) add('Material\u2026', () => run('selectionMaterial')); if (hit.kind === 'roofs') { add('Add dormer\u2026', () => run('addDormer')); add('Add skylight\u2026', () => run('addSkylight')); } if (f.canDelete) { sep(); add('Delete', () => run('delete'), 'danger'); } }
+  else { head('Plan'); add('New room\u2026', () => run('newRoom')); add(ui.draw ? 'Stop drawing walls' : 'Draw walls', () => run('drawWalls')); add('Add level\u2026', () => run('addLevel')); sep(); add(ui.grid ? 'Hide grid' : 'Show grid', () => run('toggleGrid')); add('Fit to view', () => run('zoomFit')); add('Layers\u2026', () => { ui.layersOpen = true; render(); }); }
   if (hit) select(hit);
   m.replaceChildren(...items); m.hidden = false;
   m.style.left = `${Math.min(e.clientX, innerWidth - 210)}px`; m.style.top = `${Math.min(e.clientY, innerHeight - 40 - items.length * 30)}px`;
@@ -774,7 +923,7 @@ const hideContextMenu = () => { $('ctx').hidden = true; };
 
 function renderStatus() {
   const s = ui.selection, v = app.view;
-  $('st-sel').textContent = ui.draw ? (ui.draw.points.length ? `Drawing walls: ${ui.draw.points.length} point(s) placed` : 'Drawing walls: click a start point') : !s ? 'Nothing selected' : s.type === 'item' ? `Cabinet ${itemOf(s)?.item?.code ?? itemOf(s)?.item?.sku ?? ''}` : s.type === 'wall' ? 'Wall' : 'Opening';
+  $('st-sel').textContent = ui.draw ? (ui.draw.points.length ? `Drawing walls: ${ui.draw.points.length} point(s) placed` : 'Drawing walls: click a start point') : ui.pickWall ? `Click the wall for the ${ui.pickWall === 'addDoor' ? 'door' : 'window'} (Esc stops)` : ui.placeArmed && ui.product ? `Placing ${ui.product}: click a wall (Esc stops)` : selectionTitle();
   $('st-units').textContent = ui.units === 'imperial' ? 'Feet and inches' : 'Metric display';
   $('st-total').textContent = v.schedule.totalQty && (catalog.priced !== false || surfaceLines().some((l) => l.priced)) ? `${catalog.priced === false ? 'Extras' : 'Total'} ${grandTotal()}` : '';
   $('docname').textContent = v.project.name;
@@ -782,10 +931,13 @@ function renderStatus() {
 
 function render() {
   validSelection();
-  $('workspace').classList.toggle('no-catalog', !ui.catalogOpen); $('workspace').classList.toggle('no-side', !ui.sideOpen);
-  $('work').classList.toggle('single', ui.layout === 'single');
-  renderRibbonNow(); renderCatalog(); renderBrowser(); renderTimeline(); renderPane('a'); if (ui.layout === 'split') renderPane('b'); else if (viewports.b) { viewports.b.dispose(); delete viewports.b; $('body-b').replaceChildren(); }
-  renderProps(); renderLists(); renderStatus();
+  $('workspace').classList.toggle('no-dock', !ui.catalogOpen && !ui.sideOpen); $('workspace').classList.toggle('no-palette', !ui.paletteOpen);
+  $('dock').classList.toggle('no-catalog', !ui.catalogOpen); $('dock').classList.toggle('no-side', !ui.sideOpen);
+  $('work').classList.toggle('single', ui.layout === 'single'); $('work').classList.toggle('side', ui.layout === 'side');
+  for (const k of ['a', 'b']) $(`body-${k}`).classList.toggle('placing-cab', !!((ui.placeArmed && ui.product) || ui.pickWall) && ui.panes[k] === 'plan');
+  $('workspace').style.setProperty('--dock-w', `${ui.dockW}px`);
+  renderShellNow(); renderCatalog(); renderBrowser(); renderTimeline(); renderPane('a'); if (ui.layout !== 'single') renderPane('b'); else if (viewports.b) { viewports.b.dispose(); delete viewports.b; $('body-b').replaceChildren(); }
+  renderProps(); renderLists(); renderStatus(); renderPropDialog();
   safe(() => localStorage.setItem(LAYOUT_KEY, JSON.stringify(pickLayout(ui))));      // the arrangement of the screen is remembered
   try { writeSafe(localStorage, autosaveKey(), app.save()); autosaveFailed = false; }
   catch (e) { if (!autosaveFailed && e?.name !== 'SecurityError') toast(`Autosave failed (${e.message}). Use File > Save to keep your work.`, true); autosaveFailed = true; }
@@ -796,12 +948,75 @@ function select(sel) {
   render();
 }
 
+// ---------- the properties dialog ----------
+// Double-click (or Properties) opens the selection's properties in a dialog with tabs: General, Options, Material, Checks. The same controls as the dock; it redraws with every change.
+function openPropDialog() { if (!ui.selection) return; ui.propTab = ui.propTab ?? 'general'; $('propdlg').showModal(); renderPropDialog(); }
+function closePropDialog() { const d = $('propdlg'); if (d.open) d.close(); }
+function renderPropDialog() {
+  const d = $('propdlg'); if (!d.open) return; if (!ui.selection) return closePropDialog();
+  const general = h('div'); renderProps(general);
+  const opts = [...general.querySelectorAll('.opts')]; opts.forEach((n) => n.remove());
+  const f = flags(), s = ui.selection, title = selectionTitle(), code = s.type === 'item' ? (itemOf(s)?.item?.code ?? itemOf(s)?.item?.sku ?? '') : '';
+  const warns = app.view.warnings.filter((w) => !code || w.includes(code));
+  const material = f.materialTarget ? h('div', {}, h('p', {}, 'The material this is drawn with in 3D and carried into the GLB.'), h('div', { class: 'btnrow' }, h('button', { type: 'button', class: 'primary', onclick: () => { closePropDialog(); run('selectionMaterial'); } }, 'Choose material\u2026')))
+    : h('p', { class: 'muted' }, s.type === 'item' ? 'A cabinet takes its finish from its options. Materials apply to walls, roofs and stairs.' : 'Materials apply to walls, roofs and stairs.');
+  const tabs = [['general', 'General', general], ['options', 'Options', opts.length ? h('div', {}, ...opts) : h('p', { class: 'muted' }, 'No options for this.')], ['material', 'Material', material],
+    ['checks', `Checks${warns.length ? ` (${warns.length})` : ''}`, warns.length ? h('ul', { id: 'pd-checks' }, ...warns.map((w) => h('li', { class: 'warn' }, w))) : h('p', { class: 'muted' }, 'No problems found for this.')]];
+  if (!tabs.some(([id]) => id === ui.propTab)) ui.propTab = 'general';
+  $('pd-title').textContent = title;
+  $('pd-tabs').replaceChildren(...tabs.map(([id, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === ui.propTab), onclick: () => { ui.propTab = id; renderPropDialog(); } }, label)));
+  $('pd-body').replaceChildren(tabs.find(([id]) => id === ui.propTab)[2]);
+}
+
 // ---------- events ----------
 function bind() {
+  $('pd-close').addEventListener('click', closePropDialog);
+  $('propdlg').addEventListener('click', (e) => { if (e.target === e.currentTarget) closePropDialog(); });
   document.addEventListener('click', (e) => {
-    const rb = e.target.closest('.rb'); if (rb && !rb.disabled) return void run(rb.dataset.cmd);
-    const tab = e.target.closest('[data-tab]'); if (tab) { ui.tab = tab.dataset.tab; return renderRibbonNow(); }
+    const rb = e.target.closest('.rb'); if (rb) { if (rb.disabled) return; const cmd = rb.dataset.cmd ?? rb.dataset.tool; closeMenus(); return void run(cmd); }
+    const more = e.target.closest('[data-more]'); if (more) { ui.tab = null; ui.flyout = ui.flyout === more.dataset.more ? null : more.dataset.more; return renderShellNow(); }
+    const tool = e.target.closest('[data-tool]'); if (tool) { if (!tool.disabled) run(tool.dataset.tool); return; }
+    const tab = e.target.closest('[data-tab]'); if (tab) { ui.flyout = null; ui.tab = tab.dataset.tab; return renderShellNow(); }
+    if (!e.target.closest('#ribbon, #flyout, #tabs')) closeMenus();
+    if (!e.target.closest('#finder')) $('cmd-results').hidden = true;
   });
+  // with a menu open, pointing at another title switches to it
+  $('tabs').addEventListener('mouseover', (e) => { const t = e.target.closest('[data-tab]'); if (t && ui.tab && ui.tab !== t.dataset.tab) { ui.tab = t.dataset.tab; renderShellNow(); } });
+  $('toolbars').addEventListener('change', (e) => { if (e.target.dataset.levelPick) { app.setActiveLevel(e.target.value); ui.selection = null; render(); } });
+  // pointing at a tool says in the status bar what it does and where it lives
+  document.addEventListener('mouseover', (e) => {
+    const b = e.target.closest('[data-tool], [data-cmd], .vtab, [data-tab]'); const hint = $('st-hint');
+    if (!b) { hint.textContent = ''; return; }
+    const c = COMMANDS.get(b.dataset.tool ?? b.dataset.cmd);
+    hint.textContent = c ? `${c.label} \u2014 ${c.path}${b.disabled ? ' (not available now)' : ''}` : b.title || b.textContent;
+  });
+  const resize = $('dock-resize');
+  resize.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); resize.setPointerCapture(e.pointerId); resize.classList.add('active');
+    const move = (ev) => { ui.dockW = Math.round(Math.max(240, Math.min(innerWidth - ev.clientX, 720))); $('workspace').style.setProperty('--dock-w', `${ui.dockW}px`); };
+    const up = () => { resize.classList.remove('active'); resize.removeEventListener('pointermove', move); resize.removeEventListener('pointerup', up); render(); };
+    resize.addEventListener('pointermove', move); resize.addEventListener('pointerup', up);
+  });
+  resize.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); ui.dockW = Math.max(240, Math.min(ui.dockW + (e.key === 'ArrowLeft' ? 24 : -24), 720)); render(); } });
+  $('cmd-find').addEventListener('input', renderFinder);
+  $('cmd-find').addEventListener('focus', renderFinder);
+  $('cmd-find').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.target.value = ''; $('cmd-results').hidden = true; e.target.blur(); }
+    else if (e.key === 'Enter') { const hit = $('cmd-results').querySelector('button:not(:disabled)'); if (hit) hit.click(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); $('cmd-results').querySelector('button:not(:disabled)')?.focus(); }
+  });
+  $('cmd-results').addEventListener('keydown', (e) => { const b = e.target.closest('button'); if (!b) return; if (e.key === 'ArrowDown') { e.preventDefault(); (b.nextElementSibling ?? b)?.focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (b.previousElementSibling ?? $('cmd-find')).focus(); } });
+  $('theme-mode').addEventListener('click', () => { const dark = ui.theme === 'dark' || (ui.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); setTheme(dark ? 'light' : 'dark'); });
+  // the splitter between the library and the properties in the dock
+  const split = $('dock-split');
+  split.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); split.setPointerCapture(e.pointerId); split.classList.add('active');
+    const top = $('dock').getBoundingClientRect().top;
+    const move = (ev) => { const px = Math.max(120, Math.min(ev.clientY - top, $('dock').clientHeight - 140)); $('dock').style.setProperty('--dock-top', `${px}px`); };
+    const up = () => { split.classList.remove('active'); split.removeEventListener('pointermove', move); split.removeEventListener('pointerup', up); render(); };
+    split.addEventListener('pointermove', move); split.addEventListener('pointerup', up);
+  });
+  split.addEventListener('keydown', (e) => { const cur = parseFloat(getComputedStyle($('dock')).getPropertyValue('--dock-top')) || $('catalog-panel').clientHeight; if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); $('dock').style.setProperty('--dock-top', `${Math.max(120, cur + (e.key === 'ArrowUp' ? -24 : 24))}px`); render(); } });
   document.querySelectorAll('[data-ltab]').forEach((b) => b.addEventListener('click', () => {
     ui.ltab = b.dataset.ltab;
     document.querySelectorAll('[data-ltab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
@@ -812,43 +1027,50 @@ function bind() {
   const pick = $('catalog-select');
   pick.replaceChildren(...CATALOGS.map((c) => h('option', { value: c.id }, c.label))); pick.value = catalogId;
   pick.addEventListener('change', () => { safe(() => localStorage.setItem('designapp.catalog', pick.value)); const u = new URL(location.href); u.searchParams.delete('catalog'); location.href = u.href; });
-  $('ribbon-mode').addEventListener('click', () => { ui.simple = !ui.simple; renderRibbonNow(); });
+  $('ribbon-mode').addEventListener('click', () => run('toggleLabels'));
   $('catalog-search').addEventListener('input', (e) => { ui.search = e.target.value; renderCatalog(); });
   $('catalog-list').addEventListener('click', (e) => {
     const b = e.target.closest('.prod'); if (!b) return;
-    ui.product = b.dataset.sku; ui.config = { sku: ui.product, ...defaultConfig(catalog, ui.product) }; render();
+    ui.product = b.dataset.sku; ui.config = { sku: ui.product, ...defaultConfig(catalog, ui.product) }; ui.placeArmed = app.view.runs.length > 0; render();
+    if (ui.placeArmed) toast(`${ui.product}: click a wall on the plan to place it, or Add to wall. Esc stops.`);
   });
   $('catalog-list').addEventListener('dragstart', (e) => { const b = e.target.closest('.prod'); if (b) { e.dataTransfer.setData('text/plain', b.dataset.sku); e.dataTransfer.effectAllowed = 'copy'; } });
   for (const key of ['a', 'b']) {
-    $(`view-${key}`).replaceChildren(...[['plan', 'Floor plan'], ['elevation', 'Cabinet wall elevation'], ['exterior', 'House elevation'], ['section', 'Building section'], ['3d', '3D view']].map(([v, t]) => h('option', { value: v }, t)));
-    $(`view-${key}`).addEventListener('change', (e) => { ui.panes[key] = e.target.value; ui.active = key; render(); });
+    $(`vtabs-${key}`).addEventListener('click', (e) => { const t = e.target.closest('[data-view]'); if (!t) return; if (t.dataset.level && t.dataset.level !== app.activeLevel) { app.setActiveLevel(t.dataset.level); ui.selection = null; } ui.panes[key] = t.dataset.view; ui.active = key; render(); });
     const body = $(`body-${key}`);
-    body.addEventListener('pointerdown', () => { if (ui.active !== key) { ui.active = key; renderPane('a'); if (ui.layout === 'split') renderPane('b'); } }, true);
+    body.addEventListener('pointerdown', () => { if (ui.active !== key) { ui.active = key; renderPane('a'); if (ui.layout !== 'single') renderPane('b'); renderShellNow(); } }, true);
     body.addEventListener('click', (e) => {
       if (ui.panes[key] !== 'plan' || body._suppressClick) return;
       if (ui.draw) { try { drawClick(e, body); } catch (err) { toast(err.message, true); } return; }
       if (ui.calib) { calibClick(e, body).catch((err) => { ui.calib = null; toast(err.message, true); render(); }); return; }
       if (ui.placing) { archUi.placeClick(body, e); return; }
+      if (ui.placeArmed && ui.product && body._toWorld) { try { placeAtPoint(ui.product, ui.config, body._toWorld(e.clientX, e.clientY)); toast(`Placed ${ui.product}`); } catch (err) { toast(err.message, true); } return; }
       const hit = e.target.closest('[data-item]'), wall = e.target.closest('[data-wall]'), op = e.target.closest('[data-opening]'), ar = e.target.closest('[data-arch]');
-      if (ar) { const [kind, id] = ar.dataset.arch.split(':'); select({ type: 'arch', kind, id }); }
-      else if (hit) select({ type: 'item', runId: hit.dataset.run, itemId: hit.dataset.item });
-      else if (op) select({ type: 'opening', id: op.dataset.opening });
-      else if (wall) select({ type: 'wall', id: wall.dataset.wall });
-      else select(null);
+      if (ui.pickWall && wall) { const k = ui.pickWall; ui.pickWall = null; ui.selection = { type: 'wall', id: wall.dataset.wall }; run(k); return; }
+      const next = ar ? (([kind, id]) => ({ type: 'arch', kind, id }))(ar.dataset.arch.split(':')) : hit ? { type: 'item', runId: hit.dataset.run, itemId: hit.dataset.item } : op ? { type: 'opening', id: op.dataset.opening } : wall ? { type: 'wall', id: wall.dataset.wall } : null;
+      // a second click on the same thing within half a second is a double-click: the plan redraws between the clicks, so the browser's own dblclick never fires
+      const now = performance.now(), again = next && ui.lastClick && now - ui.lastClick.t < 500 && JSON.stringify(ui.lastClick.sel) === JSON.stringify(next);
+      ui.lastClick = { t: now, sel: next };
+      select(next);
+      if (again) openPropDialog();
     });
-    body.addEventListener('dblclick', () => { if (ui.draw && ui.panes[key] === 'plan') { try { finishDraw(false); } catch (err) { toast(err.message, true); } } });
+    body.addEventListener('dblclick', (e) => {
+      if (ui.panes[key] !== 'plan') return;
+      if (ui.draw) { try { finishDraw(false); } catch (err) { toast(err.message, true); } return; }
+    });
     body.addEventListener('contextmenu', (e) => {
       if (ui.panes[key] !== 'plan') return;
       e.preventDefault();
       if (ui.draw) { try { finishDraw(false); } catch (err) { toast(err.message, true); } return; }
-      const it = e.target.closest('[data-item]'), op = e.target.closest('[data-opening]'), w = e.target.closest('[data-wall]');
-      showContextMenu(e, it ? { type: 'item', runId: it.dataset.run, itemId: it.dataset.item } : op ? { type: 'opening', id: op.dataset.opening } : w ? { type: 'wall', id: w.dataset.wall } : null);
+      const it = e.target.closest('[data-item]'), op = e.target.closest('[data-opening]'), w = e.target.closest('[data-wall]'), ar = e.target.closest('[data-arch]');
+      const archHit = ar && (([kind, id]) => ({ type: 'arch', kind, id }))(ar.dataset.arch.split(':'));
+      showContextMenu(e, archHit ?? (it ? { type: 'item', runId: it.dataset.run, itemId: it.dataset.item } : op ? { type: 'opening', id: op.dataset.opening } : w ? { type: 'wall', id: w.dataset.wall } : null));
     });
     body.addEventListener('wheel', (e) => { if (ui.panes[key] === 'plan' && e.ctrlKey) { e.preventDefault(); run(e.deltaY < 0 ? 'zoomIn' : 'zoomOut'); } }, { passive: false });
     // ---- drag a cabinet along its wall, or onto another wall
     let drag = null, odrag = null;
     body.addEventListener('pointerdown', (e) => {
-      if (ui.draw || e.button !== 0 || ui.panes[key] !== 'plan' || !body._toWorld) return;
+      if (ui.draw || ui.placeArmed || e.button !== 0 || ui.panes[key] !== 'plan' || !body._toWorld) return;
       const opHit = e.target.closest('[data-opening]');
       if (opHit) {            // a door or window: slide it along its wall
         const op = app.view.project.openings[opHit.dataset.opening], w = op && app.view.project.walls[op.wallId]; if (!w) return;
@@ -918,27 +1140,14 @@ function bind() {
         const pv = ui.draw.preview; $('st-cursor').textContent = pv?.length ? `${formatLength(pv.length, ui.units)} at ${Math.round(pv.angleDeg)}\u00b0` : `${fmt(pv?.end.x ?? 0)}, ${fmt(pv?.end.y ?? 0)}`;
         return;
       }
-      if (ui.panes[key] === 'plan' && body._toWorld) { const p = body._toWorld(e.clientX, e.clientY); $('st-cursor').textContent = `${fmt(p.x)}, ${fmt(p.y)}`; } });
+      if (ui.panes[key] === 'plan' && body._toWorld) { const p = body._toWorld(e.clientX, e.clientY); $('st-cursor').textContent = `${fmt(p.x)}, ${fmt(p.y)}`; if (ui.placeArmed && ui.product) ghostAt(body, p); } });
+    body.addEventListener('pointerleave', () => body.querySelector('.ghost-cab')?.remove());
     body.addEventListener('dragover', (e) => { if (ui.panes[key] === 'plan') { e.preventDefault(); body.classList.add('drop'); } });
     body.addEventListener('dragleave', () => body.classList.remove('drop'));
     body.addEventListener('drop', (e) => {
       e.preventDefault(); body.classList.remove('drop');
       const sku = e.dataTransfer.getData('text/plain'); if (!sku || !findProduct(catalog, sku) || !body._toWorld) return;
-      try {
-        const n = nearestRun(app.view.runs, body._toWorld(e.clientX, e.clientY));
-        if (!n || n.distance > 4) throw new Error('Drop the item next to a wall.');
-        const prod = findProduct(catalog, sku), cfg = defaultConfig(catalog, sku), run0 = runById(n.runId);
-        if (prod.corner) {                       // corner cabinets go into the nearer end of the wall, if that end is an inside corner
-          app.placeCorner(n.runId, sku, autoHand({ sku, ...cfg }), n.u < run0.lengthIn / 2 ? 'start' : 'end');
-        } else {
-          const bottom = productBottom(prod), item = { id: '(new)', width: cfg.width, depth: cfg.depth, bottom, top: bottom + cfg.height };
-          const snap = snapMove(run0, item, n.u - cfg.width / 2, { obstacles: crossRunObstacles(run0, app.view.runs) });
-          if (!snap.valid) throw new Error(`Cannot drop there: ${snap.reason}`);
-          app.place(n.runId, sku, cfg, snap.u);
-        }
-        const placed = runById(n.runId).items.reduce((a, c) => (Number(c.id.split('-').pop()) > Number(a.id.split('-').pop()) ? c : a));
-        ui.selection = { type: 'item', runId: n.runId, itemId: placed.id }; render();
-      } catch (err) { toast(err.message, true); }
+      try { placeAtPoint(sku, defaultConfig(catalog, sku), body._toWorld(e.clientX, e.clientY)); } catch (err) { toast(err.message, true); }
     });
   }
   $('catalog-open').addEventListener('change', async (e) => {
@@ -982,10 +1191,15 @@ function bind() {
   });
   document.addEventListener('keydown', (e) => {
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName), mod = e.ctrlKey || e.metaKey;
+    ui.lastClick = null;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); run(e.shiftKey ? 'redo' : 'undo'); }
     else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); run('redo'); }
     else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); run('save'); }
+    else if ((mod && e.key.toLowerCase() === 'k') || (!typing && !mod && e.key === '/')) { e.preventDefault(); run('findCommand'); }
+    else if (e.key === 'Escape' && (ui.tab || ui.flyout)) { e.preventDefault(); closeMenus(); }
+    else if (!typing && !mod && (e.key === 'PageUp' || e.key === 'PageDown')) { e.preventDefault(); stepLevel(e.key === 'PageUp' ? 1 : -1); }
     else if (ui.placing && e.key === 'Escape') { e.preventDefault(); ui.placing = null; toast('Left where it is'); }
+    else if ((ui.placeArmed || ui.pickWall) && e.key === 'Escape') { e.preventDefault(); ui.placeArmed = false; ui.pickWall = null; render(); toast('Stopped placing'); }
     else if (ui.calib && e.key === 'Escape') { e.preventDefault(); ui.calib = null; toast('Stopped setting the photo scale'); render(); }
     else if (ui.draw && e.key === 'Escape') { e.preventDefault(); if (ui.draw.points.length) { ui.draw.points = []; ui.draw.preview = null; render(); } else toggleDraw(); }
     else if (ui.draw && e.key === 'Backspace' && !typing) { e.preventDefault(); ui.draw.points.pop(); refreshPreview(); render(); }

@@ -14,39 +14,52 @@
   <span class="brand">Design</span>
   <span id="docname">Untitled</span>
   <div id="quick" role="toolbar" aria-label="Quick access"></div>
+  <div id="finder"><input id="cmd-find" type="search" placeholder="Find a command" aria-label="Find a command" autocomplete="off" spellcheck="false"><div id="cmd-results" role="listbox" aria-label="Matching commands" hidden></div></div>
   <span class="spacer"></span>
-  <button id="ribbon-mode" class="link" title="Switch between the standard and simplified ribbon">Simplify ribbon</button>
+  <button id="theme-mode" type="button" class="link" title="Switch between the light and dark look">Dark</button>
+  <button id="ribbon-mode" type="button" class="link" title="Show or hide the labels under the toolbar buttons">Hide labels</button>
 </header>
-<nav id="tabs" role="tablist" aria-label="Ribbon tabs"></nav>
-<section id="ribbon" aria-label="Ribbon"></section>
+<nav id="tabs" role="menubar" aria-label="Menus"></nav>
+<div id="ribbon" class="menu" role="menu" hidden></div>
+<section id="toolbars" aria-label="Toolbars"></section>
+<div id="flyout" role="menu" hidden></div>
 <main id="workspace">
-  <aside id="catalog-panel" aria-label="Catalog">
-    <div class="side-tabs" role="tablist" aria-label="Left panel"><button type="button" role="tab" data-ltab="catalog" aria-selected="true">Catalog</button><button type="button" role="tab" data-ltab="browser" aria-selected="false">Browser</button></div>
-    <div id="ltab-catalog">
-      <div class="panel-head"><span id="catalog-name">Catalog</span></div>
-      <select id="catalog-select" aria-label="Catalog" class="catalog-select"></select>
-      <input id="catalog-search" type="search" placeholder="Search by code or name" aria-label="Search catalog">
-      <div id="catalog-list"></div>
-    </div>
-    <div id="ltab-browser" hidden><div id="browser"></div></div>
-  </aside>
+  <aside id="palette" role="toolbar" aria-orientation="vertical" aria-label="Tool palette"></aside>
   <section id="work" aria-label="Work area">
-    <div class="pane" id="pane-a"><div class="pane-head"><select id="view-a" aria-label="View in first pane"></select><span class="pane-extra" id="extra-a"></span></div><div class="pane-body" id="body-a"></div><div class="pane-foot" id="foot-a"></div></div>
-    <div class="pane" id="pane-b"><div class="pane-head"><select id="view-b" aria-label="View in second pane"></select><span class="pane-extra" id="extra-b"></span></div><div class="pane-body" id="body-b"></div><div class="pane-foot" id="foot-b"></div></div>
+    <div class="pane" id="pane-a"><div class="pane-head"><div class="vtabs" id="vtabs-a" role="tablist" aria-label="View in first pane"></div><span class="pane-extra" id="extra-a"></span></div><div class="pane-body" id="body-a"></div><div class="pane-foot" id="foot-a"></div></div>
+    <div class="pane" id="pane-b"><div class="pane-head"><div class="vtabs" id="vtabs-b" role="tablist" aria-label="View in second pane"></div><span class="pane-extra" id="extra-b"></span></div><div class="pane-body" id="body-b"></div><div class="pane-foot" id="foot-b"></div></div>
   </section>
-  <aside id="side-panel" aria-label="Properties">
-    <div class="panel-head">Properties</div>
-    <div id="props"></div>
-    <div class="panel-head">Item list <small id="list-total"></small></div>
-    <div id="itemlist"></div>
-    <div class="panel-head">Checks <small id="check-count"></small></div>
-    <ul id="checks"></ul>
+  <aside id="dock" aria-label="Side windows">
+    <div id="dock-resize" role="separator" aria-orientation="vertical" aria-label="Resize the dock" tabindex="0"></div>
+    <div id="catalog-panel" aria-label="Library">
+      <div class="side-tabs" role="tablist" aria-label="Library and project"><button type="button" role="tab" data-ltab="catalog" aria-selected="true">Library</button><button type="button" role="tab" data-ltab="browser" aria-selected="false">Project</button></div>
+      <div id="ltab-catalog">
+        <div class="panel-head"><span id="catalog-name">Catalog</span></div>
+        <select id="catalog-select" aria-label="Catalog" class="catalog-select"></select>
+        <input id="catalog-search" type="search" placeholder="Search by code or name" aria-label="Search catalog">
+        <div id="lib-preview" aria-label="Preview of the chosen item" hidden></div>
+        <div id="lib-config" aria-label="Options and placement of the chosen item" hidden></div>
+        <div id="catalog-list"></div>
+      </div>
+      <div id="ltab-browser" hidden><div id="browser"></div></div>
+    </div>
+    <div id="dock-split" role="separator" aria-orientation="horizontal" aria-label="Resize the side windows" tabindex="0"></div>
+    <div id="side-panel" aria-label="Properties">
+      <div class="panel-head">Properties</div>
+      <div id="props"></div>
+      <div class="panel-head">Item list <small id="list-total"></small></div>
+      <div id="itemlist"></div>
+      <div class="panel-head">Checks <small id="check-count"></small></div>
+      <ul id="checks"></ul>
+    </div>
   </aside>
 </main>
+<div id="editbar" role="toolbar" aria-label="Edit the selection"></div>
 <div id="timeline" role="group" aria-label="History"></div>
-<footer id="status"><span id="st-sel">Nothing selected</span><span class="spacer"></span><span id="st-cursor"></span><span id="st-units"></span><span id="st-total"></span></footer>
+<footer id="status"><span id="st-sel">Nothing selected</span><span id="st-hint"></span><span class="spacer"></span><span id="st-cursor"></span><span id="st-units"></span><span id="st-total"></span></footer>
 <div id="ctx" role="menu" hidden></div>
 <dialog id="dlg"><form method="dialog" id="dlg-form"><h2 id="dlg-title"></h2><div id="dlg-body"></div><menu><button value="cancel" class="ghost">Cancel</button><button value="ok" class="primary" id="dlg-ok">OK</button></menu></form></dialog>
+<dialog id="propdlg" aria-labelledby="pd-title"><div class="pd-head"><h2 id="pd-title">Properties</h2><button type="button" class="ghost" id="pd-close">Close</button></div><div class="pd-tabs" role="tablist" id="pd-tabs"></div><div id="pd-body"></div></dialog>
 <div id="sheets" hidden><div id="sheets-bar"><strong>Presentation sheets</strong><span id="sheets-count"></span><button type="button" class="primary" id="sheets-print">Print or save as PDF</button><button type="button" class="ghost" id="sheets-close">Close</button></div><div id="sheets-pages"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="file-open" accept=".json,application/json" hidden>

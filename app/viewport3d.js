@@ -108,6 +108,9 @@ export function createViewport(container) {
   loop(); resize();
   return {
     update, setCamera, resize,
+    // where the camera stands and what it looks at, for saved views
+    getCameraState() { return { position: camera.position.toArray().map((n) => Math.round(n * 1000) / 1000), target: controls.target.toArray().map((n) => Math.round(n * 1000) / 1000) }; },
+    setCameraState(st) { if (!st?.position || !st?.target) return; camera.position.fromArray(st.position); controls.target.fromArray(st.target); controls.update(); },
     // look: { on, azimuth, elevation } (degrees); returns nothing. image(scale): the current view as a PNG data URL at scale times the pane size
     setLook(next) { Object.assign(look, next); applyLook(); },
     get look() { return { ...look }; },

@@ -15,7 +15,7 @@ import { normalizeWallFraming, frameProject } from './wallFraming.js';
 import { normalizeFoundation, buildFoundation } from './foundation.js';
 import { normalizeSizeTables, resolveSizeTables, sizeTableProblems } from './sizeTables.js';
 import { normalizeSheetSetup } from './annotations.js';
-import { normalizeAnnotation, planAnnotation } from './annotations.js';
+import { normalizeAnnotation, planAnnotation, resolveAnchors, normalizeTextStyle, normalizeCameras } from './annotations.js';
 import { normalizeRoomsProps, roomChecks } from './roomProps.js';
 import { openingType } from '../core/openingLibrary.js';
 import { normalizeRailing, planRailing } from './railings.js';
@@ -35,7 +35,7 @@ export const planSection = (s) => ({ section: normalizeSection(s), problems: [],
 export const ARCH_KINDS = { stairs: { normalize: normalizeStair, plan: planStair, label: 'Stair' }, roofs: { normalize: normalizeRoof, plan: planRoof, label: 'Roof' }, floors: { normalize: normalizeFloor, plan: layoutJoists, label: 'Framing' }, sections: { normalize: normalizeSection, plan: planSection, label: 'Section' }, decks: { normalize: normalizeDeck, plan: planDeck, label: 'Deck' }, dormers: { normalize: normalizeDormer, plan: (d) => planDormer(d, []), label: 'Dormer' }, chimneys: { normalize: normalizeChimney, plan: (d) => planChimney(d, []), label: 'Chimney' }, skylights: { normalize: normalizeSkylight, plan: (d) => planSkylight(d, []), label: 'Skylight' }, retainingWalls: { normalize: normalizeRetainingWall, plan: (d) => planRetainingWall(d), label: 'Retaining wall' }, furniture: { normalize: normalizeFurniture, plan: planFurniture, label: 'Furniture' }, railings: { normalize: normalizeRailing, plan: (d) => planRailing(d), label: 'Railing' }, annotations: { normalize: normalizeAnnotation, plan: planAnnotation, label: 'Annotation' } };
 
 export function normalizeArch(raw = {}) {
-  const out = { site: normalizeSite(raw.site ?? {}), wallFraming: normalizeWallFraming(raw.wallFraming ?? {}), foundation: normalizeFoundation(raw.foundation ?? {}), tables: normalizeSizeTables(raw.tables ?? {}), wallTypes: normalizeWallTypes(raw.wallTypes ?? {}), rooms: normalizeRoomsProps(raw.rooms ?? {}), sheet: normalizeSheetSetup(raw.sheet ?? {}) };
+  const out = { site: normalizeSite(raw.site ?? {}), wallFraming: normalizeWallFraming(raw.wallFraming ?? {}), foundation: normalizeFoundation(raw.foundation ?? {}), tables: normalizeSizeTables(raw.tables ?? {}), wallTypes: normalizeWallTypes(raw.wallTypes ?? {}), rooms: normalizeRoomsProps(raw.rooms ?? {}), sheet: normalizeSheetSetup(raw.sheet ?? {}), text: normalizeTextStyle(raw.text ?? {}), cameras: normalizeCameras(raw.cameras ?? []) };
   for (const [kind, k] of Object.entries(ARCH_KINDS)) {
     out[kind] = {};
     for (const [id, item] of Object.entries(raw[kind] ?? {})) out[kind][id] = k.normalize({ ...item, id });
@@ -51,7 +51,7 @@ export function buildArch(arch, levels = [], project = {}) {
     return ftf ? { ...s, totalRise: feetToInches(ftf), floorThickness: feetToInches(stack.find((l) => l.id === s.levelId).floorThickness) } : s;
   });
   out.stairs = stairItems.map((s) => ARCH_KINDS.stairs.plan(s));
-  out.wallTypes = arch.wallTypes ?? {}; out.sheet = arch.sheet;
+  out.wallTypes = arch.wallTypes ?? {}; out.sheet = arch.sheet; out.text = normalizeTextStyle(arch.text ?? {}); out.cameras = normalizeCameras(arch.cameras ?? []);
   const tables = resolveSizeTables(arch.tables ?? {}); out.tables = { ...tables, settings: normalizeSizeTables(arch.tables ?? {}), problems: sizeTableProblems(arch.tables ?? {}) };
   out.decks = Object.values(arch.decks ?? {}).map((d) => planDeck(d, tables.mine ? { spanTable: tables.spanTable } : {}));
   out.sections = Object.values(arch.sections ?? {}).map((s) => ARCH_KINDS.sections.plan(s));
@@ -65,7 +65,7 @@ export function buildArch(arch, levels = [], project = {}) {
   out.grade = grade;
   out.retainingWalls = Object.values(arch.retainingWalls ?? {}).map((x) => planRetainingWall(x, { grade }));
   out.furniture = Object.values(arch.furniture ?? {}).map((x) => planFurniture(x));
-  out.annotations = Object.values(arch.annotations ?? {}).map((x) => planAnnotation(x));
+  out.annotations = Object.values(arch.annotations ?? {}).map((x) => planAnnotation(resolveAnchors(x, project.walls ?? {})));
   const stairMap = new Map(out.stairs.map((p) => [p.stair.id, p]));
   out.railings = Object.values(arch.railings ?? {}).map((x) => planRailing(x, { stairs: stairMap }));
   for (const sp of out.stairs) if (sp.risers >= 4 && !out.railings.some((r) => r.railing.kind === 'stair' && r.railing.stairId === sp.stair.id && r.runs.length)) out.problems.push(`${sp.stair.name}: ${sp.risers} risers and no handrail: a stair of four or more risers needs one (Build > Railings)`);
