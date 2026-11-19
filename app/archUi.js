@@ -311,8 +311,8 @@ export function createArchUi(env) {
     // ---- furniture ----
     async addFurniture() {
       const app = getApp(), r = await askForm('Add furniture', [
-        { name: 'template', label: 'Piece', type: 'select', value: 'table', options: Object.entries(TEMPLATES).map(([k, v]) => [k, v.label]) },
-        { name: 'finish', label: 'Wood or finish', type: 'select', value: 'oak', options: Object.keys(FINISHES).map((k) => [k, k]) },
+        { name: 'template', label: 'Piece', type: 'select', value: 'table', options: Object.entries(TEMPLATES).map(([k, v]) => [k, `${v.cat}: ${v.label}`]) },
+        { name: 'finish', label: 'Wood or finish', type: 'select', value: '', options: [['', 'Usual for this piece'], ...Object.keys(FINISHES).map((k) => [k, k])] },
         { name: 'size', label: 'Size (width x depth x height)', value: '', hint: "Empty uses the usual size for the piece. Example: 6' x 3' x 30\"" },
       ], { ok: 'Add' });
       if (!r) return;

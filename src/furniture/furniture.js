@@ -6,16 +6,17 @@
 // tables, desks and seats, 15 percent waste on boards and 80 percent yield on sheets. No joinery strength, no wood movement, no load rating. Pure: plain objects in and out.
 import { inchesToFeet } from '../core/scale.js';
 
-export const TEMPLATES = {
-  table: { label: 'Table', w: 60, d: 36, h: 30 }, bookcase: { label: 'Bookcase', w: 30, d: 12, h: 72 }, desk: { label: 'Desk', w: 60, d: 30, h: 30 },
-  bed: { label: 'Bed frame (queen)', w: 62, d: 82, h: 40 }, bench: { label: 'Bench', w: 48, d: 15, h: 18 }, custom: { label: 'Custom (add parts yourself)', w: 36, d: 24, h: 30 },
-};
-export const FINISHES = { oak: [0.74, 0.58, 0.38], walnut: [0.36, 0.24, 0.16], maple: [0.84, 0.7, 0.5], cherry: [0.6, 0.32, 0.2], birch: [0.86, 0.76, 0.58], white: [0.95, 0.95, 0.93], black: [0.14, 0.14, 0.15], gray: [0.55, 0.57, 0.6] };
+import { LIBRARY, CATEGORIES } from './library.js';
+export { CATEGORIES };
+export const TEMPLATES = { ...Object.fromEntries(Object.entries(LIBRARY).map(([k, v]) => [k, { label: v.label, w: v.w, d: v.d, h: v.h, cat: v.cat, finish: v.finish ?? 'oak', usual: v.usual ?? null, note: v.note ?? '' }])),
+  custom: { label: 'Custom (add parts yourself)', w: 36, d: 24, h: 30, cat: 'Custom', finish: 'oak', usual: null, note: '' } };
+export const FINISHES = { oak: [0.74, 0.58, 0.38], walnut: [0.36, 0.24, 0.16], maple: [0.84, 0.7, 0.5], cherry: [0.6, 0.32, 0.2], birch: [0.86, 0.76, 0.58], white: [0.95, 0.95, 0.93], black: [0.14, 0.14, 0.15], gray: [0.55, 0.57, 0.6],
+  'fabric-gray': [0.5, 0.52, 0.56], 'fabric-beige': [0.8, 0.74, 0.62], 'fabric-blue': [0.3, 0.42, 0.58], 'fabric-green': [0.36, 0.48, 0.36], leather: [0.42, 0.25, 0.16], porcelain: [0.96, 0.96, 0.97], stainless: [0.72, 0.74, 0.76], mirror: [0.74, 0.82, 0.86] };
 const SHEET_AREA = 32, YIELD = 0.8, WASTE = 1.15, r2 = (x) => Math.round(x * 100) / 100;
 
 export function normalizePart(raw = {}, i = 0) {
   const n = (v, d, lo = -1e4, hi = 1e4) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.min(hi, Math.max(lo, Number(v))) : d);
-  return { id: String(raw.id ?? `p${i + 1}`), name: String(raw.name ?? `Part ${i + 1}`).slice(0, 60), kind: ['panel', 'board', 'leg', 'shelf', 'top'].includes(raw.kind) ? raw.kind : 'board',
+  return { id: String(raw.id ?? `p${i + 1}`), name: String(raw.name ?? `Part ${i + 1}`).slice(0, 60), kind: ['panel', 'board', 'leg', 'shelf', 'top', 'cushion', 'fixture'].includes(raw.kind) ? raw.kind : 'board',
     w: n(raw.w, 12, 0.05, 400), d: n(raw.d, 12, 0.05, 400), h: n(raw.h, 0.75, 0.05, 400), x: n(raw.x, 0), y: n(raw.y, 0), z: n(raw.z, 0), finish: raw.finish && FINISHES[raw.finish] ? raw.finish : '' };
 }
 
@@ -25,43 +26,15 @@ export function normalizeFurniture(raw = {}) {
   return {
     id: String(raw.id ?? ''), name: String(raw.name ?? T.label.replace(/ \(.*/, '')).slice(0, 60), levelId: String(raw.levelId ?? ''), template,
     w: n(raw.w, T.w, 6, 240), d: n(raw.d, T.d, 4, 240), h: n(raw.h, T.h, 3, 144), x: n(raw.x, 0, -1000, 1000), y: n(raw.y, 0, -1000, 1000), rotation: n(raw.rotation, 0, -360, 360),
-    finish: FINISHES[raw.finish] ? raw.finish : template === 'bookcase' || template === 'desk' ? 'birch' : 'oak', shelves: Math.round(n(raw.shelves, 3, 0, 12)), panel: n(raw.panel, 0.75, 0.25, 2),
+    finish: FINISHES[raw.finish] ? raw.finish : T.finish, shelves: Math.round(n(raw.shelves, 3, 0, 12)), panel: n(raw.panel, 0.75, 0.25, 2),
     parts: Array.isArray(raw.parts) ? raw.parts.map(normalizePart) : null,                                          // null: made from the template; an array: your own parts
   };
 }
 
 // the parts a template makes from the piece's overall size
 export function templateParts(p) {
-  const { w, d, h } = p, t = p.panel, out = [], add = (name, kind, pw, pd, ph, x, y, z) => out.push({ name, kind, w: r2(pw), d: r2(pd), h: r2(ph), x: r2(x), y: r2(y), z: r2(z) });
-  if (p.template === 'table') {
-    const top = 1, leg = 2.5, over = 1.5, ap = 3.5, apt = 0.75, lh = h - top;
-    add('Top', 'top', w, d, top, 0, 0, lh);
-    [[over, over], [w - over - leg, over], [over, d - over - leg], [w - over - leg, d - over - leg]].forEach(([x, y], i) => add(`Leg ${i + 1}`, 'leg', leg, leg, lh, x, y, 0));
-    add('Front apron', 'board', w - 2 * over - 2 * leg, apt, ap, over + leg, over, lh - ap); add('Back apron', 'board', w - 2 * over - 2 * leg, apt, ap, over + leg, d - over - apt, lh - ap);
-    add('Left apron', 'board', apt, d - 2 * over - 2 * leg, ap, over, over + leg, lh - ap); add('Right apron', 'board', apt, d - 2 * over - 2 * leg, ap, w - over - apt, over + leg, lh - ap);
-  } else if (p.template === 'bookcase') {
-    const back = 0.25, kick = Math.min(3.5, h / 8), inner = w - 2 * t;
-    add('Left side', 'panel', t, d, h, 0, 0, 0); add('Right side', 'panel', t, d, h, w - t, 0, 0);
-    add('Bottom', 'panel', inner, d - back, t, t, 0, kick); add('Top', 'panel', inner, d - back, t, t, 0, h - t);
-    const free = h - t - (kick + t), gap = free / (p.shelves + 1);
-    for (let i = 1; i <= p.shelves; i++) add(`Shelf ${i}`, 'shelf', inner, d - back - 0.5, t, t, 0.5, kick + t + gap * i - t / 2);
-    add('Back', 'panel', inner + 0.5, back, h - kick, t - 0.25, d - back, kick);
-  } else if (p.template === 'desk') {
-    const top = 1, side = t, setIn = 1.5;
-    add('Top', 'top', w, d, top, 0, 0, h - top); add('Left panel', 'panel', side, d - 2, h - top, setIn, 1, 0); add('Right panel', 'panel', side, d - 2, h - top, w - setIn - side, 1, 0);
-    add('Modesty panel', 'panel', w - 2 * setIn - 2 * side, side, 12, setIn + side, d - 4, h - top - 12);
-  } else if (p.template === 'bed') {
-    const post = 3, rail = 1.5, railH = 7.25, mw = w - 2 * post, ml = d - 2 * post, legH = 10;
-    add('Headboard', 'board', w, 1.5, h, 0, d - 1.5, 0); add('Footboard', 'board', w, 1.5, Math.min(h, 18), 0, 0, 0);
-    add('Left rail', 'board', rail, ml, railH, 0.5, post, legH); add('Right rail', 'board', rail, ml, railH, w - 0.5 - rail, post, legH);
-    add('Ledger left', 'board', 1.5, ml, 1.5, 0.5 + rail, post, legH); add('Ledger right', 'board', 1.5, ml, 1.5, w - 0.5 - rail - 1.5, post, legH);
-    const slats = Math.ceil(ml / 3.5 / 2) ; for (let i = 0; i < slats; i++) add(`Slat ${i + 1}`, 'board', mw - 0.5, 3.5, 0.75, post + 0.25, post + (ml - 3.5) * (slats === 1 ? 0 : i / (slats - 1)), legH + railH - 2.25);
-  } else if (p.template === 'bench') {
-    const seat = 1.5, leg = 2, lh = h - seat, over = 1;
-    add('Seat', 'top', w, d, seat, 0, 0, lh);
-    [[over, over], [w - over - leg, over], [over, d - over - leg], [w - over - leg, d - over - leg]].forEach(([x, y], i) => add(`Leg ${i + 1}`, 'leg', leg, leg, lh, x, y, 0));
-    add('Stretcher', 'board', w - 2 * over - 2 * leg, 1.5, 3, over + leg, d / 2 - 0.75, 8);
-  }
+  const out = [], add = (name, kind, pw, pd, ph, x, y, z, finish) => out.push({ name, kind, w: r2(pw), d: r2(pd), h: r2(ph), x: r2(x), y: r2(y), z: r2(z), ...(finish ? { finish } : {}) });
+  LIBRARY[p.template]?.gen(p, add);
   return out;
 }
 
@@ -89,9 +62,8 @@ export function planFurniture(input) {
   // checks: rough rules (see the top of the file)
   for (const q of parts) { if (q.kind === 'shelf') { const L = Math.max(q.w, q.d), limit = 32 * (dims(q).thickness / 0.75); if (L > limit + 1e-6) problems.push(`${q.name} spans ${r2(L)} in at ${r2(dims(q).thickness)} in thick: shelves sag over about ${r2(limit)} in; add a center support, a front stiffener or thicker stock`); } }
   if (bh / Math.min(bw, bd) > 4 && bh > 48) notes.push(`This piece is ${r2(bh)} in tall on a ${r2(Math.min(bw, bd))} in base: anchor it to the wall so it cannot tip over`);
-  if (p.template === 'table' && (bh < 26 || bh > 32)) notes.push(`A table ${r2(bh)} in high is outside the usual 28 to 31 in for dining`);
-  if (p.template === 'desk' && (bh < 27 || bh > 31)) notes.push(`A desk ${r2(bh)} in high is outside the usual 28 to 30 in`);
-  if (p.template === 'bench' && (bh < 15 || bh > 20)) notes.push(`A seat ${r2(bh)} in high is outside the usual 16 to 19 in`);
+  const T = TEMPLATES[p.template], u = T?.usual; if (u && (bh < u.lo || bh > u.hi)) notes.push(`A ${u.noun} ${r2(bh)} in high is outside the usual ${u.text}`);
+  if (T?.note) notes.push(T.note);
   if (parts.some((q) => q.z < -1e-6)) problems.push('A part sits below the floor (its height is negative): move it up');
   notes.push('Shelf spans, heights and waste are rough woodworking rules, not engineering: joinery strength, wood movement and load rating are not checked.');
   return { piece: { ...p, parts: p.parts }, ok: problems.length === 0, problems, notes, parts, footprint, bounds: { w: r2(bw), d: r2(bd), h: r2(bh) }, bom, cutList };

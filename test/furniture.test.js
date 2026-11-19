@@ -54,3 +54,35 @@ test('a piece is in the document, the plan, the 3D model (and pulls apart), the 
   const re = createApp({ catalog }); re.load(JSON.parse(JSON.stringify(app.save()))); assert.equal(re.view.arch.furniture[0].bounds.w, 72); app.undo(); assert.equal(p().bounds.w, 60);
   app.updateArch('furniture', id, { parts: p().parts.map((q) => ({ ...q })) }); assert.ok(p().piece.parts.length === 9, 'edited parts are kept'); app.removeArch('furniture', id); assert.equal(app.view.arch.furniture.length, 0);
 });
+
+// ---- the furniture library ----
+import { CATEGORIES, FINISHES } from '../src/furniture/furniture.js';
+const LIB = Object.keys(TEMPLATES).filter((k) => k !== 'custom');
+test('the library covers every room with at least 40 pieces, each in a category', () => {
+  assert.ok(LIB.length >= 40, String(LIB.length)); for (const c of ['Living room', 'Dining', 'Bedroom', 'Office', 'Kitchen and laundry', 'Bath', 'Outdoor', 'Other']) assert.ok(CATEGORIES.includes(c), c);
+  for (const k of LIB) { assert.ok(TEMPLATES[k].cat && TEMPLATES[k].label, k); assert.ok(FINISHES[TEMPLATES[k].finish], `${k} finish`); }
+  assert.equal(new Set(LIB.map((k) => TEMPLATES[k].label)).size, LIB.length, 'labels are unique');
+});
+test('every piece keeps its parts inside its size, on the floor, at any size you type', () => {
+  for (const k of LIB) for (const s of [0.7, 1, 1.3, 1.6]) {
+    const T = TEMPLATES[k], w = T.w * s, d = T.d * s, h = Math.max(3, T.h * (s > 1 ? 1.2 : s < 1 ? 0.85 : 1)), p = planFurniture({ template: k, w, d, h });
+    assert.ok(p.parts.length >= 4, `${k} parts`); assert.ok(p.parts.every((q) => q.w > 0 && q.d > 0 && q.h > 0 && q.x >= -1e-6 && q.y >= -1e-6 && q.z >= -1e-6), `${k} x${s} positive`);
+    assert.ok(p.bounds.w <= w + 1e-6 && p.bounds.d <= d + 1e-6 && Math.abs(p.bounds.h - h) < 0.011, `${k} x${s} ${JSON.stringify(p.bounds)}`); assert.ok(p.parts.every((q) => FINISHES[q.finish]), `${k} finishes`);
+  }
+});
+test('upholstered pieces have one cushion per seat, beds sleep the right mattress, chairs stand on four legs', () => {
+  assert.equal(planFurniture({ template: 'sofa' }).parts.filter((q) => /^Seat cushion/.test(q.name)).length, 3); assert.equal(planFurniture({ template: 'loveseat' }).parts.filter((q) => /^Seat cushion/.test(q.name)).length, 2);
+  assert.ok(planFurniture({ template: 'bedKing' }).bounds.w > planFurniture({ template: 'bed' }).bounds.w && planFurniture({ template: 'bed' }).bounds.w > planFurniture({ template: 'bedFull' }).bounds.w && planFurniture({ template: 'bedFull' }).bounds.w > planFurniture({ template: 'bedTwin' }).bounds.w);
+  assert.equal(planFurniture({ template: 'diningChair' }).parts.filter((q) => q.kind === 'leg').length, 4); assert.equal(planFurniture({ template: 'barStool' }).parts.filter((q) => /Back/.test(q.name)).length, 0);
+  assert.equal(planFurniture({ template: 'dresser' }).parts.filter((q) => /^Drawer front/.test(q.name)).length, 6); assert.equal(planFurniture({ template: 'chest' }).parts.filter((q) => /^Drawer front/.test(q.name)).length, 5);
+});
+test('notes: usual heights, tall pieces, and the fixed starting-value notes', () => {
+  assert.ok(planFurniture({ template: 'barStool', h: 18 }).notes.some((x) => /outside the usual/.test(x))); assert.ok(!planFurniture({ template: 'barStool' }).notes.some((x) => /outside the usual/.test(x)));
+  assert.ok(planFurniture({ template: 'chest' }).notes.some((x) => /anchored|anchor it/.test(x))); assert.ok(planFurniture({ template: 'toilet' }).notes.some((x) => /21 in/.test(x))); assert.ok(planFurniture({ template: 'dryer' }).notes.some((x) => /vent/.test(x)));
+});
+test('a room full of the whole library exports to GLB and IFC and saves', () => {
+  const app = createApp({ catalog }); app.newRoom(30, 24); LIB.forEach((k, i) => app.addArch('furniture', { template: k, x: (i % 8) * 3, y: Math.floor(i / 8) * 3 }));
+  assert.equal(app.view.arch.furniture.length, LIB.length); assert.ok(app.view.arch.furniture.every((f) => f.ok), app.view.arch.furniture.filter((f) => !f.ok).map((f) => f.piece.template + f.problems).join());
+  const ifc = exportIfc(app.view); assert.equal(ifc.counts.furniture, LIB.length); const glb = app.exportGlb().glb; assert.ok(glb.length > 1000);
+  const re = createApp({ catalog }); re.load(JSON.parse(JSON.stringify(app.save()))); assert.equal(re.view.arch.furniture.length, LIB.length);
+});
