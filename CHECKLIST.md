@@ -2,11 +2,11 @@
 
 [x] done  [~] partly done  [ ] not started
 
-Last updated 2026-11-13. Everything below is on `main` (the last merged change is pull request #30: stepped footings, retaining walls, bow windows with pitched bay roofs, IFC exchange).
+Last updated 2026-11-19. Everything below is on `main` or in the open pull request for the review batches (#43 and the desktop-shell batch).
 
 ## Where we are
-- **Tests:** `npm test` shows 979 passing, 0 failing on this branch; CI was green on Node 20 and 22 on the last merged change. `e2e/smoke.cjs` runs 283 browser checks in headless Chromium and they pass.
-- **Not tested anywhere:** a real person's Windows machine (the Electron shell and the unsigned installer are built and checked on a Windows runner in CI), auto-update, signing, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
+- **Tests:** `npm test` shows 994 passing, 0 failing on this branch. CI now runs, on every pull request: the unit tests on Node 20 and 22, lint (ESLint), a format check (Prettier), type checks (tsc on the 65 engine files marked `// @ts-check`), the 293 browser checks (`e2e/smoke.cjs`, headless Chromium), and the Electron test and installer build on a Windows runner.
+- **Not tested anywhere:** a real person's Windows machine (the Electron shell and the unsigned installer are built and checked on a Windows runner in CI), auto-update (not built: the repository is private, so an installed app cannot read its releases without a token), signing, Twinmotion, a real printer, a real manufacturing run. The PDF is Chromium's own print-to-PDF of the sheets.
 - **What exists:** a browser app and an Electron shell that draw a multi-storey house (levels, basements, split levels), place real KraftMaid cabinets from the owner's Spec Book and shop-built cabinets, check the layout, and produce plans, exterior elevations, building sections, framing, foundations, roofs, decks, stairs, a site, a door and window schedule, printable sheets, a quote, and GLB, SVG, PNG, DXF, IFC and CSV files. There are no cabinet prices (price book de-scoped), no part-based furniture designer, no photo-real rendering, and the Windows installer is built in CI but not tried on a real Windows machine.
 
 ### Where we stand on a completed app
@@ -316,6 +316,7 @@ Not verified by any source found:
 - The Spec Book's `(Butt)` and ` BUTT` ordering nomenclature is encoded for the cabinets in the slice only; other families are not checked.
 
 ## History
+- 2026-11-19 (review batches): code health (Prettier, ESLint, tsc type checks, browser checks in CI, main.js split); layout (plan full height, Home tab with the everyday tools, Build split into Build, Roof & Site and Annotate, a Show menu instead of a tab strip, Door and Window by clicking a wall, start card with furniture and recent projects); usability (Furniture panel with search and drag onto the plan, item list for everything, status bar and level indicator, readable elevations, 3D camera buttons, desktop app starts on the KraftMaid catalogs); design features (furniture clearance checks, dimensions follow walls, drag and turn furniture, Twinmotion-ready furniture pivots in the GLB, kitchen layout for one-wall, galley, L and U kitchens); desktop shell (sandbox, no new windows or navigation away, files only from the recent list, single instance, error log under Help, About with the version).
 - 2026-11-14 (architecture batch 9): annotations (dimensions, notes, leaders, north arrow); sheet setup with paper sizes and plan scales; porch roofs and columns; a whole-house material takeoff; truss layout for gable roofs.
 - 2026-11-14 (architecture batch 8): wall types with layers and real thickness; a roof over the house with fascia, soffit and gutters; stair railings and guards; rooms with names, uses, floor finishes, ceilings, a schedule and checks.
 - 2026-11-13 (hardening for Twinmotion): a whole-house stress test (L plan, three levels, every feature) now runs in the tests: GLB, IFC and sheets build, save and load agree, undo and redo run end to end. It found that an opening flush against a wall end was accepted but made the 3D export fail; it is now refused when added. The GLB gained material names and groups per level, and an export without terrain. Twinmotion itself has not been tried: its documentation host is not reachable from this session, and the owner's version decides whether GLB (confirmed in its import documentation by search), FBX or Datasmith is the right way in; IFC import was not confirmed.

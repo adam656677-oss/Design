@@ -71,6 +71,11 @@ function h(tag, attrs = {}, ...kids) {
 }
 
 const host = typeof window !== 'undefined' ? (window.designHost ?? null) : null;
+// in the desktop app, errors in the page go to its error log (Help > Show the error log), so a problem can be reported afterwards
+if (host?.log) {
+  window.addEventListener('error', (e) => host.log('ERROR', `${e.message} (${e.filename}:${e.lineno})${e.error?.stack ? `\n${e.error.stack}` : ''}`));
+  window.addEventListener('unhandledrejection', (e) => host.log('ERROR', `unhandled: ${e.reason?.stack ?? e.reason}`));
+}
 function adopt(opened) {
   if (!opened) return;
   try {

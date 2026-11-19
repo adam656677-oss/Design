@@ -6,4 +6,5 @@ contextBridge.exposeInMainWorld('designHost', {
   recent: () => ipcRenderer.invoke('host:recent'),
   save: (args) => ipcRenderer.invoke('host:save', args),
   onCommand: (fn) => ipcRenderer.on('host:command', (_e, cmd, arg) => fn(cmd, arg)),
+  log: (level, message) => ipcRenderer.invoke('host:log', level, message).catch(() => {}),
 });
