@@ -183,6 +183,33 @@ export function deriveView(doc, catalog) {
   };
 }
 
+// Dimensions and leaders drawn to a wall corner follow it: each end within 1 ft of a corner that a wall edit moved shifts by the same amount
+// (1 ft so an end placed on the outside face of the wall, half a wall thickness off the corner, still counts).
+const wallCorners = (d) =>
+  Object.values(d.project.walls).flatMap((w) => [
+    [w.id, 'start', { ...w.start }],
+    [w.id, 'end', { ...w.end }],
+  ]);
+function carryAnnotations(d, before) {
+  const moves = [];
+  for (const [id, key, p] of before) {
+    const w = d.project.walls[id];
+    if (w && Math.hypot(w[key].x - p.x, w[key].y - p.y) > 1e-9) moves.push({ from: p, dx: w[key].x - p.x, dy: w[key].y - p.y });
+  }
+  if (!moves.length) return;
+  for (const an of Object.values(d.arch?.annotations ?? {}))
+    for (const k of ['a', 'b']) {
+      const q = an[k];
+      if (!q) continue;
+      let best = null;
+      for (const m of moves) {
+        const dist = Math.hypot(q.x - m.from.x, q.y - m.from.y);
+        if (dist <= 1 && (!best || dist < best.dist)) best = { ...m, dist };
+      }
+      if (best) an[k] = { x: q.x + best.dx, y: q.y + best.dy };
+    }
+}
+
 export function createApp({ catalog, name = 'Untitled' } = {}) {
   if (!catalog) throw new Error('createApp needs a catalog');
   let doc = {
@@ -333,6 +360,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         const w = d.project.walls[id];
         if (!w) throw new Error(`No wall ${id}`);
         if (!(length > 0)) throw new Error('Wall length must be positive');
+        const cornersBefore = wallCorners(d);
         const walls = sameLevelWalls(d, w),
           old = wallLength(w),
           oldEnd = { ...w.end };
@@ -363,6 +391,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
           }
         }
         w.end = end;
+        carryAnnotations(d, cornersBefore);
         if (w.verified === false) w.verified = true; // a length typed in from a measurement confirms a photo-traced wall
         for (const o of walls) {
           if (wallLength(o) < EPS) throw new Error('A wall would shrink to zero length');
@@ -386,6 +415,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
           const mid = { x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 };
           if ((c.x - mid.x) * n.x + (c.y - mid.y) * n.y < 0) n = { x: -n.x, y: -n.y };
         }
+        const cornersBefore = wallCorners(d);
         const oldStart = { ...w.start },
           oldEnd = { ...w.end };
         const newStart = { x: oldStart.x + n.x * distance, y: oldStart.y + n.y * distance },
@@ -399,6 +429,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         }
         w.start = newStart;
         w.end = newEnd;
+        carryAnnotations(d, cornersBefore);
         for (const o of Object.values(d.project.walls)) {
           if (wallLength(o) < EPS) throw new Error('A wall would shrink to zero length');
           for (const op of Object.values(d.project.openings))
@@ -544,6 +575,30 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         const at = end === 'end' ? freeEnd(obstacles, probe, run.lengthIn - selection.width) : freeStart(obstacles, probe, 0);
         store(d, placeCabinet(run, catalog, sku, selection, { u: at, openings: run.openings }));
       });
+    },
+
+    // Several cabinets and appliance pieces as one step (the kitchen layout). A cabinet that does not fit where it is asked for is left out and named in the
+    // list this returns; the others still go in. cabinets: [{ runId, sku, selection, u }]; pieces: furniture props.
+    placeMany(label, cabinets, pieces = []) {
+      const skipped = [];
+      commit(label, (d) => {
+        for (const c of cabinets) {
+          try {
+            const { run, obstacles } = context(d, c.runId);
+            const hit = blockedBy(obstacles, { ...probeOf(c.sku, c.selection), u: c.u });
+            if (hit) throw new Error(`${hit.sku} on the next wall is in the way`);
+            store(d, placeCabinet(run, catalog, c.sku, c.selection, { u: c.u, openings: run.openings }));
+          } catch (e) {
+            skipped.push(`${c.sku} (${c.selection.width} in): ${e.message}`);
+          }
+        }
+        for (const p of pieces) {
+          const id = newId('furniture');
+          d.arch.furniture[id] = ARCH_KINDS.furniture.normalize({ levelId: levelIn(d), ...p, id });
+        }
+        if (cabinets.length && skipped.length === cabinets.length && !pieces.length) throw new Error(`Nothing fitted: ${skipped[0]}`);
+      });
+      return skipped;
     },
 
     // A corner cabinet goes into an inside corner of this wall (either end, or the one named). Refused where there is no inside

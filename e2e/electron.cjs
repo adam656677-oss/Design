@@ -54,9 +54,41 @@ const ok = (c, m) => {
   ok(await win.evaluate(() => typeof require === 'undefined' && typeof process === 'undefined'), 'the page has no Node');
   const menu = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map((i) => [i.label, i.submenu.items.map((s) => s.label || s.role)]));
   ok(
-    menu.map((m) => m[0]).join() === 'File,Edit,View' && menu[0][1].includes('Open Recent') && menu[0][1].includes('Save As...'),
-    'the menu has File, Edit and View, with Open Recent and Save As',
+    menu.map((m) => m[0]).join() === 'File,Edit,View,Help' &&
+      menu[0][1].includes('Open Recent') &&
+      menu[0][1].includes('Save As...') &&
+      menu[3][1].includes('Show the error log'),
+    'the menu has File, Edit, View and Help, with Open Recent, Save As and the error log',
   );
+  ok(await win.evaluate(() => window.__app.catalog.vendor.name.includes('KraftMaid')), 'the desktop app starts on the KraftMaid catalogs');
+  // the window stays on the app: nothing opens a new window and the page cannot be sent to another site
+  await win.evaluate(() => window.open('https://example.com/'));
+  ok(app.windows().length === 1, 'a page cannot open a new window');
+  const urlBefore = win.url();
+  await win.evaluate(() => {
+    location.href = 'https://example.com/';
+  });
+  await win.waitForTimeout(500);
+  ok(win.url() === urlBefore, 'the page cannot be sent to another site');
+  // a page error lands in the error log
+  await win.evaluate(() =>
+    setTimeout(() => {
+      throw new Error('electron-test-error');
+    }, 0),
+  );
+  await win.waitForTimeout(800);
+  const userData = await app.evaluate(({ app: a }) => a.getPath('userData'));
+  let logText = '';
+  try {
+    logText = fs.readFileSync(path.join(userData, 'logs', 'design.log'), 'utf8');
+  } catch (e) {
+    logText = String(e);
+  }
+  ok(/electron-test-error/.test(logText), 'a page error is written to the error log');
+  // the cabinet checks below use the priced sample catalog
+  await win.evaluate(() => localStorage.setItem('designapp.catalog', 'sample'));
+  await win.reload();
+  await win.waitForFunction(() => window.__app && window.__app.catalog.vendor.name.includes('Sample'));
 
   // a project with a room and a cabinet, then Save As through the menu command and a stubbed save dialog
   await win.evaluate(() => {
@@ -129,7 +161,8 @@ const ok = (c, m) => {
   ok((await win.evaluate((f) => window.designHost.openRecent(f), junk)) === null, 'a file that is not a project is refused');
   ok((await cabinets()) === 2, 'and the open project is untouched');
 
-  ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
+  const realErrors = errors.filter((t) => !/electron-test-error/.test(t)); // the error thrown on purpose above
+  ok(realErrors.length === 0, 'no console errors: ' + realErrors.join(' | '));
   await app.close();
   console.log(failed ? `${failed} FAILED` : 'ALL PASSED');
   process.exit(failed ? 1 : 0);

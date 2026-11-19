@@ -98,10 +98,11 @@ export function buildGlb(nodes, { generator = 'designapp' } = {}) {
     views = [],
     accessors = [],
     meshes = [],
-    gltfNodes = [],
+    gltfNodes = /** @type {any[]} */ ([]),
     materials = [],
     matKey = new Map(),
-    groupOf = [];
+    groupOf = [],
+    parentOf = [];
   let offset = 0;
   const push = (arr, Type, target) => {
     const buf = new Uint8Array(new Type(arr).buffer);
@@ -115,12 +116,19 @@ export function buildGlb(nodes, { generator = 'designapp' } = {}) {
     if (!m || m.positions.length % 3 || m.indices.length % 3) throw new Error(`Node ${n.name}: bad mesh`);
     const count = m.positions.length / 3;
     if (m.indices.some((i) => !(i >= 0 && i < count))) throw new Error(`Node ${n.name}: index out of range`);
+    // a node with a parent (one furniture piece, say) is written in the parent's frame: moved to its pivot and turned back by its yaw (plan degrees, anticlockwise)
+    const par = n.parent ?? null,
+      pv = par?.pivot ?? { x: 0, y: 0, z: 0 },
+      yr = ((par?.yaw ?? 0) * Math.PI) / 180,
+      yc = Math.cos(-yr),
+      ys = Math.sin(-yr);
+    const local = (x, y, z) => (par ? [(x - pv.x) * yc - (y - pv.y) * ys, (x - pv.x) * ys + (y - pv.y) * yc, z - pv.z] : [x, y, z]);
     const pos = [],
       nor = [],
       min = [Infinity, Infinity, Infinity],
       max = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < count; i++) {
-      const [x, y, z] = m.positions.slice(3 * i, 3 * i + 3);
+      const [x, y, z] = local(...m.positions.slice(3 * i, 3 * i + 3));
       const p = [x * M, z * M, -y * M];
       p.forEach((v, k) => {
         min[k] = Math.min(min[k], v);
@@ -128,7 +136,9 @@ export function buildGlb(nodes, { generator = 'designapp' } = {}) {
       });
       pos.push(...p);
       if (m.normals) {
-        const [a, b, c] = m.normals.slice(3 * i, 3 * i + 3);
+        const [a0, b0, c] = m.normals.slice(3 * i, 3 * i + 3),
+          a = par ? a0 * yc - b0 * ys : a0,
+          b = par ? a0 * ys + b0 * yc : b0;
         nor.push(a, c, -b);
       }
     }
@@ -156,6 +166,7 @@ export function buildGlb(nodes, { generator = 'designapp' } = {}) {
     meshes.push({ name: n.name, primitives: [{ attributes: attrs, indices: idx, material: matKey.get(key) }] });
     gltfNodes.push({ name: n.name, mesh: meshes.length - 1, ...(n.extras ? { extras: n.extras } : {}) });
     groupOf.push(n.group ?? null);
+    parentOf.push(par);
   }
   const seen = new Map();
   for (const m of materials) seen.set(m.name, (seen.get(m.name) ?? 0) + 1);
@@ -172,10 +183,33 @@ export function buildGlb(nodes, { generator = 'designapp' } = {}) {
       m.name = `${m.name} #${hex}`;
     }
   // a parent node per group (a level, the roof, the site), so the scene tree of a viewer such as Twinmotion can hide or select a whole floor; nodes with no group stay at the top
+  // nodes that share a parent key hang under one transformed node (its pivot and yaw); that node takes the group of its first child
+  const pieceNodes = new Map(),
+    meshCount = gltfNodes.length;
+  for (let i = 0; i < meshCount; i++) {
+    const par = parentOf[i];
+    if (!par) continue;
+    if (!pieceNodes.has(par.key)) {
+      const pv = par.pivot ?? { x: 0, y: 0, z: 0 },
+        half = ((par.yaw ?? 0) * Math.PI) / 180 / 2;
+      gltfNodes.push({
+        name: par.name ?? par.key,
+        translation: [pv.x * M, pv.z * M, -pv.y * M],
+        ...(par.yaw ? { rotation: [0, Math.sin(half), 0, Math.cos(half)] } : {}),
+        children: [],
+        ...(par.extras ? { extras: par.extras } : {}),
+      });
+      pieceNodes.set(par.key, gltfNodes.length - 1);
+      groupOf.push(groupOf[i]);
+    }
+    gltfNodes[pieceNodes.get(par.key)].children.push(i);
+    groupOf[i] = '\u0000child';
+  }
   const top = [],
     parents = new Map();
   gltfNodes.forEach((_, i) => {
     const g = groupOf[i];
+    if (g === '\u0000child') return;
     if (!g) {
       top.push(i);
       return;

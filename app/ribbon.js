@@ -147,6 +147,7 @@ export const TABS = [
         label: 'Furnish',
         items: [
           { id: 'addItem', label: 'Cabinet', icon: 'cabinet', when: 'canAdd' },
+          { id: 'kitchenLayout', label: 'Kitchen layout', icon: 'counter', when: 'hasRooms' },
           { id: 'addFurniture', label: 'Furniture', icon: 'sofa' },
         ],
       },
@@ -281,7 +282,13 @@ export const TABS = [
     id: 'items',
     label: 'Items',
     groups: [
-      { label: 'Place', items: [{ id: 'addItem', label: 'Add to run', icon: 'cabinet', when: 'canAdd' }] },
+      {
+        label: 'Place',
+        items: [
+          { id: 'addItem', label: 'Add to run', icon: 'cabinet', when: 'canAdd' },
+          { id: 'kitchenLayout', label: 'Kitchen layout', icon: 'counter', when: 'hasRooms' },
+        ],
+      },
       {
         label: 'Arrange',
         items: [

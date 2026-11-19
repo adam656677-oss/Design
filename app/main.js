@@ -26,6 +26,7 @@ import { composeCatalogs } from '../src/catalog/compose.js';
 import { createArchUi } from './archUi.js';
 import { createShopUi } from './shopUi.js';
 import { TEMPLATES, CATEGORIES } from '../src/furniture/furniture.js';
+import { kitchenRuns, planKitchen, appliancePlacement } from '../src/cabinets/kitchenLayout.js';
 import { exteriorElevation, buildingSection, defaultSections, FACES } from '../src/arch/houseViews.js';
 import { houseSvg } from './houseSvg.js';
 import { buildArchNodes } from '../src/arch/archMesh.js';
@@ -70,6 +71,11 @@ function h(tag, attrs = {}, ...kids) {
 }
 
 const host = typeof window !== 'undefined' ? (window.designHost ?? null) : null;
+// in the desktop app, errors in the page go to its error log (Help > Show the error log), so a problem can be reported afterwards
+if (host?.log) {
+  window.addEventListener('error', (e) => host.log('ERROR', `${e.message} (${e.filename}:${e.lineno})${e.error?.stack ? `\n${e.error.stack}` : ''}`));
+  window.addEventListener('unhandledrejection', (e) => host.log('ERROR', `unhandled: ${e.reason?.stack ?? e.reason}`));
+}
 function adopt(opened) {
   if (!opened) return;
   try {
@@ -359,6 +365,91 @@ const archUi = createArchUi({
 });
 const commands = {
   ...archUi.commands,
+  // a first draft of a kitchen in one room: walls for a one-wall, galley, L or U kitchen, the appliances, then cabinets from the loaded catalog (one undo step)
+  async kitchenLayout() {
+    const lv = app.activeLevel,
+      rooms = app.view.rooms.map((r, i) => ({ r, i })).filter(({ r }) => !lv || !r.levelId || r.levelId === lv);
+    if (!rooms.length) return toast('Draw a closed room first (Home > New room or Draw walls).', true);
+    const yes = [
+      ['yes', 'Yes'],
+      ['no', 'No'],
+    ];
+    const r = await askForm(
+      'Kitchen layout',
+      [
+        ...(rooms.length > 1
+          ? [
+              {
+                name: 'room',
+                label: 'Room',
+                type: 'select',
+                value: String(rooms[0].i),
+                options: rooms.map(({ r: rm, i }) => [String(i), `Room ${i + 1} (${Math.round(rm.area)} sq ft)`]),
+              },
+            ]
+          : []),
+        {
+          name: 'layout',
+          label: 'Shape',
+          type: 'select',
+          value: 'L',
+          options: [
+            ['one', 'One wall (the longest)'],
+            ['galley', 'Galley (two facing walls)'],
+            ['L', 'L-shape (two walls at a corner)'],
+            ['U', 'U-shape (three walls)'],
+          ],
+        },
+        { name: 'sink', label: 'Sink (under the widest window)', type: 'select', value: 'yes', options: yes },
+        { name: 'dishwasher', label: 'Dishwasher (beside the sink)', type: 'select', value: 'yes', options: yes },
+        { name: 'range', label: 'Range (30 in)', type: 'select', value: 'yes', options: yes },
+        { name: 'fridge', label: 'Refrigerator (36 in)', type: 'select', value: 'yes', options: yes },
+        { name: 'uppers', label: 'Wall cabinets', type: 'select', value: 'yes', options: yes },
+      ],
+      { ok: 'Lay out' },
+    );
+    if (!r) return;
+    const roomIndex = rooms.length > 1 ? Number(r.room) : rooms[0].i,
+      runs = kitchenRuns(
+        app.view.runs.filter((x) => x.roomIndex === roomIndex),
+        r.layout,
+      );
+    const plan = planKitchen({
+      runs,
+      catalog,
+      dimValues,
+      choose: Object.fromEntries(['sink', 'dishwasher', 'range', 'fridge', 'uppers'].map((k) => [k, r[k] === 'yes'])),
+    });
+    if (!plan.cabinets.length && !plan.appliances.length) return toast(plan.notes[0] ?? 'Nothing could be laid out in this room.', true);
+    const cabs = plan.cabinets.map((c) => ({
+      runId: c.runId,
+      sku: c.sku,
+      selection: { ...defaultConfig(catalog, c.sku), width: c.width, ...(c.height ? { height: c.height } : {}) },
+      u: c.u,
+    }));
+    const pieces = plan.appliances.map((a) => {
+      const run0 = runById(a.runId),
+        T = TEMPLATES[a.template];
+      return { template: a.template, w: a.width, d: T.d, h: T.h, ...appliancePlacement(run0, a.u, a.width, T.d) };
+    });
+    const skipped = app.placeMany('Kitchen layout', cabs, pieces);
+    ui.selection = null;
+    render();
+    const lines = [...plan.notes, ...skipped.map((t) => `Left out: ${t}`)];
+    showInfo(
+      'Kitchen laid out',
+      h(
+        'div',
+        {},
+        h(
+          'p',
+          {},
+          `${cabs.length - skipped.length} cabinet(s) and ${pieces.length} appliance(s) placed as one step (Undo takes it all back). A starting layout, not a design: check every size.`,
+        ),
+        lines.length ? h('ul', {}, ...lines.map((t) => h('li', {}, t))) : null,
+      ),
+    );
+  },
   async new() {
     if (app.canUndo && !(await askForm('Start a new project?', [], { ok: 'Discard and start new' }))) return;
     start();
@@ -2205,9 +2296,30 @@ function bind() {
     );
     // ---- drag a cabinet along its wall, or onto another wall
     let drag = null,
-      odrag = null;
+      odrag = null,
+      fdrag = null;
     body.addEventListener('pointerdown', (e) => {
-      if (ui.draw || e.button !== 0 || ui.panes[key] !== 'plan' || !body._toWorld) return;
+      if (ui.draw || ui.pickWall || ui.placing || e.button !== 0 || ui.panes[key] !== 'plan' || !body._toWorld) return;
+      const fHit = e.target.closest('[data-arch^="furniture:"]');
+      if (fHit) {
+        // a furniture piece: drag it anywhere on the plan in 3 in steps
+        const id = fHit.dataset.arch.slice('furniture:'.length),
+          f = app.view.arch.furniture.find((x) => x.piece.id === id);
+        if (!f) return;
+        fdrag = {
+          id,
+          el: fHit,
+          p0: body._toWorld(e.clientX, e.clientY),
+          x0: f.piece.x,
+          y0: f.piece.y,
+          x: e.clientX,
+          y: e.clientY,
+          to: null,
+          moved: false,
+          pointerId: e.pointerId,
+        };
+        return;
+      }
       const opHit = e.target.closest('[data-opening]');
       if (opHit) {
         // a door or window: slide it along its wall
@@ -2259,7 +2371,25 @@ function bind() {
       }
       $('st-cursor').textContent = `${d.offset.toFixed(2)}' from the wall start`;
     };
+    const furnMove = (e) => {
+      const d = fdrag;
+      if (!d.moved) {
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
+        d.moved = true;
+        body.setPointerCapture?.(d.pointerId);
+      }
+      const p = body._toWorld(e.clientX, e.clientY),
+        snap = (v) => Math.round(v * 4) / 4;
+      d.to = { x: snap(d.x0 + p.x - d.p0.x), y: snap(d.y0 + p.y - d.p0.y) };
+      const a = body._plan.toScreen({ x: d.x0, y: d.y0 }),
+        b = body._plan.toScreen(d.to);
+      const tr = `translate(${(b.x - a.x).toFixed(2)} ${(b.y - a.y).toFixed(2)})`;
+      d.el.setAttribute('transform', tr);
+      d.el.nextElementSibling?.classList.contains('furn-front') && d.el.nextElementSibling.setAttribute('transform', tr);
+      $('st-cursor').textContent = `Moving to ${fmt(d.to.x)}, ${fmt(d.to.y)}`;
+    };
     const dragMove = (e) => {
+      if (fdrag) return furnMove(e);
       if (odrag) return openingMove(e);
       const d = drag;
       if (!d) return;
@@ -2298,6 +2428,20 @@ function bind() {
         : `Cannot drop here: ${s.reason}`;
     };
     const dragEnd = (e) => {
+      if (fdrag) {
+        const d = fdrag;
+        fdrag = null;
+        if (!d.moved) return;
+        body._suppressClick = true;
+        setTimeout(() => {
+          body._suppressClick = false;
+        }, 0);
+        body.releasePointerCapture?.(d.pointerId);
+        if (e.type === 'pointercancel' || !d.to || (d.to.x === d.x0 && d.to.y === d.y0)) return render();
+        ui.selection = { type: 'arch', kind: 'furniture', id: d.id };
+        run2(() => app.updateArch('furniture', d.id, d.to));
+        return render();
+      }
       if (odrag) {
         const o = odrag;
         odrag = null;
@@ -2344,7 +2488,7 @@ function bind() {
     body.addEventListener('pointerup', dragEnd);
     body.addEventListener('pointercancel', dragEnd);
     body.addEventListener('pointermove', (e) => {
-      if (drag || odrag) return dragMove(e);
+      if (drag || odrag || fdrag) return dragMove(e);
       if (ui.draw && ui.panes[key] === 'plan' && body._toWorld) {
         ui.draw.pointer = body._toWorld(e.clientX, e.clientY);
         refreshPreview(!e.shiftKey);
@@ -2544,6 +2688,31 @@ function bind() {
     } else if (!typing && !mod && e.key === '?') {
       e.preventDefault();
       run('shortcuts');
+    } else if (!typing && !mod && (e.key === 'r' || e.key === 'R') && ui.selection?.type === 'arch' && ui.selection.kind === 'furniture') {
+      // turn the selected furniture piece a quarter turn (Shift+R the other way) about the middle of its footprint, so it stays where it is
+      e.preventDefault();
+      const f = app.view.arch.furniture.find((x) => x.piece.id === ui.selection.id);
+      if (f) {
+        const pc = f.piece,
+          step = e.shiftKey ? -90 : 90,
+          rot = (pc.rotation + step + 360) % 360,
+          w = inchesToFeet(f.bounds.w),
+          d = inchesToFeet(f.bounds.d),
+          ctr = (r) => {
+            const c = Math.cos((r * Math.PI) / 180),
+              s2 = Math.sin((r * Math.PI) / 180);
+            return { x: (w / 2) * c - (d / 2) * s2, y: (w / 2) * s2 + (d / 2) * c };
+          },
+          a0 = ctr(pc.rotation),
+          a1 = ctr(rot);
+        run2(() =>
+          app.updateArch('furniture', pc.id, {
+            rotation: rot,
+            x: Math.round((pc.x + a0.x - a1.x) * 1000) / 1000,
+            y: Math.round((pc.y + a0.y - a1.y) * 1000) / 1000,
+          }),
+        );
+      }
     } else if (!typing && (e.key === 'Delete' || e.key === 'Backspace') && flags().canDelete) {
       e.preventDefault();
       run('delete');
