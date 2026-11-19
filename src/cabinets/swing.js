@@ -1,4 +1,3 @@
-
 // Door swing clearance. Run frame: x = u along the wall, y = distance out from the wall. Doors open 90 degrees.
 import { DOOR_GAP, EDGE_REVEAL } from './dimensions.js';
 const EPS = 1e-9;
@@ -11,19 +10,30 @@ export function doorLeaves(item, cfg = {}) {
   const gap = cfg.gap ?? DOOR_GAP;
   const w = (item.width - 2 * EDGE_REVEAL - (count - 1) * gap) / count;
   if (!(w > 0)) throw new Error(`Cabinet ${item.id} is too narrow for its doors`);
-  const left = item.u + EDGE_REVEAL, right = item.u + item.width - EDGE_REVEAL;
-  const leaves = count === 2
-    ? [{ cx: left, cy: item.depth, r: w, quadrant: '+x' }, { cx: right, cy: item.depth, r: w, quadrant: '-x' }]
-    : hinge === 'right' ? [{ cx: right, cy: item.depth, r: w, quadrant: '-x' }] : [{ cx: left, cy: item.depth, r: w, quadrant: '+x' }];
+  const left = item.u + EDGE_REVEAL,
+    right = item.u + item.width - EDGE_REVEAL;
+  const leaves =
+    count === 2
+      ? [
+          { cx: left, cy: item.depth, r: w, quadrant: '+x' },
+          { cx: right, cy: item.depth, r: w, quadrant: '-x' },
+        ]
+      : hinge === 'right'
+        ? [{ cx: right, cy: item.depth, r: w, quadrant: '-x' }]
+        : [{ cx: left, cy: item.depth, r: w, quadrant: '+x' }];
   return { count, hinge: count === 2 ? 'both' : hinge, assumed: cfg.count === undefined || (count === 1 && cfg.hinge === undefined), leaves };
 }
 
 export function sectorHitsRect(s, r) {
-  let x0 = r.x0, x1 = r.x1;
-  const y0 = Math.max(r.y0, s.cy), y1 = r.y1;
-  if (s.quadrant === '+x') x0 = Math.max(x0, s.cx); else x1 = Math.min(x1, s.cx);
+  let x0 = r.x0,
+    x1 = r.x1;
+  const y0 = Math.max(r.y0, s.cy),
+    y1 = r.y1;
+  if (s.quadrant === '+x') x0 = Math.max(x0, s.cx);
+  else x1 = Math.min(x1, s.cx);
   if (x0 >= x1 - EPS || y0 >= y1 - EPS) return false;
-  const nx = Math.min(Math.max(s.cx, x0), x1), ny = Math.min(Math.max(s.cy, y0), y1);
+  const nx = Math.min(Math.max(s.cx, x0), x1),
+    ny = Math.min(Math.max(s.cy, y0), y1);
   return Math.hypot(nx - s.cx, ny - s.cy) < s.r - EPS;
 }
 
@@ -42,7 +52,8 @@ export function oppositeObstacles(runOpp, gap, { mirror = true, lengthIn } = {})
 
 export function swingConflicts(run, obstacles = [], doorConfig = {}) {
   const sameRun = run.items.map((i) => ({ id: i.id, x0: i.u, x1: i.u + i.width, y0: 0, y1: i.depth, bottom: i.bottom, top: i.top }));
-  const out = [], assumptions = [];
+  const out = [],
+    assumptions = [];
   for (const it of run.items) {
     if (it.noDoors || it.type === 'filler' || it.type === 'panel') continue;
     const cfg = doorConfig[it.id] ?? {};
@@ -51,7 +62,9 @@ export function swingConflicts(run, obstacles = [], doorConfig = {}) {
     if (d.assumed) assumptions.push(it.id);
     for (const ob of [...sameRun.filter((o) => o.id !== it.id), ...obstacles]) {
       if (!vOverlap(it, ob)) continue;
-      d.leaves.forEach((leaf, k) => { if (sectorHitsRect(leaf, ob)) out.push({ cabinet: it.id, leaf: k + 1, obstacle: ob.id }); });
+      d.leaves.forEach((leaf, k) => {
+        if (sectorHitsRect(leaf, ob)) out.push({ cabinet: it.id, leaf: k + 1, obstacle: ob.id });
+      });
     }
   }
   return { conflicts: out, assumedDoorLayouts: assumptions };

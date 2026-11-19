@@ -21,7 +21,10 @@ test('the cut list and the 3D parts start from the same defaults', () => {
 test('side, back, toe kick and stretcher sizes agree between the cut list and the 3D parts', () => {
   const cut = buildCabinet({ type: 'base', width: 24, doors: 1 }).parts;
   const mesh = cabinetParts(item).parts;
-  const side = get(mesh, 'Side L').box, back = get(mesh, 'Back').box, kick = get(mesh, 'Toe kick').box, str = get(mesh, 'Stretcher front').box;
+  const side = get(mesh, 'Side L').box,
+    back = get(mesh, 'Back').box,
+    kick = get(mesh, 'Toe kick').box,
+    str = get(mesh, 'Stretcher front').box;
   assert.equal(side.u1 - side.u0, get(cut, 'Side').thickness);
   assert.equal(back.w1 - back.w0, get(cut, 'Back').thickness);
   assert.equal(kick.v1 - kick.v0, get(cut, 'Toe kick').width);

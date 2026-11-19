@@ -10,7 +10,8 @@ test('a frameless sink base with a false front has no slides or extra pull', () 
   const c = buildCabinet({ type: 'base', width: 36, doors: 2, falseFronts: [6] });
   const f = get(c, 'False front 1');
   assert.deepEqual([f.length, f.width], [35.875, 6]);
-  assert.equal(c.hardware.slidePairs, 0); assert.equal(c.hardware.pulls, 2);
+  assert.equal(c.hardware.slidePairs, 0);
+  assert.equal(c.hardware.pulls, 2);
   assert.equal(get(c, 'Door').length, 23.8125);
 });
 test('false fronts and drawers both reduce the door height', () => {
@@ -30,7 +31,8 @@ test('a face-frame cabinet lists the false front and still has no slides', () =>
   const c = buildCabinet({ type: 'base', width: 36, doors: 2, falseFronts: [6], construction: 'face-frame' });
   const f = get(c, 'False front 1');
   assert.deepEqual([f.length, f.width], [34, 7]);
-  assert.equal(c.hardware.slidePairs, 0); assert.equal(c.hardware.pocketScrews, 16);
+  assert.equal(c.hardware.slidePairs, 0);
+  assert.equal(c.hardware.pocketScrews, 16);
 });
 test('bad false fronts are rejected', () => {
   assert.throws(() => buildCabinet({ type: 'base', width: 24, doors: 1, falseFronts: [0] }), /False front height/);
@@ -39,7 +41,8 @@ test('bad false fronts are rejected', () => {
 });
 test('mullions add hardwood bars sized from the door minus its frame', () => {
   const c = buildCabinet({ type: 'wall', width: 30, doors: 2, mullions: { vertical: 1, horizontal: 2 } });
-  const v = get(c, 'Mullion (vertical)'), h = get(c, 'Mullion (horizontal)');
+  const v = get(c, 'Mullion (vertical)'),
+    h = get(c, 'Mullion (horizontal)');
   assert.deepEqual([v.qty, v.length, v.width, v.material], [2, 25.375, 0.75, 'hardwood']);
   assert.deepEqual([h.qty, h.length, h.width], [8, 4.875, 0.75]);
 });
@@ -50,5 +53,6 @@ test('mullions need doors and a door large enough for them', () => {
 });
 test('without the new inputs the cut list has no false fronts or mullions', () => {
   const c = buildCabinet({ type: 'base', width: 24, doors: 1, drawerFronts: [6] });
-  assert.equal(all(c, 'False front 1').length, 0); assert.equal(all(c, 'Mullion (vertical)').length, 0);
+  assert.equal(all(c, 'False front 1').length, 0);
+  assert.equal(all(c, 'Mullion (vertical)').length, 0);
 });

@@ -1,4 +1,5 @@
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { buildCabinetMesh, buildCabinetNodes } from '../src/export/cabinetMesh.js';
 import { buildProjectNodes, exportProjectGlb } from '../src/export/projectExport.js';
 import { meshVolume } from '../src/export/wallMesh.js';
@@ -16,60 +17,107 @@ const walls = {
 const project = (extra = {}) => ({ units: 'imperial', levels: [{ id: 'L1', name: 'Level 1', elevation: 0 }], walls, openings: {}, ...extra });
 const room = detectRooms(Object.values(walls))[0];
 const makeRuns = () => createRunsForRoom(room, walls, []);
-const item = (id, u, o = {}) => ({ id, sku: 'B24', type: 'base', u, width: 24, depth: 24, bottom: 0, top: 34.5, priceCents: 10000, snapshot: { name: 'Base 24' }, ...o });
+const item = (id, u, o = {}) => ({
+  id,
+  sku: 'B24',
+  type: 'base',
+  u,
+  width: 24,
+  depth: 24,
+  bottom: 0,
+  top: 34.5,
+  priceCents: 10000,
+  snapshot: { name: 'Base 24' },
+  ...o,
+});
 const withItems = (runs, wallId, items) => runs.map((r) => (r.wallId === wallId ? { ...r, items } : r));
 const box = (m) => ({
   min: [0, 1, 2].map((k) => Math.min(...m.positions.filter((_, i) => i % 3 === k))),
   max: [0, 1, 2].map((k) => Math.max(...m.positions.filter((_, i) => i % 3 === k))),
 });
-const key = (m, i) => m.positions.slice(3 * i, 3 * i + 3).map((x) => Math.round(x * 1e4)).join(',');
+const key = (m, i) =>
+  m.positions
+    .slice(3 * i, 3 * i + 3)
+    .map((x) => Math.round(x * 1e4))
+    .join(',');
 function checkClosed(m) {
   const edges = new Map();
-  for (let t = 0; t < m.indices.length; t += 3) for (let k = 0; k < 3; k++) {
-    const a = key(m, m.indices[t + k]), b = key(m, m.indices[t + (k + 1) % 3]);
-    edges.set(`${a}>${b}`, (edges.get(`${a}>${b}`) ?? 0) + 1);
+  for (let t = 0; t < m.indices.length; t += 3)
+    for (let k = 0; k < 3; k++) {
+      const a = key(m, m.indices[t + k]),
+        b = key(m, m.indices[t + ((k + 1) % 3)]);
+      edges.set(`${a}>${b}`, (edges.get(`${a}>${b}`) ?? 0) + 1);
+    }
+  for (const [e, n] of edges) {
+    const [a, b] = e.split('>');
+    assert.equal(n, 1);
+    assert.equal(edges.get(`${b}>${a}`), 1);
   }
-  for (const [e, n] of edges) { const [a, b] = e.split('>'); assert.equal(n, 1); assert.equal(edges.get(`${b}>${a}`), 1); }
 }
 const run = (id) => makeRuns().find((r) => r.wallId === id);
 
 test('a base cabinet is a closed box of the right volume', () => {
   const m = buildCabinetMesh(item('c1', 0), run('S'));
-  near(meshVolume(m), 24 * 24 * 34.5, 1e-2); checkClosed(m);
+  near(meshVolume(m), 24 * 24 * 34.5, 1e-2);
+  checkClosed(m);
 });
 test('south run: cabinet sits against the finished face and extends into the room', () => {
   const b = box(buildCabinetMesh(item('c1', 0), run('S')));
-  near(b.min[0], 3); near(b.max[0], 27); near(b.min[1], 3); near(b.max[1], 27); near(b.min[2], 0); near(b.max[2], 34.5);
+  near(b.min[0], 3);
+  near(b.max[0], 27);
+  near(b.min[1], 3);
+  near(b.max[1], 27);
+  near(b.min[2], 0);
+  near(b.max[2], 34.5);
 });
 test('west run runs against the wall direction but still faces the room', () => {
   const b = box(buildCabinetMesh(item('c1', 0), run('W')));
-  near(b.min[0], 3); near(b.max[0], 27); near(b.max[1], 117); near(b.min[1], 93);
+  near(b.min[0], 3);
+  near(b.max[0], 27);
+  near(b.max[1], 117);
+  near(b.min[1], 93);
 });
 test('north and east runs also face inward', () => {
-  const n = box(buildCabinetMesh(item('c1', 0), run('N'))), e = box(buildCabinetMesh(item('c1', 0), run('E')));
-  near(n.max[1], 117); near(n.min[1], 93); near(n.max[0], 141);
-  near(e.max[0], 141); near(e.min[0], 117); near(e.min[1], 3);
+  const n = box(buildCabinetMesh(item('c1', 0), run('N'))),
+    e = box(buildCabinetMesh(item('c1', 0), run('E')));
+  near(n.max[1], 117);
+  near(n.min[1], 93);
+  near(n.max[0], 141);
+  near(e.max[0], 141);
+  near(e.min[0], 117);
+  near(e.min[1], 3);
 });
 test('every cabinet at the ends of every run stays inside the room', () => {
-  for (const r of makeRuns()) for (const u of [0, r.lengthIn - 24]) {
-    const b = box(buildCabinetMesh(item('c', u), r));
-    assert.ok(b.min[0] >= 3 - 1e-6 && b.max[0] <= 141 + 1e-6 && b.min[1] >= 3 - 1e-6 && b.max[1] <= 117 + 1e-6, `${r.wallId} u=${u}`);
-  }
+  for (const r of makeRuns())
+    for (const u of [0, r.lengthIn - 24]) {
+      const b = box(buildCabinetMesh(item('c', u), r));
+      assert.ok(b.min[0] >= 3 - 1e-6 && b.max[0] <= 141 + 1e-6 && b.min[1] >= 3 - 1e-6 && b.max[1] <= 117 + 1e-6, `${r.wallId} u=${u}`);
+    }
 });
 test('detailed cabinets also stay inside the room, bodies and fronts alike', () => {
   const nodes = [];
-  for (const r of makeRuns()) nodes.push(...buildCabinetNodes({ ...r, items: [item('a', 0), item('b', r.lengthIn - 24, { width: 24 })] }).filter((n) => n.extras.part !== 'hardware'));
+  for (const r of makeRuns())
+    nodes.push(...buildCabinetNodes({ ...r, items: [item('a', 0), item('b', r.lengthIn - 24, { width: 24 })] }).filter((n) => n.extras.part !== 'hardware'));
   assert.ok(nodes.length >= 16);
-  for (const n of nodes) { const b = box(n.mesh); assert.ok(b.min[0] >= 3 - 1e-6 && b.max[0] <= 141 + 1e-6 && b.min[1] >= 3 - 1e-6 && b.max[1] <= 117 + 1e-6, n.name); }
+  for (const n of nodes) {
+    const b = box(n.mesh);
+    assert.ok(b.min[0] >= 3 - 1e-6 && b.max[0] <= 141 + 1e-6 && b.min[1] >= 3 - 1e-6 && b.max[1] <= 117 + 1e-6, n.name);
+  }
 });
 test('wall cabinets are lifted and level elevation is added', () => {
   const m = buildCabinetMesh(item('w1', 0, { type: 'wall', bottom: 54, top: 84, depth: 12 }), run('S'), { elevation: 9 });
-  const b = box(m); near(b.min[2], 54 + 108); near(b.max[2], 84 + 108); near(b.max[1], 15);
+  const b = box(m);
+  near(b.min[2], 54 + 108);
+  near(b.max[2], 84 + 108);
+  near(b.max[1], 15);
 });
 test('nodes carry sku, size and runId', () => {
   const r = { ...run('S'), items: [item('c1', 0), item('c2', 24, { sku: 'B30', width: 30 })] };
   const nodes = buildCabinetNodes(r, { detail: 'box' });
-  assert.equal(nodes.length, 2); assert.equal(nodes[1].extras.sku, 'B30'); assert.equal(nodes[1].extras.widthIn, 30); assert.equal(nodes[0].extras.runId, r.id);
+  assert.equal(nodes.length, 2);
+  assert.equal(nodes[1].extras.sku, 'B30');
+  assert.equal(nodes[1].extras.widthIn, 30);
+  assert.equal(nodes[0].extras.runId, r.id);
 });
 test('bad runs and items are rejected', () => {
   assert.throws(() => buildCabinetMesh(item('c', 0), { id: 'R', items: [] }), /no plan link/);
@@ -87,11 +135,13 @@ test('project export includes cabinets, labels them and counts them once each', 
   assert.equal(buildProjectNodes(project(), { runs, cabinetDetail: 'box' }).nodes.filter((n) => n.extras.kind === 'cabinet').length, 2);
 });
 test('runs stored on the project are used, and cabinet references appear in the node data', () => {
-  const reg = createCodeRegistry(); addReference(reg, 'cabinet', { section: 'X1', title: 'Test ref' });
+  const reg = createCodeRegistry();
+  addReference(reg, 'cabinet', { section: 'X1', title: 'Test ref' });
   const runs = withItems(makeRuns(), 'W', [item('c1', 0)]);
   const { nodes } = buildProjectNodes(project({ runs }), { registry: reg, floors: false });
   const cab = nodes.find((n) => n.extras.kind === 'cabinet');
-  assert.deepEqual(cab.extras.codeRefs, ['IRC 2024 X1 - Test ref']); assert.equal(cab.extras.level, 'Level 1');
+  assert.deepEqual(cab.extras.codeRefs, ['IRC 2024 X1 - Test ref']);
+  assert.equal(cab.extras.level, 'Level 1');
 });
 test('cabinets follow the level elevation', () => {
   const p = project({ levels: [{ id: 'L1', name: 'Level 1', elevation: 9 }] });

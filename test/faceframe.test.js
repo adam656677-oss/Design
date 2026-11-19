@@ -1,5 +1,5 @@
-
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { buildFaceFrame } from '../src/cabinets/faceframe.js';
 const get = (f, n) => f.parts.find((p) => p.name === n);
 test('base 24 one door overlay', () => {

@@ -1,4 +1,5 @@
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { importCatalog, configureProduct, findProduct } from '../src/catalog/catalog.js';
 import { dimValues, defaultConfig, groupProducts, formatMoney } from '../app/catalogUi.js';
@@ -27,10 +28,19 @@ test('defaultConfig prefers a 24 in width when offered', () => {
 test('groupProducts groups by type and filters by code or name, case-insensitively', () => {
   const all = groupProducts(catalog, '');
   assert.ok(all.length >= 2);
-  assert.equal(all.reduce((n, g) => n + g.products.length, 0), catalog.products.length);
+  assert.equal(
+    all.reduce((n, g) => n + g.products.length, 0),
+    catalog.products.length,
+  );
   const hit = groupProducts(catalog, 'glass');
-  assert.deepEqual(hit.flatMap((g) => g.products.map((p) => p.sku)), ['W-GLS']);
-  assert.deepEqual(groupProducts(catalog, 'b-std').flatMap((g) => g.products.map((p) => p.sku)), ['B-STD']);
+  assert.deepEqual(
+    hit.flatMap((g) => g.products.map((p) => p.sku)),
+    ['W-GLS'],
+  );
+  assert.deepEqual(
+    groupProducts(catalog, 'b-std').flatMap((g) => g.products.map((p) => p.sku)),
+    ['B-STD'],
+  );
   assert.deepEqual(groupProducts(catalog, 'nope'), []);
 });
 

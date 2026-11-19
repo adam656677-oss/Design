@@ -1,3 +1,4 @@
+// @ts-check
 import { buildWallJoins } from '../core/joins.js';
 import { validateOpenings } from '../core/openings.js';
 import { feetToInches } from '../core/scale.js';
@@ -6,16 +7,22 @@ import { buildProjectNodes, openingsByWall } from './projectExport.js';
 import { buildGlb } from './gltf.js';
 
 const EPS = 1e-9;
-const area = (p) => Math.abs(p.reduce((s, a, i) => {
-  const b = p[(i + 1) % p.length]; return s + a.x * b.y - b.x * a.y;
-}, 0)) / 2;
+const area = (p) =>
+  Math.abs(
+    p.reduce((s, a, i) => {
+      const b = p[(i + 1) % p.length];
+      return s + a.x * b.y - b.x * a.y;
+    }, 0),
+  ) / 2;
 function clip(poly, uAt, edge, greater) {
   const out = [];
   for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const a = poly[i],
+      b = poly[(i + 1) % poly.length];
     const da = (uAt(a) - edge) * (greater ? 1 : -1);
     const db = (uAt(b) - edge) * (greater ? 1 : -1);
-    const insideA = da >= 0, insideB = db >= 0;
+    const insideA = da >= 0,
+      insideB = db >= 0;
     if (insideA) out.push(a);
     if (insideA !== insideB) {
       const t = da / (da - db);
@@ -43,17 +50,21 @@ export function buildJunctionWallMesh(wall, pieces, openings = []) {
   if (!Number.isFinite(base)) throw new Error('Wall elevation must be finite');
   const L = Math.hypot(wall.end.x - wall.start.x, wall.end.y - wall.start.y);
   if (!(L > 0)) throw new Error('Zero-length wall');
-  const dx = (wall.end.x - wall.start.x) / L, dy = (wall.end.y - wall.start.y) / L;
+  const dx = (wall.end.x - wall.start.x) / L,
+    dy = (wall.end.y - wall.start.y) / L;
   const uAt = (p) => (p.x - wall.start.x) * dx + (p.y - wall.start.y) * dy;
   const heights = [...new Set([0, wall.height, ...openings.flatMap((o) => [o.sill, o.sill + o.height])])].sort((a, b) => a - b);
   const mesh = { positions: [], normals: [], indices: [] };
   for (const piece of pieces) {
     for (let k = 0; k < heights.length - 1; k++) {
-      const bottom = heights[k], top = heights[k + 1], middle = (bottom + top) / 2;
+      const bottom = heights[k],
+        top = heights[k + 1],
+        middle = (bottom + top) / 2;
       let regions = [piece.polygon];
       for (const op of openings) {
         if (!(middle > op.sill && middle < op.sill + op.height)) continue;
-        regions = regions.flatMap((poly) => [clip(poly, uAt, op.offset, false), clip(poly, uAt, op.offset + op.width, true)])
+        regions = regions
+          .flatMap((poly) => [clip(poly, uAt, op.offset, false), clip(poly, uAt, op.offset + op.width, true)])
           .filter((poly) => poly.length >= 3 && area(poly) > EPS);
       }
       for (const outline of regions) {
@@ -77,19 +88,28 @@ export function buildJunctionProjectNodes(project, options = {}) {
     result.warnings.push(...solved.warnings.map((w) => `${level.name}: ${w}`));
     for (const wall of walls) {
       try {
-        const mesh = buildJunctionWallMesh({ ...wall, baseElevation: wall.baseElevation ?? level.elevation ?? 0 },
-          solved.pieces.filter((p) => p.wallId === wall.id), opMap.get(wall.id) ?? []);
+        const mesh = buildJunctionWallMesh(
+          { ...wall, baseElevation: wall.baseElevation ?? level.elevation ?? 0 },
+          solved.pieces.filter((p) => p.wallId === wall.id),
+          opMap.get(wall.id) ?? [],
+        );
         replacements.set(wall.id, { ...mesh, positions: mesh.positions.map((x) => feetToInches(x)) });
-      } catch (e) { throw new Error(`Wall ${wall.id}: ${e.message}`); }
+      } catch (e) {
+        throw new Error(`Wall ${wall.id}: ${e.message}`);
+      }
     }
   }
-  result.nodes = result.nodes.map((node) => node.extras.kind === 'wall'
-    ? { ...node, mesh: replacements.get(node.extras.id), extras: { ...node.extras, wallGeometry: 'junction-cells' } } : node);
+  result.nodes = result.nodes.map((node) =>
+    node.extras.kind === 'wall' ? { ...node, mesh: replacements.get(node.extras.id), extras: { ...node.extras, wallGeometry: 'junction-cells' } } : node,
+  );
   return result;
 }
 export function exportJunctionProjectGlb(project, options = {}) {
   const result = buildJunctionProjectNodes(project, options);
   const count = (kind) => new Set(result.nodes.filter((n) => n.extras.kind === kind).map((n) => n.extras.id)).size;
-  return { ...result, glb: buildGlb(result.nodes, { generator: 'designapp-junctions' }),
-    counts: { walls: count('wall'), floors: count('floor'), ceilings: count('ceiling'), cabinets: count('cabinet') } };
+  return {
+    ...result,
+    glb: buildGlb(result.nodes, { generator: 'designapp-junctions' }),
+    counts: { walls: count('wall'), floors: count('floor'), ceilings: count('ceiling'), cabinets: count('cabinet') },
+  };
 }

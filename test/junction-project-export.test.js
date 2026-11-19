@@ -9,11 +9,15 @@ const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} differs from ${b}
 test('junction project T walls use the solver volume without legacy overlap', () => {
   const p = project(wall('a', 0, 0, 10, 0), wall('b', 5, 0, 5, 6));
   const r = buildJunctionProjectNodes(p, { floors: false });
-  near(r.nodes.reduce((s, n) => s + meshVolume(n.mesh) / 1728, 0), (5 + 5.75 * 0.5) * 8);
+  near(
+    r.nodes.reduce((s, n) => s + meshVolume(n.mesh) / 1728, 0),
+    (5 + 5.75 * 0.5) * 8,
+  );
   assert.ok(r.nodes.every((n) => n.extras.wallGeometry === 'junction-cells'));
 });
 test('window and floor-level door subtract their volumes from a joined wall', () => {
-  const a = wall('a', 0, 0, 10, 0), b = wall('b', 10, 0, 10, 8);
+  const a = wall('a', 0, 0, 10, 0),
+    b = wall('b', 10, 0, 10, 8);
   const solved = buildWallJoins(project(a, b));
   const pieces = solved.pieces.filter((p) => p.wallId === 'a');
   const plain = buildJunctionWallMesh(a, pieces);
@@ -24,7 +28,8 @@ test('window and floor-level door subtract their volumes from a joined wall', ()
   near(meshVolume(plain) - meshVolume(cut), (2 * 6 + 2 * 2) * 0.5);
 });
 test('opening spanning a T split is cut from both pieces', () => {
-  const a = wall('a', 0, 0, 10, 0), b = wall('b', 5, 0, 5, 6);
+  const a = wall('a', 0, 0, 10, 0),
+    b = wall('b', 5, 0, 5, 6);
   const solved = buildWallJoins(project(a, b));
   const pieces = solved.pieces.filter((p) => p.wallId === 'a');
   const plain = buildJunctionWallMesh(a, pieces);

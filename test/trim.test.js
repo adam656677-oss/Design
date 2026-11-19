@@ -1,5 +1,5 @@
-
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { groupRun, endPanels, toeKicks, crownMolding } from '../src/cabinets/trim.js';
 const base = (id, x, width) => ({ id, type: 'base', x, width });
 test('contiguous bases form one group', () => {
@@ -16,7 +16,10 @@ test('wall flags decide exposed ends', () => {
   const p = endPanels([base('a', 0, 24), base('b', 24, 48)], run);
   assert.equal(p.length, 0);
   const q = endPanels([base('a', 0, 24), base('b', 24, 40)], run);
-  assert.deepEqual(q.map((x) => [x.side, x.cabinetId]), [['right', 'b']]);
+  assert.deepEqual(
+    q.map((x) => [x.side, x.cabinetId]),
+    [['right', 'b']],
+  );
   assert.equal(q[0].length, 34.5);
   assert.equal(q[0].width, 24);
 });

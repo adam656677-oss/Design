@@ -1,3 +1,4 @@
+// @ts-check
 // The one place where plan units (feet) and cabinet units (inches) are converted.
 // Plan data (walls, openings, room polygons, run link origins) is in feet. Cabinet and run data (u, width, depth, lengthIn) is in inches.
 export const INCHES_PER_FOOT = 12;

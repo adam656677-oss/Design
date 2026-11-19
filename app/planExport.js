@@ -15,42 +15,120 @@ const STYLE = `.room{fill:#eef2ef}.area{fill:#5d6676;font-size:12px}.wall{fill:#
 // A standalone SVG of the whole plan with its dimensions (no selection, no photo, no grid).
 export function planSvg(view, { units = 'imperial', width = 1400, height = 1000 } = {}) {
   // the dimension labels sit outside the walls: leave room for them
-  const pts = Object.values(view.project.walls).flatMap((w) => wallFootprint(w)), pad = 1.8;
-  const include = pts.length ? [{ x: Math.min(...pts.map((q) => q.x)) - pad, y: Math.min(...pts.map((q) => q.y)) - pad }, { x: Math.max(...pts.map((q) => q.x)) + pad, y: Math.max(...pts.map((q) => q.y)) + pad }] : [];
-  const p = planView(view, { units, fit: { width, height }, show: { ...PLAN_VIEWS.all.show, photo: false }, grid: false, hint: false, minWidth: 100, minHeight: 100, include });
+  const pts = Object.values(view.project.walls).flatMap((w) => wallFootprint(w)),
+    pad = 1.8;
+  const include = pts.length
+    ? [
+        { x: Math.min(...pts.map((q) => q.x)) - pad, y: Math.min(...pts.map((q) => q.y)) - pad },
+        { x: Math.max(...pts.map((q) => q.x)) + pad, y: Math.max(...pts.map((q) => q.y)) + pad },
+      ]
+    : [];
+  const p = planView(view, {
+    units,
+    fit: { width, height },
+    show: { ...PLAN_VIEWS.all.show, photo: false },
+    grid: false,
+    hint: false,
+    minWidth: 100,
+    minHeight: 100,
+    include,
+  });
   return p.svg.replace(/^<svg ([^>]*)>/, (_, attrs) => `<svg ${attrs}><style>${STYLE}</style><rect width="100%" height="100%" fill="#ffffff"/>`);
 }
 
 // DXF: group codes and values, one per line. Inches. Layers: WALLS, DOORS, WINDOWS, CAB-BASE, CAB-WALL, CAB-TALL, COUNTERTOPS, TRIM, LABELS.
-const LAYERS = [['WALLS', 7], ['DOORS', 3], ['WINDOWS', 5], ['CAB-BASE', 30], ['CAB-WALL', 8], ['CAB-TALL', 40], ['COUNTERTOPS', 6], ['TRIM', 1], ['LABELS', 7]];
+const LAYERS = [
+  ['WALLS', 7],
+  ['DOORS', 3],
+  ['WINDOWS', 5],
+  ['CAB-BASE', 30],
+  ['CAB-WALL', 8],
+  ['CAB-TALL', 40],
+  ['COUNTERTOPS', 6],
+  ['TRIM', 1],
+  ['LABELS', 7],
+];
 const fmt = (v) => (Math.round(v * 1e4) / 1e4).toString();
 export function planToDxf(view) {
   const g = [];
   const put = (code, value) => g.push(String(code).padStart(3, ' '), String(value));
-  const line = (layer, a, b) => { put(0, 'LINE'); put(8, layer); put(10, fmt(feetToInches(a.x))); put(20, fmt(feetToInches(a.y))); put(30, 0); put(11, fmt(feetToInches(b.x))); put(21, fmt(feetToInches(b.y))); put(31, 0); };
+  const line = (layer, a, b) => {
+    put(0, 'LINE');
+    put(8, layer);
+    put(10, fmt(feetToInches(a.x)));
+    put(20, fmt(feetToInches(a.y)));
+    put(30, 0);
+    put(11, fmt(feetToInches(b.x)));
+    put(21, fmt(feetToInches(b.y)));
+    put(31, 0);
+  };
   const poly = (layer, pts) => pts.forEach((p, i) => line(layer, p, pts[(i + 1) % pts.length]));
-  const text = (layer, p, height, s) => { put(0, 'TEXT'); put(8, layer); put(10, fmt(feetToInches(p.x))); put(20, fmt(feetToInches(p.y))); put(30, 0); put(40, fmt(height)); put(1, String(s).replace(/[\r\n]/g, ' ')); put(72, 1); put(11, fmt(feetToInches(p.x))); put(21, fmt(feetToInches(p.y))); put(31, 0); put(73, 2); };
+  const text = (layer, p, height, s) => {
+    put(0, 'TEXT');
+    put(8, layer);
+    put(10, fmt(feetToInches(p.x)));
+    put(20, fmt(feetToInches(p.y)));
+    put(30, 0);
+    put(40, fmt(height));
+    put(1, String(s).replace(/[\r\n]/g, ' '));
+    put(72, 1);
+    put(11, fmt(feetToInches(p.x)));
+    put(21, fmt(feetToInches(p.y)));
+    put(31, 0);
+    put(73, 2);
+  };
 
-  put(0, 'SECTION'); put(2, 'HEADER'); put(9, '$ACADVER'); put(1, 'AC1009'); put(9, '$INSUNITS'); put(70, 1); put(0, 'ENDSEC');
-  put(0, 'SECTION'); put(2, 'TABLES'); put(0, 'TABLE'); put(2, 'LAYER'); put(70, LAYERS.length);
-  for (const [name, color] of LAYERS) { put(0, 'LAYER'); put(2, name); put(70, 0); put(62, color); put(6, 'CONTINUOUS'); }
-  put(0, 'ENDTAB'); put(0, 'ENDSEC');
-  put(0, 'SECTION'); put(2, 'ENTITIES');
+  put(0, 'SECTION');
+  put(2, 'HEADER');
+  put(9, '$ACADVER');
+  put(1, 'AC1009');
+  put(9, '$INSUNITS');
+  put(70, 1);
+  put(0, 'ENDSEC');
+  put(0, 'SECTION');
+  put(2, 'TABLES');
+  put(0, 'TABLE');
+  put(2, 'LAYER');
+  put(70, LAYERS.length);
+  for (const [name, color] of LAYERS) {
+    put(0, 'LAYER');
+    put(2, name);
+    put(70, 0);
+    put(62, color);
+    put(6, 'CONTINUOUS');
+  }
+  put(0, 'ENDTAB');
+  put(0, 'ENDSEC');
+  put(0, 'SECTION');
+  put(2, 'ENTITIES');
   const walls = Object.values(view.project.walls);
   for (const w of walls) poly('WALLS', wallFootprint(w));
   for (const op of Object.values(view.project.openings)) {
-    const w = view.project.walls[op.wallId]; if (!w) continue;
-    const L = wallLength(w), d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L }, n = { x: -d.y, y: d.x }, t = w.thickness / 2;
+    const w = view.project.walls[op.wallId];
+    if (!w) continue;
+    const L = wallLength(w),
+      d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L },
+      n = { x: -d.y, y: d.x },
+      t = w.thickness / 2;
     const at = (u, v) => ({ x: w.start.x + d.x * u + n.x * v, y: w.start.y + d.y * u + n.y * v });
     poly(op.kind === 'window' ? 'WINDOWS' : 'DOORS', [at(op.offset, -t), at(op.offset + op.width, -t), at(op.offset + op.width, t), at(op.offset, t)]);
   }
-  for (const run of view.runs) for (const it of run.items) {
-    const pts = cabinetPolygon(run, it);
-    poly(it.bottom > 0 ? 'CAB-WALL' : it.type === 'tall' ? 'CAB-TALL' : 'CAB-BASE', pts);
-    text('LABELS', { x: pts.reduce((a, p) => a + p.x, 0) / pts.length, y: pts.reduce((a, p) => a + p.y, 0) / pts.length }, 2, it.code ?? it.sku);
+  for (const run of view.runs)
+    for (const it of run.items) {
+      const pts = cabinetPolygon(run, it);
+      poly(it.bottom > 0 ? 'CAB-WALL' : it.type === 'tall' ? 'CAB-TALL' : 'CAB-BASE', pts);
+      text('LABELS', { x: pts.reduce((a, p) => a + p.x, 0) / pts.length, y: pts.reduce((a, p) => a + p.y, 0) / pts.length }, 2, it.code ?? it.sku);
+    }
+  if (view.surfaces)
+    for (const t of view.surfaces.tops) {
+      for (const pl of t.polygons) poly('COUNTERTOPS', pl);
+      for (const c of t.cutouts) poly('COUNTERTOPS', c.polygon);
+    }
+  if (view.trim) {
+    for (const p of view.trim.endPanels) poly('TRIM', p.polygon);
+    for (const c of view.trim.crown.boards) poly('TRIM', c.polygon);
   }
-  if (view.surfaces) for (const t of view.surfaces.tops) { for (const pl of t.polygons) poly('COUNTERTOPS', pl); for (const c of t.cutouts) poly('COUNTERTOPS', c.polygon); }
-  if (view.trim) { for (const p of view.trim.endPanels) poly('TRIM', p.polygon); for (const c of view.trim.crown.boards) poly('TRIM', c.polygon); }
-  put(0, 'ENDSEC'); put(0, 'EOF');
+  put(0, 'ENDSEC');
+  put(0, 'EOF');
   return `${g.join('\n')}\n`;
 }

@@ -1,4 +1,5 @@
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { createCodeRegistry, addReference, labelElement, labelAll, checkEgressWindow, checkEgressDoor } from '../src/core/codeRefs.js';
 test('windows and doors carry IRC 2024 labels', () => {
   const reg = createCodeRegistry();
@@ -7,7 +8,8 @@ test('windows and doors carry IRC 2024 labels', () => {
 });
 test('countertop outlet reference is ICC-sourced', () => {
   const l = labelElement(createCodeRegistry(), { kind: 'countertop' });
-  assert.equal(l.refs[0].section, 'E3901.4'); assert.equal(l.refs[0].status, 'icc-source');
+  assert.equal(l.refs[0].section, 'E3901.4');
+  assert.equal(l.refs[0].status, 'icc-source');
 });
 test('glazing numbering is flagged as conflicting', () => {
   const r = labelElement(createCodeRegistry(), { kind: 'window' }).refs.find((x) => x.title.includes('Safety glazing'));
@@ -15,13 +17,18 @@ test('glazing numbering is flagged as conflicting', () => {
   assert.equal(labelElement(createCodeRegistry(), { kind: 'window' }).needsVerification, true);
 });
 test('kinds without references are reported, not invented', () => {
-  const out = labelAll(createCodeRegistry(), [{ id: 'w1', kind: 'wall' }, { id: 'win1', kind: 'window' }]);
+  const out = labelAll(createCodeRegistry(), [
+    { id: 'w1', kind: 'wall' },
+    { id: 'win1', kind: 'window' },
+  ]);
   assert.deepEqual(out.unlabeled, ['w1']);
 });
 test('user references are accepted and marked', () => {
-  const reg = createCodeRegistry(); addReference(reg, 'wall', { section: 'R602.3', title: 'Design and construction' });
+  const reg = createCodeRegistry();
+  addReference(reg, 'wall', { section: 'R602.3', title: 'Design and construction' });
   const l = labelElement(reg, { kind: 'wall' });
-  assert.equal(l.refs[0].status, 'user-supplied'); assert.equal(l.labels[0], 'IRC 2024 R602.3 - Design and construction');
+  assert.equal(l.refs[0].status, 'user-supplied');
+  assert.equal(l.labels[0], 'IRC 2024 R602.3 - Design and construction');
   assert.throws(() => addReference(reg, 'wall', { section: 'x' }), /section and a title/);
   assert.throws(() => addReference(reg, 'wall', { section: 'x', title: 'y', status: 'bogus' }), /status/);
 });

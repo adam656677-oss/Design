@@ -1,3 +1,4 @@
+// @ts-check
 // Code-reference labels (IRC 2024) for model elements. Stores section numbers and short titles only,
 // never code text. Status says how well a reference is backed: nothing here replaces the licensed code book.
 export const CODE = 'IRC 2024';
@@ -7,7 +8,12 @@ const DEFAULTS = {
   window: [
     ref('R310.1', 'Emergency escape and rescue opening required', 'secondary-source', 'Basements, habitable attics, sleeping rooms'),
     ref('R310.2.1', 'Minimum opening area', 'icc-source', 'Area figure also seen on ICC site; other limits from secondary sources'),
-    ref('R308.4 / R324.4', 'Safety glazing in hazardous locations', 'conflicting-sources', 'Sources disagree on 2024 numbering (R308 vs R324); check the code book'),
+    ref(
+      'R308.4 / R324.4',
+      'Safety glazing in hazardous locations',
+      'conflicting-sources',
+      'Sources disagree on 2024 numbering (R308 vs R324); check the code book',
+    ),
   ],
   door: [
     ref('R311.2', 'Egress door', 'secondary-source', 'Applies to the required egress door only'),
@@ -30,7 +36,9 @@ export function labelElement(reg, el) {
   const own = (el.codeRefs ?? []).map((r) => ref(String(r.section), String(r.title), 'user-supplied', r.note ?? ''));
   const refs = [...(reg.get(el.kind) ?? []), ...own];
   return {
-    id: el.id ?? null, kind: el.kind, refs,
+    id: el.id ?? null,
+    kind: el.kind,
+    refs,
     labels: refs.map((r) => `${r.code} ${r.section} - ${r.title}`),
     needsVerification: refs.some((r) => r.status !== 'icc-source'),
   };
@@ -39,10 +47,16 @@ export function labelAll(reg, elements) {
   const labeled = elements.map((e) => labelElement(reg, e));
   return { labeled, unlabeled: labeled.filter((l) => l.refs.length === 0).map((l) => l.id ?? l.kind) };
 }
-const need = (v, n) => { if (!(v >= 0)) throw new Error(`${n} is required (net clear size, not rough opening)`); };
+const need = (v, n) => {
+  if (!(v >= 0)) throw new Error(`${n} is required (net clear size, not rough opening)`);
+};
 export function checkEgressWindow(o) {
-  need(o.netWidth, 'netWidth'); need(o.netHeight, 'netHeight'); need(o.sill, 'sill');
-  const area = (o.netWidth * o.netHeight) / 144, minArea = o.gradeFloor ? 5.0 : 5.7, failures = [];
+  need(o.netWidth, 'netWidth');
+  need(o.netHeight, 'netHeight');
+  need(o.sill, 'sill');
+  const area = (o.netWidth * o.netHeight) / 144,
+    minArea = o.gradeFloor ? 5.0 : 5.7,
+    failures = [];
   if (area < minArea) failures.push(`Net clear area ${area.toFixed(2)} sq ft is under ${minArea}`);
   if (o.netHeight < 24) failures.push('Net clear height is under 24"');
   if (o.netWidth < 20) failures.push('Net clear width is under 20"');
@@ -50,7 +64,8 @@ export function checkEgressWindow(o) {
   return { pass: failures.length === 0, failures, area, basis: 'IRC 2024 R310 per secondary sources; verify against the code book' };
 }
 export function checkEgressDoor(o) {
-  need(o.clearWidth, 'clearWidth'); need(o.clearHeight, 'clearHeight');
+  need(o.clearWidth, 'clearWidth');
+  need(o.clearHeight, 'clearHeight');
   const failures = [];
   if (o.clearWidth < 32) failures.push('Clear width is under 32"');
   if (o.clearHeight < 78) failures.push('Clear height is under 78"');

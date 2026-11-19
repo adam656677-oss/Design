@@ -16,34 +16,70 @@ import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 import { inchesToFeet } from '../src/core/scale.js';
 import { stairSectionSvg } from './archPlan.js';
 
-export const PAGE = { width: 11, height: 8.5 };          // inches
-const PX = 96;                                              // CSS pixels per inch
+export const PAGE = { width: 11, height: 8.5 }; // inches
+const PX = 96; // CSS pixels per inch
 const ROWS_PER_PAGE = 26;
 
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (cents, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents / 100);
-const table = (head, rows, { right = [] } = {}) => `<table class="sh-table"><thead><tr>${head.map((h, i) => `<th${right.includes(i) ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${
-  rows.map((r) => `<tr>${r.map((c, i) => `<td${right.includes(i) ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const table = (head, rows, { right = [] } = {}) =>
+  `<table class="sh-table"><thead><tr>${head.map((h, i) => `<th${right.includes(i) ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows
+    .map((r) => `<tr>${r.map((c, i) => `<td${right.includes(i) ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`)
+    .join('')}</tbody></table>`;
 const r1 = (x) => Math.round(x * 10) / 10;
 const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
-const hasHouse0 = (view) => Object.keys(view.project?.walls ?? {}).length > 0 && ((view.arch?.roofs?.length ?? 0) + (view.arch?.decks?.length ?? 0) + (view.arch?.wallFraming ? 1 : 0) + (view.arch?.foundation ? 1 : 0) + (view.arch?.stairs?.length ?? 0) > 0);
-export function buildSheets(view, { catalog, units = 'imperial', date = new Date().toISOString().slice(0, 10), projectName = view.project.name ?? 'Project', setup = view.arch?.sheet ?? { paper: 'letter', scale: 'fit' } } = {}) {
-  const pages = [], cur = catalog.currency, paper = PAPERS[setup.paper] ?? PAPERS.letter, body = bodyInches(PAPERS[setup.paper] ? setup.paper : 'letter'), BODY_W = body.w * PX, BODY_H = body.h * PX, kFont = Math.max(1, Math.min(2.2, paper.w / 11));
-  const priced = catalog.priced !== false, shown = (c) => (priced ? money(c, cur) : '');
+const hasHouse0 = (view) =>
+  Object.keys(view.project?.walls ?? {}).length > 0 &&
+  (view.arch?.roofs?.length ?? 0) +
+    (view.arch?.decks?.length ?? 0) +
+    (view.arch?.wallFraming ? 1 : 0) +
+    (view.arch?.foundation ? 1 : 0) +
+    (view.arch?.stairs?.length ?? 0) >
+    0;
+export function buildSheets(
+  view,
+  {
+    catalog,
+    units = 'imperial',
+    date = new Date().toISOString().slice(0, 10),
+    projectName = view.project.name ?? 'Project',
+    setup = view.arch?.sheet ?? { paper: 'letter', scale: 'fit' },
+  } = {},
+) {
+  const pages = [],
+    cur = catalog.currency,
+    paper = PAPERS[setup.paper] ?? PAPERS.letter,
+    body = bodyInches(PAPERS[setup.paper] ? setup.paper : 'letter'),
+    BODY_W = body.w * PX,
+    BODY_H = body.h * PX,
+    kFont = Math.max(1, Math.min(2.2, paper.w / 11));
+  const priced = catalog.priced !== false,
+    shown = (c) => (priced ? money(c, cur) : '');
   const add = (title, html) => pages.push({ title, html });
 
   // floor plan
-  const stack = stackLevels(view.project.levels ?? []), multi = stack.length > 1;
-  const chosen = SCALES[setup.scale]?.inPerFt ?? null; let scaleNote = chosen ? '' : 'Drawn to fit the sheet';
+  const stack = stackLevels(view.project.levels ?? []),
+    multi = stack.length > 1;
+  const chosen = SCALES[setup.scale]?.inPerFt ?? null;
+  let scaleNote = chosen ? '' : 'Drawn to fit the sheet';
   const planFor = (levelId) => {
     const base = { units, show: { ...PLAN_VIEWS.all.show, photo: false }, grid: false, hint: false, minWidth: 100, minHeight: 100, levelId };
-    if (chosen) { const p = planView(view, { ...base, scale: chosen * PX, margin: 24 }); if (p.width <= BODY_W + 1 && p.height <= BODY_H + 1) { scaleNote = `Scale ${SCALES[setup.scale].label}`; return p; } scaleNote = `This plan does not fit the ${paper.label} sheet at ${SCALES[setup.scale].label}: drawn to fit instead (choose a smaller scale or a larger sheet)`; }
+    if (chosen) {
+      const p = planView(view, { ...base, scale: chosen * PX, margin: 24 });
+      if (p.width <= BODY_W + 1 && p.height <= BODY_H + 1) {
+        scaleNote = `Scale ${SCALES[setup.scale].label}`;
+        return p;
+      }
+      scaleNote = `This plan does not fit the ${paper.label} sheet at ${SCALES[setup.scale].label}: drawn to fit instead (choose a smaller scale or a larger sheet)`;
+    }
     return planView(view, { ...base, fit: { width: BODY_W, height: BODY_H } });
   };
-  const walls = Object.values(view.project.walls), rooms = view.rooms;
+  const walls = Object.values(view.project.walls),
+    rooms = view.rooms;
   const area = rooms.reduce((a, r) => a + r.area, 0);
-  const items = view.runs.reduce((a, r) => a + r.items.length, 0), shopItems = view.cutList?.totals.cabinets ?? 0;
+  const items = view.runs.reduce((a, r) => a + r.items.length, 0),
+    shopItems = view.cutList?.totals.cabinets ?? 0;
 
   // elevations: every wall that has cabinets, two to a page
   const elevs = view.runs.map((run, i) => ({ run, n: i + 1 })).filter((e) => e.run.items.length);
@@ -53,88 +89,467 @@ export function buildSheets(view, { catalog, units = 'imperial', date = new Date
   const rows = view.schedule.rows.map((r) => [r.mark, r.sku, r.name, r.size, r.qty, shown(r.unitCents), shown(r.totalCents)]);
   const rowPages = chunks(rows, ROWS_PER_PAGE);
 
-  const sf = view.surfaces, tr = view.trim, cl = view.cutList;
+  const sf = view.surfaces,
+    tr = view.trim,
+    cl = view.cutList;
   // totals under the item list: cabinets, the priced extras, then markup, discount and tax if they change anything
-  const extras = extraLines(view).filter((l) => l.priced), qs = view.quoteSettings, sub = (priced ? view.schedule.totalCents : 0) + extras.reduce((a, l) => a + l.cents, 0), sums = quoteTotals(sub, qs);
-  const totalsHtml = (priced || extras.length) ? `${table(['Totals', ''], [...(priced ? [['Cabinets', money(view.schedule.totalCents, cur)]] : []), ...extras.map((l) => [l.label, money(l.cents, cur)]),
-    ...(sums.changed ? [['Subtotal', money(sums.subtotalCents, cur)], ...(sums.markupCents ? [[`Markup ${qs.markupPct}%`, money(sums.markupCents, cur)]] : []), ...(sums.discountCents ? [[`Discount ${qs.discountPct}%`, `-${money(sums.discountCents, cur)}`]] : []), ...(sums.taxCents ? [[`Tax ${qs.taxPct}%`, money(sums.taxCents, cur)]] : [])] : []),
-    ['Total', money(sums.totalCents, cur)]], { right: [1] })}` : '';
+  const extras = extraLines(view).filter((l) => l.priced),
+    qs = view.quoteSettings,
+    sub = (priced ? view.schedule.totalCents : 0) + extras.reduce((a, l) => a + l.cents, 0),
+    sums = quoteTotals(sub, qs);
+  const totalsHtml =
+    priced || extras.length
+      ? `${table(
+          ['Totals', ''],
+          [
+            ...(priced ? [['Cabinets', money(view.schedule.totalCents, cur)]] : []),
+            ...extras.map((l) => [l.label, money(l.cents, cur)]),
+            ...(sums.changed
+              ? [
+                  ['Subtotal', money(sums.subtotalCents, cur)],
+                  ...(sums.markupCents ? [[`Markup ${qs.markupPct}%`, money(sums.markupCents, cur)]] : []),
+                  ...(sums.discountCents ? [[`Discount ${qs.discountPct}%`, `-${money(sums.discountCents, cur)}`]] : []),
+                  ...(sums.taxCents ? [[`Tax ${qs.taxPct}%`, money(sums.taxCents, cur)]] : []),
+                ]
+              : []),
+            ['Total', money(sums.totalCents, cur)],
+          ],
+          { right: [1] },
+        )}`
+      : '';
   const notesHtml = qs.notes ? `<p class="sh-note">${esc(qs.notes)}</p>` : '';
   const partPages = cl ? chunks(cutListRows(cl.cutList), ROWS_PER_PAGE) : [];
-  const arch = view.arch, hasSite = !!arch?.site?.terrain?.points?.length, hasDecks = !!arch?.decks?.some((x) => x.totals), hasFraming = !!arch?.floors?.some((f) => f.totals), hasRoof = !!arch?.roofs?.some((r) => r.quantities), hasStairs = !!arch?.stairs?.length, hasWallFraming = !!arch?.wallFraming, hasFoundation = !!arch?.foundation?.quantities;
-  const hasOpenings = view.openings.rows.length > 0, hasHouse = walls.length > 0, secList = (arch?.sections?.length ? arch.sections.map((p) => p.section) : defaultSections(view)), secPages = chunks(secList, 2);
+  const arch = view.arch,
+    hasSite = !!arch?.site?.terrain?.points?.length,
+    hasDecks = !!arch?.decks?.some((x) => x.totals),
+    hasFraming = !!arch?.floors?.some((f) => f.totals),
+    hasRoof = !!arch?.roofs?.some((r) => r.quantities),
+    hasStairs = !!arch?.stairs?.length,
+    hasWallFraming = !!arch?.wallFraming,
+    hasFoundation = !!arch?.foundation?.quantities;
+  const hasOpenings = view.openings.rows.length > 0,
+    hasHouse = walls.length > 0,
+    secList = arch?.sections?.length ? arch.sections.map((p) => p.section) : defaultSections(view),
+    secPages = chunks(secList, 2);
   const takeoff = hasHouse0(view) ? buildTakeoff(view) : { sections: [], rows: [] };
-  const hasRoomProps = (view.rooms ?? []).some((r) => r.props), roomRows = hasRoomProps ? roomSchedule(view.rooms, view.project.levels) : [];
-  const sheetNames = ['Cover', ...(multi ? stack.map((l) => `Floor plan: ${l.name}`) : ['Floor plan']), ...(hasHouse ? ['Exterior elevations'] : []), ...(hasHouse && secList.length ? secPages.map((_, i) => `Building sections${secPages.length > 1 ? ` ${i + 1}` : ''}`) : []), ...(hasRoomProps ? ['Room schedule'] : []), ...(takeoff.rows.length ? ['Material takeoff'] : []), ...(hasOpenings ? ['Door and window schedule'] : []), ...(hasFoundation ? ['Foundation plan'] : []), ...(hasWallFraming ? (multi ? stack.map((l) => `Wall framing: ${l.name}`) : ['Wall framing']) : []), ...(hasDecks ? ['Decks and porches'] : []), ...(hasFraming ? ['Framing plan'] : []), ...(hasRoof ? ['Roof plan'] : []), ...(hasStairs ? arch.stairs.map((p) => `Stairs: ${p.stair.name}`) : []), ...(hasSite ? ['Site plan'] : []), ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`), ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
-    ...(sf || tr ? ['Countertops and trim'] : []), ...(cl ? ['Cut list summary', ...partPages.map((_, i) => `Cut list parts${partPages.length > 1 ? ` ${i + 1}` : ''}`)] : []), ...(view.warnings.length ? ['Checks'] : [])];
+  const hasRoomProps = (view.rooms ?? []).some((r) => r.props),
+    roomRows = hasRoomProps ? roomSchedule(view.rooms, view.project.levels) : [];
+  const sheetNames = [
+    'Cover',
+    ...(multi ? stack.map((l) => `Floor plan: ${l.name}`) : ['Floor plan']),
+    ...(hasHouse ? ['Exterior elevations'] : []),
+    ...(hasHouse && secList.length ? secPages.map((_, i) => `Building sections${secPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
+    ...(hasRoomProps ? ['Room schedule'] : []),
+    ...(takeoff.rows.length ? ['Material takeoff'] : []),
+    ...(hasOpenings ? ['Door and window schedule'] : []),
+    ...(hasFoundation ? ['Foundation plan'] : []),
+    ...(hasWallFraming ? (multi ? stack.map((l) => `Wall framing: ${l.name}`) : ['Wall framing']) : []),
+    ...(hasDecks ? ['Decks and porches'] : []),
+    ...(hasFraming ? ['Framing plan'] : []),
+    ...(hasRoof ? ['Roof plan'] : []),
+    ...(hasStairs ? arch.stairs.map((p) => `Stairs: ${p.stair.name}`) : []),
+    ...(hasSite ? ['Site plan'] : []),
+    ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
+    ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
+    ...(sf || tr ? ['Countertops and trim'] : []),
+    ...(cl ? ['Cut list summary', ...partPages.map((_, i) => `Cut list parts${partPages.length > 1 ? ` ${i + 1}` : ''}`)] : []),
+    ...(view.warnings.length ? ['Checks'] : []),
+  ];
 
-  add('Cover', `<h1>${esc(projectName)}</h1><p class="sh-sub">${esc(catalog.vendor.name)} · ${esc(catalog.collection)} · ${esc(catalog.revision)}</p>${qs.customer ? `<p class="sh-sub">Prepared for ${esc(qs.customer)}</p>` : ''}${qs.company ? `<p class="sh-company"><strong>${esc(qs.company)}</strong>${qs.contact ? `<br>${esc(qs.contact)}` : ''}</p>` : ''}
-    <div class="sh-cols"><div>${table(['Project', ''], [['Rooms', rooms.length], ['Floor area', `${area.toFixed(0)} sq ft`], ['Walls', walls.length], ['Doors and windows', Object.keys(view.project.openings).length],
-      ['Cabinets', items], ...(shopItems ? [['Made in the shop', shopItems]] : []), ['Checks to review', view.warnings.length]], { right: [1] })}</div>
-      <div><h2>Sheets</h2><ol class="sh-index">${sheetNames.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div></div>`);
+  add(
+    'Cover',
+    `<h1>${esc(projectName)}</h1><p class="sh-sub">${esc(catalog.vendor.name)} · ${esc(catalog.collection)} · ${esc(catalog.revision)}</p>${qs.customer ? `<p class="sh-sub">Prepared for ${esc(qs.customer)}</p>` : ''}${qs.company ? `<p class="sh-company"><strong>${esc(qs.company)}</strong>${qs.contact ? `<br>${esc(qs.contact)}` : ''}</p>` : ''}
+    <div class="sh-cols"><div>${table(
+      ['Project', ''],
+      [
+        ['Rooms', rooms.length],
+        ['Floor area', `${area.toFixed(0)} sq ft`],
+        ['Walls', walls.length],
+        ['Doors and windows', Object.keys(view.project.openings).length],
+        ['Cabinets', items],
+        ...(shopItems ? [['Made in the shop', shopItems]] : []),
+        ['Checks to review', view.warnings.length],
+      ],
+      { right: [1] },
+    )}</div>
+      <div><h2>Sheets</h2><ol class="sh-index">${sheetNames.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div></div>`,
+  );
 
-  if (multi) for (const l of stack) add(`Floor plan: ${l.name}`, `<h2>${esc(l.name)}</h2><p class="sh-sub">Floor at ${esc(formatLength(l.elevation, units))}, walls ${esc(formatLength(l.height, units))} high</p><div class="sh-draw">${planFor(l.id).svg}</div>`);
+  if (multi)
+    for (const l of stack)
+      add(
+        `Floor plan: ${l.name}`,
+        `<h2>${esc(l.name)}</h2><p class="sh-sub">Floor at ${esc(formatLength(l.elevation, units))}, walls ${esc(formatLength(l.height, units))} high</p><div class="sh-draw">${planFor(l.id).svg}</div>`,
+      );
   else add('Floor plan', `<div class="sh-draw">${planFor(null).svg}</div><p class="sh-note">${esc(scaleNote)}</p>`);
   // the house from outside, and cut through
   if (hasHouse) {
-    const w2 = Math.floor(BODY_W / 2) - 6, h2 = Math.floor(BODY_H / 2) - 6;
-    add('Exterior elevations', `<div class="sh-grid4">${Object.keys(FACES).map((k) => `<div>${houseSvg(exteriorElevation(view, k), { width: w2, height: h2, units, uid: `ex-${k}` })}</div>`).join('')}</div>`);
-    if (secList.length) secPages.forEach((pair, i) => add(`Building sections${secPages.length > 1 ? ` ${i + 1}` : ''}`, `<div class="sh-stack">${pair.map((s) => `<div>${houseSvg(buildingSection(view, s), { width: BODY_W - 10, height: Math.floor(BODY_H / 2) - 10, units, uid: `se-${i}-${s.id}` })}</div>`).join('')}</div><p class="sh-note">Stairs and framing members are not drawn in a section yet. Walls, floors, slab, stem wall, footings and roof are cut where the line passes through them.</p>`));
+    const w2 = Math.floor(BODY_W / 2) - 6,
+      h2 = Math.floor(BODY_H / 2) - 6;
+    add(
+      'Exterior elevations',
+      `<div class="sh-grid4">${Object.keys(FACES)
+        .map((k) => `<div>${houseSvg(exteriorElevation(view, k), { width: w2, height: h2, units, uid: `ex-${k}` })}</div>`)
+        .join('')}</div>`,
+    );
+    if (secList.length)
+      secPages.forEach((pair, i) =>
+        add(
+          `Building sections${secPages.length > 1 ? ` ${i + 1}` : ''}`,
+          `<div class="sh-stack">${pair.map((s) => `<div>${houseSvg(buildingSection(view, s), { width: BODY_W - 10, height: Math.floor(BODY_H / 2) - 10, units, uid: `se-${i}-${s.id}` })}</div>`).join('')}</div><p class="sh-note">Stairs and framing members are not drawn in a section yet. Walls, floors, slab, stem wall, footings and roof are cut where the line passes through them.</p>`,
+        ),
+      );
   }
-  if (hasRoomProps) { const tot = roomRows.reduce((a, r) => a + r.area, 0), vol = roomRows.reduce((a, r) => a + r.volume, 0); add('Room schedule', `${table(['Room', 'Level', 'Use', 'Area (sq ft)', 'Ceiling', 'Volume (cu ft)', 'Floor'], roomRows.map((r) => [r.name, r.level, r.useLabel, r.area, `${r.ceilingKind}, ${formatLength(r.ceiling, units)}`, r.volume, r.floor ? (materialById(r.floor)?.name ?? r.floor) : '']), { right: [3, 5] })}<p class="sh-note">${roomRows.length} rooms, ${Math.round(tot * 100) / 100} sq ft of floor inside the walls, ${Math.round(vol)} cu ft of air. Ceiling heights are the level's unless set on the room.</p>`); }
-  if (takeoff.rows.length) for (const [i, chunk] of chunks(takeoff.sections.flatMap((s) => [{ head: s.title }, ...s.rows]), 34).entries()) add(`Material takeoff${i ? ` ${i + 1}` : ''}`, `${table(['Item', 'Quantity', 'Unit', 'Note'], chunk.map((r) => (r.head ? [r.head, '', '', ''] : [r.item, r.qty, r.unit, r.note])), { right: [1] })}<p class="sh-note">Quantities only, with the waste the engines state: no prices. Areas are net of openings.</p>`);
-  if (hasOpenings) add('Door and window schedule', `${table(['Mark', 'Type', 'Size (W x H)', 'Sill', 'Qty', 'Walls'], view.openings.rows.map((r) => [r.mark, r.name, r.size, r.sill, r.qty, r.walls]), { right: [4] })}${view.openings.trim?.length ? `<h3>Casing</h3>${table(['Casing', 'Side', 'Openings', 'Lineal ft', 'With 10% waste'], view.openings.trim.map((r) => [r.name, r.side, r.openings, r.feet, r.feetWithWaste]), { right: [2, 3, 4] })}` : ''}<p class="sh-note">Sizes are the rough openings the walls are framed for. Check the maker's rough opening when ordering a unit; the library sizes are common stock sizes, not any one maker's catalog.</p>`);
+  if (hasRoomProps) {
+    const tot = roomRows.reduce((a, r) => a + r.area, 0),
+      vol = roomRows.reduce((a, r) => a + r.volume, 0);
+    add(
+      'Room schedule',
+      `${table(
+        ['Room', 'Level', 'Use', 'Area (sq ft)', 'Ceiling', 'Volume (cu ft)', 'Floor'],
+        roomRows.map((r) => [
+          r.name,
+          r.level,
+          r.useLabel,
+          r.area,
+          `${r.ceilingKind}, ${formatLength(r.ceiling, units)}`,
+          r.volume,
+          r.floor ? (materialById(r.floor)?.name ?? r.floor) : '',
+        ]),
+        { right: [3, 5] },
+      )}<p class="sh-note">${roomRows.length} rooms, ${Math.round(tot * 100) / 100} sq ft of floor inside the walls, ${Math.round(vol)} cu ft of air. Ceiling heights are the level's unless set on the room.</p>`,
+    );
+  }
+  if (takeoff.rows.length)
+    for (const [i, chunk] of chunks(
+      takeoff.sections.flatMap((s) => [{ head: s.title }, ...s.rows]),
+      34,
+    ).entries())
+      add(
+        `Material takeoff${i ? ` ${i + 1}` : ''}`,
+        `${table(
+          ['Item', 'Quantity', 'Unit', 'Note'],
+          chunk.map((r) => (r.head ? [r.head, '', '', ''] : [r.item, r.qty, r.unit, r.note])),
+          { right: [1] },
+        )}<p class="sh-note">Quantities only, with the waste the engines state: no prices. Areas are net of openings.</p>`,
+      );
+  if (hasOpenings)
+    add(
+      'Door and window schedule',
+      `${table(
+        ['Mark', 'Type', 'Size (W x H)', 'Sill', 'Qty', 'Walls'],
+        view.openings.rows.map((r) => [r.mark, r.name, r.size, r.sill, r.qty, r.walls]),
+        { right: [4] },
+      )}${
+        view.openings.trim?.length
+          ? `<h3>Casing</h3>${table(
+              ['Casing', 'Side', 'Openings', 'Lineal ft', 'With 10% waste'],
+              view.openings.trim.map((r) => [r.name, r.side, r.openings, r.feet, r.feetWithWaste]),
+              { right: [2, 3, 4] },
+            )}`
+          : ''
+      }<p class="sh-note">Sizes are the rough openings the walls are framed for. Check the maker's rough opening when ordering a unit; the library sizes are common stock sizes, not any one maker's catalog.</p>`,
+    );
   // architecture: framing, roof, stairs and site get a sheet each when the project has them
-  const archPlan = (show, extra = '', levelId = null) => { const pl = planView(view, { units, fit: { width: BODY_W, height: BODY_H - 130 }, show: { ...show, photo: false }, grid: false, hint: false, minWidth: 100, minHeight: 100, levelId }); return `<div class="sh-draw">${pl.svg}</div>${extra}`; };
+  const archPlan = (show, extra = '', levelId = null) => {
+    const pl = planView(view, {
+      units,
+      fit: { width: BODY_W, height: BODY_H - 130 },
+      show: { ...show, photo: false },
+      grid: false,
+      hint: false,
+      minWidth: 100,
+      minHeight: 100,
+      levelId,
+    });
+    return `<div class="sh-draw">${pl.svg}</div>${extra}`;
+  };
   const kv = (rowsIn) => table(['', ''], rowsIn, { right: [1] });
-  if (hasFoundation) { const fd = arch.foundation, q = fd.quantities, s = fd.settings; add('Foundation plan', archPlan(PLAN_VIEWS.foundation.show, `<div class="sh-cols"><div>${kv([['Type', s.type === 'basement' ? 'Basement: footings, poured walls and a slab' : s.type === 'slab' ? 'Slab on grade, thickened edge' : s.type === 'stem' ? 'Footing, stem wall and slab' : 'Footing and stem wall, crawl space'], ['Footing', `${s.footingWidth} x ${s.footingDepth} in`], ...(s.type === 'slab' ? [] : [['Stem wall', `${s.stemThickness} in thick, ${s.stemHeight} in high`]]), ['Slab', s.type === 'crawl' ? 'None' : `${s.slabThickness} in, ${q.slabArea} sq ft`], ['Top above ground', `${s.aboveGrade} in`], ['Frost depth set to', `${s.frostDepth} in`]])}</div><div>${kv([['Footing length', formatLength(q.footingLength, units)], ['Footings', `${q.footingYards} cu yd`], ['Stem wall', `${q.stemYards} cu yd`], ['Slab', `${q.slabYards} cu yd`], ['Concrete', `${q.totalYards} cu yd`], ['Gravel under slab', `${q.gravelYards} cu yd`], ['Trench', `${q.trenchYards} cu yd`], ['Anchor bolts', q.anchorBolts], ['Sill plate', formatLength(q.sillPlateFeet, units)], ['Bars, 2 continuous', formatLength(q.rebarFeet, units)], ...(q.sloped ? [['Footing steps', q.steps], ['Tallest stem or edge', `${q.tallestStem} in`], ['Ground along the walls', `${formatLength(q.groundRange[0], units)} to ${formatLength(q.groundRange[1], units)} against the main floor`]] : []), ...(q.walkoutLength ? [['Walkout wall', formatLength(q.walkoutLength, units)]] : []), ...(q.excavationYards ? [['Excavation', `${q.excavationYards} cu yd`], ['Damp-proofing', `${q.dampproofSqft} sq ft`], ['Drain tile', formatLength(q.drainTileFeet, units)], ['Basement wall', `${q.wallArea} sq ft`]] : [])])}<p class="sh-note">${esc(fd.notes.join(' '))} Sizes are typical, not engineered: confirm with the soil, frost depth and code before pouring.</p></div></div>`)); }
-  if (hasWallFraming) for (const l of multi ? stack : [null]) {
-    const wf = arch.wallFraming, ws = wf.walls.filter((w) => !l || (w.wall.level ?? stack[0].id) === l.id), tot = wf.totals;
-    add(l ? `Wall framing: ${l.name}` : 'Wall framing', archPlan(PLAN_VIEWS.wallframing.show, `<div class="sh-cols"><div>${table(['Lumber', 'Length', 'Count', 'Board feet'], wf.lumber.map((x) => [x.size, `${x.stock} ft`, x.count, x.boardFeet]), { right: [1, 2, 3] })}</div><div>${kv([['Walls', ws.length], ['Studs, kings and jacks', ws.reduce((a, w) => a + w.totals.studs, 0)], ['Cripples', ws.reduce((a, w) => a + w.totals.cripples, 0)], ['Headers', ws.reduce((a, w) => a + w.totals.headers, 0)], ['Wall area, net of openings', `${r1(ws.reduce((a, w) => a + w.totals.netArea, 0))} sq ft`], ['Sheathing, 4 x 8 sheets (whole project)', tot.sheathingSheets], ['Drywall, 4 x 8 sheets, both sides (whole project)', tot.drywallSheets]])}<p class="sh-note">${esc(wf.settings.size)} studs at ${esc(wf.settings.spacing)} in. Header sizes come from a placeholder table: confirm them for bearing walls.</p></div></div>`, l?.id ?? null));
+  if (hasFoundation) {
+    const fd = arch.foundation,
+      q = fd.quantities,
+      s = fd.settings;
+    add(
+      'Foundation plan',
+      archPlan(
+        PLAN_VIEWS.foundation.show,
+        `<div class="sh-cols"><div>${kv([['Type', s.type === 'basement' ? 'Basement: footings, poured walls and a slab' : s.type === 'slab' ? 'Slab on grade, thickened edge' : s.type === 'stem' ? 'Footing, stem wall and slab' : 'Footing and stem wall, crawl space'], ['Footing', `${s.footingWidth} x ${s.footingDepth} in`], ...(s.type === 'slab' ? [] : [['Stem wall', `${s.stemThickness} in thick, ${s.stemHeight} in high`]]), ['Slab', s.type === 'crawl' ? 'None' : `${s.slabThickness} in, ${q.slabArea} sq ft`], ['Top above ground', `${s.aboveGrade} in`], ['Frost depth set to', `${s.frostDepth} in`]])}</div><div>${kv(
+          [
+            ['Footing length', formatLength(q.footingLength, units)],
+            ['Footings', `${q.footingYards} cu yd`],
+            ['Stem wall', `${q.stemYards} cu yd`],
+            ['Slab', `${q.slabYards} cu yd`],
+            ['Concrete', `${q.totalYards} cu yd`],
+            ['Gravel under slab', `${q.gravelYards} cu yd`],
+            ['Trench', `${q.trenchYards} cu yd`],
+            ['Anchor bolts', q.anchorBolts],
+            ['Sill plate', formatLength(q.sillPlateFeet, units)],
+            ['Bars, 2 continuous', formatLength(q.rebarFeet, units)],
+            ...(q.sloped
+              ? [
+                  ['Footing steps', q.steps],
+                  ['Tallest stem or edge', `${q.tallestStem} in`],
+                  ['Ground along the walls', `${formatLength(q.groundRange[0], units)} to ${formatLength(q.groundRange[1], units)} against the main floor`],
+                ]
+              : []),
+            ...(q.walkoutLength ? [['Walkout wall', formatLength(q.walkoutLength, units)]] : []),
+            ...(q.excavationYards
+              ? [
+                  ['Excavation', `${q.excavationYards} cu yd`],
+                  ['Damp-proofing', `${q.dampproofSqft} sq ft`],
+                  ['Drain tile', formatLength(q.drainTileFeet, units)],
+                  ['Basement wall', `${q.wallArea} sq ft`],
+                ]
+              : []),
+          ],
+        )}<p class="sh-note">${esc(fd.notes.join(' '))} Sizes are typical, not engineered: confirm with the soil, frost depth and code before pouring.</p></div></div>`,
+      ),
+    );
   }
-  if (hasDecks) add('Decks and porches', archPlan(PLAN_VIEWS.decks.show, `<div class="sh-cols">${arch.decks.filter((x) => x.totals).map((x) => { const q = x.totals; return `<div><h3>${esc(x.deck.name)}: ${esc(formatLength(x.deck.rect.x1 - x.deck.rect.x0, units))} x ${esc(formatLength(x.deck.rect.y1 - x.deck.rect.y0, units))}</h3>${table(['Lumber', 'Length', 'Count', 'Board feet'], x.lumber.map((l) => [l.size, `${l.stock} ft`, l.count, l.boardFeet]), { right: [1, 2, 3] })}<p class="sh-note">${q.joists} ${esc(x.deck.joistSize)} joists at ${x.deck.spacing} in, ${esc(formatLength(q.spanOfJoists, units))} span to the beam, ${q.posts} ${esc(x.deck.postSize)} posts, ${q.boards} boards (${q.boardFeet} lin ft), railing ${esc(formatLength(q.railFeet, units))} with ${q.balusters} balusters, ${q.footingYards} cu yd of footings, ${q.hangers} joist hangers, ${q.ledgerBolts} ledger bolts. Spans, footings and railing limits are placeholder values: have the deck checked.</p></div>`; }).join('')}</div>`));
-  if (hasFraming) add('Framing plan', archPlan(PLAN_VIEWS.framing.show, `<div class="sh-cols">${arch.floors.filter((f) => f.totals).map((f) => `<div><h3>${esc(f.floor.name)}: ${f.floor.mode}</h3>${table(['Lumber', 'Length', 'Count', 'Board feet'], f.lumber.map((l) => [l.size, `${l.stock} ft`, l.count, l.boardFeet]), { right: [1, 2, 3] })}<p class="sh-note">${f.totals.joists} joists at ${f.floor.spacing} in, ${formatLength(f.totals.spanOfJoists, units)} span; ${f.totals.rim} rim, ${f.totals.headers} headers, ${f.totals.trimmers} trimmers, ${f.totals.blocking} blocking. Span limits are placeholder values: confirm sizes before building.</p></div>`).join('')}</div>`));
-  if (hasRoof) add('Roof plan', archPlan(PLAN_VIEWS.roof.show, `<div class="sh-cols">${arch.roofs.filter((r) => r.quantities).map((r) => { const q = r.quantities; return `<div><h3>${esc(r.roof.name)}: ${r.roof.type}, ${r.roof.pitch}:12</h3>${kv([['Roof area', `${q.roofArea} sq ft (${q.squaresWithWaste} squares with ${Math.round(r.roof.waste * 100)}% waste)`], ['Ridge height', formatLength(q.ridgeHeight, units)], ['Ridge / hips / valleys', `${formatLength(q.ridgeLength, units)} / ${formatLength(q.hipLength, units)} / ${formatLength(q.valleyLength ?? 0, units)}`], ['Eaves / rakes', `${formatLength(q.eaveLength, units)} / ${formatLength(q.rakeLength, units)}`], ['Rafters', `${q.rafters} pieces, ${r.roof.rafterSize} at ${r.roof.spacing} in, longest ${formatLength(q.longestRafter, units)}`]])}</div>`; }).join('')}</div>${arch.chimneys?.some((x) => x.quantities) || arch.skylights?.some((x) => x.quantities) ? `<h3>Chimneys and skylights</h3>${table(['Item', 'Size', 'Where', 'Detail'], [...arch.chimneys.filter((x) => x.quantities).map((x) => [x.chimney.name, `${formatLength(x.chimney.width, units)} x ${formatLength(x.chimney.depth, units)}`, `${x.roofId}`, `top ${formatLength(x.geometry.top, units)}, ${formatLength(x.quantities.aboveRoof, units)} over the roof`]), ...arch.skylights.filter((x) => x.quantities).map((x) => [x.skylight.name, `${formatLength(x.skylight.width, units)} x ${formatLength(x.skylight.length, units)}`, `${x.roofId}`, `${x.quantities.area} sq ft, flashing ${formatLength(x.quantities.flashingFeet, units)}`])])}` : ''}${arch.dormers?.some((x) => x.quantities) ? `<h3>Dormers</h3>${table(['Dormer', 'Width', 'Front wall', 'Ridge height', 'Roof (sq ft)', 'Ridge / valleys'], arch.dormers.filter((x) => x.quantities).map((x) => [x.dormer.name, formatLength(x.dormer.width, units), formatLength(x.dormer.wallHeight, units), formatLength(x.quantities.ridgeHeight, units), x.quantities.roofArea, `${formatLength(x.quantities.ridgeLength, units)} / ${formatLength(x.quantities.valleyLength, units)}`]), { right: [4] })}` : ''}`));
-  if (hasStairs) for (const p of arch.stairs) add(`Stairs: ${p.stair.name}`, `<div class="sh-cols"><div><h3>Section</h3>${stairSectionSvg(p)}</div><div><h3>Numbers</h3>${kv([['Shape', p.stair.shape], ['Floor to floor', formatLength(inchesToFeet(p.stair.totalRise), units)], ['Risers', `${p.risers} at ${p.riserHeight} in`], ['Treads', `${p.treads} at ${p.treadDepth} in`], ['Width', `${p.width} in`], ['Total run', `${p.totalRun} in`], ['Footprint', `${formatLength(inchesToFeet(p.footprint.width), units)} x ${formatLength(inchesToFeet(p.footprint.length), units)}`], ['Floor opening at least', `${formatLength(inchesToFeet(p.openingLength), units)} long`], ['Stringers', `${p.lumber.stringers} x ${formatLength(inchesToFeet(p.lumber.stringerLength), units)}`]])}${p.problems.length ? `<ul class="sh-checks">${p.problems.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}<p class="sh-note">Limits are common residential defaults (riser 7 3/4 in, tread 10 in, width 36 in, headroom 6 ft 8 in): confirm them with the local building department.</p></div></div>`);
-  if (hasSite) { const st = arch.site, t = st.terrain; add('Site plan', archPlan(PLAN_VIEWS.site.show, `<div class="sh-cols"><div>${kv([['Survey points', t.points.length], ['Elevations', `${t.range.min} to ${t.range.max} ft`], ['Contour interval', `${t.site.interval} ft`]])}</div>${st.cutFill ? `<div>${kv([['Pad elevation', `${t.site.pad.elevation} ft`], ['Cut', `${st.cutFill.cutYards} cu yd`], ['Fill', `${st.cutFill.fillYards} cu yd`], ['Net', `${st.cutFill.netYards > 0 ? 'export' : 'import'} ${Math.abs(st.cutFill.netYards)} cu yd`]])}<p class="sh-note">Without compaction, swell or footing excavation. Drainage rule checked: 5% fall in 10 ft away from the foundation.</p></div>` : '<div></div>'}</div>`)); }
-  elevPages.forEach((pair, i) => add(`Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`, pair.map(({ run, n }) =>
-    `<div class="sh-elev"><h3>Wall ${n} · ${esc(formatLength(inchesToFeet(run.lengthIn), units))}</h3>${elevationSvg(run, { scale: 3.2, margin: 24 })}</div>`).join('')));
+  if (hasWallFraming)
+    for (const l of multi ? stack : [null]) {
+      const wf = arch.wallFraming,
+        ws = wf.walls.filter((w) => !l || (w.wall.level ?? stack[0].id) === l.id),
+        tot = wf.totals;
+      add(
+        l ? `Wall framing: ${l.name}` : 'Wall framing',
+        archPlan(
+          PLAN_VIEWS.wallframing.show,
+          `<div class="sh-cols"><div>${table(
+            ['Lumber', 'Length', 'Count', 'Board feet'],
+            wf.lumber.map((x) => [x.size, `${x.stock} ft`, x.count, x.boardFeet]),
+            { right: [1, 2, 3] },
+          )}</div><div>${kv([
+            ['Walls', ws.length],
+            ['Studs, kings and jacks', ws.reduce((a, w) => a + w.totals.studs, 0)],
+            ['Cripples', ws.reduce((a, w) => a + w.totals.cripples, 0)],
+            ['Headers', ws.reduce((a, w) => a + w.totals.headers, 0)],
+            ['Wall area, net of openings', `${r1(ws.reduce((a, w) => a + w.totals.netArea, 0))} sq ft`],
+            ['Sheathing, 4 x 8 sheets (whole project)', tot.sheathingSheets],
+            ['Drywall, 4 x 8 sheets, both sides (whole project)', tot.drywallSheets],
+          ])}<p class="sh-note">${esc(wf.settings.size)} studs at ${esc(wf.settings.spacing)} in. Header sizes come from a placeholder table: confirm them for bearing walls.</p></div></div>`,
+          l?.id ?? null,
+        ),
+      );
+    }
+  if (hasDecks)
+    add(
+      'Decks and porches',
+      archPlan(
+        PLAN_VIEWS.decks.show,
+        `<div class="sh-cols">${arch.decks
+          .filter((x) => x.totals)
+          .map((x) => {
+            const q = x.totals;
+            return `<div><h3>${esc(x.deck.name)}: ${esc(formatLength(x.deck.rect.x1 - x.deck.rect.x0, units))} x ${esc(formatLength(x.deck.rect.y1 - x.deck.rect.y0, units))}</h3>${table(
+              ['Lumber', 'Length', 'Count', 'Board feet'],
+              x.lumber.map((l) => [l.size, `${l.stock} ft`, l.count, l.boardFeet]),
+              { right: [1, 2, 3] },
+            )}<p class="sh-note">${q.joists} ${esc(x.deck.joistSize)} joists at ${x.deck.spacing} in, ${esc(formatLength(q.spanOfJoists, units))} span to the beam, ${q.posts} ${esc(x.deck.postSize)} posts, ${q.boards} boards (${q.boardFeet} lin ft), railing ${esc(formatLength(q.railFeet, units))} with ${q.balusters} balusters, ${q.footingYards} cu yd of footings, ${q.hangers} joist hangers, ${q.ledgerBolts} ledger bolts. Spans, footings and railing limits are placeholder values: have the deck checked.</p></div>`;
+          })
+          .join('')}</div>`,
+      ),
+    );
+  if (hasFraming)
+    add(
+      'Framing plan',
+      archPlan(
+        PLAN_VIEWS.framing.show,
+        `<div class="sh-cols">${arch.floors
+          .filter((f) => f.totals)
+          .map(
+            (f) =>
+              `<div><h3>${esc(f.floor.name)}: ${f.floor.mode}</h3>${table(
+                ['Lumber', 'Length', 'Count', 'Board feet'],
+                f.lumber.map((l) => [l.size, `${l.stock} ft`, l.count, l.boardFeet]),
+                { right: [1, 2, 3] },
+              )}<p class="sh-note">${f.totals.joists} joists at ${f.floor.spacing} in, ${formatLength(f.totals.spanOfJoists, units)} span; ${f.totals.rim} rim, ${f.totals.headers} headers, ${f.totals.trimmers} trimmers, ${f.totals.blocking} blocking. Span limits are placeholder values: confirm sizes before building.</p></div>`,
+          )
+          .join('')}</div>`,
+      ),
+    );
+  if (hasRoof)
+    add(
+      'Roof plan',
+      archPlan(
+        PLAN_VIEWS.roof.show,
+        `<div class="sh-cols">${arch.roofs
+          .filter((r) => r.quantities)
+          .map((r) => {
+            const q = r.quantities;
+            return `<div><h3>${esc(r.roof.name)}: ${r.roof.type}, ${r.roof.pitch}:12</h3>${kv([
+              ['Roof area', `${q.roofArea} sq ft (${q.squaresWithWaste} squares with ${Math.round(r.roof.waste * 100)}% waste)`],
+              ['Ridge height', formatLength(q.ridgeHeight, units)],
+              [
+                'Ridge / hips / valleys',
+                `${formatLength(q.ridgeLength, units)} / ${formatLength(q.hipLength, units)} / ${formatLength(q.valleyLength ?? 0, units)}`,
+              ],
+              ['Eaves / rakes', `${formatLength(q.eaveLength, units)} / ${formatLength(q.rakeLength, units)}`],
+              ['Rafters', `${q.rafters} pieces, ${r.roof.rafterSize} at ${r.roof.spacing} in, longest ${formatLength(q.longestRafter, units)}`],
+            ])}</div>`;
+          })
+          .join(
+            '',
+          )}</div>${arch.chimneys?.some((x) => x.quantities) || arch.skylights?.some((x) => x.quantities) ? `<h3>Chimneys and skylights</h3>${table(['Item', 'Size', 'Where', 'Detail'], [...arch.chimneys.filter((x) => x.quantities).map((x) => [x.chimney.name, `${formatLength(x.chimney.width, units)} x ${formatLength(x.chimney.depth, units)}`, `${x.roofId}`, `top ${formatLength(x.geometry.top, units)}, ${formatLength(x.quantities.aboveRoof, units)} over the roof`]), ...arch.skylights.filter((x) => x.quantities).map((x) => [x.skylight.name, `${formatLength(x.skylight.width, units)} x ${formatLength(x.skylight.length, units)}`, `${x.roofId}`, `${x.quantities.area} sq ft, flashing ${formatLength(x.quantities.flashingFeet, units)}`])])}` : ''}${
+          arch.dormers?.some((x) => x.quantities)
+            ? `<h3>Dormers</h3>${table(
+                ['Dormer', 'Width', 'Front wall', 'Ridge height', 'Roof (sq ft)', 'Ridge / valleys'],
+                arch.dormers
+                  .filter((x) => x.quantities)
+                  .map((x) => [
+                    x.dormer.name,
+                    formatLength(x.dormer.width, units),
+                    formatLength(x.dormer.wallHeight, units),
+                    formatLength(x.quantities.ridgeHeight, units),
+                    x.quantities.roofArea,
+                    `${formatLength(x.quantities.ridgeLength, units)} / ${formatLength(x.quantities.valleyLength, units)}`,
+                  ]),
+                { right: [4] },
+              )}`
+            : ''
+        }`,
+      ),
+    );
+  if (hasStairs)
+    for (const p of arch.stairs)
+      add(
+        `Stairs: ${p.stair.name}`,
+        `<div class="sh-cols"><div><h3>Section</h3>${stairSectionSvg(p)}</div><div><h3>Numbers</h3>${kv([
+          ['Shape', p.stair.shape],
+          ['Floor to floor', formatLength(inchesToFeet(p.stair.totalRise), units)],
+          ['Risers', `${p.risers} at ${p.riserHeight} in`],
+          ['Treads', `${p.treads} at ${p.treadDepth} in`],
+          ['Width', `${p.width} in`],
+          ['Total run', `${p.totalRun} in`],
+          ['Footprint', `${formatLength(inchesToFeet(p.footprint.width), units)} x ${formatLength(inchesToFeet(p.footprint.length), units)}`],
+          ['Floor opening at least', `${formatLength(inchesToFeet(p.openingLength), units)} long`],
+          ['Stringers', `${p.lumber.stringers} x ${formatLength(inchesToFeet(p.lumber.stringerLength), units)}`],
+        ])}${p.problems.length ? `<ul class="sh-checks">${p.problems.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}<p class="sh-note">Limits are common residential defaults (riser 7 3/4 in, tread 10 in, width 36 in, headroom 6 ft 8 in): confirm them with the local building department.</p></div></div>`,
+      );
+  if (hasSite) {
+    const st = arch.site,
+      t = st.terrain;
+    add(
+      'Site plan',
+      archPlan(
+        PLAN_VIEWS.site.show,
+        `<div class="sh-cols"><div>${kv([
+          ['Survey points', t.points.length],
+          ['Elevations', `${t.range.min} to ${t.range.max} ft`],
+          ['Contour interval', `${t.site.interval} ft`],
+        ])}</div>${
+          st.cutFill
+            ? `<div>${kv([
+                ['Pad elevation', `${t.site.pad.elevation} ft`],
+                ['Cut', `${st.cutFill.cutYards} cu yd`],
+                ['Fill', `${st.cutFill.fillYards} cu yd`],
+                ['Net', `${st.cutFill.netYards > 0 ? 'export' : 'import'} ${Math.abs(st.cutFill.netYards)} cu yd`],
+              ])}<p class="sh-note">Without compaction, swell or footing excavation. Drainage rule checked: 5% fall in 10 ft away from the foundation.</p></div>`
+            : '<div></div>'
+        }</div>`,
+      ),
+    );
+  }
+  elevPages.forEach((pair, i) =>
+    add(
+      `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`,
+      pair
+        .map(
+          ({ run, n }) =>
+            `<div class="sh-elev"><h3>Wall ${n} · ${esc(formatLength(inchesToFeet(run.lengthIn), units))}</h3>${elevationSvg(run, { scale: 3.2, margin: 24 })}</div>`,
+        )
+        .join(''),
+    ),
+  );
 
-  if (rows.length) rowPages.forEach((chunk, i) => add(`Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`,
-    `${table(['Mark', 'Code', 'Item', 'Size', 'Qty', ...(priced ? ['Each', 'Total'] : ['', ''])], chunk, { right: [4, 5, 6] })}${
-      i === rowPages.length - 1 ? `<p class="sh-note">${view.schedule.totalQty} cabinet${view.schedule.totalQty === 1 ? '' : 's'}${priced ? `, ${money(view.schedule.totalCents, cur)}` : ''}. ${priced ? '' : 'This catalog has no prices.'}</p>${totalsHtml}${notesHtml}` : ''}`));
+  if (rows.length)
+    rowPages.forEach((chunk, i) =>
+      add(
+        `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`,
+        `${table(['Mark', 'Code', 'Item', 'Size', 'Qty', ...(priced ? ['Each', 'Total'] : ['', ''])], chunk, { right: [4, 5, 6] })}${
+          i === rowPages.length - 1
+            ? `<p class="sh-note">${view.schedule.totalQty} cabinet${view.schedule.totalQty === 1 ? '' : 's'}${priced ? `, ${money(view.schedule.totalCents, cur)}` : ''}. ${priced ? '' : 'This catalog has no prices.'}</p>${totalsHtml}${notesHtml}`
+            : ''
+        }`,
+      ),
+    );
 
   if (sf || tr) {
     const lines = [];
     if (sf) {
-      for (const t of sf.tops) lines.push([`Countertop, ${t.kind === 'L' ? 'L-shaped, walls ' : 'wall '}${t.walls.join(' + ')}`, `${t.areaSqFt.toFixed(1)} sq ft`, t.cutouts.length ? `${t.cutouts.length} cutout${t.cutouts.length > 1 ? 's' : ''}` : '']);
+      for (const t of sf.tops)
+        lines.push([
+          `Countertop, ${t.kind === 'L' ? 'L-shaped, walls ' : 'wall '}${t.walls.join(' + ')}`,
+          `${t.areaSqFt.toFixed(1)} sq ft`,
+          t.cutouts.length ? `${t.cutouts.length} cutout${t.cutouts.length > 1 ? 's' : ''}` : '',
+        ]);
       if (sf.backsplashes.length) lines.push([`Backsplash (${sf.settings.backsplash.style})`, `${sf.totals.backsplashAreaSqFt.toFixed(1)} sq ft`, '']);
     }
     if (tr) {
       const t = tr.totals;
-      if (tr.toeKick.boards.length) lines.push(['Toe kick', `${inchesToFeet(t.toeKickIn).toFixed(1)} ft`, `${inchesToFeet(t.toeKickOrderIn).toFixed(1)} ft to order`]);
+      if (tr.toeKick.boards.length)
+        lines.push(['Toe kick', `${inchesToFeet(t.toeKickIn).toFixed(1)} ft`, `${inchesToFeet(t.toeKickOrderIn).toFixed(1)} ft to order`]);
       if (tr.endPanels.length) lines.push([`End panels (${tr.endPanels.length})`, `${t.endPanelAreaSqFt.toFixed(1)} sq ft`, '']);
-      if (tr.crown.boards.length) lines.push(['Crown molding', `${inchesToFeet(t.crownIn).toFixed(1)} ft`, `${inchesToFeet(t.crownOrderIn).toFixed(1)} ft to order`]);
+      if (tr.crown.boards.length)
+        lines.push(['Crown molding', `${inchesToFeet(t.crownIn).toFixed(1)} ft`, `${inchesToFeet(t.crownOrderIn).toFixed(1)} ft to order`]);
     }
-    add('Countertops and trim', `${lines.length ? table(['Item', 'Quantity', 'Note'], lines, { right: [1] }) : '<p class="sh-note">Nothing to list yet.</p>'}<p class="sh-note">Sizes are estimates from the layout; confirm with the fabricator before ordering.</p>`);
+    add(
+      'Countertops and trim',
+      `${lines.length ? table(['Item', 'Quantity', 'Note'], lines, { right: [1] }) : '<p class="sh-note">Nothing to list yet.</p>'}<p class="sh-note">Sizes are estimates from the layout; confirm with the fabricator before ordering.</p>`,
+    );
   }
 
   if (cl) {
     const t = cl.totals;
-    add('Cut list summary', `${table(['Material', 'Sheets', 'Used'], [...cl.sheets.map((x) => [x.label, x.sheets, `${x.usedPct}%`]), ...(t.boardFeet ? [['Solid wood (with waste)', `${t.boardFeet.toFixed(1)} bd ft`, '']] : []),
-      ['Edge banding', `${inchesToFeet(t.bandingIn).toFixed(1)} ft`, ''], ...cl.hardware.map((x) => [x.label, x.qty, '']), ...cl.fasteners.map((x) => [x.label, x.qty, ''])], { right: [1, 2] })}
-      <p class="sh-note">${t.cabinets} shop-built cabinet${t.cabinets === 1 ? '' : 's'}, ${t.parts} parts. Cut sizes include joinery allowances; sheet counts are an upper-bound packing, not a nesting layout.${t.cents ? ` Materials and hardware ${money(t.cents)}.` : ''}</p>`);
-    partPages.forEach((chunk, i) => add(`Cut list parts${partPages.length > 1 ? ` ${i + 1}` : ''}`, table(['Qty', 'Part', 'Length', 'Width', 'Thickness', 'Material', 'Grain', 'Cabinets'],
-      chunk.map((r) => [r.qty, r.part, r.length_in, r.width_in, r.thickness_in, r.material, r.grain, r.cabinets]), { right: [0] })));
+    add(
+      'Cut list summary',
+      `${table(
+        ['Material', 'Sheets', 'Used'],
+        [
+          ...cl.sheets.map((x) => [x.label, x.sheets, `${x.usedPct}%`]),
+          ...(t.boardFeet ? [['Solid wood (with waste)', `${t.boardFeet.toFixed(1)} bd ft`, '']] : []),
+          ['Edge banding', `${inchesToFeet(t.bandingIn).toFixed(1)} ft`, ''],
+          ...cl.hardware.map((x) => [x.label, x.qty, '']),
+          ...cl.fasteners.map((x) => [x.label, x.qty, '']),
+        ],
+        { right: [1, 2] },
+      )}
+      <p class="sh-note">${t.cabinets} shop-built cabinet${t.cabinets === 1 ? '' : 's'}, ${t.parts} parts. Cut sizes include joinery allowances; sheet counts are an upper-bound packing, not a nesting layout.${t.cents ? ` Materials and hardware ${money(t.cents)}.` : ''}</p>`,
+    );
+    partPages.forEach((chunk, i) =>
+      add(
+        `Cut list parts${partPages.length > 1 ? ` ${i + 1}` : ''}`,
+        table(
+          ['Qty', 'Part', 'Length', 'Width', 'Thickness', 'Material', 'Grain', 'Cabinets'],
+          chunk.map((r) => [r.qty, r.part, r.length_in, r.width_in, r.thickness_in, r.material, r.grain, r.cabinets]),
+          { right: [0] },
+        ),
+      ),
+    );
   }
 
   if (view.warnings.length) add('Checks', `<ul class="sh-checks">${view.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`);
 
-  return pages.map((p, i) => ({ ...p, number: i + 1, count: pages.length, html: sheetHtml(p, i + 1, pages.length, view.quoteSettings?.company ? `${view.quoteSettings.company} \u00b7 ${projectName}` : projectName, date, paper, kFont) }));
+  return pages.map((p, i) => ({
+    ...p,
+    number: i + 1,
+    count: pages.length,
+    html: sheetHtml(
+      p,
+      i + 1,
+      pages.length,
+      view.quoteSettings?.company ? `${view.quoteSettings.company} \u00b7 ${projectName}` : projectName,
+      date,
+      paper,
+      kFont,
+    ),
+  }));
 }
 
 // one page: title, the content, and a title block along the bottom
 function sheetHtml(p, n, count, projectName, date, paper, kFont) {
-  return `<section class="sheet" style="width:${paper.w}in;height:${paper.h}in;--k:${kFont}" data-sheet="${n}" aria-label="Sheet ${n} of ${count}: ${esc(p.title)}"><header><h2>${esc(p.title)}</h2></header><div class="sh-body">${p.html}</div>` +
-    `<footer><span>${esc(projectName)}</span><span>${esc(p.title)}</span><span>Sheet ${n} of ${count}</span><span>${esc(date)}</span></footer></section>`;
+  return (
+    `<section class="sheet" style="width:${paper.w}in;height:${paper.h}in;--k:${kFont}" data-sheet="${n}" aria-label="Sheet ${n} of ${count}: ${esc(p.title)}"><header><h2>${esc(p.title)}</h2></header><div class="sh-body">${p.html}</div>` +
+    `<footer><span>${esc(projectName)}</span><span>${esc(p.title)}</span><span>Sheet ${n} of ${count}</span><span>${esc(date)}</span></footer></section>`
+  );
 }

@@ -1,4 +1,4 @@
-
+// @ts-check
 // Backsplash zones above countertop segments, with window and outlet holes. Inches; run frame (u along the wall).
 import { sqInToSqFt, sqFtToSqIn } from '../core/scale.js';
 const EPS = 1e-9;
@@ -16,14 +16,19 @@ export function backsplashZones(run, segments, opts = {}) {
     const xs = [...cuts].sort((a, b) => a - b);
     const intervals = [];
     for (let i = 0; i < xs.length - 1; i++) {
-      const u0 = xs[i], u1 = xs[i + 1], mid = (u0 + u1) / 2;
+      const u0 = xs[i],
+        u1 = xs[i + 1],
+        mid = (u0 + u1) / 2;
       let top;
       if (style === 'short') top = counterHeight + shortHeight;
       else {
         const cover = wallItems.filter((w) => mid > w.u + EPS && mid < w.u + w.width - EPS);
         top = cover.length ? Math.min(...cover.map((w) => w.bottom)) : openAreaTop;
       }
-      if (top - counterHeight <= EPS) { problems.push(`no backsplash room at ${u0}"-${u1}" (top ${top}" is not above the counter)`); continue; }
+      if (top - counterHeight <= EPS) {
+        problems.push(`no backsplash room at ${u0}"-${u1}" (top ${top}" is not above the counter)`);
+        continue;
+      }
       intervals.push({ u0, u1, top });
     }
     const holes = [];
@@ -33,14 +38,23 @@ export function backsplashZones(run, segments, opts = {}) {
       for (const iv of intervals) {
         const w = overlap1(h.u, h.u + h.width, iv.u0, iv.u1);
         const v = overlap1(h.bottom, h.top, counterHeight, iv.top);
-        if (w > EPS && v > EPS) holes.push({ id: h.id, kind: h.kind ?? 'cutout', u0: Math.max(h.u, iv.u0), u1: Math.min(h.u + h.width, iv.u1),
-          v0: Math.max(h.bottom, counterHeight), v1: Math.min(h.top, iv.top) });
+        if (w > EPS && v > EPS)
+          holes.push({
+            id: h.id,
+            kind: h.kind ?? 'cutout',
+            u0: Math.max(h.u, iv.u0),
+            u1: Math.min(h.u + h.width, iv.u1),
+            v0: Math.max(h.bottom, counterHeight),
+            v1: Math.min(h.top, iv.top),
+          });
       }
     }
-    for (let i = 0; i < holes.length; i++) for (let j = i + 1; j < holes.length; j++) {
-      const a = holes[i], b = holes[j];
-      if (overlap1(a.u0, a.u1, b.u0, b.u1) > EPS && overlap1(a.v0, a.v1, b.v0, b.v1) > EPS) problems.push(`holes ${a.id ?? i} and ${b.id ?? j} overlap`);
-    }
+    for (let i = 0; i < holes.length; i++)
+      for (let j = i + 1; j < holes.length; j++) {
+        const a = holes[i],
+          b = holes[j];
+        if (overlap1(a.u0, a.u1, b.u0, b.u1) > EPS && overlap1(a.v0, a.v1, b.v0, b.v1) > EPS) problems.push(`holes ${a.id ?? i} and ${b.id ?? j} overlap`);
+      }
     const gross = intervals.reduce((s, iv) => s + (iv.u1 - iv.u0) * (iv.top - counterHeight), 0);
     const holeArea = holes.reduce((s, h) => s + (h.u1 - h.u0) * (h.v1 - h.v0), 0);
     const areaSqFt = sqInToSqFt(gross - holeArea);

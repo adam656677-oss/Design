@@ -12,7 +12,10 @@ test('run manufacturing groups machining parts and retains item provenance', () 
   const bottoms = r.cutList.find((p) => p.name === 'Bottom');
   assert.equal(bottoms.length, 23);
   assert.equal(bottoms.qty, 2);
-  assert.deepEqual(bottoms.sources, [{ itemId: 'a', qty: 1 }, { itemId: 'b', qty: 1 }]);
+  assert.deepEqual(bottoms.sources, [
+    { itemId: 'a', qty: 1 },
+    { itemId: 'b', qty: 1 },
+  ]);
   assert.equal(r.cutList.find((p) => p.name === 'Side').qty, 4);
   assert.equal(JSON.stringify({ run, inputs }), before);
 });
@@ -26,6 +29,5 @@ test('run manufacturing requires explicit matching configurations', () => {
   assert.throws(() => buildRunManufacturing({ items: [item('a'), item('a')] }, { a: input() }), /unique/);
 });
 test('empty run returns empty manufacturing output', () => {
-  assert.deepEqual(buildRunManufacturing({ id: 'empty', items: [] }, {}),
-    { runId: 'empty', cabinets: [], cutList: [], warnings: [] });
+  assert.deepEqual(buildRunManufacturing({ id: 'empty', items: [] }, {}), { runId: 'empty', cabinets: [], cutList: [], warnings: [] });
 });

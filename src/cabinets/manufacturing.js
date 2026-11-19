@@ -1,3 +1,4 @@
+// @ts-check
 import { buildCabinet, cutList, estimateSheets, costCabinet } from './custom.js';
 import { buildJoinery } from './joinery.js';
 
@@ -27,17 +28,14 @@ export function buildManufacturing(input, options = {}) {
   const parts = cabinet.parts.map((p) => ({ ...p }));
   const applied = new Set();
   for (const a of joinery.adjustments) {
-    if (!['length', 'width', 'thickness'].includes(a.dimension))
-      throw new Error(`Unknown adjusted dimension: ${a.dimension}`);
+    if (!['length', 'width', 'thickness'].includes(a.dimension)) throw new Error(`Unknown adjusted dimension: ${a.dimension}`);
     const matches = parts.filter((p) => p.name === a.part);
     if (matches.length !== 1) throw new Error(`Expected one part named ${a.part}`);
     const key = `${a.part}:${a.dimension}`;
     if (applied.has(key)) throw new Error(`Duplicate allowance: ${key}`);
     const p = matches[0];
-    if (Math.abs(p[a.dimension] - a.from) > 1e-6)
-      throw new Error(`Allowance source mismatch for ${key}`);
-    if (!Number.isFinite(a.to) || a.to <= 0)
-      throw new Error(`Invalid adjusted size for ${key}`);
+    if (Math.abs(p[a.dimension] - a.from) > 1e-6) throw new Error(`Allowance source mismatch for ${key}`);
+    if (!Number.isFinite(a.to) || a.to <= 0) throw new Error(`Invalid adjusted size for ${key}`);
     p[a.dimension] = a.to;
     applied.add(key);
   }

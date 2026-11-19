@@ -31,7 +31,8 @@ test('shop override is applied once and caller input is unchanged', () => {
 test('face-frame fronts stay at design size while carcass allowances change', () => {
   const r = buildManufacturing({ type: 'base', construction: 'face-frame', width: 24, doors: 1 });
   assert.deepEqual(find(r.cutList, 'Door'), {
-    name: 'Door', qty: find(r.cabinet.parts, 'Door').qty,
+    name: 'Door',
+    qty: find(r.cabinet.parts, 'Door').qty,
     length: find(r.cabinet.parts, 'Door').length,
     width: find(r.cabinet.parts, 'Door').width,
     thickness: find(r.cabinet.parts, 'Door').thickness,
