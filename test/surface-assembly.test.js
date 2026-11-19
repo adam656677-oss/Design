@@ -6,8 +6,8 @@ const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8);
 test('straight assembly includes countertops and backsplash with separate prices', () => {
   const r = buildSurfaceAssembly([run('a')], { countertop: { pricePerSqFtCents: 144 }, backsplash: { pricePerSqFtCents: 144 } });
   assert.equal(r.valid, true);
-  near(r.totals.countertopAreaSqFt, 60 * 25 / 144);
-  near(r.totals.backsplashAreaSqFt, 60 * 4 / 144);
+  near(r.totals.countertopAreaSqFt, (60 * 25) / 144);
+  near(r.totals.backsplashAreaSqFt, (60 * 4) / 144);
   assert.equal(r.totals.cents, 1500 + 240);
 });
 test('L-corner replaces two straight tops and subtracts their overlap once', () => {
@@ -16,7 +16,7 @@ test('L-corner replaces two straight tops and subtracts their overlap once', () 
   assert.equal(r.corners.length, 1);
   near(r.totals.countertopAreaSqFt, (60 * 25 * 2 - 25 * 25) / 144);
   assert.equal(r.totals.countertopCents, 2375);
-  near(r.totals.backsplashAreaSqFt, 120 * 4 / 144);
+  near(r.totals.backsplashAreaSqFt, (120 * 4) / 144);
 });
 test('window holes are inherited from each run by the backsplash', () => {
   const a = run('a');
@@ -27,7 +27,10 @@ test('window holes are inherited from each run by the backsplash', () => {
 test('unsupported or ambiguous L-pairs are refused', () => {
   const runs = [run('a'), run('b')];
   assert.throws(() => buildSurfaceAssembly(runs, { lCorners: [{ a: 'a', b: 'b' }] }), /explicit frame/);
-  assert.throws(() => buildSurfaceAssembly(runs, { countertop: { cutouts: [{ u: 10, width: 10 }] }, lCorners: [{ a: 'a', b: 'b', frame: 'local-origin' }] }), /cutouts/);
+  assert.throws(
+    () => buildSurfaceAssembly(runs, { countertop: { cutouts: [{ u: 10, width: 10 }] }, lCorners: [{ a: 'a', b: 'b', frame: 'local-origin' }] }),
+    /cutouts/,
+  );
   assert.throws(() => buildSurfaceAssembly([run('a'), run('a')]), /unique/);
 });
 test('invalid backsplash prevents a misleading quote and input stays unchanged', () => {

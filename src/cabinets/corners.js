@@ -1,3 +1,4 @@
+// @ts-check
 // Inside-corner coordination between two runs. Plan frame: the corner is the origin;
 // run A lies along +x, run B along +y, and both project into the room (cabinet depth).
 // cornerConflicts is the 90 degree inside-corner special case of planConflicts.js (the general check, any angle,
@@ -12,8 +13,8 @@ const vertical = (a, b) => a.bottom < b.top - EPS && b.bottom < a.top - EPS;
 // Every pair of cabinets (one from each run) that occupy the same space at the corner.
 export function cornerConflicts(runA, runB) {
   const out = [];
-  for (const a of runA.items) for (const b of runB.items)
-    if (vertical(a, b) && hit(rectA(a), rectB(b))) out.push({ a: a.id, b: b.id, skuA: a.sku, skuB: b.sku });
+  for (const a of runA.items)
+    for (const b of runB.items) if (vertical(a, b) && hit(rectA(a), rectB(b))) out.push({ a: a.id, b: b.id, skuA: a.sku, skuB: b.sku });
   return out;
 }
 

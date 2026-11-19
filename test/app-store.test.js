@@ -1,11 +1,16 @@
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createApp } from '../app/store.js';
 import { importCatalog } from '../src/catalog/catalog.js';
 
 const catalog = importCatalog(readFileSync(new URL('../data/sample-catalog.json', import.meta.url), 'utf8'));
 const base = (width = 24, extra = {}) => ({ width, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' }, ...extra });
-const room = (w = 12, d = 10) => { const app = createApp({ catalog }); app.newRoom(w, d); return app; };
+const room = (w = 12, d = 10) => {
+  const app = createApp({ catalog });
+  app.newRoom(w, d);
+  return app;
+};
 
 test('newRoom makes four walls, one room and one run per wall', () => {
   const app = room();
@@ -42,10 +47,10 @@ test('an invalid placement throws and leaves the document untouched', () => {
 test('openings cut the run: cabinets cannot sit in a door', () => {
   const app = room();
   const wallId = app.view.runs[0].wallId;
-  app.addOpening(wallId, 'window', 2, 4, 4, 3.5);          // window at 2..6 ft, sill 3.5 ft
+  app.addOpening(wallId, 'window', 2, 4, 4, 3.5); // window at 2..6 ft, sill 3.5 ft
   const run = app.view.runs[0];
   assert.equal(run.openings.length, 1);
-  app.place(run.id, 'B-STD', base(24), 0);                  // base cabinet below a 3.5 ft sill is fine (34.5 in)
+  app.place(run.id, 'B-STD', base(24), 0); // base cabinet below a 3.5 ft sill is fine (34.5 in)
   const door = room();
   door.addOpening(door.view.runs[0].wallId, 'door', 2, 3);
   assert.throws(() => door.place(door.view.runs[0].id, 'B-STD', base(24), 30), /collides with opening/);
@@ -85,7 +90,7 @@ test('save and load round-trip keeps walls, openings, cabinets and price', () =>
 test('overlapping runs at an inside corner are reported as conflicts', () => {
   const app = room(6, 6);
   const [a, b] = app.view.runs;
-  app.place(a.id, 'B-STD', base(36), a.lengthIn - 36);   // ends in the corner that run b starts in
+  app.place(a.id, 'B-STD', base(36), a.lengthIn - 36); // ends in the corner that run b starts in
   assert.equal(app.view.conflicts.length, 0);
   app.place(b.id, 'B-STD', base(36), 0);
   assert.ok(app.view.conflicts.length >= 1);
@@ -116,8 +121,11 @@ test('resize changes width and price, and is refused when the cabinet would hit 
 
 test('subscribers are told about every change', () => {
   const app = createApp({ catalog });
-  let n = 0; app.subscribe(() => n++);
-  app.newRoom(10, 10); app.undo(); app.redo();
+  let n = 0;
+  app.subscribe(() => n++);
+  app.newRoom(10, 10);
+  app.undo();
+  app.redo();
   assert.equal(n, 3);
 });
 

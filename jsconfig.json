@@ -1,0 +1,4 @@
+{
+  "compilerOptions": { "allowJs": true, "checkJs": false, "noEmit": true, "target": "es2022", "module": "es2022", "moduleResolution": "bundler", "strict": false, "skipLibCheck": true, "lib": ["es2023", "dom"] },
+  "include": ["src/**/*.js"]
+}

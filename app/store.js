@@ -10,7 +10,20 @@ import { createRunsForRoom } from '../src/cabinets/link.js';
 import { findProduct, configureProduct } from '../src/catalog/catalog.js';
 import { crossRunObstacles, blockedBy, freeStart, freeEnd, gapItems, cornerEndOf } from '../src/cabinets/crossrun.js';
 import { firstFit } from './dragMove.js';
-import { productBottom, createRun, placeCabinet, removeCabinet, moveCabinet, resizeCabinet, reshapeCabinet, mountCabinet, setApplianceSize, packLeft, analyzeGaps, quote } from '../src/cabinets/run.js';
+import {
+  productBottom,
+  createRun,
+  placeCabinet,
+  removeCabinet,
+  moveCabinet,
+  resizeCabinet,
+  reshapeCabinet,
+  mountCabinet,
+  setApplianceSize,
+  packLeft,
+  analyzeGaps,
+  quote,
+} from '../src/cabinets/run.js';
 import { planConflicts, describeConflict } from '../src/cabinets/planConflicts.js';
 import { cabinetSchedule, openingSchedule } from '../src/cabinets/schedule.js';
 import { exportProjectGlb } from '../src/export/projectExport.js';
@@ -39,9 +52,14 @@ import { feetToInches } from '../src/core/scale.js';
 
 export const DOCUMENT_FORMAT = 'designapp-document';
 export const DOCUMENT_VERSION = 1;
-const WALL_THICKNESS = 0.375, WALL_HEIGHT = 8, EPS = 1e-6;
+const WALL_THICKNESS = 0.375,
+  WALL_HEIGHT = 8,
+  EPS = 1e-6;
 // dormers stand on a roof: when the roof goes, they go
-const dropOrphanDormers = (d) => { for (const kind of ['dormers', 'chimneys', 'skylights']) for (const [id, x] of Object.entries(d.arch[kind] ?? {})) if (!d.arch.roofs[x.roofId]) delete d.arch[kind][id]; };
+const dropOrphanDormers = (d) => {
+  for (const kind of ['dormers', 'chimneys', 'skylights'])
+    for (const [id, x] of Object.entries(d.arch[kind] ?? {})) if (!d.arch.roofs[x.roofId]) delete d.arch[kind][id];
+};
 const levelHeight = (d, id) => d.project.levels.find((l) => l.id === id)?.height ?? WALL_HEIGHT;
 const sameLevelWalls = (d, w) => Object.values(d.project.walls).filter((n) => (n.level ?? d.project.levels[0].id) === (w.level ?? d.project.levels[0].id));
 const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < EPS;
@@ -50,14 +68,21 @@ const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < EPS;
 // outside its wall, inside a door or window, or on a wall that no longer bounds a room.
 export function deriveView(doc, catalog) {
   // each level has its own walls, rooms and cabinets; wall and run ids are unique across levels, so saved cabinets still find their wall
-  const allWalls = Object.values(doc.project.walls), allOpenings = Object.values(doc.project.openings);
-  const levelList = doc.project.levels?.length ? doc.project.levels : [{ id: undefined }], firstLevel = levelList[0].id;
+  const allWalls = Object.values(doc.project.walls),
+    allOpenings = Object.values(doc.project.openings);
+  const levelList = doc.project.levels?.length ? doc.project.levels : [{ id: undefined }],
+    firstLevel = levelList[0].id;
   const levelOfWall = (w) => (levelList.some((l) => l.id === w.level) ? w.level : firstLevel);
-  const seen = new Map(), runs = [], rooms = [];
+  const seen = new Map(),
+    runs = [],
+    rooms = [];
   for (const lv of levelList) {
-    const walls = allWalls.filter((w) => levelOfWall(w) === lv.id), ids = new Set(walls.map((w) => w.id)), openings = allOpenings.filter((o) => ids.has(o.wallId));
+    const walls = allWalls.filter((w) => levelOfWall(w) === lv.id),
+      ids = new Set(walls.map((w) => w.id)),
+      openings = allOpenings.filter((o) => ids.has(o.wallId));
     for (const room of detectRooms(walls)) {
-      const roomIndex = rooms.length; rooms.push({ ...room, levelId: lv.id, key: roomKey(room), props: propsFor(doc.arch?.rooms, room, lv.id) ?? null });
+      const roomIndex = rooms.length;
+      rooms.push({ ...room, levelId: lv.id, key: roomKey(room), props: propsFor(doc.arch?.rooms, room, lv.id) ?? null });
       for (const r of createRunsForRoom(room, walls, openings, { createRun })) {
         const n = seen.get(r.wallId) ?? 0;
         seen.set(r.wallId, n + 1);
@@ -68,38 +93,62 @@ export function deriveView(doc, catalog) {
   }
   for (const [wallId, p] of Object.entries(doc.placements))
     if (p.items.length && !seen.has(wallId)) throw new Error(`Cabinets on wall ${wallId} would no longer face a room`);
-  for (const run of runs) for (const it of run.items) {
-    if (it.u < -EPS || it.u + it.width > run.lengthIn + EPS) throw new Error(`${it.sku} (${it.id}) does not fit the ${run.lengthIn.toFixed(1)}" wall`);
-    for (const op of run.openings) {
-      const hit = it.u < op.u + op.width - EPS && op.u < it.u + it.width - EPS && it.bottom < op.top - EPS && op.bottom < it.top - EPS;
-      if (hit) throw new Error(`${it.sku} (${it.id}) collides with opening ${op.id}`);
+  for (const run of runs)
+    for (const it of run.items) {
+      if (it.u < -EPS || it.u + it.width > run.lengthIn + EPS) throw new Error(`${it.sku} (${it.id}) does not fit the ${run.lengthIn.toFixed(1)}" wall`);
+      for (const op of run.openings) {
+        const hit = it.u < op.u + op.width - EPS && op.u < it.u + it.width - EPS && it.bottom < op.top - EPS && op.bottom < it.top - EPS;
+        if (hit) throw new Error(`${it.sku} (${it.id}) collides with opening ${op.id}`);
+      }
     }
-  }
   const conflicts = planConflicts(runs);
   const warnings = [...conflicts.map(describeConflict), ...runs.flatMap((r) => r.items.flatMap((i) => (i.warnings ?? []).map((w) => `${i.id}: ${w}`)))];
   // a blind corner standing flush in an inside corner must have its blind side toward that corner (R at the start of a wall, L at the end)
-  for (const r of runs) for (const it of r.items) {
-    const hand = it.corner?.kind === 'blind' && it.snapshot?.options?.hand, end = hand ? cornerEndOf(r, it) : null;
-    if (end && (end === 'start' ? r.link.startKind : r.link.endKind) === 'inside' && hand !== (end === 'start' ? 'R' : 'L'))
-      warnings.push(`${it.code ?? it.sku}: blind side faces away from the corner (use ${end === 'start' ? 'R' : 'L'} here)`);
-  }
-  warnings.push(...doorSwingProblems(runs), ...aisleProblems(runs), ...applianceProblems(runs), ...installProblems(runs, { ceilings: new Map(runs.map((r) => [r.id, feetToInches(doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT)])) }));
+  for (const r of runs)
+    for (const it of r.items) {
+      const hand = it.corner?.kind === 'blind' && it.snapshot?.options?.hand,
+        end = hand ? cornerEndOf(r, it) : null;
+      if (end && (end === 'start' ? r.link.startKind : r.link.endKind) === 'inside' && hand !== (end === 'start' ? 'R' : 'L'))
+        warnings.push(`${it.code ?? it.sku}: blind side faces away from the corner (use ${end === 'start' ? 'R' : 'L'} here)`);
+    }
+  warnings.push(
+    ...doorSwingProblems(runs),
+    ...aisleProblems(runs),
+    ...applianceProblems(runs),
+    ...installProblems(runs, { ceilings: new Map(runs.map((r) => [r.id, feetToInches(doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT)])) }),
+  );
   // nothing may stand taller than its wall
   runs.forEach((r, n) => {
     const ceiling = feetToInches(doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT);
-    for (const it of r.items) if (it.top > ceiling + 1e-6) warnings.push(`${it.code ?? it.sku} (wall ${n + 1}): ${(it.top - ceiling).toFixed(1)} in too tall, its top is at ${it.top} in and the wall is ${ceiling} in high`);
+    for (const it of r.items)
+      if (it.top > ceiling + 1e-6)
+        warnings.push(
+          `${it.code ?? it.sku} (wall ${n + 1}): ${(it.top - ceiling).toFixed(1)} in too tall, its top is at ${it.top} in and the wall is ${ceiling} in high`,
+        );
   });
   // countertops and backsplash, when switched on; their problems are checks like any other
   const surfaces = doc.surfaces?.on ? buildRoomSurfaces(runs, doc.surfaces) : null;
   if (surfaces) warnings.push(...surfaces.problems.map((p) => `Countertop: ${p}`));
   // toe kick, end panels and crown, when switched on; the crown has to fit under each wall's ceiling
-  const trim = doc.trim?.on ? buildRoomTrim(runs, doc.trim, { ceilings: new Map(runs.map((r) => [r.id, feetToInches(doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT)])) }) : null;
+  const trim = doc.trim?.on
+    ? buildRoomTrim(runs, doc.trim, { ceilings: new Map(runs.map((r) => [r.id, feetToInches(doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT)])) })
+    : null;
   if (trim) warnings.push(...trim.problems.map((p) => `Trim: ${p}`));
   // walls traced over a photo stay flagged until their length is typed in from a measurement
-  const unverified = Object.values(doc.project.walls).filter((w) => w.verified === false).map((w) => ({ wallId: w.id, lengthFt: wallLength(w) }));
-  for (const u of unverified) warnings.push(`A wall ${formatLength(u.lengthFt, 'imperial')} long was traced from a photo and has not been measured: measure it and type its length to confirm`);
-  const unverifiedOpenings = Object.values(doc.project.openings).filter((o) => o.verified === false).map((o) => ({ openingId: o.id, kind: o.kind, widthFt: o.width }));
-  for (const u of unverifiedOpenings) warnings.push(`A ${u.kind} ${formatLength(u.widthFt, 'imperial')} wide was placed over a photo and has not been measured: measure it and type its size to confirm`);
+  const unverified = Object.values(doc.project.walls)
+    .filter((w) => w.verified === false)
+    .map((w) => ({ wallId: w.id, lengthFt: wallLength(w) }));
+  for (const u of unverified)
+    warnings.push(
+      `A wall ${formatLength(u.lengthFt, 'imperial')} long was traced from a photo and has not been measured: measure it and type its length to confirm`,
+    );
+  const unverifiedOpenings = Object.values(doc.project.openings)
+    .filter((o) => o.verified === false)
+    .map((o) => ({ openingId: o.id, kind: o.kind, widthFt: o.width }));
+  for (const u of unverifiedOpenings)
+    warnings.push(
+      `A ${u.kind} ${formatLength(u.widthFt, 'imperial')} wide was placed over a photo and has not been measured: measure it and type its size to confirm`,
+    );
   // stairs, roofs, framing and the site; their problems are checks like any other
   const arch = buildArch(doc.arch ?? normalizeArch(), doc.project.levels, { walls: doc.project.walls, openings: doc.project.openings, rooms });
   warnings.push(...arch.problems);
@@ -113,26 +162,61 @@ export function deriveView(doc, catalog) {
   }
   const q = quote(runs);
   return {
-    project: doc.project, rooms, runs, conflicts, warnings, quote: q, surfaces, trim, cutList, unverified, unverifiedOpenings, references: doc.references ?? [], quoteSettings: doc.quote ?? normalizeQuote(), arch, materials: doc.materials ?? normalizeMaterials(),
-    schedule, openings: openingSchedule(doc.project.openings),
+    project: doc.project,
+    rooms,
+    runs,
+    conflicts,
+    warnings,
+    quote: q,
+    surfaces,
+    trim,
+    cutList,
+    unverified,
+    unverifiedOpenings,
+    references: doc.references ?? [],
+    quoteSettings: doc.quote ?? normalizeQuote(),
+    arch,
+    materials: doc.materials ?? normalizeMaterials(),
+    schedule,
+    openings: openingSchedule(doc.project.openings),
     gaps: Object.fromEntries(runs.map((r) => [r.id, analyzeGaps({ ...r, items: [...r.items, ...gapItems(r, runs)] })])),
   };
 }
 
 export function createApp({ catalog, name = 'Untitled' } = {}) {
   if (!catalog) throw new Error('createApp needs a catalog');
-  let doc = { project: createProject(name), placements: {}, surfaces: normalizeSurfaces(), trim: normalizeTrim(), shop: normalizeShop(), references: [], quote: normalizeQuote(), arch: normalizeArch(), materials: normalizeMaterials(), openingLibrary: [] };
+  let doc = {
+    project: createProject(name),
+    placements: {},
+    surfaces: normalizeSurfaces(),
+    trim: normalizeTrim(),
+    shop: normalizeShop(),
+    references: [],
+    quote: normalizeQuote(),
+    arch: normalizeArch(),
+    materials: normalizeMaterials(),
+    openingLibrary: [],
+  };
   // photo data URLs live here, not in the document, so the many snapshots of the undo history do not each copy megabytes
   const images = new Map();
-  const derive = (d) => { setCustomOpeningTypes(d.openingLibrary); const v = deriveView(d, catalog); return { ...v, references: v.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }; };
+  const derive = (d) => {
+    setCustomOpeningTypes(d.openingLibrary);
+    const v = deriveView(d, catalog);
+    return { ...v, references: v.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) };
+  };
   let view = derive(doc);
   // One linear timeline of snapshots; snapshot 0 is the starting state, every later one carries the label of the edit that made it.
-  let timeline = [{ doc, view, label: 'Start' }], cursor = 0;
+  let timeline = [{ doc, view, label: 'Start' }],
+    cursor = 0;
   const listeners = new Set();
-  let activeId = null;                                   // the level being drawn on: part of the view, not of the document, so it is not in the undo history
+  let activeId = null; // the level being drawn on: part of the view, not of the document, so it is not in the undo history
   const levelIn = (d) => (d.project.levels.some((l) => l.id === activeId) ? activeId : d.project.levels[0].id);
   const emit = () => listeners.forEach((f) => f(view));
-  const show = (i) => { cursor = i; ({ doc, view } = timeline[i]); emit(); };
+  const show = (i) => {
+    cursor = i;
+    ({ doc, view } = timeline[i]);
+    emit();
+  };
 
   function commit(label, mutator) {
     const draft = structuredClone(doc);
@@ -141,30 +225,74 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     timeline = [...timeline.slice(0, cursor + 1), { doc: draft, view: next, label }];
     show(cursor + 1);
   }
-  const runOf = (d, id) => { const r = deriveView(d, catalog).runs.find((x) => x.id === id); if (!r) throw new Error(`No run ${id}`); return r; };
-  const context = (d, runId) => { const v = deriveView(d, catalog), run = v.runs.find((r) => r.id === runId); if (!run) throw new Error(`No run ${runId}`); return { run, runs: v.runs, obstacles: crossRunObstacles(run, v.runs) }; };
-  const probeOf = (sku, selection) => { const prod = findProduct(catalog, sku); if (!prod) throw new Error(`unknown sku ${sku}`); const bottom = productBottom(prod); return { width: selection.width, depth: selection.depth, bottom, top: bottom + selection.height }; };
-  const store = (d, run) => { d.placements[run.wallId] = { items: run.items, nextId: run.nextId }; };
+  const runOf = (d, id) => {
+    const r = deriveView(d, catalog).runs.find((x) => x.id === id);
+    if (!r) throw new Error(`No run ${id}`);
+    return r;
+  };
+  const context = (d, runId) => {
+    const v = deriveView(d, catalog),
+      run = v.runs.find((r) => r.id === runId);
+    if (!run) throw new Error(`No run ${runId}`);
+    return { run, runs: v.runs, obstacles: crossRunObstacles(run, v.runs) };
+  };
+  const probeOf = (sku, selection) => {
+    const prod = findProduct(catalog, sku);
+    if (!prod) throw new Error(`unknown sku ${sku}`);
+    const bottom = productBottom(prod);
+    return { width: selection.width, depth: selection.depth, bottom, top: bottom + selection.height };
+  };
+  const store = (d, run) => {
+    d.placements[run.wallId] = { items: run.items, nextId: run.nextId };
+  };
 
   return {
-    get view() { return view; },
-    get canUndo() { return cursor > 0; },
-    get canRedo() { return cursor < timeline.length - 1; },
-    get surfaceSettings() { return doc.surfaces; },
-    get trimSettings() { return doc.trim; },
-    get references() { return view.references; },
-    get shopSettings() { return doc.shop; },
-    get quoteSettings() { return doc.quote; },
-    get history() { return { labels: timeline.slice(1).map((t) => t.label), position: cursor }; },
-    get catalog() { return catalog; },
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    get view() {
+      return view;
+    },
+    get canUndo() {
+      return cursor > 0;
+    },
+    get canRedo() {
+      return cursor < timeline.length - 1;
+    },
+    get surfaceSettings() {
+      return doc.surfaces;
+    },
+    get trimSettings() {
+      return doc.trim;
+    },
+    get references() {
+      return view.references;
+    },
+    get shopSettings() {
+      return doc.shop;
+    },
+    get quoteSettings() {
+      return doc.quote;
+    },
+    get history() {
+      return { labels: timeline.slice(1).map((t) => t.label), position: cursor };
+    },
+    get catalog() {
+      return catalog;
+    },
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
 
     // Rectangular room, walls drawn counter-clockwise from the origin so the room is on each wall's left.
     newRoom(width, depth, origin = { x: 0, y: 0 }) {
       if (!(width > 0 && depth > 0)) throw new Error('Room width and depth must be positive');
       commit('New room', (d) => {
         const { x, y } = origin;
-        const pts = [{ x, y }, { x: x + width, y }, { x: x + width, y: y + depth }, { x, y: y + depth }];
+        const pts = [
+          { x, y },
+          { x: x + width, y },
+          { x: x + width, y: y + depth },
+          { x, y: y + depth },
+        ];
         pts.forEach((start, i) => {
           const id = newId('wall');
           d.project.walls[id] = { id, level: levelIn(d), start, end: pts[(i + 1) % 4], thickness: WALL_THICKNESS, height: levelHeight(d, levelIn(d)) };
@@ -183,8 +311,17 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
           if (Math.hypot(seg.end.x - seg.start.x, seg.end.y - seg.start.y) < EPS) throw new Error('A wall cannot have zero length');
           if ([...existing, ...added].some((w) => same(w, seg))) throw new Error('A wall already exists between those points');
           const id = newId('wall');
-          const wall = { id, level: levelIn(d), start: { ...seg.start }, end: { ...seg.end }, thickness: seg.thickness > 0 ? seg.thickness : WALL_THICKNESS, height: seg.height > 0 ? seg.height : levelHeight(d, levelIn(d)), ...(fromPhoto ? { source: 'photo', verified: false } : {}) };
-          added.push(wall); d.project.walls[id] = wall;
+          const wall = {
+            id,
+            level: levelIn(d),
+            start: { ...seg.start },
+            end: { ...seg.end },
+            thickness: seg.thickness > 0 ? seg.thickness : WALL_THICKNESS,
+            height: seg.height > 0 ? seg.height : levelHeight(d, levelIn(d)),
+            ...(fromPhoto ? { source: 'photo', verified: false } : {}),
+          };
+          added.push(wall);
+          d.project.walls[id] = wall;
         }
       });
     },
@@ -196,19 +333,29 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         const w = d.project.walls[id];
         if (!w) throw new Error(`No wall ${id}`);
         if (!(length > 0)) throw new Error('Wall length must be positive');
-        const walls = sameLevelWalls(d, w), old = wallLength(w), oldEnd = { ...w.end };
+        const walls = sameLevelWalls(d, w),
+          old = wallLength(w),
+          oldEnd = { ...w.end };
         const dir = { x: (w.end.x - w.start.x) / old, y: (w.end.y - w.start.y) / old };
         const end = { x: w.start.x + dir.x * length, y: w.start.y + dir.y * length };
         const delta = { x: end.x - oldEnd.x, y: end.y - oldEnd.y };
         const shift = (p) => ({ x: p.x + delta.x, y: p.y + delta.y });
         for (const n of walls) {
           if (n.id === id) continue;
-          const atStart = samePoint(n.start, oldEnd), atEnd = samePoint(n.end, oldEnd);
+          const atStart = samePoint(n.start, oldEnd),
+            atEnd = samePoint(n.end, oldEnd);
           if (!atStart && !atEnd) continue;
-          const nl = wallLength(n), perpendicular = nl > EPS && Math.abs(dir.x * (n.end.x - n.start.x) / nl + dir.y * (n.end.y - n.start.y) / nl) < 1e-6;
-          if (!square || !perpendicular) { if (atStart) n.start = { ...end }; if (atEnd) n.end = { ...end }; continue; }
-          const farKey = atStart ? 'end' : 'start', oldFar = { ...n[farKey] };
-          n.start = shift(n.start); n.end = shift(n.end);
+          const nl = wallLength(n),
+            perpendicular = nl > EPS && Math.abs((dir.x * (n.end.x - n.start.x)) / nl + (dir.y * (n.end.y - n.start.y)) / nl) < 1e-6;
+          if (!square || !perpendicular) {
+            if (atStart) n.start = { ...end };
+            if (atEnd) n.end = { ...end };
+            continue;
+          }
+          const farKey = atStart ? 'end' : 'start',
+            oldFar = { ...n[farKey] };
+          n.start = shift(n.start);
+          n.end = shift(n.end);
           for (const m of walls) {
             if (m.id === id || m.id === n.id) continue;
             if (samePoint(m.start, oldFar)) m.start = { ...n[farKey] };
@@ -216,10 +363,11 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
           }
         }
         w.end = end;
-        if (w.verified === false) w.verified = true;                      // a length typed in from a measurement confirms a photo-traced wall
+        if (w.verified === false) w.verified = true; // a length typed in from a measurement confirms a photo-traced wall
         for (const o of walls) {
           if (wallLength(o) < EPS) throw new Error('A wall would shrink to zero length');
-          for (const op of Object.values(d.project.openings)) if (op.wallId === o.id && !openingFits(o, op)) throw new Error(`Opening ${op.id} no longer fits wall ${o.id}`);
+          for (const op of Object.values(d.project.openings))
+            if (op.wallId === o.id && !openingFits(o, op)) throw new Error(`Opening ${op.id} no longer fits wall ${o.id}`);
         }
       });
     },
@@ -238,17 +386,23 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
           const mid = { x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 };
           if ((c.x - mid.x) * n.x + (c.y - mid.y) * n.y < 0) n = { x: -n.x, y: -n.y };
         }
-        const oldStart = { ...w.start }, oldEnd = { ...w.end };
-        const newStart = { x: oldStart.x + n.x * distance, y: oldStart.y + n.y * distance }, newEnd = { x: oldEnd.x + n.x * distance, y: oldEnd.y + n.y * distance };
+        const oldStart = { ...w.start },
+          oldEnd = { ...w.end };
+        const newStart = { x: oldStart.x + n.x * distance, y: oldStart.y + n.y * distance },
+          newEnd = { x: oldEnd.x + n.x * distance, y: oldEnd.y + n.y * distance };
         for (const o of sameLevelWalls(d, w)) {
           if (o.id === id) continue;
-          if (samePoint(o.start, oldStart)) o.start = { ...newStart }; if (samePoint(o.end, oldStart)) o.end = { ...newStart };
-          if (samePoint(o.start, oldEnd)) o.start = { ...newEnd }; if (samePoint(o.end, oldEnd)) o.end = { ...newEnd };
+          if (samePoint(o.start, oldStart)) o.start = { ...newStart };
+          if (samePoint(o.end, oldStart)) o.end = { ...newStart };
+          if (samePoint(o.start, oldEnd)) o.start = { ...newEnd };
+          if (samePoint(o.end, oldEnd)) o.end = { ...newEnd };
         }
-        w.start = newStart; w.end = newEnd;
+        w.start = newStart;
+        w.end = newEnd;
         for (const o of Object.values(d.project.walls)) {
           if (wallLength(o) < EPS) throw new Error('A wall would shrink to zero length');
-          for (const op of Object.values(d.project.openings)) if (op.wallId === o.id && !openingFits(o, op)) throw new Error(`Opening ${op.id} no longer fits wall ${o.id}`);
+          for (const op of Object.values(d.project.openings))
+            if (op.wallId === o.id && !openingFits(o, op)) throw new Error(`Opening ${op.id} no longer fits wall ${o.id}`);
         }
       });
     },
@@ -262,31 +416,50 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         if (type && (!lib || openingType(type).kind !== kind)) throw new Error(`"${type}" is not a ${kind} type`);
         const p = lib ?? OPENING_PRESETS[kind];
         if (!p) throw new Error(`Unknown opening kind "${kind}"`);
-        const op = { id: newId('op'), wallId, kind, offset, ...(lib ? { type: lib.type } : {}), width: width ?? p.width, height: height ?? p.height, sill: sill ?? p.sill, ...(wall.verified === false ? { source: 'photo', verified: false } : {}) };
+        const op = {
+          id: newId('op'),
+          wallId,
+          kind,
+          offset,
+          ...(lib ? { type: lib.type } : {}),
+          width: width ?? p.width,
+          height: height ?? p.height,
+          sill: sill ?? p.sill,
+          ...(wall.verified === false ? { source: 'photo', verified: false } : {}),
+        };
         if (!(op.width > 0 && op.height > 0)) throw new Error('Opening size must be positive');
-        const why = openingProblem(wall, op); if (why) throw new Error(why);
+        const why = openingProblem(wall, op);
+        if (why) throw new Error(why);
         d.project.openings[op.id] = op;
       });
     },
     // Slide a door or window along its wall to a new offset (feet from the wall's start). It may not leave the wall, overlap another opening or run into a cabinet.
     moveOpening(id, offset) {
       commit('Move opening', (d) => {
-        const op = d.project.openings[id]; if (!op) throw new Error(`No opening ${id}`);
-        const wall = d.project.walls[op.wallId], next = { ...op, offset };
+        const op = d.project.openings[id];
+        if (!op) throw new Error(`No opening ${id}`);
+        const wall = d.project.walls[op.wallId],
+          next = { ...op, offset };
         if (!Number.isFinite(offset)) throw new Error('The position must be a number');
         if (!openingFits(wall, next)) throw new Error('The opening would run off the wall');
-        for (const o of Object.values(d.project.openings)) if (o.id !== id && o.wallId === op.wallId && offset < o.offset + o.width - EPS && o.offset < offset + op.width - EPS) throw new Error(`The ${op.kind} would overlap another opening`);
+        for (const o of Object.values(d.project.openings))
+          if (o.id !== id && o.wallId === op.wallId && offset < o.offset + o.width - EPS && o.offset < offset + op.width - EPS)
+            throw new Error(`The ${op.kind} would overlap another opening`);
         d.project.openings[id] = next;
       });
     },
     // A door or window put on a photo-traced wall stays flagged until it is measured: type its real size, or confirm it as it is.
     resizeOpening(id, { width, height, sill } = {}) {
       commit('Resize opening', (d) => {
-        const op = d.project.openings[id]; if (!op) throw new Error(`No opening ${id}`);
+        const op = d.project.openings[id];
+        if (!op) throw new Error(`No opening ${id}`);
         const next = { ...op, width: width ?? op.width, height: height ?? op.height, sill: sill ?? op.sill };
-        if (![next.width, next.height].every((n) => Number.isFinite(n) && n > 0) || !Number.isFinite(next.sill) || next.sill < 0) throw new Error('The size must be positive numbers');
+        if (![next.width, next.height].every((n) => Number.isFinite(n) && n > 0) || !Number.isFinite(next.sill) || next.sill < 0)
+          throw new Error('The size must be positive numbers');
         if (!openingFits(d.project.walls[op.wallId], next)) throw new Error('The opening would not fit the wall');
-        for (const o of Object.values(d.project.openings)) if (o.id !== id && o.wallId === op.wallId && next.offset < o.offset + o.width - EPS && o.offset < next.offset + next.width - EPS) throw new Error(`The ${op.kind} would overlap another opening`);
+        for (const o of Object.values(d.project.openings))
+          if (o.id !== id && o.wallId === op.wallId && next.offset < o.offset + o.width - EPS && o.offset < next.offset + next.width - EPS)
+            throw new Error(`The ${op.kind} would overlap another opening`);
         if (next.verified === false) next.verified = true;
         d.project.openings[id] = next;
       });
@@ -294,27 +467,55 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // Change a door or window to another library type (it takes the type's size) or set how it is drawn: hinge ('start' or 'end' of the wall), swing ('left' or 'right' of the wall's direction), mark.
     updateOpening(id, change = {}) {
       commit('Change opening', (d) => {
-        const op = d.project.openings[id]; if (!op) throw new Error(`No opening ${id}`);
+        const op = d.project.openings[id];
+        if (!op) throw new Error(`No opening ${id}`);
         const next = { ...op };
         if (change.type !== undefined) {
-          const t = openingType(change.type); if (!t || t.kind !== op.kind) throw new Error(`"${change.type}" is not a ${op.kind} type`);
-          Object.assign(next, { type: t.id, width: t.width, height: t.height, sill: t.sill }); if (next.verified === false) next.verified = true;
+          const t = openingType(change.type);
+          if (!t || t.kind !== op.kind) throw new Error(`"${change.type}" is not a ${op.kind} type`);
+          Object.assign(next, { type: t.id, width: t.width, height: t.height, sill: t.sill });
+          if (next.verified === false) next.verified = true;
         }
-        if (change.hinge !== undefined) { if (!['start', 'end'].includes(change.hinge)) throw new Error('The hinge is at the start or the end of the wall'); next.hinge = change.hinge; }
-        if (change.swing !== undefined) { if (!['left', 'right'].includes(change.swing)) throw new Error('A door swings to the left or the right of the wall'); next.swing = change.swing; }
+        if (change.hinge !== undefined) {
+          if (!['start', 'end'].includes(change.hinge)) throw new Error('The hinge is at the start or the end of the wall');
+          next.hinge = change.hinge;
+        }
+        if (change.swing !== undefined) {
+          if (!['left', 'right'].includes(change.swing)) throw new Error('A door swings to the left or the right of the wall');
+          next.swing = change.swing;
+        }
         if (change.mark !== undefined) next.mark = String(change.mark).slice(0, 8);
-        if (change.outside !== undefined) { if (!['left', 'right'].includes(change.outside)) throw new Error('A bay projects to the left or the right of the wall direction'); next.outside = change.outside; }
-        for (const k of ['casing', 'casingOut']) if (change[k] !== undefined) { if (change[k] && change[k] !== 'none' && !casingById(change[k])) throw new Error(`Unknown casing "${change[k]}"`); if (!change[k] || change[k] === 'none') delete next[k]; else next[k] = change[k]; }
+        if (change.outside !== undefined) {
+          if (!['left', 'right'].includes(change.outside)) throw new Error('A bay projects to the left or the right of the wall direction');
+          next.outside = change.outside;
+        }
+        for (const k of ['casing', 'casingOut'])
+          if (change[k] !== undefined) {
+            if (change[k] && change[k] !== 'none' && !casingById(change[k])) throw new Error(`Unknown casing "${change[k]}"`);
+            if (!change[k] || change[k] === 'none') delete next[k];
+            else next[k] = change[k];
+          }
         const wall = d.project.walls[op.wallId];
         if (!openingFits(wall, next)) throw new Error('The opening would not fit the wall');
-        for (const o of Object.values(d.project.openings)) if (o.id !== id && o.wallId === op.wallId && next.offset < o.offset + o.width - EPS && o.offset < next.offset + next.width - EPS) throw new Error(`The ${op.kind} would overlap another opening`);
+        for (const o of Object.values(d.project.openings))
+          if (o.id !== id && o.wallId === op.wallId && next.offset < o.offset + o.width - EPS && o.offset < next.offset + next.width - EPS)
+            throw new Error(`The ${op.kind} would overlap another opening`);
         d.project.openings[id] = next;
       });
     },
     confirmOpening(id) {
-      commit('Confirm opening measurement', (d) => { const o = d.project.openings[id]; if (!o) throw new Error(`No opening ${id}`); if (o.verified === false) o.verified = true; });
+      commit('Confirm opening measurement', (d) => {
+        const o = d.project.openings[id];
+        if (!o) throw new Error(`No opening ${id}`);
+        if (o.verified === false) o.verified = true;
+      });
     },
-    removeOpening(id) { commit('Delete opening', (d) => { if (!d.project.openings[id]) throw new Error(`No opening ${id}`); delete d.project.openings[id]; }); },
+    removeOpening(id) {
+      commit('Delete opening', (d) => {
+        if (!d.project.openings[id]) throw new Error(`No opening ${id}`);
+        delete d.project.openings[id];
+      });
+    },
 
     // Without u the cabinet goes at the next free spot along the wall, stepping past cabinets that stand on a neighbouring wall.
     place(runId, sku, selection, u) {
@@ -323,9 +524,11 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         let at = u;
         if (at === undefined) {
           at = firstFit(run, probeOf(sku, selection), obstacles);
-          if (at === null) {          // no room: the usual errors (too wide, overlaps) come from placeCabinet; otherwise a corner cabinet on the next wall is in the way
+          if (at === null) {
+            // no room: the usual errors (too wide, overlaps) come from placeCabinet; otherwise a corner cabinet on the next wall is in the way
             const fallback = placeCabinet(run, catalog, sku, selection, { openings: run.openings });
-            const it = fallback.items.find((i) => i.id === `${run.id}-${run.nextId}`), hit = blockedBy(obstacles, it);
+            const it = fallback.items.find((i) => i.id === `${run.id}-${run.nextId}`),
+              hit = blockedBy(obstacles, it);
             throw new Error(hit ? `${sku} does not fit: ${hit.sku} on the next wall is in the way` : `${sku} does not fit on this wall`);
           }
         }
@@ -336,7 +539,8 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // Flush against one end of the wall ('start' or 'end'), pulled back from any cabinet on a neighbouring wall that is in the way.
     placeFlush(runId, sku, selection, end = 'start') {
       commit(`Place ${sku}`, (d) => {
-        const { run, obstacles } = context(d, runId), probe = probeOf(sku, selection);
+        const { run, obstacles } = context(d, runId),
+          probe = probeOf(sku, selection);
         const at = end === 'end' ? freeEnd(obstacles, probe, run.lengthIn - selection.width) : freeStart(obstacles, probe, 0);
         store(d, placeCabinet(run, catalog, sku, selection, { u: at, openings: run.openings }));
       });
@@ -348,20 +552,34 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       commit(`Place ${sku}`, (d) => {
         const prod = findProduct(catalog, sku);
         if (!prod?.corner) throw new Error(`${sku} is not a corner cabinet`);
-        const { run, obstacles } = context(d, runId), reasons = [];
+        const { run, obstacles } = context(d, runId),
+          reasons = [];
         for (const e of end ? [end] : ['start', 'end']) {
-          if ((e === 'start' ? run.link.startKind : run.link.endKind) !== 'inside') { reasons.push({ none: true, text: `There is no inside corner at the ${e} of this wall` }); continue; }
+          if ((e === 'start' ? run.link.startKind : run.link.endKind) !== 'inside') {
+            reasons.push({ none: true, text: `There is no inside corner at the ${e} of this wall` });
+            continue;
+          }
           // standing in the room facing the wall, the start of a run is on your right: a blind side facing the corner is R at the start, L at the end
           let sel = selection;
           if (prod.corner.kind === 'blind' && prod.options?.hand) {
             const need = e === 'start' ? 'R' : 'L';
             if (sel.options?.hand === undefined) sel = { ...sel, options: { ...sel.options, hand: need } };
-            else if (sel.options.hand !== need) { reasons.push({ text: `${sku}: the blind side must face the corner (use ${need} at the ${e} of a wall)` }); continue; }
+            else if (sel.options.hand !== need) {
+              reasons.push({ text: `${sku}: the blind side must face the corner (use ${need} at the ${e} of a wall)` });
+              continue;
+            }
           }
           const u = e === 'start' ? 0 : run.lengthIn - sel.width;
           const hit = blockedBy(obstacles, { ...probeOf(sku, sel), u });
-          if (hit) { reasons.push({ text: `${hit.sku} already stands in that corner` }); continue; }
-          try { return store(d, placeCabinet(run, catalog, sku, sel, { u, openings: run.openings })); } catch (err) { reasons.push({ text: err.message }); }
+          if (hit) {
+            reasons.push({ text: `${hit.sku} already stands in that corner` });
+            continue;
+          }
+          try {
+            return store(d, placeCabinet(run, catalog, sku, sel, { u, openings: run.openings }));
+          } catch (err) {
+            reasons.push({ text: err.message });
+          }
         }
         if (reasons.every((r) => r.none)) throw new Error(end ? reasons[0].text : 'This wall has no inside corner for a corner cabinet');
         throw new Error(reasons.find((r) => !r.none).text);
@@ -378,17 +596,33 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         const gaps = analyzeGaps({ ...run, items: [...run.items, ...gapItems(run, v.runs)] }, { maxFiller, minFiller }).filter((g) => g.status === 'filler');
         const fillers = catalog.products.filter((p) => p.type === 'filler' && p.status === 'active');
         for (const g of gaps) {
-          const floor = g.layer === 'floor', same = run.items.filter((i) => (i.bottom === 0) === floor);
+          const floor = g.layer === 'floor',
+            same = run.items.filter((i) => (i.bottom === 0) === floor);
           const nb = same.find((i) => Math.abs(i.u + i.width - g.u) < 1e-6) ?? same.find((i) => Math.abs(i.u - (g.u + g.width)) < 1e-6);
-          if (!nb) { result.skipped.push(`No cabinet beside the ${g.width.toFixed(2)}" ${g.layer} gap at ${g.u.toFixed(1)}"`); continue; }
+          if (!nb) {
+            result.skipped.push(`No cabinet beside the ${g.width.toFixed(2)}" ${g.layer} gap at ${g.u.toFixed(1)}"`);
+            continue;
+          }
           const width = Math.floor(g.width * 16 + 1e-9) / 16;
           let done = false;
           for (const f of fillers) {
-            const sel = { width, height: nb.top - nb.bottom, depth: nb.depth,
-              options: Object.fromEntries(Object.entries(f.options ?? {}).map(([k, vals]) => [k, vals.includes(nb.snapshot.options[k]) ? nb.snapshot.options[k] : vals[0]])) };
+            const sel = {
+              width,
+              height: nb.top - nb.bottom,
+              depth: nb.depth,
+              options: Object.fromEntries(
+                Object.entries(f.options ?? {}).map(([k, vals]) => [k, vals.includes(nb.snapshot.options[k]) ? nb.snapshot.options[k] : vals[0]]),
+              ),
+            };
             if (!configureProduct(catalog, f.sku, sel).valid) continue;
-            try { run = placeCabinet(run, catalog, f.sku, sel, { u: g.u, mount: floor ? 'floor' : 'wall', mountHeight: nb.bottom, openings: run.openings }); result.placed++; done = true; break; }
-            catch (err) { result.skipped.push(err.message); }
+            try {
+              run = placeCabinet(run, catalog, f.sku, sel, { u: g.u, mount: floor ? 'floor' : 'wall', mountHeight: nb.bottom, openings: run.openings });
+              result.placed++;
+              done = true;
+              break;
+            } catch (err) {
+              result.skipped.push(err.message);
+            }
           }
           if (!done) result.skipped.push(`No filler in the catalog fits the ${g.width.toFixed(2)}" gap at ${g.u.toFixed(1)}"`);
         }
@@ -398,21 +632,38 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       return result;
     },
 
-    remove(runId, itemId) { commit('Delete cabinet', (d) => store(d, removeCabinet(runOf(d, runId), itemId))); },
-    move(runId, itemId, u) { commit('Move cabinet', (d) => { const run = runOf(d, runId); store(d, moveCabinet(run, itemId, u, run.openings)); }); },
+    remove(runId, itemId) {
+      commit('Delete cabinet', (d) => store(d, removeCabinet(runOf(d, runId), itemId)));
+    },
+    move(runId, itemId, u) {
+      commit('Move cabinet', (d) => {
+        const run = runOf(d, runId);
+        store(d, moveCabinet(run, itemId, u, run.openings));
+      });
+    },
     // Carry a cabinet to the same or another wall at position u (inches); returns its id there (it changes when the wall does).
     moveTo(fromRunId, itemId, toRunId, u) {
       let placedId = itemId;
       commit('Move cabinet', (d) => {
-        const src = runOf(d, fromRunId), item = src.items.find((i) => i.id === itemId);
+        const src = runOf(d, fromRunId),
+          item = src.items.find((i) => i.id === itemId);
         if (!item) throw new Error(`No cabinet ${itemId}`);
-        if (fromRunId === toRunId) { store(d, moveCabinet(src, itemId, u, src.openings)); return; }
+        if (fromRunId === toRunId) {
+          store(d, moveCabinet(src, itemId, u, src.openings));
+          return;
+        }
         const dst = runOf(d, toRunId);
         const selection = { width: item.width, height: item.top - item.bottom, depth: item.depth, options: item.snapshot.options };
         placedId = `${dst.id}-${dst.nextId}`;
-        const placed = placeCabinet(dst, catalog, item.sku, selection, { u, mountHeight: item.bottom, mount: item.bottom > 0 ? 'wall' : 'floor', openings: dst.openings });
-        if (item.design) placed.items = placed.items.map((i) => (i.id === placedId ? { ...i, design: item.design } : i));      // the designer's choices travel with the cabinet
-        store(d, removeCabinet(src, itemId)); store(d, placed);
+        const placed = placeCabinet(dst, catalog, item.sku, selection, {
+          u,
+          mountHeight: item.bottom,
+          mount: item.bottom > 0 ? 'wall' : 'floor',
+          openings: dst.openings,
+        });
+        if (item.design) placed.items = placed.items.map((i) => (i.id === placedId ? { ...i, design: item.design } : i)); // the designer's choices travel with the cabinet
+        store(d, removeCabinet(src, itemId));
+        store(d, placed);
       });
       return placedId;
     },
@@ -420,29 +671,58 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // A design the cabinet cannot be built with is refused.
     setDesign(runId, itemId, design) {
       commit(design ? 'Design cabinet' : 'Reset cabinet design', (d) => {
-        const run = runOf(d, runId), item = run.items.find((i) => i.id === itemId);
+        const run = runOf(d, runId),
+          item = run.items.find((i) => i.id === itemId);
         if (!item) throw new Error(`No cabinet ${itemId}`);
         if (!isShopItem(item)) throw new Error('Only shop-built cabinets can be designed');
-        const start = findProduct(catalog, item.sku)?.design;              // going back means the product's own starting design, if it has one
-        const next = design ? { ...item, design: normalizeDesign(design, { type: item.type }) } : start ? { ...item, design: structuredClone(start) } : (({ design: _drop, ...rest }) => rest)(item);
+        const start = findProduct(catalog, item.sku)?.design; // going back means the product's own starting design, if it has one
+        const next = design
+          ? { ...item, design: normalizeDesign(design, { type: item.type }) }
+          : start
+            ? { ...item, design: structuredClone(start) }
+            : (({ design: _drop, ...rest }) => rest)(item);
         buildManufacturing(shopInput(next, d.shop));
         store(d, { ...run, items: run.items.map((i) => (i.id === itemId ? next : i)) });
       });
     },
     // The size of the appliance for an oven or microwave cabinet's cut-out ({ width, height } inches, or null)
-    setAppliance(runId, itemId, size) { commit(size ? 'Appliance size' : 'Clear appliance size', (d) => { const run = runOf(d, runId); store(d, setApplianceSize(run, itemId, size)); }); },
+    setAppliance(runId, itemId, size) {
+      commit(size ? 'Appliance size' : 'Clear appliance size', (d) => {
+        const run = runOf(d, runId);
+        store(d, setApplianceSize(run, itemId, size));
+      });
+    },
     // Hang a wall cabinet at another height (inches from the floor to its bottom edge)
-    setMount(runId, itemId, bottom) { commit('Mount height', (d) => { const run = runOf(d, runId); store(d, mountCabinet(run, itemId, bottom, run.openings)); }); },
+    setMount(runId, itemId, bottom) {
+      commit('Mount height', (d) => {
+        const run = runOf(d, runId);
+        store(d, mountCabinet(run, itemId, bottom, run.openings));
+      });
+    },
     // Change a cabinet's width, height and/or depth in one step (sizes the catalog offers).
-    reshape(runId, itemId, dims) { commit('Resize cabinet', (d) => { const run = runOf(d, runId); store(d, reshapeCabinet(run, catalog, itemId, dims, run.openings)); }); },
-    resize(runId, itemId, width) { commit('Resize cabinet', (d) => { const run = runOf(d, runId); store(d, resizeCabinet(run, catalog, itemId, width, run.openings)); }); },
-    pack(runId) { commit('Pack left', (d) => store(d, packLeft(runOf(d, runId)))); },
+    reshape(runId, itemId, dims) {
+      commit('Resize cabinet', (d) => {
+        const run = runOf(d, runId);
+        store(d, reshapeCabinet(run, catalog, itemId, dims, run.openings));
+      });
+    },
+    resize(runId, itemId, width) {
+      commit('Resize cabinet', (d) => {
+        const run = runOf(d, runId);
+        store(d, resizeCabinet(run, catalog, itemId, width, run.openings));
+      });
+    },
+    pack(runId) {
+      commit('Pack left', (d) => store(d, packLeft(runOf(d, runId))));
+    },
 
     // Countertop and backsplash settings (see SURFACE_DEFAULTS): partial changes are merged, nested backsplash included.
     setSurfaces(change) {
       const merged = normalizeSurfaces({ ...doc.surfaces, ...change, backsplash: { ...doc.surfaces.backsplash, ...(change.backsplash ?? {}) } });
       const only = Object.keys(change).length === 1 && 'on' in change;
-      commit(only ? (merged.on ? 'Countertops on' : 'Countertops off') : 'Countertop settings', (d) => { d.surfaces = merged; });
+      commit(only ? (merged.on ? 'Countertops on' : 'Countertops off') : 'Countertop settings', (d) => {
+        d.surfaces = merged;
+      });
     },
 
     // Toe kick, end panel and crown settings (see TRIM_SETTINGS): partial changes are merged, nested parts included.
@@ -450,137 +730,305 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     addArch(kind, props = {}) {
       if (!ARCH_KINDS[kind]) throw new Error(`Unknown kind "${kind}"`);
       const id = newId(kind.slice(0, -1));
-      commit(`Add ${ARCH_KINDS[kind].label.toLowerCase()}`, (d) => { d.arch[kind][id] = ARCH_KINDS[kind].normalize({ levelId: levelIn(d), ...props, id }); });
+      commit(`Add ${ARCH_KINDS[kind].label.toLowerCase()}`, (d) => {
+        d.arch[kind][id] = ARCH_KINDS[kind].normalize({ levelId: levelIn(d), ...props, id });
+      });
       return id;
     },
     updateArch(kind, id, change) {
       commit(`Change ${ARCH_KINDS[kind]?.label.toLowerCase() ?? kind}`, (d) => {
-        const cur = d.arch[kind]?.[id]; if (!cur) throw new Error(`No ${kind.slice(0, -1)} ${id}`);
+        const cur = d.arch[kind]?.[id];
+        if (!cur) throw new Error(`No ${kind.slice(0, -1)} ${id}`);
         d.arch[kind][id] = ARCH_KINDS[kind].normalize({ ...cur, ...change, id });
       });
     },
-    removeArch(kind, id) { commit(`Delete ${ARCH_KINDS[kind]?.label.toLowerCase() ?? kind}`, (d) => { if (!d.arch[kind]?.[id]) throw new Error(`No ${kind.slice(0, -1)} ${id}`); delete d.arch[kind][id]; dropOrphanDormers(d); }); },
+    removeArch(kind, id) {
+      commit(`Delete ${ARCH_KINDS[kind]?.label.toLowerCase() ?? kind}`, (d) => {
+        if (!d.arch[kind]?.[id]) throw new Error(`No ${kind.slice(0, -1)} ${id}`);
+        delete d.arch[kind][id];
+        dropOrphanDormers(d);
+      });
+    },
     // The site: survey points, contour interval, building pad. Partial changes are merged.
-    setSite(change) { commit('Change site', (d) => { d.arch.site = normalizeSite({ ...d.arch.site, ...change }); }); },
-    get arch() { return doc.arch; },
+    setSite(change) {
+      commit('Change site', (d) => {
+        d.arch.site = normalizeSite({ ...d.arch.site, ...change });
+      });
+    },
+    get arch() {
+      return doc.arch;
+    },
     // Door and window types imported from a maker's catalog (CSV, see src/core/openingCatalog.js) are kept in the project file. Importing again replaces types with the same id.
-    get openingLibrary() { return doc.openingLibrary ?? []; },
+    get openingLibrary() {
+      return doc.openingLibrary ?? [];
+    },
     importOpeningTypes(types) {
-      const clean = (types ?? []).map(normalizeOpeningType).filter(Boolean); if (!clean.length) throw new Error('There is nothing to import');
-      commit('Import door and window catalog', (d) => { const ids = new Set(clean.map((x) => x.id)); d.openingLibrary = [...(d.openingLibrary ?? []).filter((x) => !ids.has(x.id)), ...clean]; });
+      const clean = (types ?? []).map(normalizeOpeningType).filter(Boolean);
+      if (!clean.length) throw new Error('There is nothing to import');
+      commit('Import door and window catalog', (d) => {
+        const ids = new Set(clean.map((x) => x.id));
+        d.openingLibrary = [...(d.openingLibrary ?? []).filter((x) => !ids.has(x.id)), ...clean];
+      });
       return clean.length;
     },
-    removeOpeningCatalog(group) { commit('Remove door and window catalog', (d) => { const n = (d.openingLibrary ?? []).length; d.openingLibrary = (d.openingLibrary ?? []).filter((x) => x.group !== group); if (d.openingLibrary.length === n) throw new Error(`No catalog "${group}"`); }); },
+    removeOpeningCatalog(group) {
+      commit('Remove door and window catalog', (d) => {
+        const n = (d.openingLibrary ?? []).length;
+        d.openingLibrary = (d.openingLibrary ?? []).filter((x) => x.group !== group);
+        if (d.openingLibrary.length === n) throw new Error(`No catalog "${group}"`);
+      });
+    },
     // Materials: a default for each kind of surface (categories: see MATERIAL_CATEGORIES) and a different one for a single wall, roof or stair. An empty id clears it.
-    get materials() { return doc.materials; },
+    get materials() {
+      return doc.materials;
+    },
     setMaterialDefault(category, id) {
-      commit('Materials', (d) => { const m = normalizeMaterials(d.materials); if (id) { if (!materialById(id)) throw new Error(`Unknown material ${id}`); m.defaults[category] = id; } else delete m.defaults[category]; d.materials = normalizeMaterials(m); });
+      commit('Materials', (d) => {
+        const m = normalizeMaterials(d.materials);
+        if (id) {
+          if (!materialById(id)) throw new Error(`Unknown material ${id}`);
+          m.defaults[category] = id;
+        } else delete m.defaults[category];
+        d.materials = normalizeMaterials(m);
+      });
     },
     // all the defaults at once (one undo step): { wall: 'brick-red', roof: 'metal-grey', ... }; a missing or empty category goes back to plain colours
-    setMaterialDefaults(defaults) { commit('Materials', (d) => { const m = normalizeMaterials({ defaults, overrides: d.materials?.overrides }); d.materials = m; }); },
+    setMaterialDefaults(defaults) {
+      commit('Materials', (d) => {
+        const m = normalizeMaterials({ defaults, overrides: d.materials?.overrides });
+        d.materials = m;
+      });
+    },
     setMaterialFor(kind, id, materialId) {
-      commit('Material', (d) => { const m = normalizeMaterials(d.materials); if (materialId) { if (!materialById(materialId)) throw new Error(`Unknown material ${materialId}`); m.overrides[`${kind}:${id}`] = materialId; } else delete m.overrides[`${kind}:${id}`]; d.materials = normalizeMaterials(m); });
+      commit('Material', (d) => {
+        const m = normalizeMaterials(d.materials);
+        if (materialId) {
+          if (!materialById(materialId)) throw new Error(`Unknown material ${materialId}`);
+          m.overrides[`${kind}:${id}`] = materialId;
+        } else delete m.overrides[`${kind}:${id}`];
+        d.materials = normalizeMaterials(m);
+      });
     },
     // Wall framing and the foundation: switch on and set the sizes. Partial changes are merged.
-    setWallFraming(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Wall framing on' : 'Wall framing off') : 'Wall framing settings', (d) => { d.arch.wallFraming = normalizeWallFraming({ ...d.arch.wallFraming, ...change }); }); },
+    setWallFraming(change) {
+      commit(
+        change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Wall framing on' : 'Wall framing off') : 'Wall framing settings',
+        (d) => {
+          d.arch.wallFraming = normalizeWallFraming({ ...d.arch.wallFraming, ...change });
+        },
+      );
+    },
     // wall types (src/arch/wallTypes.js): a wall made of layers takes the total as its thickness. setWallType(ids, typeId) gives those walls the type (null: back to a plain wall of its present thickness);
     // setWallTypes({ exterior, interior, levelId }) types every outside wall and every inside wall of a level (or of all levels) at once, the outside being the side with no room beyond it.
     setWallType(ids, typeId) {
       commit('Wall type', (d) => {
-        const type = typeId ? wallTypeById(d.arch.wallTypes, typeId) : null; if (typeId && !type) throw new Error(`No wall type "${typeId}"`);
-        for (const id of [].concat(ids)) { const w = d.project.walls[id]; if (!w) throw new Error(`No wall ${id}`); if (type) { w.type = type.id; w.thickness = typeThicknessFt(type); } else delete w.type; }
+        const type = typeId ? wallTypeById(d.arch.wallTypes, typeId) : null;
+        if (typeId && !type) throw new Error(`No wall type "${typeId}"`);
+        for (const id of [].concat(ids)) {
+          const w = d.project.walls[id];
+          if (!w) throw new Error(`No wall ${id}`);
+          if (type) {
+            w.type = type.id;
+            w.thickness = typeThicknessFt(type);
+          } else delete w.type;
+        }
       });
     },
     setWallTypes({ exterior = null, interior = null, levelId = null } = {}) {
       commit('Wall types', (d) => {
-        const ex = exterior ? wallTypeById(d.arch.wallTypes, exterior) : null, inn = interior ? wallTypeById(d.arch.wallTypes, interior) : null; if ((exterior && !ex) || (interior && !inn)) throw new Error('Unknown wall type');
-        const levelFirst = d.project.levels[0]?.id, walls = Object.values(d.project.walls).filter((w) => !levelId || (w.level ?? levelFirst) === levelId);
+        const ex = exterior ? wallTypeById(d.arch.wallTypes, exterior) : null,
+          inn = interior ? wallTypeById(d.arch.wallTypes, interior) : null;
+        if ((exterior && !ex) || (interior && !inn)) throw new Error('Unknown wall type');
+        const levelFirst = d.project.levels[0]?.id,
+          walls = Object.values(d.project.walls).filter((w) => !levelId || (w.level ?? levelFirst) === levelId);
         const sides = exteriorSides(walls, view.rooms);
-        for (const w of walls) { const isExt = sides.get(w.id) !== null && sides.get(w.id) !== undefined, type = isExt ? ex : inn; if (type) { w.type = type.id; w.thickness = typeThicknessFt(type); } }
+        for (const w of walls) {
+          const isExt = sides.get(w.id) !== null && sides.get(w.id) !== undefined,
+            type = isExt ? ex : inn;
+          if (type) {
+            w.type = type.id;
+            w.thickness = typeThicknessFt(type);
+          }
+        }
       });
     },
-    addWallType(def) { const t = normalizeWallType({ ...def, id: newId('wtype') }); if (!t.layers.length) throw new Error('A wall type needs at least one layer'); commit('Add wall type', (d) => { d.arch.wallTypes[t.id] = t; }); return t.id; },
-    get wallTypeList() { return allWallTypes(doc.arch.wallTypes); },
+    addWallType(def) {
+      const t = normalizeWallType({ ...def, id: newId('wtype') });
+      if (!t.layers.length) throw new Error('A wall type needs at least one layer');
+      commit('Add wall type', (d) => {
+        d.arch.wallTypes[t.id] = t;
+      });
+      return t.id;
+    },
+    get wallTypeList() {
+      return allWallTypes(doc.arch.wallTypes);
+    },
     // properties of a room (name, use, floor finish, ceiling): kept under the room's key (see src/arch/roomProps.js); an empty change list clears them
     setRoomProps(key, change) {
       commit('Room properties', (d) => {
-        const room = view.rooms.find((r) => r.key === key); if (!room) throw new Error('That room is not there any more');
-        const cur = propsFor(d.arch.rooms, room, room.levelId) ?? {}, c = roomCentre(room), next = normalizeRoomProps({ ...cur, ...change, cx: c.x, cy: c.y, levelId: room.levelId });
+        const room = view.rooms.find((r) => r.key === key);
+        if (!room) throw new Error('That room is not there any more');
+        const cur = propsFor(d.arch.rooms, room, room.levelId) ?? {},
+          c = roomCentre(room),
+          next = normalizeRoomProps({ ...cur, ...change, cx: c.x, cy: c.y, levelId: room.levelId });
         for (const [k, v] of Object.entries(d.arch.rooms)) if (v === cur) delete d.arch.rooms[k];
         d.arch.rooms[key] = next;
       });
     },
-    setSheetSetup(change) { commit('Sheet setup', (d) => { d.arch.sheet = normalizeSheetSetup({ ...d.arch.sheet, ...change }); }); },
-    setSizeTables(change) { commit('Size tables', (d) => { d.arch.tables = normalizeSizeTables({ ...d.arch.tables, ...change }); }); },
-    setFoundation(change) { commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Foundation on' : 'Foundation off') : 'Foundation settings', (d) => { d.arch.foundation = normalizeFoundation({ ...d.arch.foundation, ...change }); }); },
+    setSheetSetup(change) {
+      commit('Sheet setup', (d) => {
+        d.arch.sheet = normalizeSheetSetup({ ...d.arch.sheet, ...change });
+      });
+    },
+    setSizeTables(change) {
+      commit('Size tables', (d) => {
+        d.arch.tables = normalizeSizeTables({ ...d.arch.tables, ...change });
+      });
+    },
+    setFoundation(change) {
+      commit(change.on !== undefined && Object.keys(change).length === 1 ? (change.on ? 'Foundation on' : 'Foundation off') : 'Foundation settings', (d) => {
+        d.arch.foundation = normalizeFoundation({ ...d.arch.foundation, ...change });
+      });
+    },
 
     // ---- levels (storeys). The level being drawn on is part of the view, not the document.
-    get levels() { return stackLevels(doc.project.levels); },
-    get activeLevel() { return levelIn(doc); },
-    setActiveLevel(id) { if (!doc.project.levels.some((l) => l.id === id)) throw new Error(`No level ${id}`); activeId = id; emit(); },
+    get levels() {
+      return stackLevels(doc.project.levels);
+    },
+    get activeLevel() {
+      return levelIn(doc);
+    },
+    setActiveLevel(id) {
+      if (!doc.project.levels.some((l) => l.id === id)) throw new Error(`No level ${id}`);
+      activeId = id;
+      emit();
+    },
     // A new level goes on top of the highest. copyWalls puts a copy of the walls (not the doors, windows or cabinets) of the level below on it, which is how most houses are drawn.
     addLevel({ name, height, copyWalls = false, position = 'above' } = {}) {
       if (!['above', 'basement', 'split'].includes(position)) throw new Error('A level goes above, below (a basement) or half a storey above (a split level)');
       const id = newId('lvl');
       commit('Add level', (d) => {
-        const stack = stackLevels(d.project.levels), below = stack.at(-1), lowest = stack[0], ref = position === 'basement' ? lowest : below;
-        const h = height ?? ref?.height ?? DEFAULT_LEVEL_HEIGHT, ft = ref?.floorThickness;
-        const elevation = position === 'basement' ? basementElevation(d.project.levels, h, ft) : position === 'split' ? splitElevation(d.project.levels) : nextElevation(d.project.levels);
+        const stack = stackLevels(d.project.levels),
+          below = stack.at(-1),
+          lowest = stack[0],
+          ref = position === 'basement' ? lowest : below;
+        const h = height ?? ref?.height ?? DEFAULT_LEVEL_HEIGHT,
+          ft = ref?.floorThickness;
+        const elevation =
+          position === 'basement'
+            ? basementElevation(d.project.levels, h, ft)
+            : position === 'split'
+              ? splitElevation(d.project.levels)
+              : nextElevation(d.project.levels);
         const count = stack.length + 1;
-        d.project.levels.push(normalizeLevel({ id, name: name || (position === 'basement' ? 'Basement' : position === 'split' ? `Split level ${count}` : `Level ${count}`), elevation, height: h, floorThickness: ft, kind: position === 'basement' ? 'basement' : 'floor' }));
+        d.project.levels.push(
+          normalizeLevel({
+            id,
+            name: name || (position === 'basement' ? 'Basement' : position === 'split' ? `Split level ${count}` : `Level ${count}`),
+            elevation,
+            height: h,
+            floorThickness: ft,
+            kind: position === 'basement' ? 'basement' : 'floor',
+          }),
+        );
         const from = position === 'basement' ? lowest : below;
-        if (copyWalls && from) for (const w of Object.values(d.project.walls).filter((x) => (x.level ?? d.project.levels[0].id) === from.id)) { const wid = newId('wall'); d.project.walls[wid] = { ...structuredClone(w), id: wid, level: id, height: h }; }
+        if (copyWalls && from)
+          for (const w of Object.values(d.project.walls).filter((x) => (x.level ?? d.project.levels[0].id) === from.id)) {
+            const wid = newId('wall');
+            d.project.walls[wid] = { ...structuredClone(w), id: wid, level: id, height: h };
+          }
       });
-      activeId = id; emit();
+      activeId = id;
+      emit();
       return id;
     },
     updateLevel(id, change) {
       commit('Change level', (d) => {
-        const i = d.project.levels.findIndex((l) => l.id === id); if (i < 0) throw new Error(`No level ${id}`);
+        const i = d.project.levels.findIndex((l) => l.id === id);
+        if (i < 0) throw new Error(`No level ${id}`);
         const next = normalizeLevel({ ...d.project.levels[i], ...change, id });
-        if (change.height !== undefined) { const was = normalizeLevel(d.project.levels[i]).height; for (const w of Object.values(d.project.walls)) if ((w.level ?? d.project.levels[0].id) === id && Math.abs((w.height ?? was) - was) < 1e-9) w.height = next.height; }     // walls that were as tall as the level follow it
+        if (change.height !== undefined) {
+          const was = normalizeLevel(d.project.levels[i]).height;
+          for (const w of Object.values(d.project.walls))
+            if ((w.level ?? d.project.levels[0].id) === id && Math.abs((w.height ?? was) - was) < 1e-9) w.height = next.height;
+        } // walls that were as tall as the level follow it
         d.project.levels[i] = next;
       });
     },
     // Removing a level takes its walls, doors, windows, cabinets, stairs and framing with it; the lowest level cannot be removed.
     removeLevel(id) {
       commit('Delete level', (d) => {
-        const i = d.project.levels.findIndex((l) => l.id === id); if (i < 0) throw new Error(`No level ${id}`);
+        const i = d.project.levels.findIndex((l) => l.id === id);
+        if (i < 0) throw new Error(`No level ${id}`);
         if (d.project.levels.length === 1) throw new Error('A project needs at least one level');
         const first = d.project.levels[0].id === id ? d.project.levels[1].id : d.project.levels[0].id;
-        const gone = new Set(Object.values(d.project.walls).filter((w) => (w.level ?? d.project.levels[0].id) === id).map((w) => w.id));
-        for (const wid of gone) { delete d.project.walls[wid]; delete d.placements[wid]; }
+        const gone = new Set(
+          Object.values(d.project.walls)
+            .filter((w) => (w.level ?? d.project.levels[0].id) === id)
+            .map((w) => w.id),
+        );
+        for (const wid of gone) {
+          delete d.project.walls[wid];
+          delete d.placements[wid];
+        }
         for (const [oid, o] of Object.entries(d.project.openings)) if (gone.has(o.wallId)) delete d.project.openings[oid];
         for (const kind of Object.keys(ARCH_KINDS)) for (const [aid, a] of Object.entries(d.arch[kind])) if (a.levelId === id) delete d.arch[kind][aid];
         dropOrphanDormers(d);
         d.project.levels.splice(i, 1);
         if (!d.project.levels.some((l) => l.id === first)) throw new Error('No level left');
       });
-      if (activeId === id) activeId = null; emit();
+      if (activeId === id) activeId = null;
+      emit();
     },
     setTrim(change) {
       const part = (k) => ({ ...doc.trim[k], ...(change[k] ?? {}) });
       const merged = normalizeTrim({ ...doc.trim, ...change, toeKick: part('toeKick'), endPanels: part('endPanels'), crown: part('crown') });
       const only = Object.keys(change).length === 1 && 'on' in change;
-      commit(only ? (merged.on ? 'Trim on' : 'Trim off') : 'Trim settings', (d) => { d.trim = merged; });
+      commit(only ? (merged.on ? 'Trim on' : 'Trim off') : 'Trim settings', (d) => {
+        d.trim = merged;
+      });
     },
 
     // Shop prices and sheet size for the cut list (see SHOP_DEFAULTS): partial changes are merged, nested prices included.
     setShop(change) {
-      const merged = normalizeShop({ ...doc.shop, ...change, sheet: { ...doc.shop.sheet, ...(change.sheet ?? {}) },
-        prices: { ...doc.shop.prices, ...(change.prices ?? {}), sheets: { ...doc.shop.prices.sheets, ...(change.prices?.sheets ?? {}) }, hardware: { ...doc.shop.prices.hardware, ...(change.prices?.hardware ?? {}) } } });
-      commit('Shop prices', (d) => { d.shop = merged; });
+      const merged = normalizeShop({
+        ...doc.shop,
+        ...change,
+        sheet: { ...doc.shop.sheet, ...(change.sheet ?? {}) },
+        prices: {
+          ...doc.shop.prices,
+          ...(change.prices ?? {}),
+          sheets: { ...doc.shop.prices.sheets, ...(change.prices?.sheets ?? {}) },
+          hardware: { ...doc.shop.prices.hardware, ...(change.prices?.hardware ?? {}) },
+        },
+      });
+      commit('Shop prices', (d) => {
+        d.shop = merged;
+      });
     },
 
     // ---- reference photos (see src/core/references.js)
     addReference({ name, dataUrl, widthPx, heightPx }) {
       if (doc.references.length >= REFERENCE_LIMITS.maxCount) throw new Error(`A project keeps at most ${REFERENCE_LIMITS.maxCount} photos`);
-      const id = newId('photo'), pts = Object.values(doc.project.walls).flatMap((w) => [w.start, w.end]);
-      const centre = pts.length ? { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: (Math.min(...pts.map((p) => p.y)) + Math.max(...pts.map((p) => p.y))) / 2 } : { x: 8, y: 6 };
+      const id = newId('photo'),
+        pts = Object.values(doc.project.walls).flatMap((w) => [w.start, w.end]);
+      const centre = pts.length
+        ? {
+            x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2,
+            y: (Math.min(...pts.map((p) => p.y)) + Math.max(...pts.map((p) => p.y))) / 2,
+          }
+        : { x: 8, y: 6 };
       const ref = placeReference({ id, name, dataUrl, widthPx, heightPx }, centre);
       images.set(id, ref.dataUrl);
       const { dataUrl: _d, ...meta } = ref;
-      try { commit('Add photo', (d) => { d.references.push(meta); }); } catch (e) { images.delete(id); throw e; }
+      try {
+        commit('Add photo', (d) => {
+          d.references.push(meta);
+        });
+      } catch (e) {
+        images.delete(id);
+        throw e;
+      }
       return id;
     },
     updateReference(id, change) {
@@ -611,30 +1059,100 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     },
     // Mark a photo-traced wall as checked against a tape measure without changing its length.
     confirmWall(id) {
-      commit('Confirm wall measurement', (d) => { const w = d.project.walls[id]; if (!w) throw new Error(`No wall ${id}`); if (w.verified === false) w.verified = true; });
+      commit('Confirm wall measurement', (d) => {
+        const w = d.project.walls[id];
+        if (!w) throw new Error(`No wall ${id}`);
+        if (w.verified === false) w.verified = true;
+      });
     },
 
     // Quote settings: who it is for, markup, discount, tax and notes (see quoteLines.js). Partial changes are merged.
-    setQuote(change) { const merged = normalizeQuote({ ...doc.quote, ...change }); commit('Quote settings', (d) => { d.quote = merged; }); },
+    setQuote(change) {
+      const merged = normalizeQuote({ ...doc.quote, ...change });
+      commit('Quote settings', (d) => {
+        d.quote = merged;
+      });
+    },
 
-    undo() { if (cursor === 0) return false; show(cursor - 1); return true; },
-    redo() { if (cursor === timeline.length - 1) return false; show(cursor + 1); return true; },
+    undo() {
+      if (cursor === 0) return false;
+      show(cursor - 1);
+      return true;
+    },
+    redo() {
+      if (cursor === timeline.length - 1) return false;
+      show(cursor + 1);
+      return true;
+    },
     // Jump to the state after `position` edits (0 = the starting state).
-    goTo(position) { if (!Number.isInteger(position) || position < 0 || position > timeline.length - 1) throw new Error(`History position out of range: ${position}`); show(position); },
+    goTo(position) {
+      if (!Number.isInteger(position) || position < 0 || position > timeline.length - 1) throw new Error(`History position out of range: ${position}`);
+      show(position);
+    },
 
-    save() { return JSON.stringify({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, project: doc.project, placements: doc.placements, surfaces: doc.surfaces, trim: doc.trim, shop: doc.shop, quote: doc.quote, arch: doc.arch, materials: doc.materials, openingLibrary: doc.openingLibrary, references: doc.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })) }, null, 2); },
+    save() {
+      return JSON.stringify(
+        {
+          format: DOCUMENT_FORMAT,
+          version: DOCUMENT_VERSION,
+          project: doc.project,
+          placements: doc.placements,
+          surfaces: doc.surfaces,
+          trim: doc.trim,
+          shop: doc.shop,
+          quote: doc.quote,
+          arch: doc.arch,
+          materials: doc.materials,
+          openingLibrary: doc.openingLibrary,
+          references: doc.references.map((r) => ({ ...r, dataUrl: images.get(r.id) })),
+        },
+        null,
+        2,
+      );
+    },
     load(text) {
       const raw = JSON.parse(text);
       if (raw.format !== DOCUMENT_FORMAT) throw new Error('Not a Design app file');
       if (raw.version > DOCUMENT_VERSION) throw new Error('File is from a newer version of the app');
-      const next = { project: migrate(raw.project), placements: raw.placements ?? {}, surfaces: normalizeSurfaces(raw.surfaces ?? {}), trim: normalizeTrim(raw.trim ?? {}), shop: normalizeShop(raw.shop ?? {}), references: [], quote: normalizeQuote(raw.quote ?? {}), arch: normalizeArch(raw.arch ?? {}), materials: normalizeMaterials(raw.materials ?? {}), openingLibrary: (raw.openingLibrary ?? []).map(normalizeOpeningType).filter(Boolean) };
+      const next = {
+        project: migrate(raw.project),
+        placements: raw.placements ?? {},
+        surfaces: normalizeSurfaces(raw.surfaces ?? {}),
+        trim: normalizeTrim(raw.trim ?? {}),
+        shop: normalizeShop(raw.shop ?? {}),
+        references: [],
+        quote: normalizeQuote(raw.quote ?? {}),
+        arch: normalizeArch(raw.arch ?? {}),
+        materials: normalizeMaterials(raw.materials ?? {}),
+        openingLibrary: (raw.openingLibrary ?? []).map(normalizeOpeningType).filter(Boolean),
+      };
       images.clear();
-      for (const r of raw.references ?? []) { const { dataUrl, ...meta } = normalizeReference(r); images.set(meta.id, dataUrl); next.references.push(meta); }
+      for (const r of raw.references ?? []) {
+        const { dataUrl, ...meta } = normalizeReference(r);
+        images.set(meta.id, dataUrl);
+        next.references.push(meta);
+      }
       const nextView = derive(next);
-      timeline = [{ doc: next, view: nextView, label: 'Start' }]; show(0);
+      timeline = [{ doc: next, view: nextView, label: 'Start' }];
+      show(0);
     },
 
     // site: false leaves the survey terrain, the retaining walls and the pad out, for a viewer such as Twinmotion that has its own landscape
-    exportGlb({ site = true } = {}) { const w = Object.values(doc.project.walls); return exportProjectGlb(doc.project, { roomProps: doc.arch.rooms, wallTypes: doc.arch.wallTypes, runs: view.runs, surfaces: view.surfaces, trim: view.trim, materials: doc.materials, openingParts: true, extraNodes: buildArchNodes(view.arch, { levels: doc.project.levels, ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT }).filter((n) => site || !/terrain|retaining/.test(n.extras?.kind ?? '')) }); },
+    exportGlb({ site = true } = {}) {
+      const w = Object.values(doc.project.walls);
+      return exportProjectGlb(doc.project, {
+        roomProps: doc.arch.rooms,
+        wallTypes: doc.arch.wallTypes,
+        runs: view.runs,
+        surfaces: view.surfaces,
+        trim: view.trim,
+        materials: doc.materials,
+        openingParts: true,
+        extraNodes: buildArchNodes(view.arch, {
+          levels: doc.project.levels,
+          ceilingHeightFt: w.length ? Math.max(...w.map((x) => x.height ?? WALL_HEIGHT)) : WALL_HEIGHT,
+        }).filter((n) => site || !/terrain|retaining/.test(n.extras?.kind ?? '')),
+      });
+    },
   };
 }

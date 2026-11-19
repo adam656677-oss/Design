@@ -46,63 +46,299 @@ export const ICONS = {
 };
 
 export const QUICK = [
-  { id: 'save', label: 'Save', icon: 'save' }, { id: 'undo', label: 'Undo', icon: 'undo', when: 'canUndo' }, { id: 'redo', label: 'Redo', icon: 'redo', when: 'canRedo' },
+  { id: 'save', label: 'Save', icon: 'save' },
+  { id: 'undo', label: 'Undo', icon: 'undo', when: 'canUndo' },
+  { id: 'redo', label: 'Redo', icon: 'redo', when: 'canRedo' },
 ];
 
 export const TABS = [
-  { id: 'file', label: 'File', groups: [
-    { label: 'Project', items: [{ id: 'new', label: 'New', icon: 'new' }, { id: 'open', label: 'Open', icon: 'open' }, { id: 'save', label: 'Save', icon: 'save' }, { id: 'saveAs', label: 'Save as', icon: 'save', when: 'hasHost' }, { id: 'openRecent', label: 'Recent', icon: 'open', when: 'hasHost' }] },
-    { label: 'Import', items: [{ id: 'importDxf', label: 'Drawing (DXF; DWG explained)', icon: 'open' }, { id: 'importIfc', label: 'Model (IFC)', icon: 'open' }, { id: 'importOpeningCatalog', label: 'Door and window catalog (CSV)', icon: 'csv' }, { id: 'openingCatalogTemplate', label: 'Catalog template', icon: 'csv' }] },
-    { label: 'Catalog', items: [{ id: 'importCatalog', label: 'Import catalog', icon: 'open' }, { id: 'exportCatalog', label: 'Export catalog', icon: 'save' }, { id: 'removeCatalog', label: 'Remove catalog', icon: 'trash', when: 'userCatalog' }] },
-    { label: 'Export', items: [{ id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' }, { id: 'glbNoSite', label: 'Model, no terrain (GLB)', icon: 'glb', when: 'hasWalls' }, { id: 'ifc', label: 'Model (IFC)', icon: 'glb', when: 'hasWalls' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'planSvg', label: 'Plan (SVG)', icon: 'plan', when: 'hasWalls' }, { id: 'planPng', label: 'Plan (PNG)', icon: 'plan', when: 'hasWalls' }, { id: 'planDxf', label: 'Plan (DXF)', icon: 'plan', when: 'hasWalls' }] },
-  ] },
-  { id: 'home', label: 'Home', groups: [
-    { label: 'History', items: [{ id: 'undo', label: 'Undo', icon: 'undo', when: 'canUndo' }, { id: 'redo', label: 'Redo', icon: 'redo', when: 'canRedo' }] },
-    { label: 'Edit', items: [{ id: 'delete', label: 'Delete', icon: 'trash', when: 'canDelete' }] },
-  ] },
-  { id: 'room', label: 'Room', groups: [
-    { label: 'Walls', items: [{ id: 'drawWalls', label: 'Draw walls', icon: 'draw', toggle: 'drawing' }, { id: 'newRoom', label: 'New room', icon: 'room' }, { id: 'roomProperties', label: 'Room properties', icon: 'room', when: 'hasRooms' }, { id: 'wallLength', label: 'Wall length', icon: 'ruler', when: 'wallSelected' }, { id: 'moveWall', label: 'Move wall', icon: 'move', when: 'wallSelected' }] },
-    { label: 'Photo', items: [{ id: 'addPhoto', label: 'Add photo', icon: 'plan' }, { id: 'calibratePhoto', label: 'Set scale', icon: 'ruler', when: 'hasPhoto' }, { id: 'photoSettings', label: 'Photo', icon: 'elev', when: 'hasPhoto' }, { id: 'traceWalls', label: 'Trace walls', icon: 'draw', when: 'hasPhoto' }] },
-    { label: 'Openings', items: [{ id: 'addDoor', label: 'Add door', icon: 'door', when: 'wallSelected' }, { id: 'addWindow', label: 'Add window', icon: 'window', when: 'wallSelected' }] },
-  ] },
-  { id: 'build', label: 'Build', groups: [
-    { label: 'Levels', items: [{ id: 'addLevel', label: 'Add level', icon: 'stairs' }, { id: 'levelSettings', label: 'Level settings', icon: 'ruler' }] },
-    { label: 'Stairs', items: [{ id: 'addStair', label: 'Add stairs', icon: 'stairs' }] },
-    { label: 'Annotate', items: [{ id: 'addDimension', label: 'Dimension', icon: 'ruler', when: 'hasWalls' }, { id: 'addNote', label: 'Note', icon: 'trim', when: 'hasWalls' }, { id: 'addLeader', label: 'Leader', icon: 'trim', when: 'hasWalls' }, { id: 'addNorthArrow', label: 'North arrow', icon: 'site', when: 'hasWalls' }] },
-    { label: 'Railings', items: [{ id: 'addStairRailing', label: 'Stair railing', icon: 'stairs', when: 'hasWalls' }, { id: 'addGuard', label: 'Guard', icon: 'stairs', when: 'hasWalls' }] },
-    { label: 'Walls', items: [{ id: 'wallTypes', label: 'Wall types', icon: 'joists', when: 'hasWalls' }, { id: 'customWallType', label: 'Custom wall type', icon: 'joists' }] },
-    { label: 'Framing', items: [{ id: 'wallFramingSettings', label: 'Wall framing', icon: 'joists', when: 'hasRooms' }, { id: 'addFraming', label: 'Add joists', icon: 'joists', when: 'hasRooms' }, { id: 'sizeTables', label: 'Size tables', icon: 'joists' }] },
-    { label: 'Deck', items: [{ id: 'addDeck', label: 'Add deck or porch', icon: 'joists', when: 'hasWalls' }, { id: 'addPorchRoof', label: 'Porch roof and columns', icon: 'roof', when: 'hasWalls' }, { id: 'addRetainingWall', label: 'Add retaining wall', icon: 'site', when: 'hasWalls' }] },
-    { label: 'Sections', items: [{ id: 'addSection', label: 'Add section', icon: 'elev', when: 'hasWalls' }] },
-    { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'site', when: 'hasRooms' }] },
-    { label: 'Roof', items: [{ id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' }, { id: 'addAutoRoof', label: 'Roof over the house', icon: 'roof', when: 'hasWalls' }, { id: 'addDormer', label: 'Add dormer', icon: 'roof', when: 'hasRoof' }, { id: 'addChimney', label: 'Add chimney', icon: 'roof', when: 'hasRoof' }, { id: 'addSkylight', label: 'Add skylight', icon: 'roof', when: 'hasRoof' }] },
-    { label: 'Site', items: [{ id: 'importSurvey', label: 'Import survey', icon: 'survey' }, { id: 'sitePad', label: 'Building pad', icon: 'site', when: 'hasSurvey' }, { id: 'clearSite', label: 'Clear survey', icon: 'trash', when: 'hasSurvey' }] },
-  ] },
-  { id: 'items', label: 'Items', groups: [
-    { label: 'Place', items: [{ id: 'addItem', label: 'Add to run', icon: 'add', when: 'canAdd' }] },
-    { label: 'Arrange', items: [{ id: 'pack', label: 'Pack left', icon: 'pack', when: 'runSelected' }, { id: 'gaps', label: 'Show gaps', icon: 'gap', when: 'runSelected' }, { id: 'addFillers', label: 'Add fillers', icon: 'filler', when: 'runSelected' }] },
-    { label: 'Furniture', items: [{ id: 'addFurniture', label: 'Add furniture', icon: 'add' }] },
-    { label: 'Surfaces', items: [{ id: 'toggleTops', label: 'Countertops', icon: 'counter', toggle: 'topsOn' }, { id: 'topSettings', label: 'Settings', icon: 'ruler' }] },
-    { label: 'Trim', items: [{ id: 'toggleTrim', label: 'Trim', icon: 'trim', toggle: 'trimOn' }, { id: 'trimSettings', label: 'Settings', icon: 'ruler' }] },
-    { label: 'Shop', items: [{ id: 'designCabinet', label: 'Design cabinet', icon: 'cutlist', when: 'shopSelected' }, { id: 'shopPrices', label: 'Shop prices', icon: 'ruler' }] },
-  ] },
-  { id: 'present', label: 'Presentation', groups: [
-    { label: 'Documents', items: [{ id: 'quote', label: 'Quote', icon: 'quote', when: 'hasItems' }, { id: 'quoteSettings', label: 'Quote settings', icon: 'ruler' }, { id: 'sheetSetup', label: 'Sheet setup (paper, scale)', icon: 'ruler' }, { id: 'takeoffCsv', label: 'Material takeoff (CSV)', icon: 'csv', when: 'hasWalls' }, { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' }, { id: 'cutList', label: 'Cut list', icon: 'cutlist', when: 'hasCutList' }, { id: 'cutCsv', label: 'Cut list (CSV)', icon: 'csv', when: 'hasCutList' }, { id: 'sheets', label: 'Sheets (PDF)', icon: 'plan', when: 'hasWalls' }, { id: 'print', label: 'Print', icon: 'print' }] },
-    { label: '3D', items: [{ id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' }] },
-    { label: 'Materials', items: [{ id: 'materials', label: 'Materials', icon: 'counter', when: 'hasWalls' }, { id: 'selectionMaterial', label: 'Material of selection', icon: 'counter', when: 'materialTarget' }] },
-  ] },
-  { id: 'view', label: 'View', groups: [
-    { label: 'Layout', items: [{ id: 'layoutSingle', label: 'One view', icon: 'single', toggle: 'single' }, { id: 'layoutSplit', label: 'Two views', icon: 'split', toggle: 'split' }] },
-    { label: 'Show in view', items: [{ id: 'showPlan', label: 'Plan', icon: 'plan' }, { id: 'showElevation', label: 'Cabinet elevation', icon: 'elev' }, { id: 'showExterior', label: 'House elevation', icon: 'elev' }, { id: 'showSection', label: 'Section', icon: 'elev' }, { id: 'show3d', label: '3D', icon: 'cube' }] },
-    { label: 'Render', items: [{ id: 'renderMode', label: 'Sun and shadows', icon: 'persp', toggle: 'lookOn' }, { id: 'sunStudy', label: 'Sun study', icon: 'persp' }, { id: 'saveImage', label: 'Save image (PNG)', icon: 'plan' }, { id: 'explodeView', label: 'Pull parts apart', icon: 'iso', toggle: 'explodeOn' }] },
-    { label: '3D camera', items: [{ id: 'camPersp', label: 'Perspective', icon: 'persp' }, { id: 'camIso', label: 'Isometric', icon: 'iso' }, { id: 'camTop', label: 'Top', icon: 'top' }, { id: 'camFront', label: 'Front', icon: 'front' }] },
-    { label: 'Panels', items: [{ id: 'toggleCatalog', label: 'Catalog', icon: 'panel', toggle: 'catalogOpen' }, { id: 'toggleSide', label: 'Properties', icon: 'panelr', toggle: 'sideOpen' }, { id: 'units', label: 'Units', icon: 'units' }, { id: 'shortcuts', label: 'Shortcuts (?)', icon: 'panel' }] },
-  ] },
+  {
+    id: 'file',
+    label: 'File',
+    groups: [
+      {
+        label: 'Project',
+        items: [
+          { id: 'new', label: 'New', icon: 'new' },
+          { id: 'open', label: 'Open', icon: 'open' },
+          { id: 'save', label: 'Save', icon: 'save' },
+          { id: 'saveAs', label: 'Save as', icon: 'save', when: 'hasHost' },
+          { id: 'openRecent', label: 'Recent', icon: 'open', when: 'hasHost' },
+        ],
+      },
+      {
+        label: 'Import',
+        items: [
+          { id: 'importDxf', label: 'Drawing (DXF; DWG explained)', icon: 'open' },
+          { id: 'importIfc', label: 'Model (IFC)', icon: 'open' },
+          { id: 'importOpeningCatalog', label: 'Door and window catalog (CSV)', icon: 'csv' },
+          { id: 'openingCatalogTemplate', label: 'Catalog template', icon: 'csv' },
+        ],
+      },
+      {
+        label: 'Catalog',
+        items: [
+          { id: 'importCatalog', label: 'Import catalog', icon: 'open' },
+          { id: 'exportCatalog', label: 'Export catalog', icon: 'save' },
+          { id: 'removeCatalog', label: 'Remove catalog', icon: 'trash', when: 'userCatalog' },
+        ],
+      },
+      {
+        label: 'Export',
+        items: [
+          { id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' },
+          { id: 'glbNoSite', label: 'Model, no terrain (GLB)', icon: 'glb', when: 'hasWalls' },
+          { id: 'ifc', label: 'Model (IFC)', icon: 'glb', when: 'hasWalls' },
+          { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' },
+          { id: 'planSvg', label: 'Plan (SVG)', icon: 'plan', when: 'hasWalls' },
+          { id: 'planPng', label: 'Plan (PNG)', icon: 'plan', when: 'hasWalls' },
+          { id: 'planDxf', label: 'Plan (DXF)', icon: 'plan', when: 'hasWalls' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'home',
+    label: 'Home',
+    groups: [
+      {
+        label: 'History',
+        items: [
+          { id: 'undo', label: 'Undo', icon: 'undo', when: 'canUndo' },
+          { id: 'redo', label: 'Redo', icon: 'redo', when: 'canRedo' },
+        ],
+      },
+      { label: 'Edit', items: [{ id: 'delete', label: 'Delete', icon: 'trash', when: 'canDelete' }] },
+    ],
+  },
+  {
+    id: 'room',
+    label: 'Room',
+    groups: [
+      {
+        label: 'Walls',
+        items: [
+          { id: 'drawWalls', label: 'Draw walls', icon: 'draw', toggle: 'drawing' },
+          { id: 'newRoom', label: 'New room', icon: 'room' },
+          { id: 'roomProperties', label: 'Room properties', icon: 'room', when: 'hasRooms' },
+          { id: 'wallLength', label: 'Wall length', icon: 'ruler', when: 'wallSelected' },
+          { id: 'moveWall', label: 'Move wall', icon: 'move', when: 'wallSelected' },
+        ],
+      },
+      {
+        label: 'Photo',
+        items: [
+          { id: 'addPhoto', label: 'Add photo', icon: 'plan' },
+          { id: 'calibratePhoto', label: 'Set scale', icon: 'ruler', when: 'hasPhoto' },
+          { id: 'photoSettings', label: 'Photo', icon: 'elev', when: 'hasPhoto' },
+          { id: 'traceWalls', label: 'Trace walls', icon: 'draw', when: 'hasPhoto' },
+        ],
+      },
+      {
+        label: 'Openings',
+        items: [
+          { id: 'addDoor', label: 'Add door', icon: 'door', when: 'wallSelected' },
+          { id: 'addWindow', label: 'Add window', icon: 'window', when: 'wallSelected' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'build',
+    label: 'Build',
+    groups: [
+      {
+        label: 'Levels',
+        items: [
+          { id: 'addLevel', label: 'Add level', icon: 'stairs' },
+          { id: 'levelSettings', label: 'Level settings', icon: 'ruler' },
+        ],
+      },
+      { label: 'Stairs', items: [{ id: 'addStair', label: 'Add stairs', icon: 'stairs' }] },
+      {
+        label: 'Annotate',
+        items: [
+          { id: 'addDimension', label: 'Dimension', icon: 'ruler', when: 'hasWalls' },
+          { id: 'addNote', label: 'Note', icon: 'trim', when: 'hasWalls' },
+          { id: 'addLeader', label: 'Leader', icon: 'trim', when: 'hasWalls' },
+          { id: 'addNorthArrow', label: 'North arrow', icon: 'site', when: 'hasWalls' },
+        ],
+      },
+      {
+        label: 'Railings',
+        items: [
+          { id: 'addStairRailing', label: 'Stair railing', icon: 'stairs', when: 'hasWalls' },
+          { id: 'addGuard', label: 'Guard', icon: 'stairs', when: 'hasWalls' },
+        ],
+      },
+      {
+        label: 'Walls',
+        items: [
+          { id: 'wallTypes', label: 'Wall types', icon: 'joists', when: 'hasWalls' },
+          { id: 'customWallType', label: 'Custom wall type', icon: 'joists' },
+        ],
+      },
+      {
+        label: 'Framing',
+        items: [
+          { id: 'wallFramingSettings', label: 'Wall framing', icon: 'joists', when: 'hasRooms' },
+          { id: 'addFraming', label: 'Add joists', icon: 'joists', when: 'hasRooms' },
+          { id: 'sizeTables', label: 'Size tables', icon: 'joists' },
+        ],
+      },
+      {
+        label: 'Deck',
+        items: [
+          { id: 'addDeck', label: 'Add deck or porch', icon: 'joists', when: 'hasWalls' },
+          { id: 'addPorchRoof', label: 'Porch roof and columns', icon: 'roof', when: 'hasWalls' },
+          { id: 'addRetainingWall', label: 'Add retaining wall', icon: 'site', when: 'hasWalls' },
+        ],
+      },
+      { label: 'Sections', items: [{ id: 'addSection', label: 'Add section', icon: 'elev', when: 'hasWalls' }] },
+      { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'site', when: 'hasRooms' }] },
+      {
+        label: 'Roof',
+        items: [
+          { id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' },
+          { id: 'addAutoRoof', label: 'Roof over the house', icon: 'roof', when: 'hasWalls' },
+          { id: 'addDormer', label: 'Add dormer', icon: 'roof', when: 'hasRoof' },
+          { id: 'addChimney', label: 'Add chimney', icon: 'roof', when: 'hasRoof' },
+          { id: 'addSkylight', label: 'Add skylight', icon: 'roof', when: 'hasRoof' },
+        ],
+      },
+      {
+        label: 'Site',
+        items: [
+          { id: 'importSurvey', label: 'Import survey', icon: 'survey' },
+          { id: 'sitePad', label: 'Building pad', icon: 'site', when: 'hasSurvey' },
+          { id: 'clearSite', label: 'Clear survey', icon: 'trash', when: 'hasSurvey' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'items',
+    label: 'Items',
+    groups: [
+      { label: 'Place', items: [{ id: 'addItem', label: 'Add to run', icon: 'add', when: 'canAdd' }] },
+      {
+        label: 'Arrange',
+        items: [
+          { id: 'pack', label: 'Pack left', icon: 'pack', when: 'runSelected' },
+          { id: 'gaps', label: 'Show gaps', icon: 'gap', when: 'runSelected' },
+          { id: 'addFillers', label: 'Add fillers', icon: 'filler', when: 'runSelected' },
+        ],
+      },
+      { label: 'Furniture', items: [{ id: 'addFurniture', label: 'Add furniture', icon: 'add' }] },
+      {
+        label: 'Surfaces',
+        items: [
+          { id: 'toggleTops', label: 'Countertops', icon: 'counter', toggle: 'topsOn' },
+          { id: 'topSettings', label: 'Settings', icon: 'ruler' },
+        ],
+      },
+      {
+        label: 'Trim',
+        items: [
+          { id: 'toggleTrim', label: 'Trim', icon: 'trim', toggle: 'trimOn' },
+          { id: 'trimSettings', label: 'Settings', icon: 'ruler' },
+        ],
+      },
+      {
+        label: 'Shop',
+        items: [
+          { id: 'designCabinet', label: 'Design cabinet', icon: 'cutlist', when: 'shopSelected' },
+          { id: 'shopPrices', label: 'Shop prices', icon: 'ruler' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'present',
+    label: 'Presentation',
+    groups: [
+      {
+        label: 'Documents',
+        items: [
+          { id: 'quote', label: 'Quote', icon: 'quote', when: 'hasItems' },
+          { id: 'quoteSettings', label: 'Quote settings', icon: 'ruler' },
+          { id: 'sheetSetup', label: 'Sheet setup (paper, scale)', icon: 'ruler' },
+          { id: 'takeoffCsv', label: 'Material takeoff (CSV)', icon: 'csv', when: 'hasWalls' },
+          { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' },
+          { id: 'cutList', label: 'Cut list', icon: 'cutlist', when: 'hasCutList' },
+          { id: 'cutCsv', label: 'Cut list (CSV)', icon: 'csv', when: 'hasCutList' },
+          { id: 'sheets', label: 'Sheets (PDF)', icon: 'plan', when: 'hasWalls' },
+          { id: 'print', label: 'Print', icon: 'print' },
+        ],
+      },
+      { label: '3D', items: [{ id: 'glb', label: 'Model (GLB)', icon: 'glb', when: 'hasWalls' }] },
+      {
+        label: 'Materials',
+        items: [
+          { id: 'materials', label: 'Materials', icon: 'counter', when: 'hasWalls' },
+          { id: 'selectionMaterial', label: 'Material of selection', icon: 'counter', when: 'materialTarget' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'view',
+    label: 'View',
+    groups: [
+      {
+        label: 'Layout',
+        items: [
+          { id: 'layoutSingle', label: 'One view', icon: 'single', toggle: 'single' },
+          { id: 'layoutSplit', label: 'Two views', icon: 'split', toggle: 'split' },
+        ],
+      },
+      {
+        label: 'Show in view',
+        items: [
+          { id: 'showPlan', label: 'Plan', icon: 'plan' },
+          { id: 'showElevation', label: 'Cabinet elevation', icon: 'elev' },
+          { id: 'showExterior', label: 'House elevation', icon: 'elev' },
+          { id: 'showSection', label: 'Section', icon: 'elev' },
+          { id: 'show3d', label: '3D', icon: 'cube' },
+        ],
+      },
+      {
+        label: 'Render',
+        items: [
+          { id: 'renderMode', label: 'Sun and shadows', icon: 'persp', toggle: 'lookOn' },
+          { id: 'sunStudy', label: 'Sun study', icon: 'persp' },
+          { id: 'saveImage', label: 'Save image (PNG)', icon: 'plan' },
+          { id: 'explodeView', label: 'Pull parts apart', icon: 'iso', toggle: 'explodeOn' },
+        ],
+      },
+      {
+        label: '3D camera',
+        items: [
+          { id: 'camPersp', label: 'Perspective', icon: 'persp' },
+          { id: 'camIso', label: 'Isometric', icon: 'iso' },
+          { id: 'camTop', label: 'Top', icon: 'top' },
+          { id: 'camFront', label: 'Front', icon: 'front' },
+        ],
+      },
+      {
+        label: 'Panels',
+        items: [
+          { id: 'toggleCatalog', label: 'Catalog', icon: 'panel', toggle: 'catalogOpen' },
+          { id: 'toggleSide', label: 'Properties', icon: 'panelr', toggle: 'sideOpen' },
+          { id: 'units', label: 'Units', icon: 'units' },
+          { id: 'shortcuts', label: 'Shortcuts (?)', icon: 'panel' },
+        ],
+      },
+    ],
+  },
 ];
 
 const button = (b, flags, quick) => {
   const el = document.createElement('button');
-  el.className = 'rb'; el.type = 'button'; el.dataset.cmd = b.id; el.title = b.label;
+  el.className = 'rb';
+  el.type = 'button';
+  el.dataset.cmd = b.id;
+  el.title = b.label;
   el.setAttribute('aria-label', b.label);
   el.innerHTML = `${ICONS[b.icon] ?? ''}<span>${b.label}</span>`;
   if (b.when) el.disabled = !flags[b.when];
@@ -111,20 +347,32 @@ const button = (b, flags, quick) => {
 };
 
 export function renderRibbon({ tabsEl, bodyEl, quickEl, activeTab, flags, simple }) {
-  tabsEl.replaceChildren(...TABS.map((t) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.role = 'tab'; b.textContent = t.label; b.dataset.tab = t.id; b.setAttribute('aria-selected', String(t.id === activeTab));
-    return b;
-  }));
+  tabsEl.replaceChildren(
+    ...TABS.map((t) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.role = 'tab';
+      b.textContent = t.label;
+      b.dataset.tab = t.id;
+      b.setAttribute('aria-selected', String(t.id === activeTab));
+      return b;
+    }),
+  );
   const tab = TABS.find((t) => t.id === activeTab) ?? TABS[0];
   bodyEl.classList.toggle('simple', simple);
-  bodyEl.replaceChildren(...tab.groups.map((g) => {
-    const wrap = document.createElement('div'); wrap.className = 'group';
-    const items = document.createElement('div'); items.className = 'group-items';
-    items.append(...g.items.map((b) => button(b, flags)));
-    const label = document.createElement('div'); label.className = 'group-label'; label.textContent = g.label;
-    wrap.append(items, label);
-    return wrap;
-  }));
+  bodyEl.replaceChildren(
+    ...tab.groups.map((g) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'group';
+      const items = document.createElement('div');
+      items.className = 'group-items';
+      items.append(...g.items.map((b) => button(b, flags)));
+      const label = document.createElement('div');
+      label.className = 'group-label';
+      label.textContent = g.label;
+      wrap.append(items, label);
+      return wrap;
+    }),
+  );
   quickEl.replaceChildren(...QUICK.map((b) => button(b, flags)));
 }

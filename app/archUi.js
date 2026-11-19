@@ -18,9 +18,23 @@ import { LUMBER } from '../src/arch/joists.js';
 import { parsePoints } from '../src/arch/terrain.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
 
-const bbox = (poly) => ({ x0: Math.min(...poly.map((p) => p.x)), y0: Math.min(...poly.map((p) => p.y)), x1: Math.max(...poly.map((p) => p.x)), y1: Math.max(...poly.map((p) => p.y)) });
-const rectPoly = (b) => [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }];
-const num0 = (v) => { const n = Number(v); if (!Number.isFinite(n)) throw new Error('Type a number'); return n; };
+const bbox = (poly) => ({
+  x0: Math.min(...poly.map((p) => p.x)),
+  y0: Math.min(...poly.map((p) => p.y)),
+  x1: Math.max(...poly.map((p) => p.x)),
+  y1: Math.max(...poly.map((p) => p.y)),
+});
+const rectPoly = (b) => [
+  { x: b.x0, y: b.y0 },
+  { x: b.x1, y: b.y0 },
+  { x: b.x1, y: b.y1 },
+  { x: b.x0, y: b.y1 },
+];
+const num0 = (v) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) throw new Error('Type a number');
+  return n;
+};
 const r2 = (x) => Math.round(x * 100) / 100;
 
 export function createArchUi(env) {
@@ -28,607 +42,2740 @@ export function createArchUi(env) {
   const fmt = (feet) => formatLength(feet, units());
   const rooms = () => getApp().view.rooms;
   const levelName = (id) => getApp().levels.find((l) => l.id === id)?.name ?? '';
-  const roomOptions = () => rooms().map((r, i) => [String(i), `${getApp().levels.length > 1 ? `${levelName(r.levelId)}: ` : ''}Room ${i + 1} (${Math.round(r.area)} sq ft)`]);
+  const roomOptions = () =>
+    rooms().map((r, i) => [String(i), `${getApp().levels.length > 1 ? `${levelName(r.levelId)}: ` : ''}Room ${i + 1} (${Math.round(r.area)} sq ft)`]);
   const levelOf = (room) => getApp().levels.find((l) => l.id === room?.levelId) ?? getApp().levels[0];
-  const needRoom = () => { if (!rooms().length) throw new Error('Draw a room first (Room > New room), then add this to it'); };
+  const needRoom = () => {
+    if (!rooms().length) throw new Error('Draw a room first (Room > New room), then add this to it');
+  };
   const sel = (kind, id) => select({ type: 'arch', kind, id });
 
   const commands = {
     // ---- stairs ----
     async addStair() {
-      const r = await askForm('Add stairs', [
-        { name: 'shape', label: 'Shape', type: 'select', value: 'straight', options: [['straight', 'Straight'], ['L', 'L-shaped (a landing and a turn)'], ['U', 'U-shaped (a landing and a return)']] },
-        ...(getApp().levels.length > 1 ? [{ name: 'from', label: 'Climbs from', type: 'select', value: getApp().levels.some((l, i, a) => l.id === getApp().activeLevel && i < a.length - 1) ? getApp().activeLevel : '', options: [['', 'Set the rise by hand'], ...getApp().levels.slice(0, -1).map((l) => [l.id, `${l.name} to the level above`])] }] : []),
-        { name: 'rise', label: 'Floor to floor', value: "9'", hint: "Finished floor to finished floor, for example 9' or 9' 1 1/8\". Ignored when it climbs between levels" },
-        { name: 'width', label: 'Width (in)', value: '36', hint: 'Clear width of a flight; 36 in is the usual minimum' },
-        { name: 'turn', label: 'Turns', type: 'select', value: 'left', options: [['left', 'Left'], ['right', 'Right']] },
-      ], { ok: 'Add stairs' });
+      const r = await askForm(
+        'Add stairs',
+        [
+          {
+            name: 'shape',
+            label: 'Shape',
+            type: 'select',
+            value: 'straight',
+            options: [
+              ['straight', 'Straight'],
+              ['L', 'L-shaped (a landing and a turn)'],
+              ['U', 'U-shaped (a landing and a return)'],
+            ],
+          },
+          ...(getApp().levels.length > 1
+            ? [
+                {
+                  name: 'from',
+                  label: 'Climbs from',
+                  type: 'select',
+                  value: getApp().levels.some((l, i, a) => l.id === getApp().activeLevel && i < a.length - 1) ? getApp().activeLevel : '',
+                  options: [
+                    ['', 'Set the rise by hand'],
+                    ...getApp()
+                      .levels.slice(0, -1)
+                      .map((l) => [l.id, `${l.name} to the level above`]),
+                  ],
+                },
+              ]
+            : []),
+          {
+            name: 'rise',
+            label: 'Floor to floor',
+            value: "9'",
+            hint: "Finished floor to finished floor, for example 9' or 9' 1 1/8\". Ignored when it climbs between levels",
+          },
+          { name: 'width', label: 'Width (in)', value: '36', hint: 'Clear width of a flight; 36 in is the usual minimum' },
+          {
+            name: 'turn',
+            label: 'Turns',
+            type: 'select',
+            value: 'left',
+            options: [
+              ['left', 'Left'],
+              ['right', 'Right'],
+            ],
+          },
+        ],
+        { ok: 'Add stairs' },
+      );
       if (!r) return;
-      const app = getApp(), ws = Object.values(app.view.project.walls), at = ws.length ? { x: Math.min(...ws.flatMap((w) => [w.start.x, w.end.x])) + 1, y: Math.min(...ws.flatMap((w) => [w.start.y, w.end.y])) + 1 } : { x: 0, y: 0 };
-      const id = app.addArch('stairs', { levelId: r.from ?? '', shape: r.shape, totalRise: feetToInches(parseLength(r.rise, units())), width: Number(r.width), turn: r.turn, x: at.x, y: at.y });
-      ui.placing = { kind: 'stairs', id }; sel('stairs', id);
+      const app = getApp(),
+        ws = Object.values(app.view.project.walls),
+        at = ws.length
+          ? { x: Math.min(...ws.flatMap((w) => [w.start.x, w.end.x])) + 1, y: Math.min(...ws.flatMap((w) => [w.start.y, w.end.y])) + 1 }
+          : { x: 0, y: 0 };
+      const id = app.addArch('stairs', {
+        levelId: r.from ?? '',
+        shape: r.shape,
+        totalRise: feetToInches(parseLength(r.rise, units())),
+        width: Number(r.width),
+        turn: r.turn,
+        x: at.x,
+        y: at.y,
+      });
+      ui.placing = { kind: 'stairs', id };
+      sel('stairs', id);
       toast('Click the plan where the bottom step goes. Esc leaves it where it is.');
     },
     // ---- roof ----
     async addRoof() {
       needRoom();
-      const r = await askForm('Add a roof', [
-        { name: 'room', label: 'Over', type: 'select', value: String(Math.max(0, rooms().findIndex((r) => r.levelId === getApp().activeLevel))), options: roomOptions() },
-        { name: 'type', label: 'Type', type: 'select', value: 'gable', options: [['gable', 'Gable'], ['hip', 'Hip'], ['shed', 'Shed (one slope)'], ['flat', 'Flat']] },
-        { name: 'pitch', label: 'Pitch (rise in 12)', value: '6', hint: '6 means 6 in of rise for every 12 in of run' },
-        { name: 'overhang', label: 'Overhang (in)', value: '12' },
-        { name: 'plate', label: 'Wall height to the roof', value: fmt(levelOf(rooms().find((r) => r.levelId === getApp().activeLevel)).height), hint: 'Floor to the top of the walls, where the roof starts' },
-      ], { ok: 'Add roof' });
+      const r = await askForm(
+        'Add a roof',
+        [
+          {
+            name: 'room',
+            label: 'Over',
+            type: 'select',
+            value: String(
+              Math.max(
+                0,
+                rooms().findIndex((r) => r.levelId === getApp().activeLevel),
+              ),
+            ),
+            options: roomOptions(),
+          },
+          {
+            name: 'type',
+            label: 'Type',
+            type: 'select',
+            value: 'gable',
+            options: [
+              ['gable', 'Gable'],
+              ['hip', 'Hip'],
+              ['shed', 'Shed (one slope)'],
+              ['flat', 'Flat'],
+            ],
+          },
+          { name: 'pitch', label: 'Pitch (rise in 12)', value: '6', hint: '6 means 6 in of rise for every 12 in of run' },
+          { name: 'overhang', label: 'Overhang (in)', value: '12' },
+          {
+            name: 'plate',
+            label: 'Wall height to the roof',
+            value: fmt(levelOf(rooms().find((r) => r.levelId === getApp().activeLevel)).height),
+            hint: 'Floor to the top of the walls, where the roof starts',
+          },
+        ],
+        { ok: 'Add roof' },
+      );
       if (!r) return;
       const room = rooms()[Number(r.room)] ?? rooms()[0];
-      let polygon = room.footprint, note = '';
-      if (!planRoof({ polygon, type: 'hip' }).faces.length) { polygon = rectPoly(bbox(room.footprint)); note = ' The room is not a simple shape, so the roof covers its bounding rectangle: give each wing its own roof for a closer fit.'; }
-      const id = getApp().addArch('roofs', { levelId: room.levelId, polygon, type: r.type, pitch: Number(r.pitch), overhang: Number(r.overhang), plateHeight: parseLength(r.plate, units()) });
-      sel('roofs', id); ui.planView = 'roof'; render(); toast(`Roof added: see the Roof tab and the 3D view.${note}`);
+      let polygon = room.footprint,
+        note = '';
+      if (!planRoof({ polygon, type: 'hip' }).faces.length) {
+        polygon = rectPoly(bbox(room.footprint));
+        note = ' The room is not a simple shape, so the roof covers its bounding rectangle: give each wing its own roof for a closer fit.';
+      }
+      const id = getApp().addArch('roofs', {
+        levelId: room.levelId,
+        polygon,
+        type: r.type,
+        pitch: Number(r.pitch),
+        overhang: Number(r.overhang),
+        plateHeight: parseLength(r.plate, units()),
+      });
+      sel('roofs', id);
+      ui.planView = 'roof';
+      render();
+      toast(`Roof added: see the Roof tab and the 3D view.${note}`);
     },
     // a roof over the whole house: the outline of the outside walls of a level, the overhang, and the edge trim
     async addAutoRoof() {
-      const app = getApp(), walls = Object.values(app.view.project.walls); if (!walls.length) throw new Error('Draw walls first (Room > New room)');
-      const stack = [...app.levels].sort((a, b) => a.elevation - b.elevation).filter((l) => l.kind !== 'basement'), top = stack.at(-1) ?? app.levels[0];
-      const r = await askForm('Roof over the house', [
-        { name: 'level', label: 'On top of', type: 'select', value: top.id, options: app.levels.map((l) => [l.id, l.name]), hint: 'The roof follows the outside walls of this level' },
-        { name: 'type', label: 'Type', type: 'select', value: 'hip', options: [['gable', 'Gable'], ['hip', 'Hip'], ['shed', 'Shed (one slope)'], ['flat', 'Flat']] },
-        { name: 'pitch', label: 'Pitch (rise in 12)', value: '6' }, { name: 'overhang', label: 'Overhang (in)', value: '16', hint: 'How far the eaves reach past the outside of the walls' },
-        { name: 'soffit', label: 'Soffit under the overhang', type: 'select', value: 'on', options: [['on', 'Yes'], ['off', 'No']] }, { name: 'fascia', label: 'Fascia board', type: 'select', value: 'on', options: [['on', 'Yes'], ['off', 'No']] },
-        { name: 'gutters', label: 'Gutters and downspouts', type: 'select', value: 'on', options: [['on', 'Yes'], ['off', 'No']] },
-      ], { ok: 'Add roof' });
+      const app = getApp(),
+        walls = Object.values(app.view.project.walls);
+      if (!walls.length) throw new Error('Draw walls first (Room > New room)');
+      const stack = [...app.levels].sort((a, b) => a.elevation - b.elevation).filter((l) => l.kind !== 'basement'),
+        top = stack.at(-1) ?? app.levels[0];
+      const r = await askForm(
+        'Roof over the house',
+        [
+          {
+            name: 'level',
+            label: 'On top of',
+            type: 'select',
+            value: top.id,
+            options: app.levels.map((l) => [l.id, l.name]),
+            hint: 'The roof follows the outside walls of this level',
+          },
+          {
+            name: 'type',
+            label: 'Type',
+            type: 'select',
+            value: 'hip',
+            options: [
+              ['gable', 'Gable'],
+              ['hip', 'Hip'],
+              ['shed', 'Shed (one slope)'],
+              ['flat', 'Flat'],
+            ],
+          },
+          { name: 'pitch', label: 'Pitch (rise in 12)', value: '6' },
+          { name: 'overhang', label: 'Overhang (in)', value: '16', hint: 'How far the eaves reach past the outside of the walls' },
+          {
+            name: 'soffit',
+            label: 'Soffit under the overhang',
+            type: 'select',
+            value: 'on',
+            options: [
+              ['on', 'Yes'],
+              ['off', 'No'],
+            ],
+          },
+          {
+            name: 'fascia',
+            label: 'Fascia board',
+            type: 'select',
+            value: 'on',
+            options: [
+              ['on', 'Yes'],
+              ['off', 'No'],
+            ],
+          },
+          {
+            name: 'gutters',
+            label: 'Gutters and downspouts',
+            type: 'select',
+            value: 'on',
+            options: [
+              ['on', 'Yes'],
+              ['off', 'No'],
+            ],
+          },
+        ],
+        { ok: 'Add roof' },
+      );
       if (!r) return;
-      const lv = app.levels.find((l) => l.id === r.level), mine = walls.filter((w) => (w.level ?? app.levels[0].id) === lv.id), o = exteriorOutline(mine, app.view.rooms.filter((x) => (x.levelId ?? app.levels[0].id) === lv.id));
+      const lv = app.levels.find((l) => l.id === r.level),
+        mine = walls.filter((w) => (w.level ?? app.levels[0].id) === lv.id),
+        o = exteriorOutline(
+          mine,
+          app.view.rooms.filter((x) => (x.levelId ?? app.levels[0].id) === lv.id),
+        );
       if (!o.ok) throw new Error(o.problems[0]);
-      const id = app.addArch('roofs', { levelId: lv.id, polygon: o.polygon, type: r.type, pitch: Number(r.pitch), overhang: Number(r.overhang), rakeOverhang: Number(r.overhang), plateHeight: lv.height, trim: { soffit: r.soffit === 'on', fascia: r.fascia === 'on', gutters: r.gutters === 'on' } });
-      const made = app.view.arch.roofs.find((x) => x.roof.id === id); sel('roofs', id); ui.planView = 'roof'; render();
-      toast(made?.ok ? `Roof added over ${lv.name}.${o.problems.length ? ` ${o.problems[0]}.` : ''} Fascia, soffit and gutter sizes are typical, not designed.` : `Roof added but the roof engine reports: ${made?.problems?.[0] ?? 'a problem'}`, !made?.ok);
+      const id = app.addArch('roofs', {
+        levelId: lv.id,
+        polygon: o.polygon,
+        type: r.type,
+        pitch: Number(r.pitch),
+        overhang: Number(r.overhang),
+        rakeOverhang: Number(r.overhang),
+        plateHeight: lv.height,
+        trim: { soffit: r.soffit === 'on', fascia: r.fascia === 'on', gutters: r.gutters === 'on' },
+      });
+      const made = app.view.arch.roofs.find((x) => x.roof.id === id);
+      sel('roofs', id);
+      ui.planView = 'roof';
+      render();
+      toast(
+        made?.ok
+          ? `Roof added over ${lv.name}.${o.problems.length ? ` ${o.problems[0]}.` : ''} Fascia, soffit and gutter sizes are typical, not designed.`
+          : `Roof added but the roof engine reports: ${made?.problems?.[0] ?? 'a problem'}`,
+        !made?.ok,
+      );
     },
     // ---- framing ----
     async addFraming() {
       needRoom();
       const stairs = getApp().view.arch.stairs;
-      const r = await askForm('Add joists', [
-        { name: 'room', label: 'Over', type: 'select', value: '0', options: roomOptions() },
-        { name: 'mode', label: 'For', type: 'select', value: 'floor', options: [['floor', 'A floor'], ['ceiling', 'A ceiling']] },
-        { name: 'size', label: 'Lumber', type: 'select', value: '2x10', options: Object.keys(LUMBER).map((k) => [k, k]) },
-        { name: 'spacing', label: 'Spacing (in on centre)', type: 'select', value: '16', options: [['12', '12'], ['16', '16'], ['19.2', '19.2'], ['24', '24']] },
-        ...(stairs.length ? [{ name: 'stair', label: 'Opening for stairs', type: 'select', value: '', options: [['', 'None'], ...stairs.map((s) => [s.stair.id, s.stair.name])] }] : []),
-      ], { ok: 'Add joists' });
+      const r = await askForm(
+        'Add joists',
+        [
+          { name: 'room', label: 'Over', type: 'select', value: '0', options: roomOptions() },
+          {
+            name: 'mode',
+            label: 'For',
+            type: 'select',
+            value: 'floor',
+            options: [
+              ['floor', 'A floor'],
+              ['ceiling', 'A ceiling'],
+            ],
+          },
+          { name: 'size', label: 'Lumber', type: 'select', value: '2x10', options: Object.keys(LUMBER).map((k) => [k, k]) },
+          {
+            name: 'spacing',
+            label: 'Spacing (in on centre)',
+            type: 'select',
+            value: '16',
+            options: [
+              ['12', '12'],
+              ['16', '16'],
+              ['19.2', '19.2'],
+              ['24', '24'],
+            ],
+          },
+          ...(stairs.length
+            ? [
+                {
+                  name: 'stair',
+                  label: 'Opening for stairs',
+                  type: 'select',
+                  value: '',
+                  options: [['', 'None'], ...stairs.map((s) => [s.stair.id, s.stair.name])],
+                },
+              ]
+            : []),
+        ],
+        { ok: 'Add joists' },
+      );
       if (!r) return;
-      const room = rooms()[Number(r.room)] ?? rooms()[0], rect = bbox(room.interior), openings = [];
-      if (r.stair) { const sp = stairs.find((s) => s.stair.id === r.stair); if (sp) openings.push(stairOpeningPlan(sp)); }
+      const room = rooms()[Number(r.room)] ?? rooms()[0],
+        rect = bbox(room.interior),
+        openings = [];
+      if (r.stair) {
+        const sp = stairs.find((s) => s.stair.id === r.stair);
+        if (sp) openings.push(stairOpeningPlan(sp));
+      }
       const id = getApp().addArch('floors', { levelId: room.levelId, rect, mode: r.mode, size: r.size, spacing: Number(r.spacing), openings });
-      sel('floors', id); ui.planView = 'framing'; render();
+      sel('floors', id);
+      ui.planView = 'framing';
+      render();
       toast(`Joists laid out. See the Framing tab; the span check uses placeholder values, so confirm sizes before building.`);
     },
     // ---- wall framing and foundation ----
     async wallFramingSettings() {
-      const app = getApp(), cur = app.arch.wallFraming;
+      const app = getApp(),
+        cur = app.arch.wallFraming;
       if (!Object.keys(app.view.project.walls).length) throw new Error('Draw walls first (Room > New room)');
-      const r = await askForm('Wall framing', [
-        { name: 'on', label: 'Frame the walls', type: 'select', value: 'yes', options: [['yes', 'Yes: studs, plates, headers and cripples'], ['no', 'No: turn it off']] },
-        { name: 'size', label: 'Studs', type: 'select', value: cur.size, options: [['2x4', '2x4 (3 1/2 in wall)'], ['2x6', '2x6 (5 1/2 in wall)']] },
-        { name: 'spacing', label: 'Spacing (in on centre)', type: 'select', value: String(cur.spacing), options: [['12', '12'], ['16', '16'], ['19.2', '19.2'], ['24', '24']] },
-        { name: 'top', label: 'Top plate', type: 'select', value: cur.doubleTop ? 'double' : 'single', options: [['double', 'Double'], ['single', 'Single']] },
-      ], { ok: 'Apply' });
+      const r = await askForm(
+        'Wall framing',
+        [
+          {
+            name: 'on',
+            label: 'Frame the walls',
+            type: 'select',
+            value: 'yes',
+            options: [
+              ['yes', 'Yes: studs, plates, headers and cripples'],
+              ['no', 'No: turn it off'],
+            ],
+          },
+          {
+            name: 'size',
+            label: 'Studs',
+            type: 'select',
+            value: cur.size,
+            options: [
+              ['2x4', '2x4 (3 1/2 in wall)'],
+              ['2x6', '2x6 (5 1/2 in wall)'],
+            ],
+          },
+          {
+            name: 'spacing',
+            label: 'Spacing (in on centre)',
+            type: 'select',
+            value: String(cur.spacing),
+            options: [
+              ['12', '12'],
+              ['16', '16'],
+              ['19.2', '19.2'],
+              ['24', '24'],
+            ],
+          },
+          {
+            name: 'top',
+            label: 'Top plate',
+            type: 'select',
+            value: cur.doubleTop ? 'double' : 'single',
+            options: [
+              ['double', 'Double'],
+              ['single', 'Single'],
+            ],
+          },
+        ],
+        { ok: 'Apply' },
+      );
       if (!r) return;
       app.setWallFraming({ on: r.on === 'yes', size: r.size, spacing: Number(r.spacing), doubleTop: r.top === 'double' });
-      if (r.on === 'yes') { ui.planView = 'wallframing'; render(); toast('Walls framed. See the Wall framing tab and the 3D view. Header sizes use a placeholder table: confirm them for bearing walls.'); } else render();
+      if (r.on === 'yes') {
+        ui.planView = 'wallframing';
+        render();
+        toast('Walls framed. See the Wall framing tab and the 3D view. Header sizes use a placeholder table: confirm them for bearing walls.');
+      } else render();
     },
     async sizeTables() {
-      const app = getApp(), cur = app.view.arch.tables.settings, S = ['2x6', '2x8', '2x10', '2x12'], v = (x) => (x === undefined ? '' : String(x));
-      const r = await askForm('Size tables', [
-        { name: 'mode', label: 'Use', type: 'select', value: cur.mode, options: [['placeholder', 'The built-in round numbers (placeholders)'], ['mine', 'The tables I enter below']], hint: 'This app ships no code tables. Copy the numbers from the code book or your engineer; the sheets will say where they came from.' },
-        { name: 'source', label: 'Source of my tables', value: cur.source, hint: 'For example: book, edition and table, or the engineer and the date of the letter' },
-        ...S.map((s) => ({ name: `f${s}`, label: `Floor joist ${s}: longest span (ft)`, value: v(cur.floor[s]), hint: s === '2x6' ? 'At 16 in on centre; other spacings scale from it. Leave empty for a size you do not allow' : undefined })),
-        ...S.map((s) => ({ name: `c${s}`, label: `Ceiling joist ${s}: longest span (ft)`, value: v(cur.ceiling[s]) })),
-        ...S.map((s, i) => ({ name: `h${s}`, label: `Header ${s} (doubled): widest opening (in)`, value: v(cur.headers.find((h) => h.size === s)?.span), hint: i === 0 ? 'Clear span the doubled header may cross; leave empty for a size you do not allow' : undefined })),
-      ], { ok: 'Apply' });
+      const app = getApp(),
+        cur = app.view.arch.tables.settings,
+        S = ['2x6', '2x8', '2x10', '2x12'],
+        v = (x) => (x === undefined ? '' : String(x));
+      const r = await askForm(
+        'Size tables',
+        [
+          {
+            name: 'mode',
+            label: 'Use',
+            type: 'select',
+            value: cur.mode,
+            options: [
+              ['placeholder', 'The built-in round numbers (placeholders)'],
+              ['mine', 'The tables I enter below'],
+            ],
+            hint: 'This app ships no code tables. Copy the numbers from the code book or your engineer; the sheets will say where they came from.',
+          },
+          {
+            name: 'source',
+            label: 'Source of my tables',
+            value: cur.source,
+            hint: 'For example: book, edition and table, or the engineer and the date of the letter',
+          },
+          ...S.map((s) => ({
+            name: `f${s}`,
+            label: `Floor joist ${s}: longest span (ft)`,
+            value: v(cur.floor[s]),
+            hint: s === '2x6' ? 'At 16 in on centre; other spacings scale from it. Leave empty for a size you do not allow' : undefined,
+          })),
+          ...S.map((s) => ({ name: `c${s}`, label: `Ceiling joist ${s}: longest span (ft)`, value: v(cur.ceiling[s]) })),
+          ...S.map((s, i) => ({
+            name: `h${s}`,
+            label: `Header ${s} (doubled): widest opening (in)`,
+            value: v(cur.headers.find((h) => h.size === s)?.span),
+            hint: i === 0 ? 'Clear span the doubled header may cross; leave empty for a size you do not allow' : undefined,
+          })),
+        ],
+        { ok: 'Apply' },
+      );
       if (!r) return;
-      app.setSizeTables({ mode: r.mode, source: r.source, floor: Object.fromEntries(S.map((s) => [s, r[`f${s}`]])), ceiling: Object.fromEntries(S.map((s) => [s, r[`c${s}`]])), headers: S.map((s) => ({ size: s, span: r[`h${s}`] })) });
-      render(); const p = app.view.arch.tables.problems; toast(r.mode === 'mine' ? (p.length ? p[0] : `Using your size tables (${app.view.arch.tables.settings.source}). Every span and header check now says so.`) : 'Using the built-in placeholder numbers again.', p.length > 0 && r.mode === 'mine');
+      app.setSizeTables({
+        mode: r.mode,
+        source: r.source,
+        floor: Object.fromEntries(S.map((s) => [s, r[`f${s}`]])),
+        ceiling: Object.fromEntries(S.map((s) => [s, r[`c${s}`]])),
+        headers: S.map((s) => ({ size: s, span: r[`h${s}`] })),
+      });
+      render();
+      const p = app.view.arch.tables.problems;
+      toast(
+        r.mode === 'mine'
+          ? p.length
+            ? p[0]
+            : `Using your size tables (${app.view.arch.tables.settings.source}). Every span and header check now says so.`
+          : 'Using the built-in placeholder numbers again.',
+        p.length > 0 && r.mode === 'mine',
+      );
     },
     async foundationSettings() {
-      const app = getApp(), cur = app.arch.foundation;
+      const app = getApp(),
+        cur = app.arch.foundation;
       if (!Object.keys(app.view.project.walls).length) throw new Error('Draw walls first (Room > New room)');
-      const r = await askForm('Foundation', [
-        { name: 'on', label: 'Foundation', type: 'select', value: 'yes', options: [['yes', 'Add a foundation under the ground floor'], ['no', 'Turn it off']] },
-        { name: 'type', label: 'Type', type: 'select', value: cur.type, options: [['basement', 'Basement (for a level added as a basement)'], ['stem', 'Footing, stem wall and slab'], ['slab', 'Slab on grade with a thickened edge'], ['crawl', 'Footing and stem wall, crawl space']] },
-        { name: 'fw', label: 'Footing width (in)', value: String(cur.footingWidth), hint: 'Typical 16 to 24 in. The soil and the load decide: this is not an engineered size.' },
-        { name: 'fd', label: 'Footing depth (in)', value: String(cur.footingDepth) },
-        { name: 'sh', label: 'Stem wall height (in)', value: String(cur.stemHeight), hint: 'From the top of the footing to the top of the stem' },
-        { name: 'frost', label: 'Frost depth here (in)', value: String(cur.frostDepth), hint: 'Ask the building department: footings must be below it. The default is only a placeholder.' },
-        { name: 'interior', label: 'Footings under inside walls', type: 'select', value: cur.interior ? 'yes' : 'no', options: [['no', 'No, only the outside walls'], ['yes', 'Yes']] },
-      ], { ok: 'Apply' });
+      const r = await askForm(
+        'Foundation',
+        [
+          {
+            name: 'on',
+            label: 'Foundation',
+            type: 'select',
+            value: 'yes',
+            options: [
+              ['yes', 'Add a foundation under the ground floor'],
+              ['no', 'Turn it off'],
+            ],
+          },
+          {
+            name: 'type',
+            label: 'Type',
+            type: 'select',
+            value: cur.type,
+            options: [
+              ['basement', 'Basement (for a level added as a basement)'],
+              ['stem', 'Footing, stem wall and slab'],
+              ['slab', 'Slab on grade with a thickened edge'],
+              ['crawl', 'Footing and stem wall, crawl space'],
+            ],
+          },
+          {
+            name: 'fw',
+            label: 'Footing width (in)',
+            value: String(cur.footingWidth),
+            hint: 'Typical 16 to 24 in. The soil and the load decide: this is not an engineered size.',
+          },
+          { name: 'fd', label: 'Footing depth (in)', value: String(cur.footingDepth) },
+          { name: 'sh', label: 'Stem wall height (in)', value: String(cur.stemHeight), hint: 'From the top of the footing to the top of the stem' },
+          {
+            name: 'frost',
+            label: 'Frost depth here (in)',
+            value: String(cur.frostDepth),
+            hint: 'Ask the building department: footings must be below it. The default is only a placeholder.',
+          },
+          {
+            name: 'interior',
+            label: 'Footings under inside walls',
+            type: 'select',
+            value: cur.interior ? 'yes' : 'no',
+            options: [
+              ['no', 'No, only the outside walls'],
+              ['yes', 'Yes'],
+            ],
+          },
+        ],
+        { ok: 'Apply' },
+      );
       if (!r) return;
-      app.setFoundation({ on: r.on === 'yes', type: r.type, footingWidth: num0(r.fw), footingDepth: num0(r.fd), stemHeight: num0(r.sh), frostDepth: num0(r.frost), interior: r.interior === 'yes' });
-      if (r.on === 'yes') { ui.planView = 'foundation'; render(); toast('Foundation added. See the Foundation tab, the 3D view and Sheets. Sizes are typical, not engineered.'); } else render();
+      app.setFoundation({
+        on: r.on === 'yes',
+        type: r.type,
+        footingWidth: num0(r.fw),
+        footingDepth: num0(r.fd),
+        stemHeight: num0(r.sh),
+        frostDepth: num0(r.frost),
+        interior: r.interior === 'yes',
+      });
+      if (r.on === 'yes') {
+        ui.planView = 'foundation';
+        render();
+        toast('Foundation added. See the Foundation tab, the 3D view and Sheets. Sizes are typical, not engineered.');
+      } else render();
     },
     // ---- chimneys and skylights ----
     async addChimney() {
-      const { roofs, faceOpts, centre } = roofFaces(); const r = await askForm('Add a chimney', [
-        { name: 'face', label: 'On', type: 'select', value: faceOpts[0][0], options: faceOpts }, { name: 'width', label: 'Width', value: "2'-6\"" }, { name: 'depth', label: 'Depth', value: "2'" },
-        { name: 'base', label: 'Starts at', value: "0'", hint: 'Height above the floor of the roof\'s level: lower it (a negative number such as -8\') for a stack that starts at the foundation' }], { ok: 'Add chimney' });
-      if (!r) return; const [roofId, edge] = r.face.split('|'), c = centre(roofs, roofId, edge);
-      const id = getApp().addArch('chimneys', { roofId, x: c.x, y: c.y, width: parseLength(r.width, units()), depth: parseLength(r.depth, units()), base: parseLength(r.base, units()) });
-      sel('chimneys', id); ui.planView = 'roof'; render(); toast('Chimney added: it ends 3 ft above the roof where it passes through and 2 ft above the roof within 10 ft. Move it with its Position boxes.');
+      const { roofs, faceOpts, centre } = roofFaces();
+      const r = await askForm(
+        'Add a chimney',
+        [
+          { name: 'face', label: 'On', type: 'select', value: faceOpts[0][0], options: faceOpts },
+          { name: 'width', label: 'Width', value: '2\'-6"' },
+          { name: 'depth', label: 'Depth', value: "2'" },
+          {
+            name: 'base',
+            label: 'Starts at',
+            value: "0'",
+            hint: "Height above the floor of the roof's level: lower it (a negative number such as -8') for a stack that starts at the foundation",
+          },
+        ],
+        { ok: 'Add chimney' },
+      );
+      if (!r) return;
+      const [roofId, edge] = r.face.split('|'),
+        c = centre(roofs, roofId, edge);
+      const id = getApp().addArch('chimneys', {
+        roofId,
+        x: c.x,
+        y: c.y,
+        width: parseLength(r.width, units()),
+        depth: parseLength(r.depth, units()),
+        base: parseLength(r.base, units()),
+      });
+      sel('chimneys', id);
+      ui.planView = 'roof';
+      render();
+      toast('Chimney added: it ends 3 ft above the roof where it passes through and 2 ft above the roof within 10 ft. Move it with its Position boxes.');
     },
     async addSkylight() {
-      const { roofs, faceOpts, centre } = roofFaces(); const r = await askForm('Add a skylight', [
-        { name: 'face', label: 'On', type: 'select', value: faceOpts[0][0], options: faceOpts }, { name: 'width', label: 'Width (across the slope)', value: "2'" }, { name: 'length', label: 'Length (up the slope)', value: "3'" },
-        { name: 'kind', label: 'Kind', type: 'select', value: 'fixed', options: [['fixed', 'Fixed'], ['venting', 'Venting (opens)']] }], { ok: 'Add skylight' });
-      if (!r) return; const [roofId, edge] = r.face.split('|'), c = centre(roofs, roofId, edge);
-      const id = getApp().addArch('skylights', { roofId, x: c.x, y: c.y, width: parseLength(r.width, units()), length: parseLength(r.length, units()), kind: r.kind });
-      sel('skylights', id); ui.planView = 'roof'; render(); toast('Skylight added in the middle of that roof face. Move it with its Position boxes.');
+      const { roofs, faceOpts, centre } = roofFaces();
+      const r = await askForm(
+        'Add a skylight',
+        [
+          { name: 'face', label: 'On', type: 'select', value: faceOpts[0][0], options: faceOpts },
+          { name: 'width', label: 'Width (across the slope)', value: "2'" },
+          { name: 'length', label: 'Length (up the slope)', value: "3'" },
+          {
+            name: 'kind',
+            label: 'Kind',
+            type: 'select',
+            value: 'fixed',
+            options: [
+              ['fixed', 'Fixed'],
+              ['venting', 'Venting (opens)'],
+            ],
+          },
+        ],
+        { ok: 'Add skylight' },
+      );
+      if (!r) return;
+      const [roofId, edge] = r.face.split('|'),
+        c = centre(roofs, roofId, edge);
+      const id = getApp().addArch('skylights', {
+        roofId,
+        x: c.x,
+        y: c.y,
+        width: parseLength(r.width, units()),
+        length: parseLength(r.length, units()),
+        kind: r.kind,
+      });
+      sel('skylights', id);
+      ui.planView = 'roof';
+      render();
+      toast('Skylight added in the middle of that roof face. Move it with its Position boxes.');
     },
     // ---- dormers ----
     async addDormer() {
-      const app = getApp(), roofs = app.view.arch.roofs.filter((r) => r.faces?.length); if (!roofs.length) throw new Error('Add a roof first (Build > Add roof), then put a dormer on it');
-      const compass = (f) => { const pl = f.plane ?? planeOf(f.poly3); const g = Math.hypot(pl.A, pl.B); if (g < 1e-6) return ''; const dx = -pl.A / g, dy = -pl.B / g; return Math.abs(dy) >= Math.abs(dx) ? (dy < 0 ? 'south' : 'north') : (dx < 0 ? 'west' : 'east'); };
-      const faceOpts = roofs.flatMap((r) => r.faces.filter((f) => compass(f)).map((f, i) => [`${r.roof.id}|${f.edge}`, `${r.roof.name}: the ${compass(f)}-facing slope${r.faces.filter((x) => compass(x) === compass(f)).length > 1 ? ` (${i + 1})` : ''}`]));
+      const app = getApp(),
+        roofs = app.view.arch.roofs.filter((r) => r.faces?.length);
+      if (!roofs.length) throw new Error('Add a roof first (Build > Add roof), then put a dormer on it');
+      const compass = (f) => {
+        const pl = f.plane ?? planeOf(f.poly3);
+        const g = Math.hypot(pl.A, pl.B);
+        if (g < 1e-6) return '';
+        const dx = -pl.A / g,
+          dy = -pl.B / g;
+        return Math.abs(dy) >= Math.abs(dx) ? (dy < 0 ? 'south' : 'north') : dx < 0 ? 'west' : 'east';
+      };
+      const faceOpts = roofs.flatMap((r) =>
+        r.faces
+          .filter((f) => compass(f))
+          .map((f, i) => [
+            `${r.roof.id}|${f.edge}`,
+            `${r.roof.name}: the ${compass(f)}-facing slope${r.faces.filter((x) => compass(x) === compass(f)).length > 1 ? ` (${i + 1})` : ''}`,
+          ]),
+      );
       if (!faceOpts.length) throw new Error('These roofs are flat: a dormer needs a slope to stand on');
-      const r = await askForm('Add a dormer', [
-        { name: 'face', label: 'On', type: 'select', value: faceOpts[0][0], options: faceOpts },
-        { name: 'type', label: 'Kind', type: 'select', value: 'gable', options: [['gable', 'Gable (a gabled roof across the front)'], ['shed', 'Shed (one sloping roof, a taller front wall)'], ['hip', 'Hip (the front slopes back too)']] },
-        { name: 'width', label: 'Width', value: "4'" }, { name: 'wall', label: 'Front wall height', value: "3'", hint: 'From the roof surface to the dormer eave. The window sits in this wall' },
-        { name: 'win', label: 'Window', type: 'select', value: 'win-dh-3048', options: openingTypesFor('window').map((x) => [x.id, x.name]) },
-      ], { ok: 'Add dormer' });
+      const r = await askForm(
+        'Add a dormer',
+        [
+          { name: 'face', label: 'On', type: 'select', value: faceOpts[0][0], options: faceOpts },
+          {
+            name: 'type',
+            label: 'Kind',
+            type: 'select',
+            value: 'gable',
+            options: [
+              ['gable', 'Gable (a gabled roof across the front)'],
+              ['shed', 'Shed (one sloping roof, a taller front wall)'],
+              ['hip', 'Hip (the front slopes back too)'],
+            ],
+          },
+          { name: 'width', label: 'Width', value: "4'" },
+          { name: 'wall', label: 'Front wall height', value: "3'", hint: 'From the roof surface to the dormer eave. The window sits in this wall' },
+          { name: 'win', label: 'Window', type: 'select', value: 'win-dh-3048', options: openingTypesFor('window').map((x) => [x.id, x.name]) },
+        ],
+        { ok: 'Add dormer' },
+      );
       if (!r) return;
-      const [roofId, edge] = r.face.split('|'), rp = roofs.find((x) => x.roof.id === roofId), face = rp.faces.find((f) => String(f.edge) === edge), c = face.poly2.reduce((a, q) => ({ x: a.x + q.x / face.poly2.length, y: a.y + q.y / face.poly2.length }), { x: 0, y: 0 });
-      const pl = face.plane ?? planeOf(face.poly3), g = Math.hypot(pl.A, pl.B), P = { x: c.x + (-pl.A / g) * 1.5, y: c.y + (-pl.B / g) * 1.5 };       // a little downhill of the middle of the face
-      const id = app.addArch('dormers', { type: r.type, wallHeight: r.type === 'shed' ? Math.max(parseLength(r.wall, units()), 3.5) : parseLength(r.wall, units()), roofId, x: Math.round(P.x * 4) / 4, y: Math.round(P.y * 4) / 4, width: parseLength(r.width, units()), windowType: r.win });
-      sel('dormers', id); ui.planView = 'roof'; render(); toast('Dormer added. Move it with its Position boxes, and check Checks if it runs off the roof face.');
+      const [roofId, edge] = r.face.split('|'),
+        rp = roofs.find((x) => x.roof.id === roofId),
+        face = rp.faces.find((f) => String(f.edge) === edge),
+        c = face.poly2.reduce((a, q) => ({ x: a.x + q.x / face.poly2.length, y: a.y + q.y / face.poly2.length }), { x: 0, y: 0 });
+      const pl = face.plane ?? planeOf(face.poly3),
+        g = Math.hypot(pl.A, pl.B),
+        P = { x: c.x + (-pl.A / g) * 1.5, y: c.y + (-pl.B / g) * 1.5 }; // a little downhill of the middle of the face
+      const id = app.addArch('dormers', {
+        type: r.type,
+        wallHeight: r.type === 'shed' ? Math.max(parseLength(r.wall, units()), 3.5) : parseLength(r.wall, units()),
+        roofId,
+        x: Math.round(P.x * 4) / 4,
+        y: Math.round(P.y * 4) / 4,
+        width: parseLength(r.width, units()),
+        windowType: r.win,
+      });
+      sel('dormers', id);
+      ui.planView = 'roof';
+      render();
+      toast('Dormer added. Move it with its Position boxes, and check Checks if it runs off the roof face.');
     },
     // ---- decks and porches ----
     async addDeck() {
-      const app = getApp(), ws = Object.values(app.view.project.walls); if (!ws.length) throw new Error('Draw walls first (Room > New room), then add a deck beside them');
-      const lv = app.levels.find((l) => l.id === app.activeLevel) ?? app.levels[0], mine = ws.filter((w) => (w.level ?? app.levels[0].id) === lv.id);
-      const xs = mine.flatMap((w) => [w.start.x, w.end.x]), ys = mine.flatMap((w) => [w.start.y, w.end.y]);
-      const r = await askForm('Add a deck or porch', [
-        { name: 'kind', label: 'It is', type: 'select', value: 'deck', options: [['deck', 'An open deck'], ['porch', 'A porch (add a roof over it afterwards)']] },
-        { name: 'side', label: 'Beside the house on its', type: 'select', value: 'south', options: [['south', 'South side (bottom of the plan)'], ['north', 'North side (top)'], ['east', 'East side (right)'], ['west', 'West side (left)']] },
-        { name: 'width', label: 'Along the house', value: "16'", hint: 'Length of the side that runs along the house wall' },
-        { name: 'depth', label: 'Out from the house', value: "12'" },
-        { name: 'drop', label: 'Surface to the ground', value: "3'", hint: 'How far the surface stands above the ground; the deck surface is set an inch under the floor of the level' },
-        { name: 'rail', label: 'Railing', type: 'select', value: 'on', options: [['on', 'Railing on every open side'], ['off', 'No railing']] },
-      ], { ok: 'Add' });
+      const app = getApp(),
+        ws = Object.values(app.view.project.walls);
+      if (!ws.length) throw new Error('Draw walls first (Room > New room), then add a deck beside them');
+      const lv = app.levels.find((l) => l.id === app.activeLevel) ?? app.levels[0],
+        mine = ws.filter((w) => (w.level ?? app.levels[0].id) === lv.id);
+      const xs = mine.flatMap((w) => [w.start.x, w.end.x]),
+        ys = mine.flatMap((w) => [w.start.y, w.end.y]);
+      const r = await askForm(
+        'Add a deck or porch',
+        [
+          {
+            name: 'kind',
+            label: 'It is',
+            type: 'select',
+            value: 'deck',
+            options: [
+              ['deck', 'An open deck'],
+              ['porch', 'A porch (add a roof over it afterwards)'],
+            ],
+          },
+          {
+            name: 'side',
+            label: 'Beside the house on its',
+            type: 'select',
+            value: 'south',
+            options: [
+              ['south', 'South side (bottom of the plan)'],
+              ['north', 'North side (top)'],
+              ['east', 'East side (right)'],
+              ['west', 'West side (left)'],
+            ],
+          },
+          { name: 'width', label: 'Along the house', value: "16'", hint: 'Length of the side that runs along the house wall' },
+          { name: 'depth', label: 'Out from the house', value: "12'" },
+          {
+            name: 'drop',
+            label: 'Surface to the ground',
+            value: "3'",
+            hint: 'How far the surface stands above the ground; the deck surface is set an inch under the floor of the level',
+          },
+          {
+            name: 'rail',
+            label: 'Railing',
+            type: 'select',
+            value: 'on',
+            options: [
+              ['on', 'Railing on every open side'],
+              ['off', 'No railing'],
+            ],
+          },
+        ],
+        { ok: 'Add' },
+      );
       if (!r) return;
-      const w = parseLength(r.width, units()), dpt = parseLength(r.depth, units()), mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
-      const rect = { south: { x0: mx - w / 2, x1: mx + w / 2, y0: Math.min(...ys) - dpt, y1: Math.min(...ys) }, north: { x0: mx - w / 2, x1: mx + w / 2, y0: Math.max(...ys), y1: Math.max(...ys) + dpt },
-        east: { y0: my - w / 2, y1: my + w / 2, x0: Math.max(...xs), x1: Math.max(...xs) + dpt }, west: { y0: my - w / 2, y1: my + w / 2, x0: Math.min(...xs) - dpt, x1: Math.min(...xs) } }[r.side];
+      const w = parseLength(r.width, units()),
+        dpt = parseLength(r.depth, units()),
+        mx = (Math.min(...xs) + Math.max(...xs)) / 2,
+        my = (Math.min(...ys) + Math.max(...ys)) / 2;
+      const rect = {
+        south: { x0: mx - w / 2, x1: mx + w / 2, y0: Math.min(...ys) - dpt, y1: Math.min(...ys) },
+        north: { x0: mx - w / 2, x1: mx + w / 2, y0: Math.max(...ys), y1: Math.max(...ys) + dpt },
+        east: { y0: my - w / 2, y1: my + w / 2, x0: Math.max(...xs), x1: Math.max(...xs) + dpt },
+        west: { y0: my - w / 2, y1: my + w / 2, x0: Math.min(...xs) - dpt, x1: Math.min(...xs) },
+      }[r.side];
       const opposite = { south: 'north', north: 'south', east: 'west', west: 'east' }[r.side];
       const id = app.addArch('decks', { kind: r.kind, rect, ledger: opposite, groundDrop: parseLength(r.drop, units()), railing: { on: r.rail === 'on' } });
-      sel('decks', id); ui.planView = 'decks'; render(); toast(`${r.kind === 'porch' ? 'Porch' : 'Deck'} added: see the Decks tab and the 3D view. Sizes and spans use placeholder values: have it checked.`);
+      sel('decks', id);
+      ui.planView = 'decks';
+      render();
+      toast(`${r.kind === 'porch' ? 'Porch' : 'Deck'} added: see the Decks tab and the 3D view. Sizes and spans use placeholder values: have it checked.`);
     },
     // ---- wall types ----
     async wallTypes() {
-      const app = getApp(); if (!Object.keys(app.view.project.walls).length) throw new Error('Draw walls first (Room > New room)');
-      const types = allWallTypes(app.view.arch.wallTypes), opt = (kind) => [['', 'Leave as they are'], ...types.filter((x) => !kind || x.kind === kind).map((x) => [x.id, `${x.label} (${Math.round(typeThicknessIn(x) * 1000) / 1000} in)`])];
+      const app = getApp();
+      if (!Object.keys(app.view.project.walls).length) throw new Error('Draw walls first (Room > New room)');
+      const types = allWallTypes(app.view.arch.wallTypes),
+        opt = (kind) => [
+          ['', 'Leave as they are'],
+          ...types.filter((x) => !kind || x.kind === kind).map((x) => [x.id, `${x.label} (${Math.round(typeThicknessIn(x) * 1000) / 1000} in)`]),
+        ];
       const levels = app.levels.length > 1 ? [['', 'All levels'], ...app.levels.map((l) => [l.id, l.name])] : [['', 'The whole house']];
-      const r = await askForm('Wall types', [
-        { name: 'exterior', label: 'Outside walls', type: 'select', value: 'ext-2x6-siding', options: opt('exterior'), hint: 'An outside wall has no room on one side. The wall line stays in the middle of the new thickness, so the rooms get a little smaller.' },
-        { name: 'interior', label: 'Inside walls', type: 'select', value: 'int-2x4', options: opt('interior') },
-        { name: 'level', label: 'Apply to', type: 'select', value: app.levels.length > 1 ? app.activeLevel : '', options: levels },
-      ], { ok: 'Apply' });
+      const r = await askForm(
+        'Wall types',
+        [
+          {
+            name: 'exterior',
+            label: 'Outside walls',
+            type: 'select',
+            value: 'ext-2x6-siding',
+            options: opt('exterior'),
+            hint: 'An outside wall has no room on one side. The wall line stays in the middle of the new thickness, so the rooms get a little smaller.',
+          },
+          { name: 'interior', label: 'Inside walls', type: 'select', value: 'int-2x4', options: opt('interior') },
+          { name: 'level', label: 'Apply to', type: 'select', value: app.levels.length > 1 ? app.activeLevel : '', options: levels },
+        ],
+        { ok: 'Apply' },
+      );
       if (!r) return;
-      app.setWallTypes({ exterior: r.exterior || null, interior: r.interior || null, levelId: r.level || null }); render();
-      toast('Wall types applied: the walls have their real thickness, and the 3D view and the GLB show the layers with their own materials. Layer sizes are the usual nominal ones: set them from your own wall sections.');
+      app.setWallTypes({ exterior: r.exterior || null, interior: r.interior || null, levelId: r.level || null });
+      render();
+      toast(
+        'Wall types applied: the walls have their real thickness, and the 3D view and the GLB show the layers with their own materials. Layer sizes are the usual nominal ones: set them from your own wall sections.',
+      );
     },
     async customWallType() {
-      const app = getApp(), mats = MATERIALS.filter((m) => m.group === 'wall').map((m) => [m.id, m.name]);
-      const r = await askForm('Custom wall type', [
-        { name: 'label', label: 'Name', value: 'My exterior wall' }, { name: 'outer', label: 'Outside finish', type: 'select', value: 'siding-white', options: [['', 'None'], ...mats] }, { name: 'outerT', label: 'Outside finish thickness (in)', value: '0.5' },
-        { name: 'stud', label: 'Studs', type: 'select', value: '2x6', options: [['2x4', '2x4 (3 1/2 in)'], ['2x6', '2x6 (5 1/2 in)'], ['2x8', '2x8 (7 1/4 in)']] }, { name: 'sheath', label: 'Sheathing and air space (in)', value: '0.5', hint: 'Between the outside finish and the studs; 0 for none' },
-        { name: 'inner', label: 'Inside finish thickness (in)', value: '0.5' },
-      ], { ok: 'Create' });
+      const app = getApp(),
+        mats = MATERIALS.filter((m) => m.group === 'wall').map((m) => [m.id, m.name]);
+      const r = await askForm(
+        'Custom wall type',
+        [
+          { name: 'label', label: 'Name', value: 'My exterior wall' },
+          { name: 'outer', label: 'Outside finish', type: 'select', value: 'siding-white', options: [['', 'None'], ...mats] },
+          { name: 'outerT', label: 'Outside finish thickness (in)', value: '0.5' },
+          {
+            name: 'stud',
+            label: 'Studs',
+            type: 'select',
+            value: '2x6',
+            options: [
+              ['2x4', '2x4 (3 1/2 in)'],
+              ['2x6', '2x6 (5 1/2 in)'],
+              ['2x8', '2x8 (7 1/4 in)'],
+            ],
+          },
+          { name: 'sheath', label: 'Sheathing and air space (in)', value: '0.5', hint: 'Between the outside finish and the studs; 0 for none' },
+          { name: 'inner', label: 'Inside finish thickness (in)', value: '0.5' },
+        ],
+        { ok: 'Create' },
+      );
       if (!r) return;
-      const depth = { '2x4': 3.5, '2x6': 5.5, '2x8': 7.25 }[r.stud], n = (v) => { const x = Number(v); if (!Number.isFinite(x) || x < 0) throw new Error('Type thicknesses as numbers of inches'); return x; };
-      const layers = [...(r.outer && n(r.outerT) > 0 ? [{ name: MATERIALS.find((m) => m.id === r.outer)?.name ?? 'Finish', thickness: n(r.outerT), role: 'outer', material: r.outer }] : []), ...(n(r.sheath) > 0 ? [{ name: 'Sheathing', thickness: n(r.sheath), role: 'core', material: 'lumber' }] : []), { name: `${r.stud} studs`, thickness: depth, role: 'core', material: 'lumber', stud: r.stud }, ...(n(r.inner) > 0 ? [{ name: 'Drywall', thickness: n(r.inner), role: 'inner', material: 'paint-white' }] : [])];
-      const id = app.addWallType({ label: r.label, kind: 'exterior', layers }); toast(`Wall type "${r.label}" added (${Math.round(typeThicknessIn(app.wallTypeList.find((x) => x.id === id)) * 1000) / 1000} in). Choose it in Build > Wall types or in a wall's properties.`); render();
+      const depth = { '2x4': 3.5, '2x6': 5.5, '2x8': 7.25 }[r.stud],
+        n = (v) => {
+          const x = Number(v);
+          if (!Number.isFinite(x) || x < 0) throw new Error('Type thicknesses as numbers of inches');
+          return x;
+        };
+      const layers = [
+        ...(r.outer && n(r.outerT) > 0
+          ? [{ name: MATERIALS.find((m) => m.id === r.outer)?.name ?? 'Finish', thickness: n(r.outerT), role: 'outer', material: r.outer }]
+          : []),
+        ...(n(r.sheath) > 0 ? [{ name: 'Sheathing', thickness: n(r.sheath), role: 'core', material: 'lumber' }] : []),
+        { name: `${r.stud} studs`, thickness: depth, role: 'core', material: 'lumber', stud: r.stud },
+        ...(n(r.inner) > 0 ? [{ name: 'Drywall', thickness: n(r.inner), role: 'inner', material: 'paint-white' }] : []),
+      ];
+      const id = app.addWallType({ label: r.label, kind: 'exterior', layers });
+      toast(
+        `Wall type "${r.label}" added (${Math.round(typeThicknessIn(app.wallTypeList.find((x) => x.id === id)) * 1000) / 1000} in). Choose it in Build > Wall types or in a wall's properties.`,
+      );
+      render();
     },
     // ---- porches ----
     async addPorchRoof() {
-      const app = getApp(), decks = app.view.arch.decks.filter((x) => x.rect); if (!decks.length) throw new Error('Add a deck or porch first (Build > Add deck or porch)');
-      const r = await askForm('Roof and columns for a porch', [
-        { name: 'deck', label: 'Over', type: 'select', value: decks[0].deck.id, options: decks.map((x) => [x.deck.id, x.deck.name]) },
-        { name: 'type', label: 'Roof', type: 'select', value: 'shed', options: [['shed', 'Lean-to against the house (shed)'], ['hip', 'Hip'], ['gable', 'Gable']] },
-        { name: 'pitch', label: 'Pitch (rise in 12)', value: '3', hint: 'A lean-to is limited by the height of the wall it meets; the pitch is lowered if it has to be' },
-        { name: 'overhang', label: 'Overhang (in)', value: '12' }, { name: 'columns', label: 'Columns', type: 'select', value: 'on', options: [['on', 'Along the open edge'], ['off', 'None']] },
-      ], { ok: 'Add' });
+      const app = getApp(),
+        decks = app.view.arch.decks.filter((x) => x.rect);
+      if (!decks.length) throw new Error('Add a deck or porch first (Build > Add deck or porch)');
+      const r = await askForm(
+        'Roof and columns for a porch',
+        [
+          { name: 'deck', label: 'Over', type: 'select', value: decks[0].deck.id, options: decks.map((x) => [x.deck.id, x.deck.name]) },
+          {
+            name: 'type',
+            label: 'Roof',
+            type: 'select',
+            value: 'shed',
+            options: [
+              ['shed', 'Lean-to against the house (shed)'],
+              ['hip', 'Hip'],
+              ['gable', 'Gable'],
+            ],
+          },
+          {
+            name: 'pitch',
+            label: 'Pitch (rise in 12)',
+            value: '3',
+            hint: 'A lean-to is limited by the height of the wall it meets; the pitch is lowered if it has to be',
+          },
+          { name: 'overhang', label: 'Overhang (in)', value: '12' },
+          {
+            name: 'columns',
+            label: 'Columns',
+            type: 'select',
+            value: 'on',
+            options: [
+              ['on', 'Along the open edge'],
+              ['off', 'None'],
+            ],
+          },
+        ],
+        { ok: 'Add' },
+      );
       if (!r) return;
-      const dk = decks.find((x) => x.deck.id === r.deck).deck, lv = app.levels.find((l) => l.id === dk.levelId) ?? app.levels[0], spec = porchRoofSpec(dk, lv.height, { type: r.type, pitch: Number(r.pitch), overhang: Number(r.overhang) });
+      const dk = decks.find((x) => x.deck.id === r.deck).deck,
+        lv = app.levels.find((l) => l.id === dk.levelId) ?? app.levels[0],
+        spec = porchRoofSpec(dk, lv.height, { type: r.type, pitch: Number(r.pitch), overhang: Number(r.overhang) });
       if (!spec.ok) throw new Error(spec.problems[0]);
-      const rid = app.addArch('roofs', { levelId: lv.id, name: `${dk.name} roof`, polygon: spec.polygon, type: r.type, pitch: spec.pitch, overhang: spec.overhang, rakeOverhang: spec.rake, plateHeight: spec.columnTop, shedLow: spec.shedLow, trim: { fascia: true, soffit: false, gutters: false } });
+      const rid = app.addArch('roofs', {
+        levelId: lv.id,
+        name: `${dk.name} roof`,
+        polygon: spec.polygon,
+        type: r.type,
+        pitch: spec.pitch,
+        overhang: spec.overhang,
+        rakeOverhang: spec.rake,
+        plateHeight: spec.columnTop,
+        shedLow: spec.shedLow,
+        trim: { fascia: true, soffit: false, gutters: false },
+      });
       app.updateArch('decks', dk.id, { columns: { on: r.columns === 'on', size: dk.columns.size, spacing: dk.columns.spacing, top: spec.columnTop } });
-      sel('roofs', rid); ui.planView = 'architecture'; render(); toast(`Porch roof added.${spec.notes.length ? ` ${spec.notes[0]}.` : ''} Columns, roof and fastening are not designed here.`);
+      sel('roofs', rid);
+      ui.planView = 'architecture';
+      render();
+      toast(`Porch roof added.${spec.notes.length ? ` ${spec.notes[0]}.` : ''} Columns, roof and fastening are not designed here.`);
     },
     // ---- annotations and sheet setup ----
-    async addDimension() { ui.placing = { kind: 'annotations', mode: 'dimension', pts: [] }; ui.planView = 'all'; ui.panes[ui.active] = 'plan'; render(); toast('Click the first point on the plan (it snaps to a wall corner), then the second. Esc cancels.'); },
+    async addDimension() {
+      ui.placing = { kind: 'annotations', mode: 'dimension', pts: [] };
+      ui.planView = 'all';
+      ui.panes[ui.active] = 'plan';
+      render();
+      toast('Click the first point on the plan (it snaps to a wall corner), then the second. Esc cancels.');
+    },
     async addNote() {
-      const r = await askForm('Note', [{ name: 'text', label: 'Text', value: '', hint: 'Use \\n for a new line' }, { name: 'size', label: 'Size', type: 'select', value: 'M', options: [['S', 'Small'], ['M', 'Medium'], ['L', 'Large']] }], { ok: 'Place' }); if (!r) return;
-      if (!String(r.text).trim()) throw new Error('Type some text'); ui.placing = { kind: 'annotations', mode: 'text', pts: [], text: String(r.text).replace(/\\n/g, '\n') }; ui.planView = 'all'; ui.panes[ui.active] = 'plan'; render(); toast('Click the plan where the note goes. Esc cancels.');
+      const r = await askForm(
+        'Note',
+        [
+          { name: 'text', label: 'Text', value: '', hint: 'Use \\n for a new line' },
+          {
+            name: 'size',
+            label: 'Size',
+            type: 'select',
+            value: 'M',
+            options: [
+              ['S', 'Small'],
+              ['M', 'Medium'],
+              ['L', 'Large'],
+            ],
+          },
+        ],
+        { ok: 'Place' },
+      );
+      if (!r) return;
+      if (!String(r.text).trim()) throw new Error('Type some text');
+      ui.placing = { kind: 'annotations', mode: 'text', pts: [], text: String(r.text).replace(/\\n/g, '\n') };
+      ui.planView = 'all';
+      ui.panes[ui.active] = 'plan';
+      render();
+      toast('Click the plan where the note goes. Esc cancels.');
     },
     async addLeader() {
-      const r = await askForm('Leader', [{ name: 'text', label: 'Text', value: '' }], { ok: 'Place' }); if (!r) return; if (!String(r.text).trim()) throw new Error('Type some text');
-      ui.placing = { kind: 'annotations', mode: 'leader', pts: [], text: String(r.text) }; ui.planView = 'all'; ui.panes[ui.active] = 'plan'; render(); toast('Click the thing the arrow points at, then where the note goes. Esc cancels.');
+      const r = await askForm('Leader', [{ name: 'text', label: 'Text', value: '' }], { ok: 'Place' });
+      if (!r) return;
+      if (!String(r.text).trim()) throw new Error('Type some text');
+      ui.placing = { kind: 'annotations', mode: 'leader', pts: [], text: String(r.text) };
+      ui.planView = 'all';
+      ui.panes[ui.active] = 'plan';
+      render();
+      toast('Click the thing the arrow points at, then where the note goes. Esc cancels.');
     },
     async addNorthArrow() {
-      const r = await askForm('North arrow', [{ name: 'angle', label: 'Direction of north on the plan (degrees)', value: '0', hint: '0 means north is the top of the plan; 90 means it points right' }], { ok: 'Place' }); if (!r) return;
-      ui.placing = { kind: 'annotations', mode: 'north', pts: [], angle: Number(r.angle) || 0 }; ui.planView = 'all'; ui.panes[ui.active] = 'plan'; render(); toast('Click the plan where the north arrow goes. Esc cancels.');
+      const r = await askForm(
+        'North arrow',
+        [
+          {
+            name: 'angle',
+            label: 'Direction of north on the plan (degrees)',
+            value: '0',
+            hint: '0 means north is the top of the plan; 90 means it points right',
+          },
+        ],
+        { ok: 'Place' },
+      );
+      if (!r) return;
+      ui.placing = { kind: 'annotations', mode: 'north', pts: [], angle: Number(r.angle) || 0 };
+      ui.planView = 'all';
+      ui.panes[ui.active] = 'plan';
+      render();
+      toast('Click the plan where the north arrow goes. Esc cancels.');
     },
     async sheetSetup() {
-      const app = getApp(), cur = app.arch.sheet;
-      const r = await askForm('Sheet setup', [
-        { name: 'paper', label: 'Paper', type: 'select', value: cur.paper, options: Object.entries(PAPERS).map(([k, v]) => [k, v.label]), hint: 'Landscape. Printing from the browser or Electron uses this size for the PDF.' },
-        { name: 'scale', label: 'Floor plan scale', type: 'select', value: cur.scale, options: Object.entries(SCALES).map(([k, v]) => [k, v.label]), hint: 'A plan that does not fit the sheet at this scale is drawn to fit, and the sheet says so' },
-      ], { ok: 'Apply' });
-      if (!r) return; app.setSheetSetup({ paper: r.paper, scale: r.scale }); toast(`Sheets are ${PAPERS[r.paper].label}, floor plans at ${SCALES[r.scale].label}. Open Presentation > Sheets to see them.`); render();
+      const app = getApp(),
+        cur = app.arch.sheet;
+      const r = await askForm(
+        'Sheet setup',
+        [
+          {
+            name: 'paper',
+            label: 'Paper',
+            type: 'select',
+            value: cur.paper,
+            options: Object.entries(PAPERS).map(([k, v]) => [k, v.label]),
+            hint: 'Landscape. Printing from the browser or Electron uses this size for the PDF.',
+          },
+          {
+            name: 'scale',
+            label: 'Floor plan scale',
+            type: 'select',
+            value: cur.scale,
+            options: Object.entries(SCALES).map(([k, v]) => [k, v.label]),
+            hint: 'A plan that does not fit the sheet at this scale is drawn to fit, and the sheet says so',
+          },
+        ],
+        { ok: 'Apply' },
+      );
+      if (!r) return;
+      app.setSheetSetup({ paper: r.paper, scale: r.scale });
+      toast(`Sheets are ${PAPERS[r.paper].label}, floor plans at ${SCALES[r.scale].label}. Open Presentation > Sheets to see them.`);
+      render();
     },
     // ---- rooms ----
     async roomProperties() {
-      const app = getApp(), rooms = app.view.rooms; if (!rooms.length) throw new Error('Draw walls that close into a room first (Room > New room)');
-      const rows = roomSchedule(rooms, app.levels), floorMats = MATERIALS.filter((m) => m.group === 'floor').map((m) => [m.id, m.name]);
-      const pick1 = await askForm('Room properties', [{ name: 'room', label: 'Which room', type: 'select', value: String(Math.max(0, rooms.findIndex((r) => r.levelId === app.activeLevel))), options: rows.map((r, i) => [String(i), `${r.name} (${r.level}, ${r.area} sq ft)`]) }], { ok: 'Next' });
+      const app = getApp(),
+        rooms = app.view.rooms;
+      if (!rooms.length) throw new Error('Draw walls that close into a room first (Room > New room)');
+      const rows = roomSchedule(rooms, app.levels),
+        floorMats = MATERIALS.filter((m) => m.group === 'floor').map((m) => [m.id, m.name]);
+      const pick1 = await askForm(
+        'Room properties',
+        [
+          {
+            name: 'room',
+            label: 'Which room',
+            type: 'select',
+            value: String(
+              Math.max(
+                0,
+                rooms.findIndex((r) => r.levelId === app.activeLevel),
+              ),
+            ),
+            options: rows.map((r, i) => [String(i), `${r.name} (${r.level}, ${r.area} sq ft)`]),
+          },
+        ],
+        { ok: 'Next' },
+      );
       if (!pick1) return;
-      const room = rooms[Number(pick1.room)], p = room.props ?? {}, row = rows[Number(pick1.room)];
-      const r = await askForm(`Properties of ${row.name}`, [
-        { name: 'name', label: 'Name', value: p.name ?? '', hint: 'Shows on the plan, the schedule and the 3D floor' },
-        { name: 'use', label: 'Use', type: 'select', value: p.use ?? 'other', options: Object.entries(ROOM_USES).map(([k, v]) => [k, v.label]), hint: 'A room with a use is checked: bedroom escape window, habitable room size and ceiling height' },
-        { name: 'floor', label: 'Floor finish', type: 'select', value: p.floor ?? '', options: [['', 'None'], ...floorMats] },
-        { name: 'ceilingKind', label: 'Ceiling', type: 'select', value: p.ceilingKind ?? 'flat', options: Object.entries(CEILING_KINDS) },
-        { name: 'ceilingHeight', label: 'Ceiling height', value: p.ceilingHeight ? fmt(p.ceilingHeight) : '', hint: "Empty uses the level's wall height" },
-      ], { ok: 'Apply' });
+      const room = rooms[Number(pick1.room)],
+        p = room.props ?? {},
+        row = rows[Number(pick1.room)];
+      const r = await askForm(
+        `Properties of ${row.name}`,
+        [
+          { name: 'name', label: 'Name', value: p.name ?? '', hint: 'Shows on the plan, the schedule and the 3D floor' },
+          {
+            name: 'use',
+            label: 'Use',
+            type: 'select',
+            value: p.use ?? 'other',
+            options: Object.entries(ROOM_USES).map(([k, v]) => [k, v.label]),
+            hint: 'A room with a use is checked: bedroom escape window, habitable room size and ceiling height',
+          },
+          { name: 'floor', label: 'Floor finish', type: 'select', value: p.floor ?? '', options: [['', 'None'], ...floorMats] },
+          { name: 'ceilingKind', label: 'Ceiling', type: 'select', value: p.ceilingKind ?? 'flat', options: Object.entries(CEILING_KINDS) },
+          { name: 'ceilingHeight', label: 'Ceiling height', value: p.ceilingHeight ? fmt(p.ceilingHeight) : '', hint: "Empty uses the level's wall height" },
+        ],
+        { ok: 'Apply' },
+      );
       if (!r) return;
-      app.setRoomProps(room.key, { name: r.name, use: r.use, floor: r.floor, ceilingKind: r.ceilingKind, ceilingHeight: String(r.ceilingHeight).trim() ? parseLength(r.ceilingHeight, units()) : null }); render();
-      toast(`${r.name || row.name} saved. ${r.use !== 'other' ? 'Its checks are in the Checks list. ' : ''}Room minimums are common starting values, not your code.`);
+      app.setRoomProps(room.key, {
+        name: r.name,
+        use: r.use,
+        floor: r.floor,
+        ceilingKind: r.ceilingKind,
+        ceilingHeight: String(r.ceilingHeight).trim() ? parseLength(r.ceilingHeight, units()) : null,
+      });
+      render();
+      toast(
+        `${r.name || row.name} saved. ${r.use !== 'other' ? 'Its checks are in the Checks list. ' : ''}Room minimums are common starting values, not your code.`,
+      );
     },
     // ---- railings ----
     async addStairRailing() {
-      const app = getApp(), stairs = app.view.arch.stairs; if (!stairs.length) throw new Error('Add a stair first (Build > Add stair)');
-      const r = await askForm('Stair railing', [
-        { name: 'stair', label: 'Stair', type: 'select', value: stairs[0].stair.id, options: stairs.map((s) => [s.stair.id, s.stair.name]) },
-        { name: 'side', label: 'On', type: 'select', value: 'both', options: [['both', 'Both sides'], ['a', 'First side'], ['b', 'Second side']] },
-        { name: 'height', label: 'Rail height above the nosing line (in)', value: '36', hint: '34 to 38 in is the usual range' },
-        { name: 'guard', label: 'Also a guard round the stair well upstairs', type: 'select', value: 'yes', options: [['yes', 'Yes'], ['no', 'No']] },
-      ], { ok: 'Add' });
+      const app = getApp(),
+        stairs = app.view.arch.stairs;
+      if (!stairs.length) throw new Error('Add a stair first (Build > Add stair)');
+      const r = await askForm(
+        'Stair railing',
+        [
+          { name: 'stair', label: 'Stair', type: 'select', value: stairs[0].stair.id, options: stairs.map((s) => [s.stair.id, s.stair.name]) },
+          {
+            name: 'side',
+            label: 'On',
+            type: 'select',
+            value: 'both',
+            options: [
+              ['both', 'Both sides'],
+              ['a', 'First side'],
+              ['b', 'Second side'],
+            ],
+          },
+          { name: 'height', label: 'Rail height above the nosing line (in)', value: '36', hint: '34 to 38 in is the usual range' },
+          {
+            name: 'guard',
+            label: 'Also a guard round the stair well upstairs',
+            type: 'select',
+            value: 'yes',
+            options: [
+              ['yes', 'Yes'],
+              ['no', 'No'],
+            ],
+          },
+        ],
+        { ok: 'Add' },
+      );
       if (!r) return;
-      const sp = stairs.find((s) => s.stair.id === r.stair), id = app.addArch('railings', { kind: 'stair', stairId: sp.stair.id, levelId: sp.stair.levelId || app.levels[0].id, side: r.side, height: Number(r.height) });
+      const sp = stairs.find((s) => s.stair.id === r.stair),
+        id = app.addArch('railings', {
+          kind: 'stair',
+          stairId: sp.stair.id,
+          levelId: sp.stair.levelId || app.levels[0].id,
+          side: r.side,
+          height: Number(r.height),
+        });
       let note = '';
-      if (r.guard === 'yes') { const above = app.levels.slice().sort((a, b) => a.elevation - b.elevation), i = above.findIndex((l) => l.id === (sp.stair.levelId || app.levels[0].id)), up = above[i + 1];
-        if (up) { app.addArch('railings', { kind: 'guard', name: 'Stair well guard', levelId: up.id, points: openingGuardPoints(sp), height: 36 }); note = ' A guard goes round the stair well upstairs.'; } else note = ' There is no level above the stair for a guard.'; }
-      sel('railings', id); ui.planView = 'architecture'; render(); toast(`Railing added.${note} Heights and gaps use common limits, not your code: check them.`);
+      if (r.guard === 'yes') {
+        const above = app.levels.slice().sort((a, b) => a.elevation - b.elevation),
+          i = above.findIndex((l) => l.id === (sp.stair.levelId || app.levels[0].id)),
+          up = above[i + 1];
+        if (up) {
+          app.addArch('railings', { kind: 'guard', name: 'Stair well guard', levelId: up.id, points: openingGuardPoints(sp), height: 36 });
+          note = ' A guard goes round the stair well upstairs.';
+        } else note = ' There is no level above the stair for a guard.';
+      }
+      sel('railings', id);
+      ui.planView = 'architecture';
+      render();
+      toast(`Railing added.${note} Heights and gaps use common limits, not your code: check them.`);
     },
     async addGuard() {
-      const app = getApp(), r = await askForm('Add a guard', [
-        { name: 'points', label: 'Path (feet, x, y; one point after another)', value: '0, 0; 10, 0', hint: 'For example 0, 0; 10, 0; 10, 4 runs along two sides. The guard stands on the active level.' },
-        { name: 'height', label: 'Height (in)', value: '36' },
-      ], { ok: 'Add' });
+      const app = getApp(),
+        r = await askForm(
+          'Add a guard',
+          [
+            {
+              name: 'points',
+              label: 'Path (feet, x, y; one point after another)',
+              value: '0, 0; 10, 0',
+              hint: 'For example 0, 0; 10, 0; 10, 4 runs along two sides. The guard stands on the active level.',
+            },
+            { name: 'height', label: 'Height (in)', value: '36' },
+          ],
+          { ok: 'Add' },
+        );
       if (!r) return;
-      const pts = String(r.points).split(/;/).map((s) => s.split(/[ ,]+/).filter(Boolean).map(Number)).filter((a) => a.length >= 2); if (pts.length < 2 || pts.some((a) => a.some((v) => !Number.isFinite(v)))) throw new Error('Type at least two points like 0, 0; 10, 0');
-      const id = app.addArch('railings', { kind: 'guard', levelId: app.activeLevel, points: pts.map(([x, y]) => ({ x, y })), height: Number(r.height) }); sel('railings', id); ui.planView = 'architecture'; render(); toast('Guard added. Move its points in the properties.');
+      const pts = String(r.points)
+        .split(/;/)
+        .map((s) => s.split(/[ ,]+/).filter(Boolean).map(Number))
+        .filter((a) => a.length >= 2);
+      if (pts.length < 2 || pts.some((a) => a.some((v) => !Number.isFinite(v)))) throw new Error('Type at least two points like 0, 0; 10, 0');
+      const id = app.addArch('railings', { kind: 'guard', levelId: app.activeLevel, points: pts.map(([x, y]) => ({ x, y })), height: Number(r.height) });
+      sel('railings', id);
+      ui.planView = 'architecture';
+      render();
+      toast('Guard added. Move its points in the properties.');
     },
     // ---- furniture ----
     async addFurniture() {
-      const app = getApp(), r = await askForm('Add furniture', [
-        { name: 'template', label: 'Piece', type: 'select', value: 'table', options: Object.entries(TEMPLATES).map(([k, v]) => [k, `${v.cat}: ${v.label}`]) },
-        { name: 'finish', label: 'Wood or finish', type: 'select', value: '', options: [['', 'Usual for this piece'], ...Object.keys(FINISHES).map((k) => [k, k])] },
-        { name: 'size', label: 'Size (width x depth x height)', value: '', hint: "Empty uses the usual size for the piece. Example: 6' x 3' x 30\"" },
-      ], { ok: 'Add' });
+      const app = getApp(),
+        r = await askForm(
+          'Add furniture',
+          [
+            {
+              name: 'template',
+              label: 'Piece',
+              type: 'select',
+              value: 'table',
+              options: Object.entries(TEMPLATES).map(([k, v]) => [k, `${v.cat}: ${v.label}`]),
+            },
+            {
+              name: 'finish',
+              label: 'Wood or finish',
+              type: 'select',
+              value: '',
+              options: [['', 'Usual for this piece'], ...Object.keys(FINISHES).map((k) => [k, k])],
+            },
+            { name: 'size', label: 'Size (width x depth x height)', value: '', hint: "Empty uses the usual size for the piece. Example: 6' x 3' x 30\"" },
+          ],
+          { ok: 'Add' },
+        );
       if (!r) return;
-      const T = TEMPLATES[r.template]; let w = inchesToFeet(T.w), d = inchesToFeet(T.d), hh = inchesToFeet(T.h);
-      if (String(r.size).trim()) { const parts = String(r.size).split(/\s*[x×]\s*/i); if (parts.length !== 3) throw new Error('Type three sizes, for example 6\' x 3\' x 30"'); [w, d, hh] = parts.map((q) => parseLength(q, units())); }
-      const ws = Object.values(app.view.project.walls), cx = ws.length ? ws.reduce((a, q) => a + q.start.x + q.end.x, 0) / (2 * ws.length) : 0, cy = ws.length ? ws.reduce((a, q) => a + q.start.y + q.end.y, 0) / (2 * ws.length) : 0;
-      const id = app.addArch('furniture', { template: r.template, finish: r.finish, w: feetToInches(w), d: feetToInches(d), h: feetToInches(hh), x: Math.round((cx - w / 2) * 4) / 4, y: Math.round((cy - d / 2) * 4) / 4 });
-      sel('furniture', id); ui.planView = 'furniture'; render(); toast('Added. Move it with its Position boxes; edit its parts in the properties panel. Heights and spans are rough woodworking rules, not engineering.');
+      const T = TEMPLATES[r.template];
+      let w = inchesToFeet(T.w),
+        d = inchesToFeet(T.d),
+        hh = inchesToFeet(T.h);
+      if (String(r.size).trim()) {
+        const parts = String(r.size).split(/\s*[x×]\s*/i);
+        if (parts.length !== 3) throw new Error("Type three sizes, for example 6' x 3' x 30\"");
+        [w, d, hh] = parts.map((q) => parseLength(q, units()));
+      }
+      const ws = Object.values(app.view.project.walls),
+        cx = ws.length ? ws.reduce((a, q) => a + q.start.x + q.end.x, 0) / (2 * ws.length) : 0,
+        cy = ws.length ? ws.reduce((a, q) => a + q.start.y + q.end.y, 0) / (2 * ws.length) : 0;
+      const id = app.addArch('furniture', {
+        template: r.template,
+        finish: r.finish,
+        w: feetToInches(w),
+        d: feetToInches(d),
+        h: feetToInches(hh),
+        x: Math.round((cx - w / 2) * 4) / 4,
+        y: Math.round((cy - d / 2) * 4) / 4,
+      });
+      sel('furniture', id);
+      ui.planView = 'furniture';
+      render();
+      toast('Added. Move it with its Position boxes; edit its parts in the properties panel. Heights and spans are rough woodworking rules, not engineering.');
     },
     // ---- retaining walls ----
     async addRetainingWall() {
-      const app = getApp(), ws = Object.values(app.view.project.walls); if (!ws.length) throw new Error('Draw walls first (Room > New room), then add a retaining wall beside them');
-      const xs = ws.flatMap((w) => [w.start.x, w.end.x]), ys = ws.flatMap((w) => [w.start.y, w.end.y]), g = app.view.arch.grade;
-      const r = await askForm('Add a retaining wall', [
-        { name: 'side', label: 'Beside the house on its', type: 'select', value: 'south', options: [['south', 'South side (bottom of the plan)'], ['north', 'North side (top)'], ['east', 'East side (right)'], ['west', 'West side (left)']] },
-        { name: 'length', label: 'Length', value: "20'" }, { name: 'dist', label: 'Out from the house', value: "10'" },
-        { name: 'holds', label: 'The higher ground is', type: 'select', value: 'auto', options: [['auto', g ? 'Found from the survey' : 'Toward the house'], ['house', 'On the house side'], ['away', 'On the far side']] },
-        { name: 'height', label: 'Height', value: '', hint: g ? 'Leave empty to take it from the ground on each side' : 'No survey and pad yet, so type a height (4\' if left empty)' },
-      ], { ok: 'Add' });
+      const app = getApp(),
+        ws = Object.values(app.view.project.walls);
+      if (!ws.length) throw new Error('Draw walls first (Room > New room), then add a retaining wall beside them');
+      const xs = ws.flatMap((w) => [w.start.x, w.end.x]),
+        ys = ws.flatMap((w) => [w.start.y, w.end.y]),
+        g = app.view.arch.grade;
+      const r = await askForm(
+        'Add a retaining wall',
+        [
+          {
+            name: 'side',
+            label: 'Beside the house on its',
+            type: 'select',
+            value: 'south',
+            options: [
+              ['south', 'South side (bottom of the plan)'],
+              ['north', 'North side (top)'],
+              ['east', 'East side (right)'],
+              ['west', 'West side (left)'],
+            ],
+          },
+          { name: 'length', label: 'Length', value: "20'" },
+          { name: 'dist', label: 'Out from the house', value: "10'" },
+          {
+            name: 'holds',
+            label: 'The higher ground is',
+            type: 'select',
+            value: 'auto',
+            options: [
+              ['auto', g ? 'Found from the survey' : 'Toward the house'],
+              ['house', 'On the house side'],
+              ['away', 'On the far side'],
+            ],
+          },
+          {
+            name: 'height',
+            label: 'Height',
+            value: '',
+            hint: g ? 'Leave empty to take it from the ground on each side' : "No survey and pad yet, so type a height (4' if left empty)",
+          },
+        ],
+        { ok: 'Add' },
+      );
       if (!r) return;
-      const L = parseLength(r.length, units()), dist = parseLength(r.dist, units()), mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
-      const line = { south: [{ x: mx - L / 2, y: Math.min(...ys) - dist }, { x: mx + L / 2, y: Math.min(...ys) - dist }], north: [{ x: mx + L / 2, y: Math.max(...ys) + dist }, { x: mx - L / 2, y: Math.max(...ys) + dist }],
-        east: [{ x: Math.max(...xs) + dist, y: my - L / 2 }, { x: Math.max(...xs) + dist, y: my + L / 2 }], west: [{ x: Math.min(...xs) - dist, y: my + L / 2 }, { x: Math.min(...xs) - dist, y: my - L / 2 }] }[r.side];
+      const L = parseLength(r.length, units()),
+        dist = parseLength(r.dist, units()),
+        mx = (Math.min(...xs) + Math.max(...xs)) / 2,
+        my = (Math.min(...ys) + Math.max(...ys)) / 2;
+      const line = {
+        south: [
+          { x: mx - L / 2, y: Math.min(...ys) - dist },
+          { x: mx + L / 2, y: Math.min(...ys) - dist },
+        ],
+        north: [
+          { x: mx + L / 2, y: Math.max(...ys) + dist },
+          { x: mx - L / 2, y: Math.max(...ys) + dist },
+        ],
+        east: [
+          { x: Math.max(...xs) + dist, y: my - L / 2 },
+          { x: Math.max(...xs) + dist, y: my + L / 2 },
+        ],
+        west: [
+          { x: Math.min(...xs) - dist, y: my + L / 2 },
+          { x: Math.min(...xs) - dist, y: my - L / 2 },
+        ],
+      }[r.side];
       let high = r.holds === 'away' ? 'right' : 'left';
-      if (r.holds === 'auto' && g) { const m = { x: (line[0].x + line[1].x) / 2, y: (line[0].y + line[1].y) / 2 }, d = Math.hypot(line[1].x - line[0].x, line[1].y - line[0].y), nx = -(line[1].y - line[0].y) / d, ny = (line[1].x - line[0].x) / d, gl = g(m.x + nx * 2, m.y + ny * 2), gr = g(m.x - nx * 2, m.y - ny * 2); if (gl !== null && gr !== null) high = gl >= gr ? 'left' : 'right'; }
-      const h = String(r.height ?? '').trim(), id = app.addArch('retainingWalls', { a: line[0], b: line[1], high, height: h ? parseLength(h, units()) : null });
-      sel('retainingWalls', id); ui.planView = 'site'; render(); toast('Retaining wall added: see the Site tab and the 3D view. Sizes are placeholders and any wall over 4 ft needs an engineer.');
+      if (r.holds === 'auto' && g) {
+        const m = { x: (line[0].x + line[1].x) / 2, y: (line[0].y + line[1].y) / 2 },
+          d = Math.hypot(line[1].x - line[0].x, line[1].y - line[0].y),
+          nx = -(line[1].y - line[0].y) / d,
+          ny = (line[1].x - line[0].x) / d,
+          gl = g(m.x + nx * 2, m.y + ny * 2),
+          gr = g(m.x - nx * 2, m.y - ny * 2);
+        if (gl !== null && gr !== null) high = gl >= gr ? 'left' : 'right';
+      }
+      const h = String(r.height ?? '').trim(),
+        id = app.addArch('retainingWalls', { a: line[0], b: line[1], high, height: h ? parseLength(h, units()) : null });
+      sel('retainingWalls', id);
+      ui.planView = 'site';
+      render();
+      toast('Retaining wall added: see the Site tab and the 3D view. Sizes are placeholders and any wall over 4 ft needs an engineer.');
     },
     // ---- building sections ----
     async addSection() {
-      const app = getApp(), ws = Object.values(app.view.project.walls); if (!ws.length) throw new Error('Draw walls first (Room > New room), then cut a section through them');
-      const xs = ws.flatMap((w) => [w.start.x, w.end.x]), ys = ws.flatMap((w) => [w.start.y, w.end.y]), n = Object.keys(app.arch.sections).length;
-      const letter = String.fromCharCode(65 + (n % 26)), mid = (a) => (Math.min(...a) + Math.max(...a)) / 2;
-      const r = await askForm('Add a section', [
-        { name: 'name', label: 'Name', value: `Section ${letter}-${letter}` },
-        { name: 'axis', label: 'The cut runs', type: 'select', value: 'y', options: [['y', 'Left to right on the plan (across the house)'], ['x', 'Bottom to top on the plan (along the house)']] },
-        { name: 'at', label: 'Position', value: fmt(mid(ys)), hint: 'Feet from the plan origin: the y of a left-to-right cut, or the x of a bottom-to-top cut' },
-        { name: 'dir', label: 'Looking toward', type: 'select', value: '1', options: [['1', 'The top of the plan, or the right'], ['-1', 'The bottom of the plan, or the left']] },
-      ], { ok: 'Add section' });
+      const app = getApp(),
+        ws = Object.values(app.view.project.walls);
+      if (!ws.length) throw new Error('Draw walls first (Room > New room), then cut a section through them');
+      const xs = ws.flatMap((w) => [w.start.x, w.end.x]),
+        ys = ws.flatMap((w) => [w.start.y, w.end.y]),
+        n = Object.keys(app.arch.sections).length;
+      const letter = String.fromCharCode(65 + (n % 26)),
+        mid = (a) => (Math.min(...a) + Math.max(...a)) / 2;
+      const r = await askForm(
+        'Add a section',
+        [
+          { name: 'name', label: 'Name', value: `Section ${letter}-${letter}` },
+          {
+            name: 'axis',
+            label: 'The cut runs',
+            type: 'select',
+            value: 'y',
+            options: [
+              ['y', 'Left to right on the plan (across the house)'],
+              ['x', 'Bottom to top on the plan (along the house)'],
+            ],
+          },
+          {
+            name: 'at',
+            label: 'Position',
+            value: fmt(mid(ys)),
+            hint: 'Feet from the plan origin: the y of a left-to-right cut, or the x of a bottom-to-top cut',
+          },
+          {
+            name: 'dir',
+            label: 'Looking toward',
+            type: 'select',
+            value: '1',
+            options: [
+              ['1', 'The top of the plan, or the right'],
+              ['-1', 'The bottom of the plan, or the left'],
+            ],
+          },
+        ],
+        { ok: 'Add section' },
+      );
       if (!r) return;
-      const at = parseLength(r.at, units()), id = app.addArch('sections', { name: r.name, axis: r.axis, at, dir: Number(r.dir) });
-      ui.sectionId = id; ui.panes[ui.active] = 'section'; sel('sections', id); render(); toast('Section added: see it in the section view and on the Sections sheet. Stairs are not drawn in a section yet.');
+      const at = parseLength(r.at, units()),
+        id = app.addArch('sections', { name: r.name, axis: r.axis, at, dir: Number(r.dir) });
+      ui.sectionId = id;
+      ui.panes[ui.active] = 'section';
+      sel('sections', id);
+      render();
+      toast('Section added: see it in the section view and on the Sections sheet. Stairs are not drawn in a section yet.');
     },
     // ---- materials ----
     async materials() {
-      const app = getApp(), cur = app.materials.defaults;
+      const app = getApp(),
+        cur = app.materials.defaults;
       const opts = (groups) => [['', 'Plain colour'], ...MATERIALS.filter((m) => groups.includes(m.group)).map((m) => [m.id, m.name])];
-      const r = await askForm('Materials', Object.entries(MATERIAL_CATEGORIES).map(([k, c]) => ({ name: k, label: c.label, type: 'select', value: cur[k] ?? '', options: opts(c.groups) })), { ok: 'Apply' });
+      const r = await askForm(
+        'Materials',
+        Object.entries(MATERIAL_CATEGORIES).map(([k, c]) => ({ name: k, label: c.label, type: 'select', value: cur[k] ?? '', options: opts(c.groups) })),
+        { ok: 'Apply' },
+      );
       if (!r) return;
-      app.setMaterialDefaults(Object.fromEntries(Object.keys(MATERIAL_CATEGORIES).filter((k) => r[k]).map((k) => [k, r[k]])));
-      render(); toast('Materials applied. Open the 3D view to see them; patterns show in the app, the GLB file carries colour, roughness and metal.');
+      app.setMaterialDefaults(
+        Object.fromEntries(
+          Object.keys(MATERIAL_CATEGORIES)
+            .filter((k) => r[k])
+            .map((k) => [k, r[k]]),
+        ),
+      );
+      render();
+      toast('Materials applied. Open the 3D view to see them; patterns show in the app, the GLB file carries colour, roughness and metal.');
     },
     async selectionMaterial() {
-      const app = getApp(), s = ui.selection;
-      const target = s?.type === 'wall' ? ['wall', s.id, 'wall'] : s?.type === 'arch' && s.kind === 'roofs' ? ['roof', s.id, 'roof'] : s?.type === 'arch' && s.kind === 'stairs' ? ['stair', s.id, 'stair'] : null;
+      const app = getApp(),
+        s = ui.selection;
+      const target =
+        s?.type === 'wall'
+          ? ['wall', s.id, 'wall']
+          : s?.type === 'arch' && s.kind === 'roofs'
+            ? ['roof', s.id, 'roof']
+            : s?.type === 'arch' && s.kind === 'stairs'
+              ? ['stair', s.id, 'stair']
+              : null;
       if (!target) throw new Error('Select a wall, roof or stair first');
-      const [kind, id, cat] = target, own = app.materials.overrides[`${kind}:${id}`] ?? '';
-      const r = await askForm('Material of the selection', [{ name: 'm', label: MATERIAL_CATEGORIES[cat].label.replace(/ \(.*/, ''), type: 'select', value: own, options: [['', 'Same as the rest'], ...MATERIALS.filter((m) => MATERIAL_CATEGORIES[cat].groups.includes(m.group)).map((m) => [m.id, m.name])] }], { ok: 'Apply' });
+      const [kind, id, cat] = target,
+        own = app.materials.overrides[`${kind}:${id}`] ?? '';
+      const r = await askForm(
+        'Material of the selection',
+        [
+          {
+            name: 'm',
+            label: MATERIAL_CATEGORIES[cat].label.replace(/ \(.*/, ''),
+            type: 'select',
+            value: own,
+            options: [['', 'Same as the rest'], ...MATERIALS.filter((m) => MATERIAL_CATEGORIES[cat].groups.includes(m.group)).map((m) => [m.id, m.name])],
+          },
+        ],
+        { ok: 'Apply' },
+      );
       if (!r) return;
-      app.setMaterialFor(kind, id, r.m); render();
+      app.setMaterialFor(kind, id, r.m);
+      render();
     },
     // ---- levels ----
     async addLevel() {
-      const app = getApp(), top = app.levels.at(-1);
-      const r = await askForm('Add a level', [
-        { name: 'position', label: 'Where', type: 'select', value: 'above', options: [['above', 'A storey on top'], ['basement', 'A basement under the house'], ['split', 'A split level, half a storey up']], hint: 'A basement has poured concrete walls, and its foundation is worked out from them' },
-        { name: 'name', label: 'Name', value: `Level ${app.levels.length + 1}`, hint: 'Leave it as is for Basement or Split level' },
-        { name: 'height', label: 'Wall height', value: fmt(top?.height ?? 8), hint: 'Floor to ceiling on the new level' },
-        { name: 'copy', label: 'Start with', type: 'select', value: 'copy', options: [['copy', 'A copy of the walls below'], ['empty', 'An empty level']] },
-      ], { ok: 'Add level' });
+      const app = getApp(),
+        top = app.levels.at(-1);
+      const r = await askForm(
+        'Add a level',
+        [
+          {
+            name: 'position',
+            label: 'Where',
+            type: 'select',
+            value: 'above',
+            options: [
+              ['above', 'A storey on top'],
+              ['basement', 'A basement under the house'],
+              ['split', 'A split level, half a storey up'],
+            ],
+            hint: 'A basement has poured concrete walls, and its foundation is worked out from them',
+          },
+          { name: 'name', label: 'Name', value: `Level ${app.levels.length + 1}`, hint: 'Leave it as is for Basement or Split level' },
+          { name: 'height', label: 'Wall height', value: fmt(top?.height ?? 8), hint: 'Floor to ceiling on the new level' },
+          {
+            name: 'copy',
+            label: 'Start with',
+            type: 'select',
+            value: 'copy',
+            options: [
+              ['copy', 'A copy of the walls below'],
+              ['empty', 'An empty level'],
+            ],
+          },
+        ],
+        { ok: 'Add level' },
+      );
       if (!r) return;
       const nm = r.position !== 'above' && /^Level \d+$/.test(r.name) ? '' : r.name;
       app.addLevel({ name: nm, height: parseLength(r.height, units()), copyWalls: r.copy === 'copy', position: r.position });
-      ui.selection = null; render(); toast(`${nm || (r.position === 'basement' ? 'Basement' : 'Split level')} added and ready to draw on. Stairs can now connect the levels (Build > Add stairs).`);
+      ui.selection = null;
+      render();
+      toast(
+        `${nm || (r.position === 'basement' ? 'Basement' : 'Split level')} added and ready to draw on. Stairs can now connect the levels (Build > Add stairs).`,
+      );
     },
     async levelSettings() {
-      const app = getApp(), lv = app.levels.find((l) => l.id === app.activeLevel);
-      const r = await askForm('Level settings', [
-        { name: 'name', label: 'Name', value: lv.name },
-        { name: 'elevation', label: 'Floor elevation', value: fmt(lv.elevation), hint: 'Height of this floor above the lowest main floor; negative for a basement. Change it to make a split level' },
-        { name: 'height', label: 'Wall height', value: fmt(lv.height) },
-        { name: 'floor', label: 'Floor thickness', value: fmt(lv.floorThickness), hint: 'The floor structure above this level: joists and subfloor' },
-        ...(app.levels.length > 1 ? [{ name: 'del', label: 'Delete this level', type: 'select', value: 'no', options: [['no', 'No'], ['yes', 'Yes: with its walls, cabinets, stairs and framing']] }] : []),
-      ], { ok: 'Save' });
+      const app = getApp(),
+        lv = app.levels.find((l) => l.id === app.activeLevel);
+      const r = await askForm(
+        'Level settings',
+        [
+          { name: 'name', label: 'Name', value: lv.name },
+          {
+            name: 'elevation',
+            label: 'Floor elevation',
+            value: fmt(lv.elevation),
+            hint: 'Height of this floor above the lowest main floor; negative for a basement. Change it to make a split level',
+          },
+          { name: 'height', label: 'Wall height', value: fmt(lv.height) },
+          { name: 'floor', label: 'Floor thickness', value: fmt(lv.floorThickness), hint: 'The floor structure above this level: joists and subfloor' },
+          ...(app.levels.length > 1
+            ? [
+                {
+                  name: 'del',
+                  label: 'Delete this level',
+                  type: 'select',
+                  value: 'no',
+                  options: [
+                    ['no', 'No'],
+                    ['yes', 'Yes: with its walls, cabinets, stairs and framing'],
+                  ],
+                },
+              ]
+            : []),
+        ],
+        { ok: 'Save' },
+      );
       if (!r) return;
-      if (r.del === 'yes') { app.removeLevel(lv.id); ui.selection = null; render(); toast(`${lv.name} deleted`); return; }
-      app.updateLevel(lv.id, { name: r.name, elevation: parseLength(r.elevation, units()), height: parseLength(r.height, units()), floorThickness: parseLength(r.floor, units()) });
+      if (r.del === 'yes') {
+        app.removeLevel(lv.id);
+        ui.selection = null;
+        render();
+        toast(`${lv.name} deleted`);
+        return;
+      }
+      app.updateLevel(lv.id, {
+        name: r.name,
+        elevation: parseLength(r.elevation, units()),
+        height: parseLength(r.height, units()),
+        floorThickness: parseLength(r.floor, units()),
+      });
       render();
     },
-    async importDxf() { document.getElementById('dxf-open').click(); },
-    async importIfc() { document.getElementById('ifc-open').click(); },
+    async importDxf() {
+      document.getElementById('dxf-open').click();
+    },
+    async importIfc() {
+      document.getElementById('ifc-open').click();
+    },
     // ---- site ----
-    async importSurvey() { document.getElementById('survey-open').click(); },
+    async importSurvey() {
+      document.getElementById('survey-open').click();
+    },
     async sitePad() {
-      const app = getApp(), site = app.arch.site;
+      const app = getApp(),
+        site = app.arch.site;
       if (!site.points.length) throw new Error('Import survey points first (Site > Import survey)');
-      const room = rooms()[0], cur = site.pad;
-      const r = await askForm('Building pad', [
-        { name: 'room', label: 'Under', type: 'select', value: '0', options: rooms().length ? roomOptions() : [['-', 'No room yet']] },
-        { name: 'elevation', label: 'Pad elevation (ft)', value: String(cur?.elevation ?? r2(site.points.reduce((a, p) => a + p.z, 0) / site.points.length)), hint: 'Finished floor level above the survey datum' },
-        { name: 'interval', label: 'Contour interval (ft)', value: String(site.interval) },
-      ], { ok: 'Set' });
+      const room = rooms()[0],
+        cur = site.pad;
+      const r = await askForm(
+        'Building pad',
+        [
+          { name: 'room', label: 'Under', type: 'select', value: '0', options: rooms().length ? roomOptions() : [['-', 'No room yet']] },
+          {
+            name: 'elevation',
+            label: 'Pad elevation (ft)',
+            value: String(cur?.elevation ?? r2(site.points.reduce((a, p) => a + p.z, 0) / site.points.length)),
+            hint: 'Finished floor level above the survey datum',
+          },
+          { name: 'interval', label: 'Contour interval (ft)', value: String(site.interval) },
+        ],
+        { ok: 'Set' },
+      );
       if (!r) return;
       const chosen = rooms()[Number(r.room)] ?? room;
       app.setSite({ interval: Number(r.interval), pad: chosen ? { polygon: chosen.footprint, elevation: Number(r.elevation) } : null });
-      ui.planView = 'site'; render();
+      ui.planView = 'site';
+      render();
     },
-    clearSite() { getApp().setSite({ points: [], pad: null }); toast('Survey points cleared'); },
+    clearSite() {
+      getApp().setSite({ points: [], pad: null });
+      toast('Survey points cleared');
+    },
   };
 
   // plan rectangle of a stair's floor opening, in feet
-  function stairOpeningPlan(p) { return stairOpeningRect(p); }
+  function stairOpeningPlan(p) {
+    return stairOpeningRect(p);
+  }
 
   // click-to-place: the next plan click moves the thing to that point
   // a click on the plan while placing: a stair (move it), or an annotation (a dimension takes two clicks, a leader two, a note and a north arrow one); points snap to a wall's corner when one is close
-  const snapPoint = (w) => { let best = null, bd = 0.6; for (const wl of Object.values(getApp().view.project.walls)) for (const q of [wl.start, wl.end]) { const d = Math.hypot(q.x - w.x, q.y - w.y); if (d < bd) { bd = d; best = q; } } return best ? { x: best.x, y: best.y } : { x: Math.round(w.x * 4) / 4, y: Math.round(w.y * 4) / 4 }; };
+  const snapPoint = (w) => {
+    let best = null,
+      bd = 0.6;
+    for (const wl of Object.values(getApp().view.project.walls))
+      for (const q of [wl.start, wl.end]) {
+        const d = Math.hypot(q.x - w.x, q.y - w.y);
+        if (d < bd) {
+          bd = d;
+          best = q;
+        }
+      }
+    return best ? { x: best.x, y: best.y } : { x: Math.round(w.x * 4) / 4, y: Math.round(w.y * 4) / 4 };
+  };
   function placeClick(body, e) {
     const pl = ui.placing;
-    if (!body._toWorld) { ui.placing = null; return; }
-    const w = body._toWorld(e.clientX, e.clientY), app = getApp();
-    if (pl.kind === 'annotations') {
-      const pt = snapPoint(w); pl.pts.push(pt);
-      if ((pl.mode === 'dimension' || pl.mode === 'leader') && pl.pts.length < 2) { toast(pl.mode === 'dimension' ? 'Now click the second point' : 'Now click where the note goes'); return; }
+    if (!body._toWorld) {
       ui.placing = null;
-      run2(() => { const base = { levelId: app.activeLevel }, id = pl.mode === 'dimension' ? app.addArch('annotations', { ...base, kind: 'dimension', a: pl.pts[0], b: pl.pts[1], offset: 2 }) : pl.mode === 'leader' ? app.addArch('annotations', { ...base, kind: 'leader', a: pl.pts[0], b: pl.pts[1], text: pl.text }) : pl.mode === 'north' ? app.addArch('annotations', { ...base, kind: 'north', a: pt, angle: pl.angle ?? 0 }) : app.addArch('annotations', { ...base, kind: 'text', a: pt, text: pl.text }); sel('annotations', id); ui.planView = 'all'; render(); });
+      return;
+    }
+    const w = body._toWorld(e.clientX, e.clientY),
+      app = getApp();
+    if (pl.kind === 'annotations') {
+      const pt = snapPoint(w);
+      pl.pts.push(pt);
+      if ((pl.mode === 'dimension' || pl.mode === 'leader') && pl.pts.length < 2) {
+        toast(pl.mode === 'dimension' ? 'Now click the second point' : 'Now click where the note goes');
+        return;
+      }
+      ui.placing = null;
+      run2(() => {
+        const base = { levelId: app.activeLevel },
+          id =
+            pl.mode === 'dimension'
+              ? app.addArch('annotations', { ...base, kind: 'dimension', a: pl.pts[0], b: pl.pts[1], offset: 2 })
+              : pl.mode === 'leader'
+                ? app.addArch('annotations', { ...base, kind: 'leader', a: pl.pts[0], b: pl.pts[1], text: pl.text })
+                : pl.mode === 'north'
+                  ? app.addArch('annotations', { ...base, kind: 'north', a: pt, angle: pl.angle ?? 0 })
+                  : app.addArch('annotations', { ...base, kind: 'text', a: pt, text: pl.text });
+        sel('annotations', id);
+        ui.planView = 'all';
+        render();
+      });
       return;
     }
     ui.placing = null;
-    run2(() => { app.updateArch(pl.kind, pl.id, { x: Math.round(w.x * 4) / 4, y: Math.round(w.y * 4) / 4 }); });
+    run2(() => {
+      app.updateArch(pl.kind, pl.id, { x: Math.round(w.x * 4) / 4, y: Math.round(w.y * 4) / 4 });
+    });
   }
 
   // ---- properties ----
   const input = (value, onchange, label) => h('input', { type: 'text', value, 'aria-label': label, onchange: (e) => run2(() => onchange(e.target.value)) });
-  const pick = (value, options, onchange, label) => h('select', { 'aria-label': label, onchange: (e) => run2(() => onchange(e.target.value)) }, ...options.map(([v, t]) => h('option', { value: v, selected: String(v) === String(value) }, t)));
-  const num = (v) => { const n = Number(v); if (!Number.isFinite(n)) throw new Error('Type a number'); return n; };
+  const pick = (value, options, onchange, label) =>
+    h(
+      'select',
+      { 'aria-label': label, onchange: (e) => run2(() => onchange(e.target.value)) },
+      ...options.map(([v, t]) => h('option', { value: v, selected: String(v) === String(value) }, t)),
+    );
+  const num = (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) throw new Error('Type a number');
+    return n;
+  };
   const len = (v) => parseLength(v, units());
   const messages = (p) => [...p.problems.map((t) => h('p', { class: 'warn' }, t)), ...(p.notes ?? []).map((t) => h('p', { class: 'muted' }, t))];
-  const del = (kind, id) => h('div', { class: 'btnrow' }, h('button', { class: 'danger', type: 'button', onclick: () => run2(() => { getApp().removeArch(kind, id); ui.selection = null; render(); }) }, 'Delete'));
+  const del = (kind, id) =>
+    h(
+      'div',
+      { class: 'btnrow' },
+      h(
+        'button',
+        {
+          class: 'danger',
+          type: 'button',
+          onclick: () =>
+            run2(() => {
+              getApp().removeArch(kind, id);
+              ui.selection = null;
+              render();
+            }),
+        },
+        'Delete',
+      ),
+    );
 
   function stairProps(p) {
-    const s = p.stair, up = (c) => getApp().updateArch('stairs', s.id, c);
-    return [h('h3', {}, s.name), h('div', { class: 'kv' },
-      ...field('Shape', pick(s.shape, [['straight', 'Straight'], ['L', 'L-shaped'], ['U', 'U-shaped']], (v) => up({ shape: v }), 'Shape')),
-      ...field('Floor to floor', input(fmt(inchesToFeet(s.totalRise)), (v) => up({ totalRise: feetToInches(len(v)) }), 'Floor to floor')),
-      ...field('Width (in)', input(String(s.width), (v) => up({ width: num(v) }), 'Stair width')),
-      ...(s.shape !== 'straight' ? field('Turns', pick(s.turn, [['left', 'Left'], ['right', 'Right']], (v) => up({ turn: v }), 'Turn')) : []),
-      ...field('Risers', input(s.risers ? String(s.risers) : '', (v) => up({ risers: v.trim() ? num(v) : 0 }), 'Number of risers (blank chooses)')),
-      ...field('Tread depth (in)', input(s.treadDepth ? String(s.treadDepth) : '', (v) => up({ treadDepth: v.trim() ? num(v) : 0 }), 'Tread depth (blank chooses)')),
-      ...field('Floor thickness (in)', input(String(s.floorThickness), (v) => up({ floorThickness: num(v) }), 'Floor thickness')),
-      ...field('Position X', input(fmt(s.x), (v) => up({ x: len(v) }), 'Position x')), ...field('Position Y', input(fmt(s.y), (v) => up({ y: len(v) }), 'Position y')),
-      ...field('Rotation', h('span', {}, h('input', { type: 'text', value: String(s.rotation), 'aria-label': 'Rotation in degrees', style: 'width:5em', onchange: (e) => run2(() => up({ rotation: num(e.target.value) })) }), h('button', { class: 'ghost', type: 'button', onclick: () => run2(() => up({ rotation: (s.rotation + 90) % 360 })) }, '+90'))),
-    ),
-    h('div', { class: 'kv result' }, ...field('Steps', h('strong', {}, p.summary)), ...field('Footprint', h('span', {}, `${fmt(inchesToFeet(p.footprint.width))} x ${fmt(inchesToFeet(p.footprint.length))}`)),
-      ...field('Floor opening', h('span', {}, `${fmt(inchesToFeet(p.openingLength))} long at least (6 ft 8 in headroom)`)),
-      ...field('Stringers', h('span', {}, `${p.lumber.stringers} x ${fmt(inchesToFeet(p.lumber.stringerLength))}`))),
-    ...messages(p), h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', onclick: () => { ui.placing = { kind: 'stairs', id: s.id }; toast('Click the plan where the bottom step goes.'); } }, 'Place on plan')), del('stairs', s.id)];
+    const s = p.stair,
+      up = (c) => getApp().updateArch('stairs', s.id, c);
+    return [
+      h('h3', {}, s.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Shape',
+          pick(
+            s.shape,
+            [
+              ['straight', 'Straight'],
+              ['L', 'L-shaped'],
+              ['U', 'U-shaped'],
+            ],
+            (v) => up({ shape: v }),
+            'Shape',
+          ),
+        ),
+        ...field(
+          'Floor to floor',
+          input(fmt(inchesToFeet(s.totalRise)), (v) => up({ totalRise: feetToInches(len(v)) }), 'Floor to floor'),
+        ),
+        ...field(
+          'Width (in)',
+          input(String(s.width), (v) => up({ width: num(v) }), 'Stair width'),
+        ),
+        ...(s.shape !== 'straight'
+          ? field(
+              'Turns',
+              pick(
+                s.turn,
+                [
+                  ['left', 'Left'],
+                  ['right', 'Right'],
+                ],
+                (v) => up({ turn: v }),
+                'Turn',
+              ),
+            )
+          : []),
+        ...field(
+          'Risers',
+          input(s.risers ? String(s.risers) : '', (v) => up({ risers: v.trim() ? num(v) : 0 }), 'Number of risers (blank chooses)'),
+        ),
+        ...field(
+          'Tread depth (in)',
+          input(s.treadDepth ? String(s.treadDepth) : '', (v) => up({ treadDepth: v.trim() ? num(v) : 0 }), 'Tread depth (blank chooses)'),
+        ),
+        ...field(
+          'Floor thickness (in)',
+          input(String(s.floorThickness), (v) => up({ floorThickness: num(v) }), 'Floor thickness'),
+        ),
+        ...field(
+          'Position X',
+          input(fmt(s.x), (v) => up({ x: len(v) }), 'Position x'),
+        ),
+        ...field(
+          'Position Y',
+          input(fmt(s.y), (v) => up({ y: len(v) }), 'Position y'),
+        ),
+        ...field(
+          'Rotation',
+          h(
+            'span',
+            {},
+            h('input', {
+              type: 'text',
+              value: String(s.rotation),
+              'aria-label': 'Rotation in degrees',
+              style: 'width:5em',
+              onchange: (e) => run2(() => up({ rotation: num(e.target.value) })),
+            }),
+            h('button', { class: 'ghost', type: 'button', onclick: () => run2(() => up({ rotation: (s.rotation + 90) % 360 })) }, '+90'),
+          ),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'kv result' },
+        ...field('Steps', h('strong', {}, p.summary)),
+        ...field('Footprint', h('span', {}, `${fmt(inchesToFeet(p.footprint.width))} x ${fmt(inchesToFeet(p.footprint.length))}`)),
+        ...field('Floor opening', h('span', {}, `${fmt(inchesToFeet(p.openingLength))} long at least (6 ft 8 in headroom)`)),
+        ...field('Stringers', h('span', {}, `${p.lumber.stringers} x ${fmt(inchesToFeet(p.lumber.stringerLength))}`)),
+      ),
+      ...messages(p),
+      h(
+        'div',
+        { class: 'btnrow' },
+        h(
+          'button',
+          {
+            class: 'ghost',
+            type: 'button',
+            onclick: () => {
+              ui.placing = { kind: 'stairs', id: s.id };
+              toast('Click the plan where the bottom step goes.');
+            },
+          },
+          'Place on plan',
+        ),
+      ),
+      del('stairs', s.id),
+    ];
   }
   function roofProps(p) {
-    const r = p.roof, up = (c) => getApp().updateArch('roofs', r.id, c), q = p.quantities;
-    return [h('h3', {}, r.name), h('div', { class: 'kv' },
-      ...field('Type', pick(r.type, [['gable', 'Gable'], ['hip', 'Hip'], ['shed', 'Shed'], ['flat', 'Flat']], (v) => up({ type: v }), 'Roof type')),
-      ...field('Pitch (in 12)', input(String(r.pitch), (v) => up({ pitch: num(v) }), 'Pitch')), ...field('Overhang (in)', input(String(r.overhang), (v) => up({ overhang: num(v), rakeOverhang: num(v) }), 'Overhang')),
-      ...field('Wall height', input(fmt(r.plateHeight), (v) => up({ plateHeight: len(v) }), 'Wall height')), ...field('Rafter spacing (in)', input(String(r.spacing), (v) => up({ spacing: num(v) }), 'Rafter spacing')),
-      ...field('Rafters', pick(r.rafterSize, Object.keys(LUMBER).map((k) => [k, k]), (v) => up({ rafterSize: v }), 'Rafter size')),
-      ...field('Framing', pick(r.framing, [['rafters', 'Rafters, built on site'], ['trusses', 'Trusses, from a maker']], (v) => up({ framing: v }), 'Roof framing')),
-      ...['soffit', 'fascia', 'gutters'].flatMap((k) => field({ soffit: 'Soffit', fascia: 'Fascia', gutters: 'Gutters' }[k], pick(r.trim?.[k] ? 'on' : 'off', [['on', 'On'], ['off', 'Off']], (v) => up({ trim: { ...(r.trim ?? {}), [k]: v === 'on' } }), k))),
-      ...(r.type === 'shed' ? field('Low edge', pick(r.shedLow, p.outline ? r.polygon.map((_, i) => [i, `Edge ${i + 1}`]) : [], (v) => up({ shedLow: num(v) }), 'Low edge')) : [])),
-    ...(q ? [h('div', { class: 'kv result' }, ...field('Roof area', h('strong', {}, `${q.roofArea} sq ft (${q.squares} squares, ${q.squaresWithWaste} with ${Math.round(r.waste * 100)}% waste)`)),
-      ...field('Ridge height', h('span', {}, `${fmt(q.ridgeHeight)} (${fmt(q.riseOverPlate)} above the walls, ${q.angle} degrees)`)),
-      ...field('Ridge / hips', h('span', {}, `${fmt(q.ridgeLength)} / ${fmt(q.hipLength)}`)), ...field('Eaves / rakes', h('span', {}, `${fmt(q.eaveLength)} / ${fmt(q.rakeLength)}`)),
-      ...field('Rafters', h('span', {}, `${q.rafters} pieces, ${fmt(q.rafterFeet)} total, longest ${fmt(q.longestRafter)}`)))] : []),
-    ...(p.trim?.quantities ? [h('div', { class: 'kv result' }, ...field('Roof edge', h('span', {}, `fascia ${fmt(p.trim.quantities.fasciaFeet)}, soffit ${p.trim.quantities.soffitArea} sq ft`)), ...(p.trim.quantities.gutterFeet ? field('Gutters', h('span', {}, `${fmt(p.trim.quantities.gutterFeet)}, ${p.trim.quantities.downspouts} downspouts (${fmt(p.trim.quantities.downspoutFeet)})`)) : []))] : []),
-    ...(p.trusses ? [h('div', { class: 'kv result' }, ...(p.trusses.count ? [...field('Trusses', h('strong', {}, `${p.trusses.count} at ${p.trusses.spacing} in, spanning ${fmt(p.trusses.span)}`)), ...field('Rise', h('span', {}, `${fmt(p.trusses.rise)} over the bearing walls`))] : []))] : []),
-    ...(p.trusses?.problems ?? []).map((t) => h('p', { class: 'warn' }, t)), ...(p.trusses?.notes ?? []).map((t) => h('p', { class: 'muted' }, t)),
-    ...(p.trim?.notes ?? []).map((t) => h('p', { class: 'muted' }, t)),
-    ...messages(p), del('roofs', r.id)];
+    const r = p.roof,
+      up = (c) => getApp().updateArch('roofs', r.id, c),
+      q = p.quantities;
+    return [
+      h('h3', {}, r.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Type',
+          pick(
+            r.type,
+            [
+              ['gable', 'Gable'],
+              ['hip', 'Hip'],
+              ['shed', 'Shed'],
+              ['flat', 'Flat'],
+            ],
+            (v) => up({ type: v }),
+            'Roof type',
+          ),
+        ),
+        ...field(
+          'Pitch (in 12)',
+          input(String(r.pitch), (v) => up({ pitch: num(v) }), 'Pitch'),
+        ),
+        ...field(
+          'Overhang (in)',
+          input(String(r.overhang), (v) => up({ overhang: num(v), rakeOverhang: num(v) }), 'Overhang'),
+        ),
+        ...field(
+          'Wall height',
+          input(fmt(r.plateHeight), (v) => up({ plateHeight: len(v) }), 'Wall height'),
+        ),
+        ...field(
+          'Rafter spacing (in)',
+          input(String(r.spacing), (v) => up({ spacing: num(v) }), 'Rafter spacing'),
+        ),
+        ...field(
+          'Rafters',
+          pick(
+            r.rafterSize,
+            Object.keys(LUMBER).map((k) => [k, k]),
+            (v) => up({ rafterSize: v }),
+            'Rafter size',
+          ),
+        ),
+        ...field(
+          'Framing',
+          pick(
+            r.framing,
+            [
+              ['rafters', 'Rafters, built on site'],
+              ['trusses', 'Trusses, from a maker'],
+            ],
+            (v) => up({ framing: v }),
+            'Roof framing',
+          ),
+        ),
+        ...['soffit', 'fascia', 'gutters'].flatMap((k) =>
+          field(
+            { soffit: 'Soffit', fascia: 'Fascia', gutters: 'Gutters' }[k],
+            pick(
+              r.trim?.[k] ? 'on' : 'off',
+              [
+                ['on', 'On'],
+                ['off', 'Off'],
+              ],
+              (v) => up({ trim: { ...(r.trim ?? {}), [k]: v === 'on' } }),
+              k,
+            ),
+          ),
+        ),
+        ...(r.type === 'shed'
+          ? field(
+              'Low edge',
+              pick(r.shedLow, p.outline ? r.polygon.map((_, i) => [i, `Edge ${i + 1}`]) : [], (v) => up({ shedLow: num(v) }), 'Low edge'),
+            )
+          : []),
+      ),
+      ...(q
+        ? [
+            h(
+              'div',
+              { class: 'kv result' },
+              ...field(
+                'Roof area',
+                h('strong', {}, `${q.roofArea} sq ft (${q.squares} squares, ${q.squaresWithWaste} with ${Math.round(r.waste * 100)}% waste)`),
+              ),
+              ...field('Ridge height', h('span', {}, `${fmt(q.ridgeHeight)} (${fmt(q.riseOverPlate)} above the walls, ${q.angle} degrees)`)),
+              ...field('Ridge / hips', h('span', {}, `${fmt(q.ridgeLength)} / ${fmt(q.hipLength)}`)),
+              ...field('Eaves / rakes', h('span', {}, `${fmt(q.eaveLength)} / ${fmt(q.rakeLength)}`)),
+              ...field('Rafters', h('span', {}, `${q.rafters} pieces, ${fmt(q.rafterFeet)} total, longest ${fmt(q.longestRafter)}`)),
+            ),
+          ]
+        : []),
+      ...(p.trim?.quantities
+        ? [
+            h(
+              'div',
+              { class: 'kv result' },
+              ...field('Roof edge', h('span', {}, `fascia ${fmt(p.trim.quantities.fasciaFeet)}, soffit ${p.trim.quantities.soffitArea} sq ft`)),
+              ...(p.trim.quantities.gutterFeet
+                ? field(
+                    'Gutters',
+                    h('span', {}, `${fmt(p.trim.quantities.gutterFeet)}, ${p.trim.quantities.downspouts} downspouts (${fmt(p.trim.quantities.downspoutFeet)})`),
+                  )
+                : []),
+            ),
+          ]
+        : []),
+      ...(p.trusses
+        ? [
+            h(
+              'div',
+              { class: 'kv result' },
+              ...(p.trusses.count
+                ? [
+                    ...field('Trusses', h('strong', {}, `${p.trusses.count} at ${p.trusses.spacing} in, spanning ${fmt(p.trusses.span)}`)),
+                    ...field('Rise', h('span', {}, `${fmt(p.trusses.rise)} over the bearing walls`)),
+                  ]
+                : []),
+            ),
+          ]
+        : []),
+      ...(p.trusses?.problems ?? []).map((t) => h('p', { class: 'warn' }, t)),
+      ...(p.trusses?.notes ?? []).map((t) => h('p', { class: 'muted' }, t)),
+      ...(p.trim?.notes ?? []).map((t) => h('p', { class: 'muted' }, t)),
+      ...messages(p),
+      del('roofs', r.id),
+    ];
   }
   function floorProps(p) {
-    const f = p.floor, up = (c) => getApp().updateArch('floors', f.id, c), t = p.totals;
-    return [h('h3', {}, f.name), h('div', { class: 'kv' },
-      ...field('For', pick(f.mode, [['floor', 'A floor'], ['ceiling', 'A ceiling']], (v) => up({ mode: v }), 'Floor or ceiling')),
-      ...field('Lumber', pick(f.size, Object.keys(LUMBER).map((k) => [k, k]), (v) => up({ size: v }), 'Lumber')),
-      ...field('Spacing (in)', pick(f.spacing, [['12', '12'], ['16', '16'], ['19.2', '19.2'], ['24', '24']], (v) => up({ spacing: num(v) }), 'Spacing')),
-      ...field('Direction', pick(f.direction, [['auto', 'The short way'], ['x', 'Along x'], ['y', 'Along y']], (v) => up({ direction: v }), 'Joist direction')),
-      ...field('Beams at (ft)', input(f.beams.map((b) => r2(b)).join(', '), (v) => up({ beams: v.split(/[,\s]+/).filter(Boolean).map(len) }), 'Beam positions across the span, feet from the first edge'))),
-    ...(t ? [h('div', { class: 'kv result' }, ...field('Joists', h('strong', {}, `${t.joists} at ${f.spacing} in, ${fmt(t.spanOfJoists)} span`)), ...field('Also', h('span', {}, `${t.rim} rim, ${t.headers} headers, ${t.trimmers} trimmers, ${t.blocking} blocking`)),
-      ...field('Lumber', h('span', {}, `${p.lumber.map((l) => `${l.count} x ${l.size} x ${l.stock}'`).join(', ')}`)), ...field('Board feet', h('span', {}, String(t.boardFeet))))] : []),
-    ...messages(p), del('floors', f.id)];
+    const f = p.floor,
+      up = (c) => getApp().updateArch('floors', f.id, c),
+      t = p.totals;
+    return [
+      h('h3', {}, f.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'For',
+          pick(
+            f.mode,
+            [
+              ['floor', 'A floor'],
+              ['ceiling', 'A ceiling'],
+            ],
+            (v) => up({ mode: v }),
+            'Floor or ceiling',
+          ),
+        ),
+        ...field(
+          'Lumber',
+          pick(
+            f.size,
+            Object.keys(LUMBER).map((k) => [k, k]),
+            (v) => up({ size: v }),
+            'Lumber',
+          ),
+        ),
+        ...field(
+          'Spacing (in)',
+          pick(
+            f.spacing,
+            [
+              ['12', '12'],
+              ['16', '16'],
+              ['19.2', '19.2'],
+              ['24', '24'],
+            ],
+            (v) => up({ spacing: num(v) }),
+            'Spacing',
+          ),
+        ),
+        ...field(
+          'Direction',
+          pick(
+            f.direction,
+            [
+              ['auto', 'The short way'],
+              ['x', 'Along x'],
+              ['y', 'Along y'],
+            ],
+            (v) => up({ direction: v }),
+            'Joist direction',
+          ),
+        ),
+        ...field(
+          'Beams at (ft)',
+          input(
+            f.beams.map((b) => r2(b)).join(', '),
+            (v) =>
+              up({
+                beams: v
+                  .split(/[,\s]+/)
+                  .filter(Boolean)
+                  .map(len),
+              }),
+            'Beam positions across the span, feet from the first edge',
+          ),
+        ),
+      ),
+      ...(t
+        ? [
+            h(
+              'div',
+              { class: 'kv result' },
+              ...field('Joists', h('strong', {}, `${t.joists} at ${f.spacing} in, ${fmt(t.spanOfJoists)} span`)),
+              ...field('Also', h('span', {}, `${t.rim} rim, ${t.headers} headers, ${t.trimmers} trimmers, ${t.blocking} blocking`)),
+              ...field('Lumber', h('span', {}, `${p.lumber.map((l) => `${l.count} x ${l.size} x ${l.stock}'`).join(', ')}`)),
+              ...field('Board feet', h('span', {}, String(t.boardFeet))),
+            ),
+          ]
+        : []),
+      ...messages(p),
+      del('floors', f.id),
+    ];
   }
   // the roof faces with a slope, named by the direction they face, for choosing where something goes; centre() is a point a little below the middle of a face
   function roofFaces() {
-    const app = getApp(), roofs = app.view.arch.roofs.filter((r) => r.faces?.length); if (!roofs.length) throw new Error('Add a roof first (Build > Add roof), then put this on it');
-    const compass = (f) => { const pl = f.plane ?? planeOf(f.poly3), g = Math.hypot(pl.A, pl.B); if (g < 1e-6) return ''; const dx = -pl.A / g, dy = -pl.B / g; return Math.abs(dy) >= Math.abs(dx) ? (dy < 0 ? 'south' : 'north') : (dx < 0 ? 'west' : 'east'); };
-    const faceOpts = roofs.flatMap((r) => r.faces.filter((f) => compass(f)).map((f, i) => [`${r.roof.id}|${f.edge}`, `${r.roof.name}: the ${compass(f)}-facing slope${r.faces.filter((x) => compass(x) === compass(f)).length > 1 ? ` (${i + 1})` : ''}`]));
+    const app = getApp(),
+      roofs = app.view.arch.roofs.filter((r) => r.faces?.length);
+    if (!roofs.length) throw new Error('Add a roof first (Build > Add roof), then put this on it');
+    const compass = (f) => {
+      const pl = f.plane ?? planeOf(f.poly3),
+        g = Math.hypot(pl.A, pl.B);
+      if (g < 1e-6) return '';
+      const dx = -pl.A / g,
+        dy = -pl.B / g;
+      return Math.abs(dy) >= Math.abs(dx) ? (dy < 0 ? 'south' : 'north') : dx < 0 ? 'west' : 'east';
+    };
+    const faceOpts = roofs.flatMap((r) =>
+      r.faces
+        .filter((f) => compass(f))
+        .map((f, i) => [
+          `${r.roof.id}|${f.edge}`,
+          `${r.roof.name}: the ${compass(f)}-facing slope${r.faces.filter((x) => compass(x) === compass(f)).length > 1 ? ` (${i + 1})` : ''}`,
+        ]),
+    );
     if (!faceOpts.length) throw new Error('These roofs are flat: this needs a slope to sit on');
-    const centre = (rs, roofId, edge) => { const rp = rs.find((x) => x.roof.id === roofId), face = rp.faces.find((f) => String(f.edge) === edge), c = face.poly2.reduce((a, q) => ({ x: a.x + q.x / face.poly2.length, y: a.y + q.y / face.poly2.length }), { x: 0, y: 0 }); return { x: Math.round(c.x * 4) / 4, y: Math.round(c.y * 4) / 4 }; };
+    const centre = (rs, roofId, edge) => {
+      const rp = rs.find((x) => x.roof.id === roofId),
+        face = rp.faces.find((f) => String(f.edge) === edge),
+        c = face.poly2.reduce((a, q) => ({ x: a.x + q.x / face.poly2.length, y: a.y + q.y / face.poly2.length }), { x: 0, y: 0 });
+      return { x: Math.round(c.x * 4) / 4, y: Math.round(c.y * 4) / 4 };
+    };
     return { roofs, faceOpts, centre };
   }
   function penetrationProps(kind, p) {
-    const d = p[kind === 'chimneys' ? 'chimney' : 'skylight'], up = (c) => getApp().updateArch(kind, d.id, c), roofs = getApp().view.arch.roofs, q = p.quantities, isC = kind === 'chimneys';
-    return [h('h3', {}, d.name), h('div', { class: 'kv' }, ...field('Name', input(d.name, (v) => up({ name: v }), 'Name')), ...field('Roof', pick(d.roofId, roofs.map((r) => [r.roof.id, r.roof.name]), (v) => up({ roofId: v }), 'Roof')),
-      ...field('Position x', input(fmt(d.x), (v) => up({ x: len(v) }), 'Position x')), ...field('Position y', input(fmt(d.y), (v) => up({ y: len(v) }), 'Position y')), ...field('Width', input(fmt(d.width), (v) => up({ width: len(v) }), 'Width')),
-      ...(isC ? [...field('Depth', input(fmt(d.depth), (v) => up({ depth: len(v) }), 'Depth')), ...field('Turn (degrees)', input(String(d.rotation), (v) => up({ rotation: num(v) }), 'Rotation')), ...field('Starts at', input(fmt(d.base), (v) => up({ base: len(v) }), 'Base')), ...field('Extra height', input(fmt(d.extra), (v) => up({ extra: len(v) }), 'Extra height'))]
-        : [...field('Length', input(fmt(d.length), (v) => up({ length: len(v) }), 'Length')), ...field('Kind', pick(d.kind, [['fixed', 'Fixed'], ['venting', 'Venting']], (v) => up({ kind: v }), 'Kind'))])),
-    ...(q ? [h('div', { class: 'kv result' }, ...(isC ? [...field('Top', h('strong', {}, fmt(p.geometry.top))), ...field('Above the roof', h('span', {}, fmt(q.aboveRoof))), ...field('Masonry', h('span', {}, `${q.masonryVolume} cu ft, ${q.faceArea} sq ft of face`))] : [...field('Area', h('strong', {}, `${q.area} sq ft`)), ...field('Flashing', h('span', {}, fmt(q.flashingFeet))), ...field('Roof pitch', h('span', {}, `${q.pitch}:12`))]))] : []),
-    ...messages(p), del(kind, d.id)];
+    const d = p[kind === 'chimneys' ? 'chimney' : 'skylight'],
+      up = (c) => getApp().updateArch(kind, d.id, c),
+      roofs = getApp().view.arch.roofs,
+      q = p.quantities,
+      isC = kind === 'chimneys';
+    return [
+      h('h3', {}, d.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(d.name, (v) => up({ name: v }), 'Name'),
+        ),
+        ...field(
+          'Roof',
+          pick(
+            d.roofId,
+            roofs.map((r) => [r.roof.id, r.roof.name]),
+            (v) => up({ roofId: v }),
+            'Roof',
+          ),
+        ),
+        ...field(
+          'Position x',
+          input(fmt(d.x), (v) => up({ x: len(v) }), 'Position x'),
+        ),
+        ...field(
+          'Position y',
+          input(fmt(d.y), (v) => up({ y: len(v) }), 'Position y'),
+        ),
+        ...field(
+          'Width',
+          input(fmt(d.width), (v) => up({ width: len(v) }), 'Width'),
+        ),
+        ...(isC
+          ? [
+              ...field(
+                'Depth',
+                input(fmt(d.depth), (v) => up({ depth: len(v) }), 'Depth'),
+              ),
+              ...field(
+                'Turn (degrees)',
+                input(String(d.rotation), (v) => up({ rotation: num(v) }), 'Rotation'),
+              ),
+              ...field(
+                'Starts at',
+                input(fmt(d.base), (v) => up({ base: len(v) }), 'Base'),
+              ),
+              ...field(
+                'Extra height',
+                input(fmt(d.extra), (v) => up({ extra: len(v) }), 'Extra height'),
+              ),
+            ]
+          : [
+              ...field(
+                'Length',
+                input(fmt(d.length), (v) => up({ length: len(v) }), 'Length'),
+              ),
+              ...field(
+                'Kind',
+                pick(
+                  d.kind,
+                  [
+                    ['fixed', 'Fixed'],
+                    ['venting', 'Venting'],
+                  ],
+                  (v) => up({ kind: v }),
+                  'Kind',
+                ),
+              ),
+            ]),
+      ),
+      ...(q
+        ? [
+            h(
+              'div',
+              { class: 'kv result' },
+              ...(isC
+                ? [
+                    ...field('Top', h('strong', {}, fmt(p.geometry.top))),
+                    ...field('Above the roof', h('span', {}, fmt(q.aboveRoof))),
+                    ...field('Masonry', h('span', {}, `${q.masonryVolume} cu ft, ${q.faceArea} sq ft of face`)),
+                  ]
+                : [
+                    ...field('Area', h('strong', {}, `${q.area} sq ft`)),
+                    ...field('Flashing', h('span', {}, fmt(q.flashingFeet))),
+                    ...field('Roof pitch', h('span', {}, `${q.pitch}:12`)),
+                  ]),
+            ),
+          ]
+        : []),
+      ...messages(p),
+      del(kind, d.id),
+    ];
   }
   function dormerProps(p) {
-    const d = p.dormer, up = (c) => getApp().updateArch('dormers', d.id, c), roofs = getApp().view.arch.roofs;
-    return [h('h3', {}, d.name), h('div', { class: 'kv' },
-      ...field('Name', input(d.name, (v) => up({ name: v }), 'Dormer name')),
-      ...field('Kind', pick(d.type, [['gable', 'Gable'], ['shed', 'Shed'], ['hip', 'Hip']], (v) => up({ type: v }), 'Dormer kind')),
-      ...field('Roof', pick(d.roofId, roofs.map((r) => [r.roof.id, r.roof.name]), (v) => up({ roofId: v }), 'Roof')),
-      ...field('Position x', input(fmt(d.x), (v) => up({ x: len(v) }), 'Dormer position x')), ...field('Position y', input(fmt(d.y), (v) => up({ y: len(v) }), 'Dormer position y')),
-      ...field('Width', input(fmt(d.width), (v) => up({ width: len(v) }), 'Dormer width')), ...field('Front wall', input(fmt(d.wallHeight), (v) => up({ wallHeight: len(v) }), 'Dormer front wall height')),
-      ...field('Pitch (rise in 12)', input(String(d.pitch || ''), (v) => up({ pitch: v === '' ? 0 : num(v) }), 'Dormer pitch, blank for the same as the roof')),
-      ...field('Window', pick(d.windowType, openingTypesFor('window').map((x) => [x.id, x.name]), (v) => up({ windowType: v }), 'Dormer window'))),
-    ...(p.quantities ? [h('div', { class: 'kv result' }, ...field('Ridge height', h('strong', {}, fmt(p.quantities.ridgeHeight))), ...field('Dormer roof', h('span', {}, `${p.quantities.roofArea} sq ft`)), ...field('Ridge / valleys', h('span', {}, `${fmt(p.quantities.ridgeLength)} / ${fmt(p.quantities.valleyLength)}`)), ...field('Walls', h('span', {}, `${p.quantities.wallArea} sq ft`)))] : []),
-    ...messages(p), del('dormers', d.id)];
+    const d = p.dormer,
+      up = (c) => getApp().updateArch('dormers', d.id, c),
+      roofs = getApp().view.arch.roofs;
+    return [
+      h('h3', {}, d.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(d.name, (v) => up({ name: v }), 'Dormer name'),
+        ),
+        ...field(
+          'Kind',
+          pick(
+            d.type,
+            [
+              ['gable', 'Gable'],
+              ['shed', 'Shed'],
+              ['hip', 'Hip'],
+            ],
+            (v) => up({ type: v }),
+            'Dormer kind',
+          ),
+        ),
+        ...field(
+          'Roof',
+          pick(
+            d.roofId,
+            roofs.map((r) => [r.roof.id, r.roof.name]),
+            (v) => up({ roofId: v }),
+            'Roof',
+          ),
+        ),
+        ...field(
+          'Position x',
+          input(fmt(d.x), (v) => up({ x: len(v) }), 'Dormer position x'),
+        ),
+        ...field(
+          'Position y',
+          input(fmt(d.y), (v) => up({ y: len(v) }), 'Dormer position y'),
+        ),
+        ...field(
+          'Width',
+          input(fmt(d.width), (v) => up({ width: len(v) }), 'Dormer width'),
+        ),
+        ...field(
+          'Front wall',
+          input(fmt(d.wallHeight), (v) => up({ wallHeight: len(v) }), 'Dormer front wall height'),
+        ),
+        ...field(
+          'Pitch (rise in 12)',
+          input(String(d.pitch || ''), (v) => up({ pitch: v === '' ? 0 : num(v) }), 'Dormer pitch, blank for the same as the roof'),
+        ),
+        ...field(
+          'Window',
+          pick(
+            d.windowType,
+            openingTypesFor('window').map((x) => [x.id, x.name]),
+            (v) => up({ windowType: v }),
+            'Dormer window',
+          ),
+        ),
+      ),
+      ...(p.quantities
+        ? [
+            h(
+              'div',
+              { class: 'kv result' },
+              ...field('Ridge height', h('strong', {}, fmt(p.quantities.ridgeHeight))),
+              ...field('Dormer roof', h('span', {}, `${p.quantities.roofArea} sq ft`)),
+              ...field('Ridge / valleys', h('span', {}, `${fmt(p.quantities.ridgeLength)} / ${fmt(p.quantities.valleyLength)}`)),
+              ...field('Walls', h('span', {}, `${p.quantities.wallArea} sq ft`)),
+            ),
+          ]
+        : []),
+      ...messages(p),
+      del('dormers', d.id),
+    ];
   }
   function deckProps(p) {
-    const d = p.deck, up = (c) => getApp().updateArch('decks', d.id, c), t = p.totals, r = d.rect;
-    const rectInput = (key, label) => field(label, input(fmt(r[key]), (v) => up({ rect: { ...r, [key]: len(v) } }), label));
-    return [h('h3', {}, d.name), h('div', { class: 'kv' },
-      ...field('Name', input(d.name, (v) => up({ name: v }), 'Deck name')),
-      ...field('Attached to the house on', pick(d.ledger, [['south', 'Its south edge'], ['north', 'Its north edge'], ['east', 'Its east edge'], ['west', 'Its west edge'], ['none', 'Nothing: freestanding']], (v) => up({ ledger: v }), 'Ledger side')),
-      ...rectInput('x0', 'Left (x)'), ...rectInput('x1', 'Right (x)'), ...rectInput('y0', 'Bottom (y)'), ...rectInput('y1', 'Top (y)'),
-      ...field('Surface to the ground', input(fmt(d.groundDrop), (v) => up({ groundDrop: len(v) }), 'Surface to the ground')),
-      ...field('Joists', pick(d.joistSize, Object.keys(LUMBER).map((k) => [k, k]), (v) => up({ joistSize: v }), 'Joist size')),
-      ...field('Spacing (in)', pick(d.spacing, [['12', '12'], ['16', '16'], ['24', '24']], (v) => up({ spacing: num(v) }), 'Joist spacing')),
-      ...field('Beam', pick(d.beamSize, Object.keys(LUMBER).map((k) => [k, k]), (v) => up({ beamSize: v }), 'Beam size')),
-      ...field('Posts', pick(d.postSize, [['6x6', '6x6'], ['4x4', '4x4']], (v) => up({ postSize: v }), 'Post size')),
-      ...field('Railing', pick(d.railing.on ? 'on' : 'off', [['on', 'On the open sides'], ['off', 'None']], (v) => up({ railing: { ...d.railing, on: v === 'on' } }), 'Railing')),
-      ...field('Porch columns', pick(d.columns.on ? 'on' : 'off', [['on', 'On'], ['off', 'Off']], (v) => up({ columns: { ...d.columns, on: v === 'on' } }), 'Porch columns')),
-      ...(d.columns.on ? [...field('Column top (ft above the floor)', input(fmt(d.columns.top), (v) => up({ columns: { ...d.columns, top: len(v) } }), 'Column top')), ...field('Column size (in)', input(String(d.columns.size), (v) => up({ columns: { ...d.columns, size: num(v) } }), 'Column size')), ...field('Column spacing (ft)', input(fmt(d.columns.spacing), (v) => up({ columns: { ...d.columns, spacing: len(v) } }), 'Column spacing'))] : []),
-      ...field('Stairs to the ground', pick(d.stairs.on ? d.stairs.side : 'off', [['off', 'None'], ['south', 'On the south side'], ['north', 'On the north side'], ['east', 'On the east side'], ['west', 'On the west side']], (v) => up({ stairs: v === 'off' ? { ...d.stairs, on: false } : { ...d.stairs, on: true, side: v } }), 'Stairs')),
-      ...(d.stairs.on ? [...field('Stair width', input(fmt(inchesToFeet(d.stairs.width)), (v) => up({ stairs: { ...d.stairs, width: feetToInches(len(v)) } }), 'Stair width')), ...field('Tread depth (in)', input(String(d.stairs.tread), (v) => up({ stairs: { ...d.stairs, tread: num(v) } }), 'Tread depth')), ...field('Along the side', input(fmt(d.stairs.offset), (v) => up({ stairs: { ...d.stairs, offset: len(v) } }), 'Stair position'))] : [])),
-    ...(p.stairs ? [h('div', { class: 'kv result' }, ...field('Stairs', h('strong', {}, `${p.stairs.risers} risers of ${p.stairs.riser} in, ${p.stairs.treads} treads of ${p.stairs.treadDepth} in`)), ...field('Run', h('span', {}, `${fmt(inchesToFeet(p.stairs.run))} out, ${p.stairs.stringers} stringers of ${fmt(p.stairs.stringerLength)}`)), ...field('Landing pad', h('span', {}, `${p.stairs.landingYards} cu yd`)))] : []),
-    ...(t ? [h('div', { class: 'kv result' }, ...field('Joists', h('strong', {}, `${t.joists} x ${d.joistSize}, ${fmt(t.spanOfJoists)} span, ${fmt(t.cantilever)} cantilever`)), ...field('Posts', h('span', {}, `${t.posts} ${d.postSize}, ${fmt(t.postHeight)} high`)), ...field('Decking', h('span', {}, `${t.boards} boards, ${t.boardFeet} lin ft`)),
-      ...field('Railing', h('span', {}, `${fmt(t.railFeet)}, ${t.railPosts} posts, ${t.balusters} balusters`)), ...field('Footings', h('span', {}, `${t.posts} at ${d.footingDia} in x ${d.footingDepth} in, ${t.footingYards} cu yd`)),
-      ...field('Lumber', h('span', {}, p.lumber.map((l) => `${l.count} x ${l.size} x ${l.stock}'`).join(', '))), ...field('Area', h('span', {}, `${t.area} sq ft`)))] : []),
-    ...messages(p), del('decks', d.id)];
+    const d = p.deck,
+      up = (c) => getApp().updateArch('decks', d.id, c),
+      t = p.totals,
+      r = d.rect;
+    const rectInput = (key, label) =>
+      field(
+        label,
+        input(fmt(r[key]), (v) => up({ rect: { ...r, [key]: len(v) } }), label),
+      );
+    return [
+      h('h3', {}, d.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(d.name, (v) => up({ name: v }), 'Deck name'),
+        ),
+        ...field(
+          'Attached to the house on',
+          pick(
+            d.ledger,
+            [
+              ['south', 'Its south edge'],
+              ['north', 'Its north edge'],
+              ['east', 'Its east edge'],
+              ['west', 'Its west edge'],
+              ['none', 'Nothing: freestanding'],
+            ],
+            (v) => up({ ledger: v }),
+            'Ledger side',
+          ),
+        ),
+        ...rectInput('x0', 'Left (x)'),
+        ...rectInput('x1', 'Right (x)'),
+        ...rectInput('y0', 'Bottom (y)'),
+        ...rectInput('y1', 'Top (y)'),
+        ...field(
+          'Surface to the ground',
+          input(fmt(d.groundDrop), (v) => up({ groundDrop: len(v) }), 'Surface to the ground'),
+        ),
+        ...field(
+          'Joists',
+          pick(
+            d.joistSize,
+            Object.keys(LUMBER).map((k) => [k, k]),
+            (v) => up({ joistSize: v }),
+            'Joist size',
+          ),
+        ),
+        ...field(
+          'Spacing (in)',
+          pick(
+            d.spacing,
+            [
+              ['12', '12'],
+              ['16', '16'],
+              ['24', '24'],
+            ],
+            (v) => up({ spacing: num(v) }),
+            'Joist spacing',
+          ),
+        ),
+        ...field(
+          'Beam',
+          pick(
+            d.beamSize,
+            Object.keys(LUMBER).map((k) => [k, k]),
+            (v) => up({ beamSize: v }),
+            'Beam size',
+          ),
+        ),
+        ...field(
+          'Posts',
+          pick(
+            d.postSize,
+            [
+              ['6x6', '6x6'],
+              ['4x4', '4x4'],
+            ],
+            (v) => up({ postSize: v }),
+            'Post size',
+          ),
+        ),
+        ...field(
+          'Railing',
+          pick(
+            d.railing.on ? 'on' : 'off',
+            [
+              ['on', 'On the open sides'],
+              ['off', 'None'],
+            ],
+            (v) => up({ railing: { ...d.railing, on: v === 'on' } }),
+            'Railing',
+          ),
+        ),
+        ...field(
+          'Porch columns',
+          pick(
+            d.columns.on ? 'on' : 'off',
+            [
+              ['on', 'On'],
+              ['off', 'Off'],
+            ],
+            (v) => up({ columns: { ...d.columns, on: v === 'on' } }),
+            'Porch columns',
+          ),
+        ),
+        ...(d.columns.on
+          ? [
+              ...field(
+                'Column top (ft above the floor)',
+                input(fmt(d.columns.top), (v) => up({ columns: { ...d.columns, top: len(v) } }), 'Column top'),
+              ),
+              ...field(
+                'Column size (in)',
+                input(String(d.columns.size), (v) => up({ columns: { ...d.columns, size: num(v) } }), 'Column size'),
+              ),
+              ...field(
+                'Column spacing (ft)',
+                input(fmt(d.columns.spacing), (v) => up({ columns: { ...d.columns, spacing: len(v) } }), 'Column spacing'),
+              ),
+            ]
+          : []),
+        ...field(
+          'Stairs to the ground',
+          pick(
+            d.stairs.on ? d.stairs.side : 'off',
+            [
+              ['off', 'None'],
+              ['south', 'On the south side'],
+              ['north', 'On the north side'],
+              ['east', 'On the east side'],
+              ['west', 'On the west side'],
+            ],
+            (v) => up({ stairs: v === 'off' ? { ...d.stairs, on: false } : { ...d.stairs, on: true, side: v } }),
+            'Stairs',
+          ),
+        ),
+        ...(d.stairs.on
+          ? [
+              ...field(
+                'Stair width',
+                input(fmt(inchesToFeet(d.stairs.width)), (v) => up({ stairs: { ...d.stairs, width: feetToInches(len(v)) } }), 'Stair width'),
+              ),
+              ...field(
+                'Tread depth (in)',
+                input(String(d.stairs.tread), (v) => up({ stairs: { ...d.stairs, tread: num(v) } }), 'Tread depth'),
+              ),
+              ...field(
+                'Along the side',
+                input(fmt(d.stairs.offset), (v) => up({ stairs: { ...d.stairs, offset: len(v) } }), 'Stair position'),
+              ),
+            ]
+          : []),
+      ),
+      ...(p.stairs
+        ? [
+            h(
+              'div',
+              { class: 'kv result' },
+              ...field('Stairs', h('strong', {}, `${p.stairs.risers} risers of ${p.stairs.riser} in, ${p.stairs.treads} treads of ${p.stairs.treadDepth} in`)),
+              ...field('Run', h('span', {}, `${fmt(inchesToFeet(p.stairs.run))} out, ${p.stairs.stringers} stringers of ${fmt(p.stairs.stringerLength)}`)),
+              ...field('Landing pad', h('span', {}, `${p.stairs.landingYards} cu yd`)),
+            ),
+          ]
+        : []),
+      ...(t
+        ? [
+            h(
+              'div',
+              { class: 'kv result' },
+              ...field('Joists', h('strong', {}, `${t.joists} x ${d.joistSize}, ${fmt(t.spanOfJoists)} span, ${fmt(t.cantilever)} cantilever`)),
+              ...field('Posts', h('span', {}, `${t.posts} ${d.postSize}, ${fmt(t.postHeight)} high`)),
+              ...field('Decking', h('span', {}, `${t.boards} boards, ${t.boardFeet} lin ft`)),
+              ...field('Railing', h('span', {}, `${fmt(t.railFeet)}, ${t.railPosts} posts, ${t.balusters} balusters`)),
+              ...field('Footings', h('span', {}, `${t.posts} at ${d.footingDia} in x ${d.footingDepth} in, ${t.footingYards} cu yd`)),
+              ...field('Lumber', h('span', {}, p.lumber.map((l) => `${l.count} x ${l.size} x ${l.stock}'`).join(', '))),
+              ...field('Area', h('span', {}, `${t.area} sq ft`)),
+            ),
+          ]
+        : []),
+      ...messages(p),
+      del('decks', d.id),
+    ];
   }
   function retainingProps(p) {
-    const w = p.wall, up = (c) => getApp().updateArch('retainingWalls', w.id, c), q = p.quantities;
-    const pointInput = (key, axis, label) => field(label, input(fmt(w[key][axis]), (v) => up({ [key]: { ...w[key], [axis]: len(v) } }), label));
-    return [h('h3', {}, w.name), h('div', { class: 'kv' },
-      ...field('Name', input(w.name, (v) => up({ name: v }), 'Wall name')),
-      ...pointInput('a', 'x', 'Start x'), ...pointInput('a', 'y', 'Start y'), ...pointInput('b', 'x', 'End x'), ...pointInput('b', 'y', 'End y'),
-      ...field('The higher ground is', pick(w.high, [['left', 'On the left of start to end'], ['right', 'On the right']], (v) => up({ high: v }), 'Retained side')),
-      ...field('Height', input(w.height === null ? '' : fmt(w.height), (v) => up({ height: String(v).trim() === '' ? null : len(v) }), 'Height (empty reads the survey)')),
-      ...field('Frost depth (in)', input(String(w.frost), (v) => up({ frost: num(v) }), 'Frost depth')),
-      ...field('Drain and gravel', pick(w.drain ? 'on' : 'off', [['on', 'Drain tile and gravel'], ['off', 'None']], (v) => up({ drain: v === 'on' }), 'Drain'))),
-    ...(q ? [h('div', { class: 'kv result' }, ...field('Height', h('strong', {}, `${fmt(q.maxHeight)} high, ${fmt(q.length)} long`)), ...field('Stem', h('span', {}, `${q.stemThickness} in thick`)), ...field('Footing', h('span', {}, `${q.footingWidth} in wide x ${q.footingThickness} in, ${q.embed} in below the low ground`)),
-      ...field('Concrete', h('span', {}, `${q.totalYards} cu yd (stem ${q.stemYards}, footing ${q.footingYards})`)), ...field('Behind the wall', h('span', {}, `${fmt(q.drainFeet)} drain tile, ${q.gravelYards} cu yd gravel`)), ...field('Digging', h('span', {}, `${q.excavationYards} cu yd`)))] : []),
-    ...messages(p), del('retainingWalls', w.id)];
+    const w = p.wall,
+      up = (c) => getApp().updateArch('retainingWalls', w.id, c),
+      q = p.quantities;
+    const pointInput = (key, axis, label) =>
+      field(
+        label,
+        input(fmt(w[key][axis]), (v) => up({ [key]: { ...w[key], [axis]: len(v) } }), label),
+      );
+    return [
+      h('h3', {}, w.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(w.name, (v) => up({ name: v }), 'Wall name'),
+        ),
+        ...pointInput('a', 'x', 'Start x'),
+        ...pointInput('a', 'y', 'Start y'),
+        ...pointInput('b', 'x', 'End x'),
+        ...pointInput('b', 'y', 'End y'),
+        ...field(
+          'The higher ground is',
+          pick(
+            w.high,
+            [
+              ['left', 'On the left of start to end'],
+              ['right', 'On the right'],
+            ],
+            (v) => up({ high: v }),
+            'Retained side',
+          ),
+        ),
+        ...field(
+          'Height',
+          input(w.height === null ? '' : fmt(w.height), (v) => up({ height: String(v).trim() === '' ? null : len(v) }), 'Height (empty reads the survey)'),
+        ),
+        ...field(
+          'Frost depth (in)',
+          input(String(w.frost), (v) => up({ frost: num(v) }), 'Frost depth'),
+        ),
+        ...field(
+          'Drain and gravel',
+          pick(
+            w.drain ? 'on' : 'off',
+            [
+              ['on', 'Drain tile and gravel'],
+              ['off', 'None'],
+            ],
+            (v) => up({ drain: v === 'on' }),
+            'Drain',
+          ),
+        ),
+      ),
+      ...(q
+        ? [
+            h(
+              'div',
+              { class: 'kv result' },
+              ...field('Height', h('strong', {}, `${fmt(q.maxHeight)} high, ${fmt(q.length)} long`)),
+              ...field('Stem', h('span', {}, `${q.stemThickness} in thick`)),
+              ...field('Footing', h('span', {}, `${q.footingWidth} in wide x ${q.footingThickness} in, ${q.embed} in below the low ground`)),
+              ...field('Concrete', h('span', {}, `${q.totalYards} cu yd (stem ${q.stemYards}, footing ${q.footingYards})`)),
+              ...field('Behind the wall', h('span', {}, `${fmt(q.drainFeet)} drain tile, ${q.gravelYards} cu yd gravel`)),
+              ...field('Digging', h('span', {}, `${q.excavationYards} cu yd`)),
+            ),
+          ]
+        : []),
+      ...messages(p),
+      del('retainingWalls', w.id),
+    ];
   }
   function furnitureProps(p) {
-    const f = p.piece, up = (c) => getApp().updateArch('furniture', f.id, c), B = p.bom, partsNow = () => p.parts.map((q) => ({ id: q.id, name: q.name, kind: q.kind, w: q.w, d: q.d, h: q.h, x: q.x, y: q.y, z: q.z, finish: q.finish }));
-    const inch = (v) => feetToInches(len(v)), fmtIn = (v) => fmt(inchesToFeet(v));
+    const f = p.piece,
+      up = (c) => getApp().updateArch('furniture', f.id, c),
+      B = p.bom,
+      partsNow = () => p.parts.map((q) => ({ id: q.id, name: q.name, kind: q.kind, w: q.w, d: q.d, h: q.h, x: q.x, y: q.y, z: q.z, finish: q.finish }));
+    const inch = (v) => feetToInches(len(v)),
+      fmtIn = (v) => fmt(inchesToFeet(v));
     const setPart = (i, change) => up({ parts: partsNow().map((q, k) => (k === i ? { ...q, ...change } : q)) });
-    const partRow = (q, i) => h('tr', {}, h('td', {}, input(q.name, (v) => setPart(i, { name: v }), 'Part name')), ...['w', 'd', 'h', 'x', 'y', 'z'].map((k) => h('td', {}, input(fmtIn(q[k]), (v) => setPart(i, { [k]: inch(v) }), `${q.name} ${k}`))), h('td', {}, h('button', { type: 'button', class: 'danger', 'aria-label': `Delete ${q.name}`, onclick: () => run2(() => up({ parts: partsNow().filter((_, k) => k !== i) })) }, 'x')));
-    return [h('h3', {}, f.name), h('div', { class: 'kv' },
-      ...field('Name', input(f.name, (v) => up({ name: v }), 'Name')),
-      ...field('Piece', h('span', {}, f.parts ? `${TEMPLATES[f.template].label.replace(/ \(.*/, '')}, edited parts` : TEMPLATES[f.template].label)),
-      ...field('Wood or finish', pick(f.finish, Object.keys(FINISHES).map((k) => [k, k]), (v) => up({ finish: v }), 'Finish')),
-      ...(!f.parts ? [...field('Width', input(fmtIn(f.w), (v) => up({ w: inch(v) }), 'Width')), ...field('Depth', input(fmtIn(f.d), (v) => up({ d: inch(v) }), 'Depth')), ...field('Height', input(fmtIn(f.h), (v) => up({ h: inch(v) }), 'Height')), ...(f.template === 'bookcase' ? field('Shelves', input(String(f.shelves), (v) => up({ shelves: num(v) }), 'Shelves')) : [])] : []),
-      ...field('Position x', input(fmt(f.x), (v) => up({ x: len(v) }), 'Position x')), ...field('Position y', input(fmt(f.y), (v) => up({ y: len(v) }), 'Position y')), ...field('Turn (degrees)', input(String(f.rotation), (v) => up({ rotation: num(v) }), 'Rotation'))),
-    h('div', { class: 'kv result' }, ...field('Size', h('strong', {}, `${fmtIn(p.bounds.w)} x ${fmtIn(p.bounds.d)} x ${fmtIn(p.bounds.h)}`)), ...field('Parts', h('span', {}, String(B.parts))), ...field('Lumber', h('span', {}, `${B.boardFeet} board feet with 15% waste`)), ...field('Sheets', h('span', {}, B.sheets.length ? B.sheets.map((s) => `${s.count} x ${s.stock}`).join(', ') : 'none'))),
-    h('h4', {}, 'Cut list'), h('table', { class: 'list' }, h('tr', {}, ...['Part', 'Qty', 'Length', 'Width', 'Thick', 'Stock'].map((x) => h('th', {}, x))), ...p.cutList.map((c) => h('tr', {}, h('td', {}, c.name), h('td', {}, String(c.qty)), h('td', {}, `${c.length}"`), h('td', {}, `${c.width}"`), h('td', {}, `${c.thickness}"`), h('td', {}, c.stock)))),
-    h('h4', {}, 'Parts (feet and inches: width, depth, height, then position from the front left bottom corner)'), h('table', { class: 'list' }, h('tr', {}, ...['Name', 'W', 'D', 'H', 'X', 'Y', 'Z', ''].map((x) => h('th', {}, x))), ...p.parts.map(partRow)),
-    h('div', { class: 'btnrow' }, h('button', { type: 'button', onclick: () => run2(() => up({ parts: [...partsNow(), { name: `Part ${p.parts.length + 1}`, kind: 'board', w: 12, d: 3.5, h: 0.75, x: 0, y: 0, z: 0 }] })) }, 'Add a part'), ...(f.parts ? [h('button', { type: 'button', onclick: () => run2(() => up({ parts: null })) }, 'Back to the template')] : [])),
-    ...messages(p), del('furniture', f.id)];
+    const partRow = (q, i) =>
+      h(
+        'tr',
+        {},
+        h(
+          'td',
+          {},
+          input(q.name, (v) => setPart(i, { name: v }), 'Part name'),
+        ),
+        ...['w', 'd', 'h', 'x', 'y', 'z'].map((k) =>
+          h(
+            'td',
+            {},
+            input(fmtIn(q[k]), (v) => setPart(i, { [k]: inch(v) }), `${q.name} ${k}`),
+          ),
+        ),
+        h(
+          'td',
+          {},
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'danger',
+              'aria-label': `Delete ${q.name}`,
+              onclick: () => run2(() => up({ parts: partsNow().filter((_, k) => k !== i) })),
+            },
+            'x',
+          ),
+        ),
+      );
+    return [
+      h('h3', {}, f.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(f.name, (v) => up({ name: v }), 'Name'),
+        ),
+        ...field('Piece', h('span', {}, f.parts ? `${TEMPLATES[f.template].label.replace(/ \(.*/, '')}, edited parts` : TEMPLATES[f.template].label)),
+        ...field(
+          'Wood or finish',
+          pick(
+            f.finish,
+            Object.keys(FINISHES).map((k) => [k, k]),
+            (v) => up({ finish: v }),
+            'Finish',
+          ),
+        ),
+        ...(!f.parts
+          ? [
+              ...field(
+                'Width',
+                input(fmtIn(f.w), (v) => up({ w: inch(v) }), 'Width'),
+              ),
+              ...field(
+                'Depth',
+                input(fmtIn(f.d), (v) => up({ d: inch(v) }), 'Depth'),
+              ),
+              ...field(
+                'Height',
+                input(fmtIn(f.h), (v) => up({ h: inch(v) }), 'Height'),
+              ),
+              ...(f.template === 'bookcase'
+                ? field(
+                    'Shelves',
+                    input(String(f.shelves), (v) => up({ shelves: num(v) }), 'Shelves'),
+                  )
+                : []),
+            ]
+          : []),
+        ...field(
+          'Position x',
+          input(fmt(f.x), (v) => up({ x: len(v) }), 'Position x'),
+        ),
+        ...field(
+          'Position y',
+          input(fmt(f.y), (v) => up({ y: len(v) }), 'Position y'),
+        ),
+        ...field(
+          'Turn (degrees)',
+          input(String(f.rotation), (v) => up({ rotation: num(v) }), 'Rotation'),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'kv result' },
+        ...field('Size', h('strong', {}, `${fmtIn(p.bounds.w)} x ${fmtIn(p.bounds.d)} x ${fmtIn(p.bounds.h)}`)),
+        ...field('Parts', h('span', {}, String(B.parts))),
+        ...field('Lumber', h('span', {}, `${B.boardFeet} board feet with 15% waste`)),
+        ...field('Sheets', h('span', {}, B.sheets.length ? B.sheets.map((s) => `${s.count} x ${s.stock}`).join(', ') : 'none')),
+      ),
+      h('h4', {}, 'Cut list'),
+      h(
+        'table',
+        { class: 'list' },
+        h('tr', {}, ...['Part', 'Qty', 'Length', 'Width', 'Thick', 'Stock'].map((x) => h('th', {}, x))),
+        ...p.cutList.map((c) =>
+          h(
+            'tr',
+            {},
+            h('td', {}, c.name),
+            h('td', {}, String(c.qty)),
+            h('td', {}, `${c.length}"`),
+            h('td', {}, `${c.width}"`),
+            h('td', {}, `${c.thickness}"`),
+            h('td', {}, c.stock),
+          ),
+        ),
+      ),
+      h('h4', {}, 'Parts (feet and inches: width, depth, height, then position from the front left bottom corner)'),
+      h('table', { class: 'list' }, h('tr', {}, ...['Name', 'W', 'D', 'H', 'X', 'Y', 'Z', ''].map((x) => h('th', {}, x))), ...p.parts.map(partRow)),
+      h(
+        'div',
+        { class: 'btnrow' },
+        h(
+          'button',
+          {
+            type: 'button',
+            onclick: () =>
+              run2(() => up({ parts: [...partsNow(), { name: `Part ${p.parts.length + 1}`, kind: 'board', w: 12, d: 3.5, h: 0.75, x: 0, y: 0, z: 0 }] })),
+          },
+          'Add a part',
+        ),
+        ...(f.parts ? [h('button', { type: 'button', onclick: () => run2(() => up({ parts: null })) }, 'Back to the template')] : []),
+      ),
+      ...messages(p),
+      del('furniture', f.id),
+    ];
   }
   function annotationProps(p) {
-    const a = p.annotation, up = (c) => getApp().updateArch('annotations', a.id, c), pt = (key, label) => ['x', 'y'].flatMap((ax) => field(`${label} ${ax}`, input(fmt(a[key][ax]), (v) => up({ [key]: { ...a[key], [ax]: len(v) } }), `${label} ${ax}`)));
-    return [h('h3', {}, a.name), h('div', { class: 'kv' },
-      ...field('Name', input(a.name, (v) => up({ name: v }), 'Name')),
-      ...(a.kind !== 'north' ? field(a.kind === 'dimension' ? 'Text (empty: the length)' : 'Text', input(a.text, (v) => up({ text: v.replace(/\\n/g, '\n') }), 'Text')) : []),
-      ...(a.kind === 'dimension' ? [...field('Offset (ft)', input(fmt(a.offset), (v) => up({ offset: len(v) }), 'Offset')), ...pt('a', 'From'), ...pt('b', 'To')] : []),
-      ...(a.kind === 'text' ? pt('a', 'At') : []), ...(a.kind === 'leader' ? [...pt('a', 'Points at'), ...pt('b', 'Note at')] : []),
-      ...(a.kind === 'north' ? [...pt('a', 'At'), ...field('Direction (degrees)', input(String(a.angle), (v) => up({ angle: num(v) }), 'Direction'))] : []),
-      ...field('Size', pick(a.size, [['S', 'Small'], ['M', 'Medium'], ['L', 'Large']], (v) => up({ size: v }), 'Size'))),
-    ...(a.kind === 'dimension' ? [h('p', { class: 'muted' }, `${fmt(p.length)} between the points. A dimension reads the distance unless you type other text.`)] : []),
-    ...messages(p), del('annotations', a.id)];
+    const a = p.annotation,
+      up = (c) => getApp().updateArch('annotations', a.id, c),
+      pt = (key, label) =>
+        ['x', 'y'].flatMap((ax) =>
+          field(
+            `${label} ${ax}`,
+            input(fmt(a[key][ax]), (v) => up({ [key]: { ...a[key], [ax]: len(v) } }), `${label} ${ax}`),
+          ),
+        );
+    return [
+      h('h3', {}, a.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(a.name, (v) => up({ name: v }), 'Name'),
+        ),
+        ...(a.kind !== 'north'
+          ? field(
+              a.kind === 'dimension' ? 'Text (empty: the length)' : 'Text',
+              input(a.text, (v) => up({ text: v.replace(/\\n/g, '\n') }), 'Text'),
+            )
+          : []),
+        ...(a.kind === 'dimension'
+          ? [
+              ...field(
+                'Offset (ft)',
+                input(fmt(a.offset), (v) => up({ offset: len(v) }), 'Offset'),
+              ),
+              ...pt('a', 'From'),
+              ...pt('b', 'To'),
+            ]
+          : []),
+        ...(a.kind === 'text' ? pt('a', 'At') : []),
+        ...(a.kind === 'leader' ? [...pt('a', 'Points at'), ...pt('b', 'Note at')] : []),
+        ...(a.kind === 'north'
+          ? [
+              ...pt('a', 'At'),
+              ...field(
+                'Direction (degrees)',
+                input(String(a.angle), (v) => up({ angle: num(v) }), 'Direction'),
+              ),
+            ]
+          : []),
+        ...field(
+          'Size',
+          pick(
+            a.size,
+            [
+              ['S', 'Small'],
+              ['M', 'Medium'],
+              ['L', 'Large'],
+            ],
+            (v) => up({ size: v }),
+            'Size',
+          ),
+        ),
+      ),
+      ...(a.kind === 'dimension'
+        ? [h('p', { class: 'muted' }, `${fmt(p.length)} between the points. A dimension reads the distance unless you type other text.`)]
+        : []),
+      ...messages(p),
+      del('annotations', a.id),
+    ];
   }
   function railingProps(p) {
-    const r = p.railing, up = (c) => getApp().updateArch('railings', r.id, c), q = p.quantities;
-    const ptRow = (pt, i) => h('div', { class: 'kv' }, ...field(`Point ${i + 1} x`, input(fmt(pt.x), (v) => up({ points: r.points.map((z, k) => (k === i ? { ...z, x: len(v) } : z)) }), `Point ${i + 1} x`)), ...field(`Point ${i + 1} y`, input(fmt(pt.y), (v) => up({ points: r.points.map((z, k) => (k === i ? { ...z, y: len(v) } : z)) }), `Point ${i + 1} y`)));
-    return [h('h3', {}, r.name), h('div', { class: 'kv' },
-      ...field('Name', input(r.name, (v) => up({ name: v }), 'Name')), ...field('Height (in)', input(String(r.height), (v) => up({ height: num(v) }), 'Height')),
-      ...field('Post spacing (ft)', input(String(r.postSpacing), (v) => up({ postSpacing: num(v) }), 'Post spacing')), ...field('Baluster gap (in)', input(String(r.balusterGap), (v) => up({ balusterGap: num(v) }), 'Baluster gap')),
-      ...field('Finish', pick(r.finish, Object.keys(FINISHES).map((k) => [k, k]), (v) => up({ finish: v }), 'Finish')),
-      ...(r.kind === 'stair' ? field('Sides', pick(r.side, [['both', 'Both'], ['a', 'First side'], ['b', 'Second side']], (v) => up({ side: v }), 'Sides')) : [])),
-    ...(r.kind === 'guard' ? r.points.map(ptRow) : []),
-    ...(q ? [h('div', { class: 'kv result' }, ...field('Rail', h('strong', {}, `${fmt(q.railFeet)}, ${q.posts} posts, ${q.balusters} balusters`)))] : []),
-    ...messages(p), del('railings', r.id)];
+    const r = p.railing,
+      up = (c) => getApp().updateArch('railings', r.id, c),
+      q = p.quantities;
+    const ptRow = (pt, i) =>
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          `Point ${i + 1} x`,
+          input(fmt(pt.x), (v) => up({ points: r.points.map((z, k) => (k === i ? { ...z, x: len(v) } : z)) }), `Point ${i + 1} x`),
+        ),
+        ...field(
+          `Point ${i + 1} y`,
+          input(fmt(pt.y), (v) => up({ points: r.points.map((z, k) => (k === i ? { ...z, y: len(v) } : z)) }), `Point ${i + 1} y`),
+        ),
+      );
+    return [
+      h('h3', {}, r.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(r.name, (v) => up({ name: v }), 'Name'),
+        ),
+        ...field(
+          'Height (in)',
+          input(String(r.height), (v) => up({ height: num(v) }), 'Height'),
+        ),
+        ...field(
+          'Post spacing (ft)',
+          input(String(r.postSpacing), (v) => up({ postSpacing: num(v) }), 'Post spacing'),
+        ),
+        ...field(
+          'Baluster gap (in)',
+          input(String(r.balusterGap), (v) => up({ balusterGap: num(v) }), 'Baluster gap'),
+        ),
+        ...field(
+          'Finish',
+          pick(
+            r.finish,
+            Object.keys(FINISHES).map((k) => [k, k]),
+            (v) => up({ finish: v }),
+            'Finish',
+          ),
+        ),
+        ...(r.kind === 'stair'
+          ? field(
+              'Sides',
+              pick(
+                r.side,
+                [
+                  ['both', 'Both'],
+                  ['a', 'First side'],
+                  ['b', 'Second side'],
+                ],
+                (v) => up({ side: v }),
+                'Sides',
+              ),
+            )
+          : []),
+      ),
+      ...(r.kind === 'guard' ? r.points.map(ptRow) : []),
+      ...(q ? [h('div', { class: 'kv result' }, ...field('Rail', h('strong', {}, `${fmt(q.railFeet)}, ${q.posts} posts, ${q.balusters} balusters`)))] : []),
+      ...messages(p),
+      del('railings', r.id),
+    ];
   }
   function sectionProps(p) {
-    const s = p.section, up = (c) => getApp().updateArch('sections', s.id, c);
-    return [h('h3', {}, s.name), h('div', { class: 'kv' },
-      ...field('Name', input(s.name, (v) => up({ name: v }), 'Section name')),
-      ...field('Runs', pick(s.axis, [['y', 'Left to right'], ['x', 'Bottom to top']], (v) => up({ axis: v }), 'Direction of the cut')),
-      ...field('Position', input(fmt(s.at), (v) => up({ at: len(v) }), 'Position of the cut')),
-      ...field('Looking', pick(String(s.dir), [['1', 'Toward the top or right'], ['-1', 'Toward the bottom or left']], (v) => up({ dir: Number(v) }), 'Looking toward'))),
-    h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', onclick: () => { ui.sectionId = s.id; ui.panes[ui.active] = 'section'; render(); } }, 'Show this section')), del('sections', s.id)];
+    const s = p.section,
+      up = (c) => getApp().updateArch('sections', s.id, c);
+    return [
+      h('h3', {}, s.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(s.name, (v) => up({ name: v }), 'Section name'),
+        ),
+        ...field(
+          'Runs',
+          pick(
+            s.axis,
+            [
+              ['y', 'Left to right'],
+              ['x', 'Bottom to top'],
+            ],
+            (v) => up({ axis: v }),
+            'Direction of the cut',
+          ),
+        ),
+        ...field(
+          'Position',
+          input(fmt(s.at), (v) => up({ at: len(v) }), 'Position of the cut'),
+        ),
+        ...field(
+          'Looking',
+          pick(
+            String(s.dir),
+            [
+              ['1', 'Toward the top or right'],
+              ['-1', 'Toward the bottom or left'],
+            ],
+            (v) => up({ dir: Number(v) }),
+            'Looking toward',
+          ),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'btnrow' },
+        h(
+          'button',
+          {
+            class: 'ghost',
+            type: 'button',
+            onclick: () => {
+              ui.sectionId = s.id;
+              ui.panes[ui.active] = 'section';
+              render();
+            },
+          },
+          'Show this section',
+        ),
+      ),
+      del('sections', s.id),
+    ];
   }
   function siteProps(site) {
-    const t = site.terrain, up = (c) => getApp().setSite(c);
-    const out = [h('h3', {}, 'Site and building pad'), h('div', { class: 'kv' }, ...field('Survey points', h('span', {}, String(t.points.length))), ...field('Contour interval (ft)', input(String(t.site.interval), (v) => up({ interval: num(v) }), 'Contour interval')))];
+    const t = site.terrain,
+      up = (c) => getApp().setSite(c);
+    const out = [
+      h('h3', {}, 'Site and building pad'),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field('Survey points', h('span', {}, String(t.points.length))),
+        ...field(
+          'Contour interval (ft)',
+          input(String(t.site.interval), (v) => up({ interval: num(v) }), 'Contour interval'),
+        ),
+      ),
+    ];
     if (t.range) out.push(h('div', { class: 'kv result' }, ...field('Elevations', h('span', {}, `${t.range.min} to ${t.range.max} ft`))));
     const pad = t.site.pad;
     if (pad) {
-      out.push(h('div', { class: 'kv' }, ...field('Pad elevation (ft)', input(String(pad.elevation), (v) => up({ pad: { ...pad, elevation: num(v) } }), 'Pad elevation'))));
-      const cf = site.cutFill; if (cf) out.push(h('div', { class: 'kv result' }, ...field('Cut', h('strong', {}, `${cf.cutYards} cu yd`)), ...field('Fill', h('strong', {}, `${cf.fillYards} cu yd`)), ...field('Net', h('span', {}, `${cf.netYards > 0 ? 'export' : 'import'} ${Math.abs(cf.netYards)} cu yd`)), ...field('Pad area', h('span', {}, `${cf.area} sq ft`))));
-      if (site.drainage.length) out.push(h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'Edge'), h('th', {}, 'Fall over 10 ft'), h('th', {}, '')), ...site.drainage.map((d) => h('tr', {}, h('td', {}, String(d.edge + 1)), h('td', {}, d.percent === null ? 'no data' : `${d.percent}%`), h('td', {}, d.ok === false ? 'check' : d.ok ? 'ok' : '')))));
+      out.push(
+        h(
+          'div',
+          { class: 'kv' },
+          ...field(
+            'Pad elevation (ft)',
+            input(String(pad.elevation), (v) => up({ pad: { ...pad, elevation: num(v) } }), 'Pad elevation'),
+          ),
+        ),
+      );
+      const cf = site.cutFill;
+      if (cf)
+        out.push(
+          h(
+            'div',
+            { class: 'kv result' },
+            ...field('Cut', h('strong', {}, `${cf.cutYards} cu yd`)),
+            ...field('Fill', h('strong', {}, `${cf.fillYards} cu yd`)),
+            ...field('Net', h('span', {}, `${cf.netYards > 0 ? 'export' : 'import'} ${Math.abs(cf.netYards)} cu yd`)),
+            ...field('Pad area', h('span', {}, `${cf.area} sq ft`)),
+          ),
+        );
+      if (site.drainage.length)
+        out.push(
+          h(
+            'table',
+            { class: 'list' },
+            h('tr', {}, h('th', {}, 'Edge'), h('th', {}, 'Fall over 10 ft'), h('th', {}, '')),
+            ...site.drainage.map((d) =>
+              h(
+                'tr',
+                {},
+                h('td', {}, String(d.edge + 1)),
+                h('td', {}, d.percent === null ? 'no data' : `${d.percent}%`),
+                h('td', {}, d.ok === false ? 'check' : d.ok ? 'ok' : ''),
+              ),
+            ),
+          ),
+        );
     }
     return [...out, ...site.problems.map((t2) => h('p', { class: 'warn' }, t2)), ...site.notes.map((t2) => h('p', { class: 'muted' }, t2))];
   }
@@ -636,103 +2783,343 @@ export function createArchUi(env) {
   function renderProps(box, s) {
     const arch = getApp().view.arch;
     let kids = null;
-    if (s.kind === 'stairs') { const p = arch.stairs.find((x) => x.stair.id === s.id); if (p) kids = stairProps(p); }
-    else if (s.kind === 'roofs') { const p = arch.roofs.find((x) => x.roof.id === s.id); if (p) kids = roofProps(p); }
-    else if (s.kind === 'floors') { const p = arch.floors.find((x) => x.floor.id === s.id); if (p) kids = floorProps(p); }
-    else if (s.kind === 'chimneys') { const p = arch.chimneys.find((x) => x.chimney.id === s.id); if (p) kids = penetrationProps('chimneys', p); }
-    else if (s.kind === 'skylights') { const p = arch.skylights.find((x) => x.skylight.id === s.id); if (p) kids = penetrationProps('skylights', p); }
-    else if (s.kind === 'dormers') { const p = arch.dormers.find((x) => x.dormer.id === s.id); if (p) kids = dormerProps(p); }
-    else if (s.kind === 'decks') { const p = arch.decks.find((x) => x.deck.id === s.id); if (p) kids = deckProps(p); }
-    else if (s.kind === 'annotations') { const p = arch.annotations.find((x) => x.annotation.id === s.id); if (p) kids = annotationProps(p); }
-    else if (s.kind === 'railings') { const p = arch.railings.find((x) => x.railing.id === s.id); if (p) kids = railingProps(p); }
-    else if (s.kind === 'furniture') { const p = arch.furniture.find((x) => x.piece.id === s.id); if (p) kids = furnitureProps(p); }
-    else if (s.kind === 'retainingWalls') { const p = arch.retainingWalls.find((x) => x.wall.id === s.id); if (p) kids = retainingProps(p); }
-    else if (s.kind === 'sections') { const p = arch.sections.find((x) => x.section.id === s.id); if (p) kids = sectionProps(p); }
-    else if (s.kind === 'site') kids = siteProps(arch.site);
+    if (s.kind === 'stairs') {
+      const p = arch.stairs.find((x) => x.stair.id === s.id);
+      if (p) kids = stairProps(p);
+    } else if (s.kind === 'roofs') {
+      const p = arch.roofs.find((x) => x.roof.id === s.id);
+      if (p) kids = roofProps(p);
+    } else if (s.kind === 'floors') {
+      const p = arch.floors.find((x) => x.floor.id === s.id);
+      if (p) kids = floorProps(p);
+    } else if (s.kind === 'chimneys') {
+      const p = arch.chimneys.find((x) => x.chimney.id === s.id);
+      if (p) kids = penetrationProps('chimneys', p);
+    } else if (s.kind === 'skylights') {
+      const p = arch.skylights.find((x) => x.skylight.id === s.id);
+      if (p) kids = penetrationProps('skylights', p);
+    } else if (s.kind === 'dormers') {
+      const p = arch.dormers.find((x) => x.dormer.id === s.id);
+      if (p) kids = dormerProps(p);
+    } else if (s.kind === 'decks') {
+      const p = arch.decks.find((x) => x.deck.id === s.id);
+      if (p) kids = deckProps(p);
+    } else if (s.kind === 'annotations') {
+      const p = arch.annotations.find((x) => x.annotation.id === s.id);
+      if (p) kids = annotationProps(p);
+    } else if (s.kind === 'railings') {
+      const p = arch.railings.find((x) => x.railing.id === s.id);
+      if (p) kids = railingProps(p);
+    } else if (s.kind === 'furniture') {
+      const p = arch.furniture.find((x) => x.piece.id === s.id);
+      if (p) kids = furnitureProps(p);
+    } else if (s.kind === 'retainingWalls') {
+      const p = arch.retainingWalls.find((x) => x.wall.id === s.id);
+      if (p) kids = retainingProps(p);
+    } else if (s.kind === 'sections') {
+      const p = arch.sections.find((x) => x.section.id === s.id);
+      if (p) kids = sectionProps(p);
+    } else if (s.kind === 'site') kids = siteProps(arch.site);
     if (!kids) return false;
-    box.append(...kids); return true;
+    box.append(...kids);
+    return true;
   }
 
   // what exists, as a list in the properties pane when nothing is selected
   function summary() {
-    const arch = getApp().view.arch, rows = [];
+    const arch = getApp().view.arch,
+      rows = [];
     for (const p of arch.stairs) rows.push(['stairs', p.stair.id, p.stair.name, p.summary]);
-    for (const p of arch.roofs) rows.push(['roofs', p.roof.id, p.roof.name, p.quantities ? `${p.roof.type} ${p.roof.pitch}:12, ${p.quantities.squares} squares` : 'needs a footprint']);
-    for (const p of arch.floors) rows.push(['floors', p.floor.id, p.floor.name, p.totals ? `${p.totals.joists} x ${p.floor.size} @ ${p.floor.spacing}` : 'needs a rectangle']);
+    for (const p of arch.roofs)
+      rows.push(['roofs', p.roof.id, p.roof.name, p.quantities ? `${p.roof.type} ${p.roof.pitch}:12, ${p.quantities.squares} squares` : 'needs a footprint']);
+    for (const p of arch.floors)
+      rows.push(['floors', p.floor.id, p.floor.name, p.totals ? `${p.totals.joists} x ${p.floor.size} @ ${p.floor.spacing}` : 'needs a rectangle']);
     for (const p of arch.chimneys) rows.push(['chimneys', p.chimney.id, p.chimney.name, p.geometry ? `top ${fmt(p.geometry.top)}` : 'not on a roof']);
     for (const p of arch.skylights) rows.push(['skylights', p.skylight.id, p.skylight.name, p.quantities ? `${p.quantities.area} sq ft` : 'not on a roof']);
-    for (const p of arch.dormers) rows.push(['dormers', p.dormer.id, p.dormer.name, p.quantities ? `ridge ${fmt(p.quantities.ridgeHeight)}, ${p.quantities.roofArea} sq ft` : 'not on a roof']);
-    for (const p of arch.decks) rows.push(['decks', p.deck.id, p.deck.name, p.totals ? `${p.totals.area} sq ft, ${p.totals.joists} x ${p.deck.joistSize}` : 'needs a rectangle']);
-    for (const p of arch.annotations ?? []) rows.push(['annotations', p.annotation.id, p.annotation.name, p.annotation.kind === 'dimension' ? fmt(p.length) : (p.annotation.text || 'north arrow').slice(0, 30)]);
-    for (const p of arch.railings ?? []) rows.push(['railings', p.railing.id, p.railing.name, p.quantities ? `${fmt(p.quantities.railFeet)}, ${p.quantities.balusters} balusters` : 'needs points']);
-    for (const p of arch.furniture ?? []) rows.push(['furniture', p.piece.id, p.piece.name, `${fmt(inchesToFeet(p.bounds.w))} x ${fmt(inchesToFeet(p.bounds.d))} x ${fmt(inchesToFeet(p.bounds.h))}, ${p.bom.parts} parts`]);
-    for (const p of arch.retainingWalls ?? []) rows.push(['retainingWalls', p.wall.id, p.wall.name, p.quantities ? `${fmt(p.quantities.maxHeight)} high, ${p.quantities.totalYards} cu yd${p.quantities.engineer ? ', engineer' : ''}` : 'needs two ends']);
-    for (const p of arch.sections) rows.push(['sections', p.section.id, p.section.name, `${p.section.axis === 'y' ? 'left to right' : 'bottom to top'} at ${fmt(p.section.at)}`]);
-    if (arch.site.terrain.points.length) rows.push(['site', 'pad', 'Site', `${arch.site.terrain.points.length} survey points${arch.site.terrain.site.pad ? ', pad set' : ''}`]);
+    for (const p of arch.dormers)
+      rows.push([
+        'dormers',
+        p.dormer.id,
+        p.dormer.name,
+        p.quantities ? `ridge ${fmt(p.quantities.ridgeHeight)}, ${p.quantities.roofArea} sq ft` : 'not on a roof',
+      ]);
+    for (const p of arch.decks)
+      rows.push(['decks', p.deck.id, p.deck.name, p.totals ? `${p.totals.area} sq ft, ${p.totals.joists} x ${p.deck.joistSize}` : 'needs a rectangle']);
+    for (const p of arch.annotations ?? [])
+      rows.push([
+        'annotations',
+        p.annotation.id,
+        p.annotation.name,
+        p.annotation.kind === 'dimension' ? fmt(p.length) : (p.annotation.text || 'north arrow').slice(0, 30),
+      ]);
+    for (const p of arch.railings ?? [])
+      rows.push([
+        'railings',
+        p.railing.id,
+        p.railing.name,
+        p.quantities ? `${fmt(p.quantities.railFeet)}, ${p.quantities.balusters} balusters` : 'needs points',
+      ]);
+    for (const p of arch.furniture ?? [])
+      rows.push([
+        'furniture',
+        p.piece.id,
+        p.piece.name,
+        `${fmt(inchesToFeet(p.bounds.w))} x ${fmt(inchesToFeet(p.bounds.d))} x ${fmt(inchesToFeet(p.bounds.h))}, ${p.bom.parts} parts`,
+      ]);
+    for (const p of arch.retainingWalls ?? [])
+      rows.push([
+        'retainingWalls',
+        p.wall.id,
+        p.wall.name,
+        p.quantities ? `${fmt(p.quantities.maxHeight)} high, ${p.quantities.totalYards} cu yd${p.quantities.engineer ? ', engineer' : ''}` : 'needs two ends',
+      ]);
+    for (const p of arch.sections)
+      rows.push(['sections', p.section.id, p.section.name, `${p.section.axis === 'y' ? 'left to right' : 'bottom to top'} at ${fmt(p.section.at)}`]);
+    if (arch.site.terrain.points.length)
+      rows.push(['site', 'pad', 'Site', `${arch.site.terrain.points.length} survey points${arch.site.terrain.site.pad ? ', pad set' : ''}`]);
     if (arch.tables?.mine) rows.push([null, 'tables', 'Size tables', arch.tables.label]);
-    if (arch.wallFraming) rows.push([null, 'wallframing', 'Wall framing', `${arch.wallFraming.totals.studs} studs, ${arch.wallFraming.totals.boardFeet} board ft`]);
-    if (arch.foundation?.quantities) rows.push([null, 'foundation', 'Foundation', `${arch.foundation.settings.type}, ${arch.foundation.quantities.totalYards} cu yd`]);
+    if (arch.wallFraming)
+      rows.push([null, 'wallframing', 'Wall framing', `${arch.wallFraming.totals.studs} studs, ${arch.wallFraming.totals.boardFeet} board ft`]);
+    if (arch.foundation?.quantities)
+      rows.push([null, 'foundation', 'Foundation', `${arch.foundation.settings.type}, ${arch.foundation.quantities.totalYards} cu yd`]);
     if (!rows.length) return null;
-    return h('div', { class: 'archlist' }, h('h3', {}, 'Structure'), h('table', { class: 'list' }, ...rows.map(([kind, id, name, what]) => h('tr', kind ? { class: 'clickable', onclick: () => sel(kind, id) } : { class: 'clickable', onclick: () => { ui.planView = id; render(); } }, h('td', {}, name), h('td', { class: 'muted' }, what)))));
+    return h(
+      'div',
+      { class: 'archlist' },
+      h('h3', {}, 'Structure'),
+      h(
+        'table',
+        { class: 'list' },
+        ...rows.map(([kind, id, name, what]) =>
+          h(
+            'tr',
+            kind
+              ? { class: 'clickable', onclick: () => sel(kind, id) }
+              : {
+                  class: 'clickable',
+                  onclick: () => {
+                    ui.planView = id;
+                    render();
+                  },
+                },
+            h('td', {}, name),
+            h('td', { class: 'muted' }, what),
+          ),
+        ),
+      ),
+    );
   }
 
   // a DXF drawing: pick what it becomes (walls, or survey points), which layers, and its units
   async function readDxf(file) {
-    if (/\.dwg$/i.test(file.name) || /^AC10\d\d/.test(await file.slice(0, 6).text())) throw new Error(`${file.name} is a DWG drawing. DWG is Autodesk's closed binary format and this app cannot read it. In AutoCAD, BricsCAD, LibreCAD or DWG TrueView use Save As and choose ASCII DXF (R12 or 2000), then import that file`);
-    const p = parseDxf(await file.text()), names = Object.keys(p.layers);
-    if (!p.entities.length) throw new Error(`${file.name} has no lines, polylines or points this app reads${Object.keys(p.skipped).length ? ` (skipped: ${Object.entries(p.skipped).map(([k, v]) => `${v} ${k}`).join(', ')})` : ''}`);
-    const r = await askForm('Import a DXF drawing', [
-      { name: 'use', label: 'Use it as', type: 'select', value: p.hasElevation && !p.entities.some((e) => e.type === 'line' && e.points.every((q) => q.z === 0)) ? 'survey' : 'walls', options: [['walls', 'Walls (lines and polylines become walls)'], ['survey', 'Survey points (points and polylines with an elevation)']] },
-      { name: 'layer', label: 'Layer', type: 'select', value: '', options: [['', `All layers (${p.entities.length} items)`], ...names.map((n) => [n, `${n} (${p.layers[n]})`])] },
-      { name: 'unit', label: 'Drawing units', type: 'select', value: p.unit ?? 'ft', options: Object.entries(DXF_UNITS).map(([k, u]) => [k, `${u.label}${k === p.unit ? ' (from the file)' : ''}`]), hint: p.unit ? 'The file says what its units are' : 'The file does not say: choose the unit it was drawn in' },
-    ], { ok: 'Import' });
+    if (/\.dwg$/i.test(file.name) || /^AC10\d\d/.test(await file.slice(0, 6).text()))
+      throw new Error(
+        `${file.name} is a DWG drawing. DWG is Autodesk's closed binary format and this app cannot read it. In AutoCAD, BricsCAD, LibreCAD or DWG TrueView use Save As and choose ASCII DXF (R12 or 2000), then import that file`,
+      );
+    const p = parseDxf(await file.text()),
+      names = Object.keys(p.layers);
+    if (!p.entities.length)
+      throw new Error(
+        `${file.name} has no lines, polylines or points this app reads${
+          Object.keys(p.skipped).length
+            ? ` (skipped: ${Object.entries(p.skipped)
+                .map(([k, v]) => `${v} ${k}`)
+                .join(', ')})`
+            : ''
+        }`,
+      );
+    const r = await askForm(
+      'Import a DXF drawing',
+      [
+        {
+          name: 'use',
+          label: 'Use it as',
+          type: 'select',
+          value: p.hasElevation && !p.entities.some((e) => e.type === 'line' && e.points.every((q) => q.z === 0)) ? 'survey' : 'walls',
+          options: [
+            ['walls', 'Walls (lines and polylines become walls)'],
+            ['survey', 'Survey points (points and polylines with an elevation)'],
+          ],
+        },
+        {
+          name: 'layer',
+          label: 'Layer',
+          type: 'select',
+          value: '',
+          options: [['', `All layers (${p.entities.length} items)`], ...names.map((n) => [n, `${n} (${p.layers[n]})`])],
+        },
+        {
+          name: 'unit',
+          label: 'Drawing units',
+          type: 'select',
+          value: p.unit ?? 'ft',
+          options: Object.entries(DXF_UNITS).map(([k, u]) => [k, `${u.label}${k === p.unit ? ' (from the file)' : ''}`]),
+          hint: p.unit ? 'The file says what its units are' : 'The file does not say: choose the unit it was drawn in',
+        },
+      ],
+      { ok: 'Import' },
+    );
     if (!r) return;
-    const app = getApp(), scale = feetPerUnit(r.unit), layers = r.layer ? [r.layer] : null, skipped = Object.keys(p.skipped).length ? ` Skipped: ${Object.entries(p.skipped).map(([k, v]) => `${v} ${k}`).join(', ')}.` : '';
+    const app = getApp(),
+      scale = feetPerUnit(r.unit),
+      layers = r.layer ? [r.layer] : null,
+      skipped = Object.keys(p.skipped).length
+        ? ` Skipped: ${Object.entries(p.skipped)
+            .map(([k, v]) => `${v} ${k}`)
+            .join(', ')}.`
+        : '';
     if (r.use === 'survey') {
-      const { points } = dxfToPoints(p, { layers, scale }); if (!points.length) throw new Error('No points with an elevation on that layer. Try All layers, or import it as walls');
-      app.setSite({ points: [...app.arch.site.points, ...points] }); ui.planView = 'site'; render(); toast(`${points.length} survey points imported from ${file.name}.${skipped}`);
+      const { points } = dxfToPoints(p, { layers, scale });
+      if (!points.length) throw new Error('No points with an elevation on that layer. Try All layers, or import it as walls');
+      app.setSite({ points: [...app.arch.site.points, ...points] });
+      ui.planView = 'site';
+      render();
+      toast(`${points.length} survey points imported from ${file.name}.${skipped}`);
     } else {
-      const { walls, dropped } = dxfToWalls(p, { layers, scale }); if (!walls.length) throw new Error('No lines or polylines on that layer. Try All layers, or import it as survey points');
+      const { walls, dropped } = dxfToWalls(p, { layers, scale });
+      if (!walls.length) throw new Error('No lines or polylines on that layer. Try All layers, or import it as survey points');
       if (walls.length > 800) throw new Error(`${walls.length} lines is too many to import as walls: pick the wall layer`);
-      app.addWalls(walls); ui.panes[ui.active] = 'plan'; render(); toast(`${walls.length} walls imported from ${file.name}${dropped ? `; ${dropped} tiny line${dropped > 1 ? 's were' : ' was'} left out` : ''}.${skipped} Check them against the drawing.`);
+      app.addWalls(walls);
+      ui.panes[ui.active] = 'plan';
+      render();
+      toast(
+        `${walls.length} walls imported from ${file.name}${dropped ? `; ${dropped} tiny line${dropped > 1 ? 's were' : ' was'} left out` : ''}.${skipped} Check them against the drawing.`,
+      );
     }
   }
 
   // an IFC model: walls, doors and windows, and the storeys they stand on
   async function readIfc(file) {
     const m = ifcToModel(parseIfc(await file.text()), { fileName: file.name });
-    if (!m.walls.length && !m.roofs?.length && !m.stairs?.length) throw new Error(`${file.name} has no walls this app can read${Object.keys(m.skipped).length ? ` (found: ${Object.entries(m.skipped).map(([k, v]) => `${v} ${k}`).join(', ')})` : ''}. Only walls drawn as an extruded rectangle are read`);
-    const many = m.levels.length > 1, app = getApp();
-    const r = await askForm('Import an IFC model', [{ name: 'to', label: `${m.walls.length} walls, ${m.openings.length} doors and windows${m.roofs?.length ? `, ${m.roofs.length} roofs` : ''}${m.stairs?.length ? `, ${m.stairs.length} stair flights` : ''}${many ? `, ${m.levels.length} storeys` : ''}`, type: 'select', value: many ? 'levels' : 'active',
-      options: [...(many ? [['levels', `Put each storey on its own level (${m.levels.map((l) => l.name).join(', ')})`]] : []), ['active', 'Everything on the current level']], hint: 'Only the position, thickness and height of walls and the position and size of doors and windows come across' }], { ok: 'Import' });
+    if (!m.walls.length && !m.roofs?.length && !m.stairs?.length)
+      throw new Error(
+        `${file.name} has no walls this app can read${
+          Object.keys(m.skipped).length
+            ? ` (found: ${Object.entries(m.skipped)
+                .map(([k, v]) => `${v} ${k}`)
+                .join(', ')})`
+            : ''
+        }. Only walls drawn as an extruded rectangle are read`,
+      );
+    const many = m.levels.length > 1,
+      app = getApp();
+    const r = await askForm(
+      'Import an IFC model',
+      [
+        {
+          name: 'to',
+          label: `${m.walls.length} walls, ${m.openings.length} doors and windows${m.roofs?.length ? `, ${m.roofs.length} roofs` : ''}${m.stairs?.length ? `, ${m.stairs.length} stair flights` : ''}${many ? `, ${m.levels.length} storeys` : ''}`,
+          type: 'select',
+          value: many ? 'levels' : 'active',
+          options: [
+            ...(many ? [['levels', `Put each storey on its own level (${m.levels.map((l) => l.name).join(', ')})`]] : []),
+            ['active', 'Everything on the current level'],
+          ],
+          hint: 'Only the position, thickness and height of walls and the position and size of doors and windows come across',
+        },
+      ],
+      { ok: 'Import' },
+    );
     if (!r) return;
-    const ids = [], start = app.activeLevel, empty = !Object.keys(app.view.project.walls).length;
-    if (r.to === 'levels') m.levels.forEach((l, k) => { const have = app.levels[k]?.id; ids.push(have ?? app.addLevel({ name: l.name, height: m.levels[k - 1]?.height ?? undefined, position: 'above' })); if (have && empty && !app.levels[k].name.trim()) app.updateLevel(have, { name: l.name }); });
-    const made = new Map(); let failed = 0;
-    const groups = new Map(); m.walls.forEach((w, i) => { const key = r.to === 'levels' ? ids[w.level] : start; groups.set(key, [...(groups.get(key) ?? []), [i, w]]); });
+    const ids = [],
+      start = app.activeLevel,
+      empty = !Object.keys(app.view.project.walls).length;
+    if (r.to === 'levels')
+      m.levels.forEach((l, k) => {
+        const have = app.levels[k]?.id;
+        ids.push(have ?? app.addLevel({ name: l.name, height: m.levels[k - 1]?.height ?? undefined, position: 'above' }));
+        if (have && empty && !app.levels[k].name.trim()) app.updateLevel(have, { name: l.name });
+      });
+    const made = new Map();
+    let failed = 0;
+    const groups = new Map();
+    m.walls.forEach((w, i) => {
+      const key = r.to === 'levels' ? ids[w.level] : start;
+      groups.set(key, [...(groups.get(key) ?? []), [i, w]]);
+    });
     for (const [lvl, list] of groups) {
       app.setActiveLevel(lvl);
-      try { app.addWalls(list.map(([, w]) => ({ start: w.start, end: w.end, thickness: w.thickness, height: w.height }))); } catch (e) { failed += list.length; continue; }
-      const here = Object.values(app.view.project.walls).filter((w) => (w.level ?? app.levels[0].id) === lvl), near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-3;
-      for (const [i, w] of list) { const f = here.find((q) => near(q.start, w.start) && near(q.end, w.end)); if (f) made.set(i, f.id); }
+      try {
+        app.addWalls(list.map(([, w]) => ({ start: w.start, end: w.end, thickness: w.thickness, height: w.height })));
+      } catch (e) {
+        failed += list.length;
+        continue;
+      }
+      const here = Object.values(app.view.project.walls).filter((w) => (w.level ?? app.levels[0].id) === lvl),
+        near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-3;
+      for (const [i, w] of list) {
+        const f = here.find((q) => near(q.start, w.start) && near(q.end, w.end));
+        if (f) made.set(i, f.id);
+      }
     }
-    let doors = 0, windows = 0;
-    for (const o of m.openings) { const wid = made.get(o.wall); if (!wid) { failed++; continue; } try { app.addOpening(wid, o.kind, o.offset, o.width, o.height, o.sill); if (o.kind === 'door') doors++; else windows++; } catch { failed++; } }
-    const lvlFor = (k) => (r.to === 'levels' ? ids[k] : start); let roofs = 0, stairs = 0;
-    for (const o of m.roofs ?? []) { try { app.addArch('roofs', { levelId: lvlFor(o.level), name: o.name, polygon: o.polygon, pitch: 6 }); roofs++; } catch { failed++; } }
-    for (const s of m.stairs ?? []) { try { app.addArch('stairs', { levelId: lvlFor(s.level), x: s.x, y: s.y, rotation: s.rotation, risers: s.risers, totalRise: s.risers * s.riser, ...(s.tread ? { treadDepth: s.tread } : {}), ...(s.width ? { width: s.width } : {}) }); stairs++; } catch { failed++; } }
-    app.setActiveLevel(start); ui.panes[ui.active] = 'plan'; render();
+    let doors = 0,
+      windows = 0;
+    for (const o of m.openings) {
+      const wid = made.get(o.wall);
+      if (!wid) {
+        failed++;
+        continue;
+      }
+      try {
+        app.addOpening(wid, o.kind, o.offset, o.width, o.height, o.sill);
+        if (o.kind === 'door') doors++;
+        else windows++;
+      } catch {
+        failed++;
+      }
+    }
+    const lvlFor = (k) => (r.to === 'levels' ? ids[k] : start);
+    let roofs = 0,
+      stairs = 0;
+    for (const o of m.roofs ?? []) {
+      try {
+        app.addArch('roofs', { levelId: lvlFor(o.level), name: o.name, polygon: o.polygon, pitch: 6 });
+        roofs++;
+      } catch {
+        failed++;
+      }
+    }
+    for (const s of m.stairs ?? []) {
+      try {
+        app.addArch('stairs', {
+          levelId: lvlFor(s.level),
+          x: s.x,
+          y: s.y,
+          rotation: s.rotation,
+          risers: s.risers,
+          totalRise: s.risers * s.riser,
+          ...(s.tread ? { treadDepth: s.tread } : {}),
+          ...(s.width ? { width: s.width } : {}),
+        });
+        stairs++;
+      } catch {
+        failed++;
+      }
+    }
+    app.setActiveLevel(start);
+    ui.panes[ui.active] = 'plan';
+    render();
     const extra = `${roofs ? ` ${roofs} roof${roofs > 1 ? 's' : ''} (pitch 6:12: set the real pitch)` : ''}${stairs ? ` ${stairs} stair${stairs > 1 ? 's' : ''}` : ''}`;
-    const skipped = Object.entries(m.skipped).map(([k, v]) => `${v} ${k}`).join(', ');
-    toast(`${made.size} walls, ${doors} doors and ${windows} windows${extra ? ' and' + extra : ''} imported from ${file.name}.${failed ? ` ${failed} could not be placed.` : ''}${skipped ? ` Not read: ${skipped}.` : ''}${m.notes.length ? ` ${m.notes.join('. ')}.` : ''} Check them against the model.`, failed > 0);
+    const skipped = Object.entries(m.skipped)
+      .map(([k, v]) => `${v} ${k}`)
+      .join(', ');
+    toast(
+      `${made.size} walls, ${doors} doors and ${windows} windows${extra ? ' and' + extra : ''} imported from ${file.name}.${failed ? ` ${failed} could not be placed.` : ''}${skipped ? ` Not read: ${skipped}.` : ''}${m.notes.length ? ` ${m.notes.join('. ')}.` : ''} Check them against the model.`,
+      failed > 0,
+    );
   }
 
   async function readSurvey(file) {
-    const text = await file.text(), r = parsePoints(text);
+    const text = await file.text(),
+      r = parsePoints(text);
     if (!r.points.length) throw new Error(`No survey points found in ${file.name}. Use one point per line: x, y, elevation (feet).`);
     getApp().setSite({ points: [...getApp().arch.site.points, ...r.points] });
-    ui.planView = 'site'; render();
-    toast(`${r.points.length} survey points added${r.skipped.length ? `; ${r.skipped.length} line${r.skipped.length > 1 ? 's were' : ' was'} not understood (first: line ${r.skipped[0].line})` : ''}`, r.skipped.length > 0);
+    ui.planView = 'site';
+    render();
+    toast(
+      `${r.points.length} survey points added${r.skipped.length ? `; ${r.skipped.length} line${r.skipped.length > 1 ? 's were' : ' was'} not understood (first: line ${r.skipped[0].line})` : ''}`,
+      r.skipped.length > 0,
+    );
   }
 
   return { commands, placeClick, renderProps, summary, readSurvey, readDxf, readIfc, stairOpeningPlan, planStair };

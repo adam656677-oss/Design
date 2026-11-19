@@ -1,24 +1,34 @@
-
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { backsplashZones, tileCount } from '../src/cabinets/backsplash.js';
 const seg = [{ index: 0, u0: 0, u1: 120 }];
 const run = (extra = {}) => ({ id: 'r', lengthIn: 120, items: [], openings: [], ...extra });
 const near = (a, b, e = 1e-9) => Math.abs(a - b) < e;
 test('short splash area', () => {
   const r = backsplashZones(run(), seg);
-  assert.ok(near(r.totalAreaSqFt, 120 * 4 / 144));
+  assert.ok(near(r.totalAreaSqFt, (120 * 4) / 144));
 });
 test('window above short splash makes no hole', () => {
   const r = backsplashZones(run({ openings: [{ id: 'w', u: 48, width: 36, bottom: 42, top: 78 }] }), seg);
   assert.equal(r.zones[0].holes.length, 0);
 });
 test('full splash stops at wall cabinets and subtracts a window', () => {
-  const r = backsplashZones(run({
-    items: [{ id: 'w1', u: 0, width: 30, bottom: 48, top: 78 }],
-    openings: [{ id: 'win', u: 60, width: 36, bottom: 42, top: 78, kind: 'window' }],
-  }), seg, { style: 'full' });
+  const r = backsplashZones(
+    run({
+      items: [{ id: 'w1', u: 0, width: 30, bottom: 48, top: 78 }],
+      openings: [{ id: 'win', u: 60, width: 36, bottom: 42, top: 78, kind: 'window' }],
+    }),
+    seg,
+    { style: 'full' },
+  );
   const z = r.zones[0];
-  assert.deepEqual(z.intervals.map((i) => [i.u0, i.u1, i.top]), [[0, 30, 48], [30, 120, 54]]);
+  assert.deepEqual(
+    z.intervals.map((i) => [i.u0, i.u1, i.top]),
+    [
+      [0, 30, 48],
+      [30, 120, 54],
+    ],
+  );
   assert.equal(z.holes.length, 1);
   const expected = (30 * 12 + 90 * 18 - 36 * 12) / 144;
   assert.ok(near(z.areaSqFt, expected));
@@ -39,8 +49,12 @@ test('wall cabinet too low leaves no room', () => {
   assert.equal(r.totalAreaSqFt, 0);
 });
 test('overlapping holes are reported', () => {
-  const r = backsplashZones(run(), seg, { cutouts: [
-    { id: 'a', u: 10, width: 4, bottom: 37, top: 39 }, { id: 'b', u: 12, width: 4, bottom: 37, top: 39 }] });
+  const r = backsplashZones(run(), seg, {
+    cutouts: [
+      { id: 'a', u: 10, width: 4, bottom: 37, top: 39 },
+      { id: 'b', u: 12, width: 4, bottom: 37, top: 39 },
+    ],
+  });
   assert.ok(r.problems.some((p) => /overlap/.test(p)));
 });
 test('tile count with waste', () => {

@@ -5,215 +5,536 @@ import { inchesToFeet, feetToInches } from '../src/core/scale.js';
 import { dimensionGeometry } from '../src/arch/annotations.js';
 import { STUD_SIZES } from '../src/arch/wallFraming.js';
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const f1 = (n) => n.toFixed(1);
-const pts = (a, S) => a.map((p) => { const q = S(p); return `${f1(q.x)},${f1(q.y)}`; }).join(' ');
+const pts = (a, S) =>
+  a
+    .map((p) => {
+      const q = S(p);
+      return `${f1(q.x)},${f1(q.y)}`;
+    })
+    .join(' ');
 
 // local stair inches -> plan feet
-const stairToPlan = (s) => { const c = Math.cos((s.rotation * Math.PI) / 180), n = Math.sin((s.rotation * Math.PI) / 180); return (x, y) => ({ x: s.x + inchesToFeet(x * c - y * n), y: s.y + inchesToFeet(x * n + y * c) }); };
-const stairCorners = (p) => { const T = stairToPlan(p.stair); return p.rects.flatMap((r) => [T(r.x0, r.y0), T(r.x1, r.y0), T(r.x1, r.y1), T(r.x0, r.y1)]); };
+const stairToPlan = (s) => {
+  const c = Math.cos((s.rotation * Math.PI) / 180),
+    n = Math.sin((s.rotation * Math.PI) / 180);
+  return (x, y) => ({ x: s.x + inchesToFeet(x * c - y * n), y: s.y + inchesToFeet(x * n + y * c) });
+};
+const stairCorners = (p) => {
+  const T = stairToPlan(p.stair);
+  return p.rects.flatMap((r) => [T(r.x0, r.y0), T(r.x1, r.y0), T(r.x1, r.y1), T(r.x0, r.y1)]);
+};
 
 export function archExtent(view, show = {}) {
-  const arch = view.arch; if (!arch) return [];
+  const arch = view.arch;
+  if (!arch) return [];
   const out = [];
   if (show.stairs) for (const p of arch.stairs) out.push(...stairCorners(p));
   if (show.decks) for (const dp of arch.decks ?? []) if (dp.rect) out.push({ x: dp.rect.x0, y: dp.rect.y0 }, { x: dp.rect.x1, y: dp.rect.y1 });
   if (show.retaining) for (const rp of arch.retainingWalls ?? []) if (rp.outline) out.push(...rp.footing);
   if (show.furniture) for (const fp of arch.furniture ?? []) out.push(...fp.footprint);
   if (show.stairs) for (const rp of arch.railings ?? []) for (const r of rp.runs) out.push(r.a, r.b);
-  if (show.annotations) for (const ap of arch.annotations ?? []) { const a = ap.annotation; out.push(a.a); if (a.kind === 'north') out.push({ x: a.a.x + 2.5, y: a.a.y + 2.5 }, { x: a.a.x - 2.5, y: a.a.y - 2.5 }); if (a.kind === 'text') out.push({ x: a.a.x + Math.min(12, a.text.length * 0.5), y: a.a.y }); if (a.kind === 'dimension') { const g = dimensionGeometry(a); out.push(...g.line); } else if (a.kind === 'leader') out.push(a.b); }
+  if (show.annotations)
+    for (const ap of arch.annotations ?? []) {
+      const a = ap.annotation;
+      out.push(a.a);
+      if (a.kind === 'north') out.push({ x: a.a.x + 2.5, y: a.a.y + 2.5 }, { x: a.a.x - 2.5, y: a.a.y - 2.5 });
+      if (a.kind === 'text') out.push({ x: a.a.x + Math.min(12, a.text.length * 0.5), y: a.a.y });
+      if (a.kind === 'dimension') {
+        const g = dimensionGeometry(a);
+        out.push(...g.line);
+      } else if (a.kind === 'leader') out.push(a.b);
+    }
   if (show.roofs) for (const r of arch.roofs) out.push(...(r.outline ?? []));
   if (show.framing) for (const f of arch.floors) if (f.rect) out.push({ x: f.rect.x0, y: f.rect.y0 }, { x: f.rect.x1, y: f.rect.y1 });
-  if (show.site) { out.push(...arch.site.terrain.points.map((p) => ({ x: p.x, y: p.y }))); if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon); }
+  if (show.site) {
+    out.push(...arch.site.terrain.points.map((p) => ({ x: p.x, y: p.y })));
+    if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon);
+  }
   return out;
 }
 
 export function archLayers(view, { show = {}, S, scale, units = 'imperial', selection = null, levelId = null, stack = [] } = {}) {
-  const arch = view.arch, o = []; if (!arch) return o;
+  const arch = view.arch,
+    o = [];
+  if (!arch) return o;
   const sel = (kind, id) => (selection?.type === 'arch' && selection.kind === kind && selection.id === id ? ' selected' : '');
 
   // annotations: dimension strings, notes, leaders and the north arrow
-  if (show.annotations) for (const ap of arch.annotations ?? []) {
-    const a = ap.annotation; if (levelId && a.levelId && a.levelId !== levelId) continue; const id = a.id, fs = { S: 10, M: 12, L: 16 }[a.size], cls = `annot${sel('annotations', id)}`, tx = (s) => esc(s);
-    if (a.kind === 'dimension') {
-      const g = dimensionGeometry(a), p1 = S(g.line[0]), p2 = S(g.line[1]), m = S(g.mid), label = a.text.trim() || formatLength(ap.length, units), ang = -g.angle, flip = ang > 90 || ang < -90 ? ang + 180 : ang;
-      o.push(`<g class="${cls}" data-arch="annotations:${esc(id)}"><line class="dim-line" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`, ...g.ext.map(([u, v]) => { const e1 = S(u), e2 = S(v); return `<line class="dim-ext" x1="${f1(e1.x)}" y1="${f1(e1.y)}" x2="${f1(e2.x)}" y2="${f1(e2.y)}"/>`; }),
-        ...[p1, p2].map((q) => `<circle class="dim-tick" cx="${f1(q.x)}" cy="${f1(q.y)}" r="2.4"/>`), `<text class="dim-text" x="${f1(m.x)}" y="${f1(m.y - 3)}" text-anchor="middle" font-size="${fs}" transform="rotate(${f1(flip)} ${f1(m.x)} ${f1(m.y)})">${tx(label)}</text></g>`);
-    } else if (a.kind === 'text') {
-      const c = S(a.a); o.push(`<g class="${cls}" data-arch="annotations:${esc(id)}">${a.text.split('\n').map((line, k) => `<text class="note-text" x="${f1(c.x)}" y="${f1(c.y + k * (fs + 3))}" font-size="${fs}">${tx(line)}</text>`).join('')}</g>`);
-    } else if (a.kind === 'leader') {
-      const tip = S(a.a), end = S(a.b), ang = Math.atan2(tip.y - end.y, tip.x - end.x), h1 = { x: tip.x - Math.cos(ang - 0.4) * 9, y: tip.y - Math.sin(ang - 0.4) * 9 }, h2 = { x: tip.x - Math.cos(ang + 0.4) * 9, y: tip.y - Math.sin(ang + 0.4) * 9 };
-      o.push(`<g class="${cls}" data-arch="annotations:${esc(id)}"><line class="leader-line" x1="${f1(end.x)}" y1="${f1(end.y)}" x2="${f1(tip.x)}" y2="${f1(tip.y)}"/><polygon class="leader-head" points="${f1(tip.x)},${f1(tip.y)} ${f1(h1.x)},${f1(h1.y)} ${f1(h2.x)},${f1(h2.y)}"/><text class="note-text" x="${f1(end.x + 4)}" y="${f1(end.y - 4)}" font-size="${fs}">${tx(a.text)}</text></g>`);
-    } else if (a.kind === 'north') {
-      const c = S(a.a), r = { S: 18, M: 28, L: 40 }[a.size];
-      o.push(`<g class="${cls}" data-arch="annotations:${esc(id)}" transform="rotate(${-a.angle} ${f1(c.x)} ${f1(c.y)})"><circle class="north-ring" cx="${f1(c.x)}" cy="${f1(c.y)}" r="${r}"/><polygon class="north-arrow" points="${f1(c.x)},${f1(c.y - r - 6)} ${f1(c.x - r * 0.35)},${f1(c.y + r * 0.5)} ${f1(c.x)},${f1(c.y + r * 0.2)} ${f1(c.x + r * 0.35)},${f1(c.y + r * 0.5)}"/><text class="north-n" x="${f1(c.x)}" y="${f1(c.y - r - 10)}" text-anchor="middle" font-size="${fs + 2}">N</text></g>`);
+  if (show.annotations)
+    for (const ap of arch.annotations ?? []) {
+      const a = ap.annotation;
+      if (levelId && a.levelId && a.levelId !== levelId) continue;
+      const id = a.id,
+        fs = { S: 10, M: 12, L: 16 }[a.size],
+        cls = `annot${sel('annotations', id)}`,
+        tx = (s) => esc(s);
+      if (a.kind === 'dimension') {
+        const g = dimensionGeometry(a),
+          p1 = S(g.line[0]),
+          p2 = S(g.line[1]),
+          m = S(g.mid),
+          label = a.text.trim() || formatLength(ap.length, units),
+          ang = -g.angle,
+          flip = ang > 90 || ang < -90 ? ang + 180 : ang;
+        o.push(
+          `<g class="${cls}" data-arch="annotations:${esc(id)}"><line class="dim-line" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`,
+          ...g.ext.map(([u, v]) => {
+            const e1 = S(u),
+              e2 = S(v);
+            return `<line class="dim-ext" x1="${f1(e1.x)}" y1="${f1(e1.y)}" x2="${f1(e2.x)}" y2="${f1(e2.y)}"/>`;
+          }),
+          ...[p1, p2].map((q) => `<circle class="dim-tick" cx="${f1(q.x)}" cy="${f1(q.y)}" r="2.4"/>`),
+          `<text class="dim-text" x="${f1(m.x)}" y="${f1(m.y - 3)}" text-anchor="middle" font-size="${fs}" transform="rotate(${f1(flip)} ${f1(m.x)} ${f1(m.y)})">${tx(label)}</text></g>`,
+        );
+      } else if (a.kind === 'text') {
+        const c = S(a.a);
+        o.push(
+          `<g class="${cls}" data-arch="annotations:${esc(id)}">${a.text
+            .split('\n')
+            .map((line, k) => `<text class="note-text" x="${f1(c.x)}" y="${f1(c.y + k * (fs + 3))}" font-size="${fs}">${tx(line)}</text>`)
+            .join('')}</g>`,
+        );
+      } else if (a.kind === 'leader') {
+        const tip = S(a.a),
+          end = S(a.b),
+          ang = Math.atan2(tip.y - end.y, tip.x - end.x),
+          h1 = { x: tip.x - Math.cos(ang - 0.4) * 9, y: tip.y - Math.sin(ang - 0.4) * 9 },
+          h2 = { x: tip.x - Math.cos(ang + 0.4) * 9, y: tip.y - Math.sin(ang + 0.4) * 9 };
+        o.push(
+          `<g class="${cls}" data-arch="annotations:${esc(id)}"><line class="leader-line" x1="${f1(end.x)}" y1="${f1(end.y)}" x2="${f1(tip.x)}" y2="${f1(tip.y)}"/><polygon class="leader-head" points="${f1(tip.x)},${f1(tip.y)} ${f1(h1.x)},${f1(h1.y)} ${f1(h2.x)},${f1(h2.y)}"/><text class="note-text" x="${f1(end.x + 4)}" y="${f1(end.y - 4)}" font-size="${fs}">${tx(a.text)}</text></g>`,
+        );
+      } else if (a.kind === 'north') {
+        const c = S(a.a),
+          r = { S: 18, M: 28, L: 40 }[a.size];
+        o.push(
+          `<g class="${cls}" data-arch="annotations:${esc(id)}" transform="rotate(${-a.angle} ${f1(c.x)} ${f1(c.y)})"><circle class="north-ring" cx="${f1(c.x)}" cy="${f1(c.y)}" r="${r}"/><polygon class="north-arrow" points="${f1(c.x)},${f1(c.y - r - 6)} ${f1(c.x - r * 0.35)},${f1(c.y + r * 0.5)} ${f1(c.x)},${f1(c.y + r * 0.2)} ${f1(c.x + r * 0.35)},${f1(c.y + r * 0.5)}"/><text class="north-n" x="${f1(c.x)}" y="${f1(c.y - r - 10)}" text-anchor="middle" font-size="${fs + 2}">N</text></g>`,
+        );
+      }
     }
-  }
   // railings: the rail as a heavy line, a dot at every post
-  if (show.stairs) for (const rp of arch.railings ?? []) {
-    if (!rp.runs.length || (levelId && rp.railing.levelId && rp.railing.levelId !== levelId)) continue; const id = rp.railing.id;
-    for (const r of rp.runs) { const a = S(r.a), b = S(r.b); o.push(`<line class="rail${sel('railings', id)}" data-arch="railings:${esc(id)}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
-    for (const q of rp.posts) { const c = S(q); o.push(`<rect class="rail-post" x="${f1(c.x - 2.5)}" y="${f1(c.y - 2.5)}" width="5" height="5"/>`); }
-  }
-  // furniture: the footprint of each piece with its front edge heavier, and its name and size
-  if (show.furniture) for (const fp of arch.furniture ?? []) {
-    if (levelId && fp.piece.levelId && fp.piece.levelId !== levelId) continue; const id = fp.piece.id, F = fp.footprint, a = S(F[0]), b = S(F[1]), mid = S({ x: (F[0].x + F[2].x) / 2, y: (F[0].y + F[2].y) / 2 });
-    o.push(`<polygon class="furn${sel('furniture', id)}" data-arch="furniture:${esc(id)}" points="${pts(F, S)}"/>`, `<line class="furn-front" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`,
-      `<text class="framing-label" x="${f1(mid.x)}" y="${f1(mid.y)}" text-anchor="middle">${esc(fp.piece.name)} ${esc(formatLength(inchesToFeet(fp.bounds.w), units))} x ${esc(formatLength(inchesToFeet(fp.bounds.d), units))}</text>`);
-  }
-  // retaining walls: the footing faintly, the stem solid, ticks on the side that is held back, and a label with the height
-  if (show.retaining) for (const rp of arch.retainingWalls ?? []) {
-    if (!rp.outline) continue; const id = rp.wall.id, q = rp.quantities, mid = S({ x: (rp.wall.a.x + rp.wall.b.x) / 2, y: (rp.wall.a.y + rp.wall.b.y) / 2 });
-    o.push(`<polygon class="retain-footing" points="${pts(rp.footing, S)}"/>`, `<polygon class="retain${sel('retainingWalls', id)}" data-arch="retainingWalls:${esc(id)}" points="${pts(rp.outline, S)}"/>`);
-    const L = rp.length, n = Math.max(2, Math.round(L / 2));
-    for (let k = 0; k <= n; k++) { const t = k / n, a = { x: rp.wall.a.x + (rp.wall.b.x - rp.wall.a.x) * t, y: rp.wall.a.y + (rp.wall.b.y - rp.wall.a.y) * t }, b = { x: a.x + rp.hi.x * 0.9, y: a.y + rp.hi.y * 0.9 }, A = S(a), B = S(b); o.push(`<line class="retain-tick" x1="${f1(A.x)}" y1="${f1(A.y)}" x2="${f1(B.x)}" y2="${f1(B.y)}"/>`); }
-    o.push(`<text class="framing-label" x="${f1(mid.x)}" y="${f1(mid.y - 6)}" text-anchor="middle">${esc(rp.wall.name)} ${esc(formatLength(q.maxHeight, units))} high${q.engineer ? ' (engineer)' : ''}</text>`);
-  }
-  // decks and porches: the surface, the joists faintly, the beam, the posts, the railing and a label
-  if (show.decks) for (const dp of arch.decks ?? []) {
-    if (!dp.rect || (levelId && dp.deck.levelId && dp.deck.levelId !== levelId)) continue;
-    const r = dp.rect, id = dp.deck.id, A = S({ x: r.x0, y: r.y1 }), B = S({ x: r.x1, y: r.y0 });
-    o.push(`<rect class="deck${sel('decks', id)}" data-arch="decks:${esc(id)}" x="${f1(A.x)}" y="${f1(A.y)}" width="${f1(B.x - A.x)}" height="${f1(B.y - A.y)}"/>`);
-    for (const pc of dp.pieces) { const a = S(pc.from), b = S(pc.to); o.push(`<line class="deck-${pc.kind === 'joist' ? 'joist' : 'beam'}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
-    if (dp.stairs) {                                                                                  // stairs: the flight with a line per tread, an arrow down, and the landing pad
-      const s = dp.stairs, r2_ = s.rect, A2 = S({ x: r2_.x0, y: r2_.y1 }), B2 = S({ x: r2_.x1, y: r2_.y0 }), horiz = s.side === 'south' || s.side === 'north', lr = s.landing, LA = S({ x: lr.x0, y: lr.y1 }), LB = S({ x: lr.x1, y: lr.y0 });
-      o.push(`<rect class="deck-landing" x="${f1(LA.x)}" y="${f1(LA.y)}" width="${f1(LB.x - LA.x)}" height="${f1(LB.y - LA.y)}"/>`, `<rect class="deck-stair" x="${f1(A2.x)}" y="${f1(A2.y)}" width="${f1(B2.x - A2.x)}" height="${f1(B2.y - A2.y)}"/>`);
-      for (let k = 1; k <= s.treads; k++) { const f = k / (s.treads + 1), a = horiz ? S({ x: r2_.x0, y: s.side === 'south' ? r2_.y1 - (r2_.y1 - r2_.y0) * f : r2_.y0 + (r2_.y1 - r2_.y0) * f }) : S({ x: s.side === 'west' ? r2_.x1 - (r2_.x1 - r2_.x0) * f : r2_.x0 + (r2_.x1 - r2_.x0) * f, y: r2_.y0 }), b = horiz ? S({ x: r2_.x1, y: s.side === 'south' ? r2_.y1 - (r2_.y1 - r2_.y0) * f : r2_.y0 + (r2_.y1 - r2_.y0) * f }) : S({ x: s.side === 'west' ? r2_.x1 - (r2_.x1 - r2_.x0) * f : r2_.x0 + (r2_.x1 - r2_.x0) * f, y: r2_.y1 }); o.push(`<line class="deck-tread" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
+  if (show.stairs)
+    for (const rp of arch.railings ?? []) {
+      if (!rp.runs.length || (levelId && rp.railing.levelId && rp.railing.levelId !== levelId)) continue;
+      const id = rp.railing.id;
+      for (const r of rp.runs) {
+        const a = S(r.a),
+          b = S(r.b);
+        o.push(`<line class="rail${sel('railings', id)}" data-arch="railings:${esc(id)}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`);
+      }
+      for (const q of rp.posts) {
+        const c = S(q);
+        o.push(`<rect class="rail-post" x="${f1(c.x - 2.5)}" y="${f1(c.y - 2.5)}" width="5" height="5"/>`);
+      }
     }
-    for (const c of dp.columns ?? []) { const a = S({ x: c.x - c.size / 24, y: c.y + c.size / 24 }), b = S({ x: c.x + c.size / 24, y: c.y - c.size / 24 }); o.push(`<rect class="deck-column" x="${f1(a.x)}" y="${f1(a.y)}" width="${f1(b.x - a.x)}" height="${f1(b.y - a.y)}"/>`); }
-    for (const q of dp.posts) { const c = S(q); o.push(`<rect class="deck-post" x="${f1(c.x - 3)}" y="${f1(c.y - 3)}" width="6" height="6"/>`); }
-    for (const l of dp.railLines) { const a = S(l.a), b = S(l.b); o.push(`<line class="deck-rail" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
-    const c = S({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
-    o.push(`<text class="framing-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(dp.deck.name)} ${esc(formatLength(r.x1 - r.x0, units))} x ${esc(formatLength(r.y1 - r.y0, units))}, ${esc(dp.deck.joistSize)} @ ${esc(dp.deck.spacing)}</text>`);
-  }
+  // furniture: the footprint of each piece with its front edge heavier, and its name and size
+  if (show.furniture)
+    for (const fp of arch.furniture ?? []) {
+      if (levelId && fp.piece.levelId && fp.piece.levelId !== levelId) continue;
+      const id = fp.piece.id,
+        F = fp.footprint,
+        a = S(F[0]),
+        b = S(F[1]),
+        mid = S({ x: (F[0].x + F[2].x) / 2, y: (F[0].y + F[2].y) / 2 });
+      o.push(
+        `<polygon class="furn${sel('furniture', id)}" data-arch="furniture:${esc(id)}" points="${pts(F, S)}"/>`,
+        `<line class="furn-front" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`,
+        `<text class="framing-label" x="${f1(mid.x)}" y="${f1(mid.y)}" text-anchor="middle">${esc(fp.piece.name)} ${esc(formatLength(inchesToFeet(fp.bounds.w), units))} x ${esc(formatLength(inchesToFeet(fp.bounds.d), units))}</text>`,
+      );
+    }
+  // retaining walls: the footing faintly, the stem solid, ticks on the side that is held back, and a label with the height
+  if (show.retaining)
+    for (const rp of arch.retainingWalls ?? []) {
+      if (!rp.outline) continue;
+      const id = rp.wall.id,
+        q = rp.quantities,
+        mid = S({ x: (rp.wall.a.x + rp.wall.b.x) / 2, y: (rp.wall.a.y + rp.wall.b.y) / 2 });
+      o.push(
+        `<polygon class="retain-footing" points="${pts(rp.footing, S)}"/>`,
+        `<polygon class="retain${sel('retainingWalls', id)}" data-arch="retainingWalls:${esc(id)}" points="${pts(rp.outline, S)}"/>`,
+      );
+      const L = rp.length,
+        n = Math.max(2, Math.round(L / 2));
+      for (let k = 0; k <= n; k++) {
+        const t = k / n,
+          a = { x: rp.wall.a.x + (rp.wall.b.x - rp.wall.a.x) * t, y: rp.wall.a.y + (rp.wall.b.y - rp.wall.a.y) * t },
+          b = { x: a.x + rp.hi.x * 0.9, y: a.y + rp.hi.y * 0.9 },
+          A = S(a),
+          B = S(b);
+        o.push(`<line class="retain-tick" x1="${f1(A.x)}" y1="${f1(A.y)}" x2="${f1(B.x)}" y2="${f1(B.y)}"/>`);
+      }
+      o.push(
+        `<text class="framing-label" x="${f1(mid.x)}" y="${f1(mid.y - 6)}" text-anchor="middle">${esc(rp.wall.name)} ${esc(formatLength(q.maxHeight, units))} high${q.engineer ? ' (engineer)' : ''}</text>`,
+      );
+    }
+  // decks and porches: the surface, the joists faintly, the beam, the posts, the railing and a label
+  if (show.decks)
+    for (const dp of arch.decks ?? []) {
+      if (!dp.rect || (levelId && dp.deck.levelId && dp.deck.levelId !== levelId)) continue;
+      const r = dp.rect,
+        id = dp.deck.id,
+        A = S({ x: r.x0, y: r.y1 }),
+        B = S({ x: r.x1, y: r.y0 });
+      o.push(
+        `<rect class="deck${sel('decks', id)}" data-arch="decks:${esc(id)}" x="${f1(A.x)}" y="${f1(A.y)}" width="${f1(B.x - A.x)}" height="${f1(B.y - A.y)}"/>`,
+      );
+      for (const pc of dp.pieces) {
+        const a = S(pc.from),
+          b = S(pc.to);
+        o.push(`<line class="deck-${pc.kind === 'joist' ? 'joist' : 'beam'}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`);
+      }
+      if (dp.stairs) {
+        // stairs: the flight with a line per tread, an arrow down, and the landing pad
+        const s = dp.stairs,
+          r2_ = s.rect,
+          A2 = S({ x: r2_.x0, y: r2_.y1 }),
+          B2 = S({ x: r2_.x1, y: r2_.y0 }),
+          horiz = s.side === 'south' || s.side === 'north',
+          lr = s.landing,
+          LA = S({ x: lr.x0, y: lr.y1 }),
+          LB = S({ x: lr.x1, y: lr.y0 });
+        o.push(
+          `<rect class="deck-landing" x="${f1(LA.x)}" y="${f1(LA.y)}" width="${f1(LB.x - LA.x)}" height="${f1(LB.y - LA.y)}"/>`,
+          `<rect class="deck-stair" x="${f1(A2.x)}" y="${f1(A2.y)}" width="${f1(B2.x - A2.x)}" height="${f1(B2.y - A2.y)}"/>`,
+        );
+        for (let k = 1; k <= s.treads; k++) {
+          const f = k / (s.treads + 1),
+            a = horiz
+              ? S({ x: r2_.x0, y: s.side === 'south' ? r2_.y1 - (r2_.y1 - r2_.y0) * f : r2_.y0 + (r2_.y1 - r2_.y0) * f })
+              : S({ x: s.side === 'west' ? r2_.x1 - (r2_.x1 - r2_.x0) * f : r2_.x0 + (r2_.x1 - r2_.x0) * f, y: r2_.y0 }),
+            b = horiz
+              ? S({ x: r2_.x1, y: s.side === 'south' ? r2_.y1 - (r2_.y1 - r2_.y0) * f : r2_.y0 + (r2_.y1 - r2_.y0) * f })
+              : S({ x: s.side === 'west' ? r2_.x1 - (r2_.x1 - r2_.x0) * f : r2_.x0 + (r2_.x1 - r2_.x0) * f, y: r2_.y1 });
+          o.push(`<line class="deck-tread" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`);
+        }
+      }
+      for (const c of dp.columns ?? []) {
+        const a = S({ x: c.x - c.size / 24, y: c.y + c.size / 24 }),
+          b = S({ x: c.x + c.size / 24, y: c.y - c.size / 24 });
+        o.push(`<rect class="deck-column" x="${f1(a.x)}" y="${f1(a.y)}" width="${f1(b.x - a.x)}" height="${f1(b.y - a.y)}"/>`);
+      }
+      for (const q of dp.posts) {
+        const c = S(q);
+        o.push(`<rect class="deck-post" x="${f1(c.x - 3)}" y="${f1(c.y - 3)}" width="6" height="6"/>`);
+      }
+      for (const l of dp.railLines) {
+        const a = S(l.a),
+          b = S(l.b);
+        o.push(`<line class="deck-rail" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`);
+      }
+      const c = S({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
+      o.push(
+        `<text class="framing-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(dp.deck.name)} ${esc(formatLength(r.x1 - r.x0, units))} x ${esc(formatLength(r.y1 - r.y0, units))}, ${esc(dp.deck.joistSize)} @ ${esc(dp.deck.spacing)}</text>`,
+      );
+    }
 
   // section lines: a chain line across the house with the name at each end and arrows toward the side being looked at
   if (show.sections && arch.sections?.length) {
-    const ws = Object.values(view.project.walls), pts2 = ws.flatMap((w) => [w.start, w.end]);
-    if (pts2.length) for (const sp of arch.sections) {
-      const s = sp.section, lo = (c) => Math.min(...pts2.map((p) => p[c])) - 3, hi = (c) => Math.max(...pts2.map((p) => p[c])) + 3;
-      const a = s.axis === 'y' ? { x: lo('x'), y: s.at } : { x: s.at, y: lo('y') }, b = s.axis === 'y' ? { x: hi('x'), y: s.at } : { x: s.at, y: hi('y') }, p1 = S(a), p2 = S(b);
-      const look = s.axis === 'y' ? { x: 0, y: s.dir } : { x: s.dir, y: 0 }, lx = look.x * 14, ly = -look.y * 14, tag = esc((s.name.match(/[A-Z](?=-)/) ?? [s.name.slice(0, 1)])[0]);
-      o.push(`<g class="section-line${sel('sections', s.id)}" data-arch="sections:${esc(s.id)}"><line class="section-hit" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/><line class="section-chain" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`
-        + [p1, p2].map((q) => `<line class="section-arrow" x1="${f1(q.x)}" y1="${f1(q.y)}" x2="${f1(q.x + lx)}" y2="${f1(q.y + ly)}"/><circle class="section-tag" cx="${f1(q.x + lx * 1.6)}" cy="${f1(q.y + ly * 1.6)}" r="8"/><text class="section-text" x="${f1(q.x + lx * 1.6)}" y="${f1(q.y + ly * 1.6 + 3.5)}" text-anchor="middle">${tag}</text>`).join('') + '</g>');
-    }
+    const ws = Object.values(view.project.walls),
+      pts2 = ws.flatMap((w) => [w.start, w.end]);
+    if (pts2.length)
+      for (const sp of arch.sections) {
+        const s = sp.section,
+          lo = (c) => Math.min(...pts2.map((p) => p[c])) - 3,
+          hi = (c) => Math.max(...pts2.map((p) => p[c])) + 3;
+        const a = s.axis === 'y' ? { x: lo('x'), y: s.at } : { x: s.at, y: lo('y') },
+          b = s.axis === 'y' ? { x: hi('x'), y: s.at } : { x: s.at, y: hi('y') },
+          p1 = S(a),
+          p2 = S(b);
+        const look = s.axis === 'y' ? { x: 0, y: s.dir } : { x: s.dir, y: 0 },
+          lx = look.x * 14,
+          ly = -look.y * 14,
+          tag = esc((s.name.match(/[A-Z](?=-)/) ?? [s.name.slice(0, 1)])[0]);
+        o.push(
+          `<g class="section-line${sel('sections', s.id)}" data-arch="sections:${esc(s.id)}"><line class="section-hit" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/><line class="section-chain" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>` +
+            [p1, p2]
+              .map(
+                (q) =>
+                  `<line class="section-arrow" x1="${f1(q.x)}" y1="${f1(q.y)}" x2="${f1(q.x + lx)}" y2="${f1(q.y + ly)}"/><circle class="section-tag" cx="${f1(q.x + lx * 1.6)}" cy="${f1(q.y + ly * 1.6)}" r="8"/><text class="section-text" x="${f1(q.x + lx * 1.6)}" y="${f1(q.y + ly * 1.6 + 3.5)}" text-anchor="middle">${tag}</text>`,
+              )
+              .join('') +
+            '</g>',
+        );
+      }
   }
 
   if (show.site) {
-    const site = arch.site, t = site.terrain;
+    const site = arch.site,
+      t = site.terrain;
     if (t.triangles.length) {
       const maxLabel = site.contours.length;
       site.contours.forEach((c, k) => {
         const major = Math.round(c.level / t.site.interval) % 5 === 0;
         for (const line of c.lines) {
           o.push(`<polyline class="contour${major ? ' major' : ''}" points="${pts(line, S)}"/>`);
-          if (major || maxLabel <= 8) { const m = line[Math.floor(line.length / 2)], q = S(m); o.push(`<text class="contour-label" x="${f1(q.x)}" y="${f1(q.y)}" text-anchor="middle">${esc(c.level)}</text>`); }
+          if (major || maxLabel <= 8) {
+            const m = line[Math.floor(line.length / 2)],
+              q = S(m);
+            o.push(`<text class="contour-label" x="${f1(q.x)}" y="${f1(q.y)}" text-anchor="middle">${esc(c.level)}</text>`);
+          }
         }
       });
     }
-    for (const p of t.points) { const q = S(p); o.push(`<path class="survey-pt" d="M${f1(q.x - 3)},${f1(q.y)}h6M${f1(q.x)},${f1(q.y - 3)}v6"/>`); if (t.points.length <= 40) o.push(`<text class="survey-label" x="${f1(q.x + 4)}" y="${f1(q.y - 4)}">${esc(p.z)}</text>`); }
+    for (const p of t.points) {
+      const q = S(p);
+      o.push(`<path class="survey-pt" d="M${f1(q.x - 3)},${f1(q.y)}h6M${f1(q.x)},${f1(q.y - 3)}v6"/>`);
+      if (t.points.length <= 40) o.push(`<text class="survey-label" x="${f1(q.x + 4)}" y="${f1(q.y - 4)}">${esc(p.z)}</text>`);
+    }
     const pad = t.site.pad;
     if (pad) {
-      const c = pad.polygon.reduce((a, p) => ({ x: a.x + p.x / pad.polygon.length, y: a.y + p.y / pad.polygon.length }), { x: 0, y: 0 }), q = S(c);
+      const c = pad.polygon.reduce((a, p) => ({ x: a.x + p.x / pad.polygon.length, y: a.y + p.y / pad.polygon.length }), { x: 0, y: 0 }),
+        q = S(c);
       o.push(`<polygon class="pad${sel('site', 'pad')}" data-arch="site:pad" points="${pts(pad.polygon, S)}"/>`);
       o.push(`<text class="pad-label" x="${f1(q.x)}" y="${f1(q.y)}" text-anchor="middle">Pad ${esc(pad.elevation)}</text>`);
-      for (const d of site.drainage) if (d.ok === false) { const m = S(d.midpoint); o.push(`<circle class="drain-bad" cx="${f1(m.x)}" cy="${f1(m.y)}" r="6"><title>Ground out from this edge falls only ${esc(d.percent)}%</title></circle>`); }
+      for (const d of site.drainage)
+        if (d.ok === false) {
+          const m = S(d.midpoint);
+          o.push(
+            `<circle class="drain-bad" cx="${f1(m.x)}" cy="${f1(m.y)}" r="6"><title>Ground out from this edge falls only ${esc(d.percent)}%</title></circle>`,
+          );
+        }
     }
   }
 
   // wall framing, cut at 4 ft above the floor: every stud, king, jack and cripple the cut passes through
-  if (show.wallFraming && arch.wallFraming) for (const wf of arch.wallFraming.walls) {
-    const w = wf.wall, onLevel = !levelId || (w.level ?? stack[0]?.id) === levelId; if (!onLevel) continue;
-    const L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y); if (!L) continue;
-    const d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L }, nn = { x: -d.y, y: d.x }, half = inchesToFeet((STUD_SIZES[wf.size]?.d ?? 3.5) / 2);
-    const at = (u, v) => ({ x: w.start.x + d.x * inchesToFeet(u) + nn.x * v, y: w.start.y + d.y * inchesToFeet(u) + nn.y * v });
-    for (const p of wf.pieces) {
-      if (p.kind === 'topPlate' || p.kind === 'bottomPlate' || p.z0 > 48 || p.z1 < 48) continue;
-      o.push(`<polygon class="stud ${p.kind}" points="${pts([at(p.u0, -half), at(p.u1, -half), at(p.u1, half), at(p.u0, half)], S)}"/>`);
+  if (show.wallFraming && arch.wallFraming)
+    for (const wf of arch.wallFraming.walls) {
+      const w = wf.wall,
+        onLevel = !levelId || (w.level ?? stack[0]?.id) === levelId;
+      if (!onLevel) continue;
+      const L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
+      if (!L) continue;
+      const d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L },
+        nn = { x: -d.y, y: d.x },
+        half = inchesToFeet((STUD_SIZES[wf.size]?.d ?? 3.5) / 2);
+      const at = (u, v) => ({ x: w.start.x + d.x * inchesToFeet(u) + nn.x * v, y: w.start.y + d.y * inchesToFeet(u) + nn.y * v });
+      for (const p of wf.pieces) {
+        if (p.kind === 'topPlate' || p.kind === 'bottomPlate' || p.z0 > 48 || p.z1 < 48) continue;
+        o.push(`<polygon class="stud ${p.kind}" points="${pts([at(p.u0, -half), at(p.u1, -half), at(p.u1, half), at(p.u0, half)], S)}"/>`);
+      }
+      const m = S(at(feetToInches(L) / 2, 0));
+      if (show.dims !== false)
+        o.push(
+          `<text class="framing-label" x="${f1(m.x + nn.y * 14)}" y="${f1(m.y + nn.x * 14)}" text-anchor="middle">${esc(wf.size)} @ ${esc(wf.spacing)}</text>`,
+        );
     }
-    const m = S(at(feetToInches(L) / 2, 0));
-    if (show.dims !== false) o.push(`<text class="framing-label" x="${f1(m.x + nn.y * 14)}" y="${f1(m.y + nn.x * 14)}" text-anchor="middle">${esc(wf.size)} @ ${esc(wf.spacing)}</text>`);
-  }
 
   // foundation: footings (dashed), stem wall (solid line) and the slab outline
   if (show.foundation && arch.foundation) {
-    const fd = arch.foundation, s = fd.settings;
+    const fd = arch.foundation,
+      s = fd.settings;
     for (const sl of fd.slabs ?? []) o.push(`<polygon class="slab-outline" points="${pts(sl, S)}"/>`);
     for (const f of fd.footings) {
-      const L = Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y), d = { x: (f.b.x - f.a.x) / L, y: (f.b.y - f.a.y) / L }, nn = { x: -d.y, y: d.x };
-      const strip = (wd) => { const h = inchesToFeet(wd) / 2, a = { x: f.a.x - d.x * h, y: f.a.y - d.y * h }, b = { x: f.b.x + d.x * h, y: f.b.y + d.y * h }; return [{ x: a.x - nn.x * h, y: a.y - nn.y * h }, { x: b.x - nn.x * h, y: b.y - nn.y * h }, { x: b.x + nn.x * h, y: b.y + nn.y * h }, { x: a.x + nn.x * h, y: a.y + nn.y * h }]; };
+      const L = Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y),
+        d = { x: (f.b.x - f.a.x) / L, y: (f.b.y - f.a.y) / L },
+        nn = { x: -d.y, y: d.x };
+      const strip = (wd) => {
+        const h = inchesToFeet(wd) / 2,
+          a = { x: f.a.x - d.x * h, y: f.a.y - d.y * h },
+          b = { x: f.b.x + d.x * h, y: f.b.y + d.y * h };
+        return [
+          { x: a.x - nn.x * h, y: a.y - nn.y * h },
+          { x: b.x - nn.x * h, y: b.y - nn.y * h },
+          { x: b.x + nn.x * h, y: b.y + nn.y * h },
+          { x: a.x + nn.x * h, y: a.y + nn.y * h },
+        ];
+      };
       o.push(`<polygon class="footing" points="${pts(strip(s.footingWidth), S)}"/>`);
       if (s.type !== 'slab') o.push(`<polygon class="stem" points="${pts(strip(s.stemThickness), S)}"/>`);
     }
     const q = arch.foundation.quantities;
-    if (q && fd.footings.length) { const a = fd.footings[0], m = S({ x: (a.a.x + a.b.x) / 2, y: (a.a.y + a.b.y) / 2 }); o.push(`<text class="framing-label" x="${f1(m.x)}" y="${f1(m.y - 14)}" text-anchor="middle">${esc(s.type)} foundation: ${esc(s.footingWidth)} x ${esc(s.footingDepth)} in footing</text>`); }
+    if (q && fd.footings.length) {
+      const a = fd.footings[0],
+        m = S({ x: (a.a.x + a.b.x) / 2, y: (a.a.y + a.b.y) / 2 });
+      o.push(
+        `<text class="framing-label" x="${f1(m.x)}" y="${f1(m.y - 14)}" text-anchor="middle">${esc(s.type)} foundation: ${esc(s.footingWidth)} x ${esc(s.footingDepth)} in footing</text>`,
+      );
+    }
   }
 
-  if (show.framing) for (const fl of arch.floors) {
-    if (!fl.rect || (levelId && fl.floor.levelId && fl.floor.levelId !== levelId)) continue;
-    const r = fl.rect, id = fl.floor.id, c = S({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
-    o.push(`<rect class="framing-area${sel('floors', id)}" data-arch="floors:${esc(id)}" x="${f1(Math.min(S({ x: r.x0, y: r.y0 }).x, S({ x: r.x1, y: r.y1 }).x))}" y="${f1(Math.min(S({ x: r.x0, y: r.y0 }).y, S({ x: r.x1, y: r.y1 }).y))}" width="${f1(Math.abs(r.x1 - r.x0) * scale)}" height="${f1(Math.abs(r.y1 - r.y0) * scale)}"/>`);
-    for (const p of fl.pieces) { const a = S(p.from), b = S(p.to); o.push(`<line class="joist ${p.kind}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
-    if (fl.totals) o.push(`<text class="framing-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(fl.floor.size)} @ ${esc(fl.floor.spacing)} OC, ${esc(formatLength(fl.totals.spanOfJoists, units))} span</text>`);
-  }
+  if (show.framing)
+    for (const fl of arch.floors) {
+      if (!fl.rect || (levelId && fl.floor.levelId && fl.floor.levelId !== levelId)) continue;
+      const r = fl.rect,
+        id = fl.floor.id,
+        c = S({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
+      o.push(
+        `<rect class="framing-area${sel('floors', id)}" data-arch="floors:${esc(id)}" x="${f1(Math.min(S({ x: r.x0, y: r.y0 }).x, S({ x: r.x1, y: r.y1 }).x))}" y="${f1(Math.min(S({ x: r.x0, y: r.y0 }).y, S({ x: r.x1, y: r.y1 }).y))}" width="${f1(Math.abs(r.x1 - r.x0) * scale)}" height="${f1(Math.abs(r.y1 - r.y0) * scale)}"/>`,
+      );
+      for (const p of fl.pieces) {
+        const a = S(p.from),
+          b = S(p.to);
+        o.push(`<line class="joist ${p.kind}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`);
+      }
+      if (fl.totals)
+        o.push(
+          `<text class="framing-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(fl.floor.size)} @ ${esc(fl.floor.spacing)} OC, ${esc(formatLength(fl.totals.spanOfJoists, units))} span</text>`,
+        );
+    }
 
-  if (show.roofs) for (const rf of arch.roofs) {
-    if (!rf.outline) continue;
-    const id = rf.roof.id, c = S(rf.outline.reduce((a, p) => ({ x: a.x + p.x / rf.outline.length, y: a.y + p.y / rf.outline.length }), { x: 0, y: 0 }));
-    o.push(`<polygon class="roof-outline${sel('roofs', id)}" data-arch="roofs:${esc(id)}" points="${pts(rf.outline, S)}"/>`);
-    for (const f of rf.faces) o.push(`<polygon class="roof-face" points="${pts(f.poly2, S)}"/>`);
-    for (const l of rf.lines) if (l.kind === 'ridge' || l.kind === 'hip' || l.kind === 'valley') { const a = S(l.a), b = S(l.b); o.push(`<line class="roof-${l.kind}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
-    for (const l of rf.trusses?.lines ?? []) { const a = S(l.a), b = S(l.b); o.push(`<line class="roof-truss" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
-    // an arrow down each roof plane, drawn from the middle of its eave edge
-    o.push(`<text class="roof-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(rf.roof.type)} ${esc(rf.roof.pitch)}:12</text>`);
-  }
+  if (show.roofs)
+    for (const rf of arch.roofs) {
+      if (!rf.outline) continue;
+      const id = rf.roof.id,
+        c = S(rf.outline.reduce((a, p) => ({ x: a.x + p.x / rf.outline.length, y: a.y + p.y / rf.outline.length }), { x: 0, y: 0 }));
+      o.push(`<polygon class="roof-outline${sel('roofs', id)}" data-arch="roofs:${esc(id)}" points="${pts(rf.outline, S)}"/>`);
+      for (const f of rf.faces) o.push(`<polygon class="roof-face" points="${pts(f.poly2, S)}"/>`);
+      for (const l of rf.lines)
+        if (l.kind === 'ridge' || l.kind === 'hip' || l.kind === 'valley') {
+          const a = S(l.a),
+            b = S(l.b);
+          o.push(`<line class="roof-${l.kind}" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`);
+        }
+      for (const l of rf.trusses?.lines ?? []) {
+        const a = S(l.a),
+          b = S(l.b);
+        o.push(`<line class="roof-truss" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`);
+      }
+      // an arrow down each roof plane, drawn from the middle of its eave edge
+      o.push(`<text class="roof-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(rf.roof.type)} ${esc(rf.roof.pitch)}:12</text>`);
+    }
 
-  if (show.roofs) for (const dm of arch.dormers ?? []) {
-    const g = dm.geometry; if (!g) continue;
-    const id = dm.dormer.id, poly = (arr) => arr.map((q) => { const s = S(q); return `${f1(s.x)},${f1(s.y)}`; }).join(' '), line = (a, b, cls) => { const p1 = S(a), p2 = S(b); return `<line class="${cls}" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`; };
-    o.push(`<polygon class="dormer${sel('dormers', id)}" data-arch="dormers:${esc(id)}" points="${poly(g.outline)}"/>`, ...(g.ridge ? [line(g.ridge[0], g.ridge[1], 'roof-ridge')] : []), ...g.valleys.map(([a, b]) => line(a, b, 'roof-valley')), ...(g.hips ?? []).map(([a, b]) => line(a, b, 'roof-hip')), ...(g.flashing ?? []).map(([a, b]) => line(a, b, 'roof-valley')), line(g.eave[0], g.eave[1], 'dormer-front'));
-  }
+  if (show.roofs)
+    for (const dm of arch.dormers ?? []) {
+      const g = dm.geometry;
+      if (!g) continue;
+      const id = dm.dormer.id,
+        poly = (arr) =>
+          arr
+            .map((q) => {
+              const s = S(q);
+              return `${f1(s.x)},${f1(s.y)}`;
+            })
+            .join(' '),
+        line = (a, b, cls) => {
+          const p1 = S(a),
+            p2 = S(b);
+          return `<line class="${cls}" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`;
+        };
+      o.push(
+        `<polygon class="dormer${sel('dormers', id)}" data-arch="dormers:${esc(id)}" points="${poly(g.outline)}"/>`,
+        ...(g.ridge ? [line(g.ridge[0], g.ridge[1], 'roof-ridge')] : []),
+        ...g.valleys.map(([a, b]) => line(a, b, 'roof-valley')),
+        ...(g.hips ?? []).map(([a, b]) => line(a, b, 'roof-hip')),
+        ...(g.flashing ?? []).map(([a, b]) => line(a, b, 'roof-valley')),
+        line(g.eave[0], g.eave[1], 'dormer-front'),
+      );
+    }
   if (show.roofs) {
-    const poly = (arr) => arr.map((q) => { const s = S(q); return `${f1(s.x)},${f1(s.y)}`; }).join(' '), ln = (a, b, cls) => { const p1 = S(a), p2 = S(b); return `<line class="${cls}" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`; };
-    for (const ch of arch.chimneys ?? []) { const g = ch.geometry; if (!g) continue; o.push(`<polygon class="chimney${sel('chimneys', ch.chimney.id)}" data-arch="chimneys:${esc(ch.chimney.id)}" points="${poly(g.corners)}"/>`, ln(g.corners[0], g.corners[2], 'chimney-x'), ln(g.corners[1], g.corners[3], 'chimney-x')); }
-    for (const sk of arch.skylights ?? []) { const g = sk.geometry; if (!g) continue; o.push(`<polygon class="skylight${sel('skylights', sk.skylight.id)}" data-arch="skylights:${esc(sk.skylight.id)}" points="${poly(g.outline)}"/>`, ln(g.outline[0], g.outline[2], 'skylight-x'), ln(g.outline[1], g.outline[3], 'skylight-x')); }
+    const poly = (arr) =>
+        arr
+          .map((q) => {
+            const s = S(q);
+            return `${f1(s.x)},${f1(s.y)}`;
+          })
+          .join(' '),
+      ln = (a, b, cls) => {
+        const p1 = S(a),
+          p2 = S(b);
+        return `<line class="${cls}" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`;
+      };
+    for (const ch of arch.chimneys ?? []) {
+      const g = ch.geometry;
+      if (!g) continue;
+      o.push(
+        `<polygon class="chimney${sel('chimneys', ch.chimney.id)}" data-arch="chimneys:${esc(ch.chimney.id)}" points="${poly(g.corners)}"/>`,
+        ln(g.corners[0], g.corners[2], 'chimney-x'),
+        ln(g.corners[1], g.corners[3], 'chimney-x'),
+      );
+    }
+    for (const sk of arch.skylights ?? []) {
+      const g = sk.geometry;
+      if (!g) continue;
+      o.push(
+        `<polygon class="skylight${sel('skylights', sk.skylight.id)}" data-arch="skylights:${esc(sk.skylight.id)}" points="${poly(g.outline)}"/>`,
+        ln(g.outline[0], g.outline[2], 'skylight-x'),
+        ln(g.outline[1], g.outline[3], 'skylight-x'),
+      );
+    }
   }
-  if (show.stairs) for (const p of arch.stairs) {
-    // with levels: a stair is drawn going up on the level it starts from and as an opening going down on the level it reaches
-    const from = p.stair.levelId, upIdx = stack.findIndex((l) => l.id === from), arrives = upIdx >= 0 && stack[upIdx + 1]?.id === levelId;
-    if (levelId && from && from !== levelId && !arrives) continue;
-    if (arrives) { const T2 = stairToPlan(p.stair); for (const r of p.rects) o.push(`<polygon class="stair ghost" points="${pts([T2(r.x0, r.y0), T2(r.x1, r.y0), T2(r.x1, r.y1), T2(r.x0, r.y1)], S)}"/>`); const q = S(T2(p.width / 2, 8)); o.push(`<text class="stair-label" x="${f1(q.x)}" y="${f1(q.y)}">DN ${p.risers} R</text>`); continue; }
-    const T = stairToPlan(p.stair), id = p.stair.id;
-    for (const r of p.rects) o.push(`<polygon class="stair${sel('stairs', id)}" data-arch="stairs:${esc(id)}" points="${pts([T(r.x0, r.y0), T(r.x1, r.y0), T(r.x1, r.y1), T(r.x0, r.y1)], S)}"/>`);
-    for (const [x0, y0, x1, y1] of p.treadLines) { const a = S(T(x0, y0)), b = S(T(x1, y1)); o.push(`<line class="stair-tread" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`); }
-    // an arrow up the first flight and the count
-    const f0 = p.flights[0], mid = p.width / 2, a = S(T(mid, 2)), b = S(T(mid, Math.max(8, f0.run - 4))), lbl = S(T(mid, Math.max(8, f0.run) / 2));
-    o.push(`<line class="stair-arrow" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/><circle class="stair-start" cx="${f1(a.x)}" cy="${f1(a.y)}" r="3"/>`);
-    o.push(`<text class="stair-label" x="${f1(lbl.x + 10)}" y="${f1(lbl.y)}">UP ${p.risers} R</text>`);
-  }
+  if (show.stairs)
+    for (const p of arch.stairs) {
+      // with levels: a stair is drawn going up on the level it starts from and as an opening going down on the level it reaches
+      const from = p.stair.levelId,
+        upIdx = stack.findIndex((l) => l.id === from),
+        arrives = upIdx >= 0 && stack[upIdx + 1]?.id === levelId;
+      if (levelId && from && from !== levelId && !arrives) continue;
+      if (arrives) {
+        const T2 = stairToPlan(p.stair);
+        for (const r of p.rects) o.push(`<polygon class="stair ghost" points="${pts([T2(r.x0, r.y0), T2(r.x1, r.y0), T2(r.x1, r.y1), T2(r.x0, r.y1)], S)}"/>`);
+        const q = S(T2(p.width / 2, 8));
+        o.push(`<text class="stair-label" x="${f1(q.x)}" y="${f1(q.y)}">DN ${p.risers} R</text>`);
+        continue;
+      }
+      const T = stairToPlan(p.stair),
+        id = p.stair.id;
+      for (const r of p.rects)
+        o.push(
+          `<polygon class="stair${sel('stairs', id)}" data-arch="stairs:${esc(id)}" points="${pts([T(r.x0, r.y0), T(r.x1, r.y0), T(r.x1, r.y1), T(r.x0, r.y1)], S)}"/>`,
+        );
+      for (const [x0, y0, x1, y1] of p.treadLines) {
+        const a = S(T(x0, y0)),
+          b = S(T(x1, y1));
+        o.push(`<line class="stair-tread" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`);
+      }
+      // an arrow up the first flight and the count
+      const f0 = p.flights[0],
+        mid = p.width / 2,
+        a = S(T(mid, 2)),
+        b = S(T(mid, Math.max(8, f0.run - 4))),
+        lbl = S(T(mid, Math.max(8, f0.run) / 2));
+      o.push(
+        `<line class="stair-arrow" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/><circle class="stair-start" cx="${f1(a.x)}" cy="${f1(a.y)}" r="3"/>`,
+      );
+      o.push(`<text class="stair-label" x="${f1(lbl.x + 10)}" y="${f1(lbl.y)}">UP ${p.risers} R</text>`);
+    }
   return o;
 }
 
 // A side view of a stair, the flights laid end to end: the steps, the floors, the rise and the run. Inches in, SVG out.
 export function stairSectionSvg(p, { width = 520, height = 230 } = {}) {
-  const R = p.riserHeight, T = p.treadDepth, w = p.width, pts = []; let x = 0, z = 0;
+  const R = p.riserHeight,
+    T = p.treadDepth,
+    w = p.width,
+    pts = [];
+  let x = 0,
+    z = 0;
   pts.push([0, 0]);
   p.flights.forEach((f, fi) => {
     for (let k = 1; k <= f.risers; k++) {
-      z = f.startRise + k * R; pts.push([x, z]);
+      z = f.startRise + k * R;
+      pts.push([x, z]);
       const last = k === f.risers;
-      if (!last) { x += T; pts.push([x, z]); } else if (fi < p.flights.length - 1) { x += w; pts.push([x, z]); }      // a landing, one flight wide
+      if (!last) {
+        x += T;
+        pts.push([x, z]);
+      } else if (fi < p.flights.length - 1) {
+        x += w;
+        pts.push([x, z]);
+      } // a landing, one flight wide
     }
   });
-  const run = x, rise = p.stair.totalRise, pad = 34, sc = Math.min((width - 2 * pad) / Math.max(run, 1), (height - 2 * pad) / Math.max(rise, 1));
-  const X = (v) => pad + v * sc, Y = (v) => height - pad - v * sc, o = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="sans-serif" font-size="10">`];
+  const run = x,
+    rise = p.stair.totalRise,
+    pad = 34,
+    sc = Math.min((width - 2 * pad) / Math.max(run, 1), (height - 2 * pad) / Math.max(rise, 1));
+  const X = (v) => pad + v * sc,
+    Y = (v) => height - pad - v * sc,
+    o = [
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="sans-serif" font-size="10">`,
+    ];
   o.push(`<line x1="${f1(X(-20))}" y1="${f1(Y(0))}" x2="${f1(X(run * 0.12))}" y2="${f1(Y(0))}" stroke="#333" stroke-width="1.5"/>`);
   o.push(`<polyline fill="none" stroke="#333" stroke-width="1.6" points="${pts.map(([a, b]) => `${f1(X(a))},${f1(Y(b))}`).join(' ')}"/>`);
   o.push(`<line x1="${f1(X(run))}" y1="${f1(Y(rise))}" x2="${f1(X(run + 40))}" y2="${f1(Y(rise))}" stroke="#333" stroke-width="1.5"/>`);
-  o.push(`<rect x="${f1(X(run))}" y="${f1(Y(rise))}" width="${f1(Math.max(4, 40 * sc))}" height="${f1(Math.max(2, p.stair.floorThickness * sc))}" fill="#bbb" stroke="#555"/>`);
+  o.push(
+    `<rect x="${f1(X(run))}" y="${f1(Y(rise))}" width="${f1(Math.max(4, 40 * sc))}" height="${f1(Math.max(2, p.stair.floorThickness * sc))}" fill="#bbb" stroke="#555"/>`,
+  );
   o.push(`<line x1="${f1(X(run) + 20)}" y1="${f1(Y(0))}" x2="${f1(X(run) + 20)}" y2="${f1(Y(rise))}" stroke="#a33" stroke-dasharray="3 2"/>`);
   o.push(`<text x="${f1(X(run) + 24)}" y="${f1(Y(rise / 2))}" fill="#a33">${esc(formatLength(inchesToFeet(rise), 'imperial'))}</text>`);
-  o.push(`<text x="${f1(X(run / 2))}" y="${f1(Y(0) + 16)}" text-anchor="middle">${esc(p.risers)} risers at ${esc(p.riserHeight)} in, ${esc(p.treads)} treads at ${esc(p.treadDepth)} in</text>`);
+  o.push(
+    `<text x="${f1(X(run / 2))}" y="${f1(Y(0) + 16)}" text-anchor="middle">${esc(p.risers)} risers at ${esc(p.riserHeight)} in, ${esc(p.treads)} treads at ${esc(p.treadDepth)} in</text>`,
+  );
   o.push('</svg>');
   return o.join('');
 }

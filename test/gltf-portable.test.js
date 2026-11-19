@@ -1,4 +1,5 @@
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { buildGlb, boxMesh } from '../src/export/gltf.js';
 
 const nodes = [{ name: 'Box', mesh: boxMesh(12, 12, 12), color: [1, 0, 0, 1], extras: { kind: 'test' } }];
@@ -11,7 +12,9 @@ test('buildGlb works where Buffer does not exist (browser, sandboxed Electron re
     delete globalThis.Buffer;
     assert.equal(typeof globalThis.Buffer, 'undefined');
     bare = buildGlb(nodes);
-  } finally { globalThis.Buffer = saved; }
+  } finally {
+    globalThis.Buffer = saved;
+  }
   assert.ok(bare instanceof Uint8Array);
   assert.deepEqual([...bare], [...expected]);
   const dv = new DataView(bare.buffer, bare.byteOffset, bare.byteLength);

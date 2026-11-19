@@ -1,10 +1,20 @@
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { createElementRegistry, defineElementType, createElement, toGlbNode } from '../src/core/customElements.js';
 import { createCodeRegistry, labelElement } from '../src/core/codeRefs.js';
 import { buildGlb } from '../src/export/gltf.js';
-const bench = { id: 'bench', label: 'Bench', category: 'furniture', params: { length: { min: 24, max: 96, default: 48 }, depth: { min: 12, max: 24, default: 16 } },
-  shape: { width: 'length', depth: 'depth', height: 18 } };
-const reg = () => { const r = createElementRegistry(); defineElementType(r, bench); return r; };
+const bench = {
+  id: 'bench',
+  label: 'Bench',
+  category: 'furniture',
+  params: { length: { min: 24, max: 96, default: 48 }, depth: { min: 12, max: 24, default: 16 } },
+  shape: { width: 'length', depth: 'depth', height: 18 },
+};
+const reg = () => {
+  const r = createElementRegistry();
+  defineElementType(r, bench);
+  return r;
+};
 test('defaults and overrides', () => {
   const r = reg();
   assert.deepEqual(createElement(r, 'bench').size, { width: 48, depth: 16, height: 18 });
@@ -15,7 +25,10 @@ test('definition rules', () => {
   assert.throws(() => defineElementType(r, bench), /already exists/);
   assert.throws(() => defineElementType(r, { ...bench, id: 'wall' }), /built-in/);
   assert.throws(() => defineElementType(r, { ...bench, id: 'Bad Id' }), /lowercase/);
-  assert.throws(() => defineElementType(r, { ...bench, id: 'b2', params: { length: { min: 10, max: 5, default: 7 } }, shape: { width: 'length', depth: 5, height: 5 } }), /min <= default/);
+  assert.throws(
+    () => defineElementType(r, { ...bench, id: 'b2', params: { length: { min: 10, max: 5, default: 7 } }, shape: { width: 'length', depth: 5, height: 5 } }),
+    /min <= default/,
+  );
   assert.throws(() => defineElementType(r, { ...bench, id: 'b3', shape: { width: 'nope', depth: 5, height: 5 } }), /Shape width/);
 });
 test('value checks', () => {

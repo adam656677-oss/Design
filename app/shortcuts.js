@@ -1,19 +1,30 @@
 // Keyboard shortcuts and mouse gestures, as data: the list the "Shortcuts" dialog shows, and the saved layout. Kept here so a test can check the list.
 export const SHORTCUTS = [
-  { group: 'Everywhere', keys: 'Ctrl+Z', what: 'Undo' }, { group: 'Everywhere', keys: 'Ctrl+Shift+Z or Ctrl+Y', what: 'Redo' }, { group: 'Everywhere', keys: 'Ctrl+S', what: 'Save' },
-  { group: 'Everywhere', keys: 'Delete or Backspace', what: 'Delete the selected cabinet, door or window' }, { group: 'Everywhere', keys: 'Esc', what: 'Close a menu, stop what you are doing, or clear the selection' },
+  { group: 'Everywhere', keys: 'Ctrl+Z', what: 'Undo' },
+  { group: 'Everywhere', keys: 'Ctrl+Shift+Z or Ctrl+Y', what: 'Redo' },
+  { group: 'Everywhere', keys: 'Ctrl+S', what: 'Save' },
+  { group: 'Everywhere', keys: 'Delete or Backspace', what: 'Delete the selected cabinet, door or window' },
+  { group: 'Everywhere', keys: 'Esc', what: 'Close a menu, stop what you are doing, or clear the selection' },
   { group: 'Everywhere', keys: '?', what: 'Show this list' },
-  { group: 'Drawing walls', keys: 'Click', what: 'Place a point; the last click on the first point closes the room' }, { group: 'Drawing walls', keys: 'Type a length, Enter', what: 'Place the next point that far along the line you are drawing' },
-  { group: 'Drawing walls', keys: 'Shift', what: 'Hold to draw at any angle instead of snapping to 45 degrees' }, { group: 'Drawing walls', keys: 'Backspace', what: 'Take back the last point' }, { group: 'Drawing walls', keys: 'Enter', what: 'Finish the walls you have drawn' },
-  { group: 'Plan', keys: 'Click', what: 'Select a wall, door, window or cabinet' }, { group: 'Plan', keys: 'Drag a cabinet', what: 'Move it along its wall or onto another wall; it snaps to neighbours and corners' },
-  { group: 'Plan', keys: 'Drag a door or window', what: 'Slide it along its wall in 3 in steps' }, { group: 'Plan', keys: 'Right-click', what: 'Menu for what is under the pointer' },
+  { group: 'Drawing walls', keys: 'Click', what: 'Place a point; the last click on the first point closes the room' },
+  { group: 'Drawing walls', keys: 'Type a length, Enter', what: 'Place the next point that far along the line you are drawing' },
+  { group: 'Drawing walls', keys: 'Shift', what: 'Hold to draw at any angle instead of snapping to 45 degrees' },
+  { group: 'Drawing walls', keys: 'Backspace', what: 'Take back the last point' },
+  { group: 'Drawing walls', keys: 'Enter', what: 'Finish the walls you have drawn' },
+  { group: 'Plan', keys: 'Click', what: 'Select a wall, door, window or cabinet' },
+  { group: 'Plan', keys: 'Drag a cabinet', what: 'Move it along its wall or onto another wall; it snaps to neighbours and corners' },
+  { group: 'Plan', keys: 'Drag a door or window', what: 'Slide it along its wall in 3 in steps' },
+  { group: 'Plan', keys: 'Right-click', what: 'Menu for what is under the pointer' },
   { group: 'Wall elevation', keys: 'Click a cabinet', what: 'Select it' },
-  { group: 'Setting a photo scale', keys: 'Click, click', what: 'Mark two points whose real distance you know' }, { group: 'Setting a photo scale', keys: 'Esc', what: 'Stop' },
+  { group: 'Setting a photo scale', keys: 'Click, click', what: 'Mark two points whose real distance you know' },
+  { group: 'Setting a photo scale', keys: 'Esc', what: 'Stop' },
 ];
 
 // Which parts of the screen are remembered between visits.
 export const LAYOUT_KEYS = ['layout', 'panes', 'catalogOpen', 'sideOpen', 'ltab', 'planView', 'grid', 'units', 'tab', 'simple'];
-const PANE_KINDS = ['plan', 'elevation', '3d'], LAYOUTS = ['single', 'split'], UNITS = ['imperial', 'metric'];
+const PANE_KINDS = ['plan', 'elevation', '3d'],
+  LAYOUTS = ['single', 'split'],
+  UNITS = ['imperial', 'metric'];
 // Takes whatever was stored and returns only the parts that are valid; anything odd is dropped so a bad value cannot break the screen.
 export function sanitizeLayout(raw) {
   const out = {};

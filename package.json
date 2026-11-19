@@ -8,14 +8,23 @@
     "electron": "electron electron/main.cjs",
     "test:electron": "xvfb-run -a node e2e/electron.cjs",
     "dist:win": "electron-builder --win --publish never",
-    "dist:win:zip": "electron-builder --win zip --x64 --publish never -c.win.signAndEditExecutable=false"
+    "dist:win:zip": "electron-builder --win zip --x64 --publish never -c.win.signAndEditExecutable=false",
+    "lint": "eslint .",
+    "format": "prettier --write \"**/*.{js,mjs,cjs,css,html}\"",
+    "format:check": "prettier --check \"**/*.{js,mjs,cjs,css,html}\"",
+    "e2e": "node e2e/smoke.cjs",
+    "typecheck": "tsc -p jsconfig.json"
   },
   "dependencies": {
     "three": "0.170.0"
   },
   "devDependencies": {
     "electron": "^45.3.2",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "eslint": "^9.39.5",
+    "globals": "^15.15.0",
+    "prettier": "^3.10.1",
+    "typescript": "^5.9.3"
   },
   "main": "electron/main.cjs",
   "description": "Cabinet and custom-furniture design app",

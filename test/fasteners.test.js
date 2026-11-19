@@ -12,18 +12,26 @@ test('fasteners are priced by count when prices are supplied', () => {
   assert.ok(f.backFasteners > 0 && f.pocketScrews > 0 && f.toeKickScrews > 0);
   const expected = 2 * f.backFasteners + 5 * f.pocketScrews + 3 * f.toeKickScrews + 4 * f.slideScrews + 1 * f.frameBrads;
   assert.equal(r.fastenerCost.cents, expected);
-  assert.equal(r.fastenerCost.lines.reduce((s, l) => s + l.totalCents, 0), expected);
+  assert.equal(
+    r.fastenerCost.lines.reduce((s, l) => s + l.totalCents, 0),
+    expected,
+  );
 });
 test('without fastener prices nothing is priced and the result is otherwise unchanged', () => {
   const r = buildManufacturing(base, { prices });
-  assert.equal(r.fastenerCost, null); assert.equal(r.totalCents, null); assert.ok(r.cost.cents > 0);
+  assert.equal(r.fastenerCost, null);
+  assert.equal(r.totalCents, null);
+  assert.ok(r.cost.cents > 0);
 });
 test('total cents adds the cabinet cost and the fastener cost', () => {
   const r = buildManufacturing(base, { prices, fastenerPrices });
   assert.equal(r.totalCents, r.cost.cents + r.fastenerCost.cents);
 });
 test('a missing or invalid price for a counted fastener is an error', () => {
-  assert.throws(() => buildManufacturing(base, { fastenerPrices: { ...fastenerPrices, backFasteners: undefined } }), /Missing fastener price for backFasteners/);
+  assert.throws(
+    () => buildManufacturing(base, { fastenerPrices: { ...fastenerPrices, backFasteners: undefined } }),
+    /Missing fastener price for backFasteners/,
+  );
   assert.throws(() => buildManufacturing(base, { fastenerPrices: { ...fastenerPrices, toeKickScrews: -1 } }), /Missing fastener price for toeKickScrews/);
   assert.throws(() => priceFasteners({ backFasteners: 3 }, { backFasteners: 1.5 }), /Missing fastener price/);
 });

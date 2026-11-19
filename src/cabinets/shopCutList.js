@@ -17,19 +17,46 @@ export const SHOP_VENDOR = 'shop-built';
 export const isShopItem = (it) => it?.snapshot?.vendor === SHOP_VENDOR;
 
 export const SHOP_DEFAULTS = {
-  sheet: { width: 48, length: 96 }, drawerFrontHeight: 6,
-  prices: { sheets: { 'plywood:0.75': 0, 'plywood:0.5': 0, 'back:0.25': 0 }, hardwoodBoardFootCents: 0, hardware: { hinges: 0, shelfPins: 0, slidePairs: 0, pulls: 0, pocketScrews: 0 } },
+  sheet: { width: 48, length: 96 },
+  drawerFrontHeight: 6,
+  prices: {
+    sheets: { 'plywood:0.75': 0, 'plywood:0.5': 0, 'back:0.25': 0 },
+    hardwoodBoardFootCents: 0,
+    hardware: { hinges: 0, shelfPins: 0, slidePairs: 0, pulls: 0, pocketScrews: 0 },
+  },
 };
 const HARDWARE_LABELS = { hinges: 'Hinges', shelfPins: 'Shelf pins', slidePairs: 'Drawer slide pairs', pulls: 'Pulls', pocketScrews: 'Pocket screws' };
-const FASTENER_LABELS = { backFasteners: 'Back fasteners', pocketScrews: 'Stretcher pocket screws', toeKickScrews: 'Toe kick screws', frameBrads: 'Frame brads', slideScrews: 'Slide screws', pinHoles: 'Shelf-pin holes (drilled)' };
+const FASTENER_LABELS = {
+  backFasteners: 'Back fasteners',
+  pocketScrews: 'Stretcher pocket screws',
+  toeKickScrews: 'Toe kick screws',
+  frameBrads: 'Frame brads',
+  slideScrews: 'Slide screws',
+  pinHoles: 'Shelf-pin holes (drilled)',
+};
 export const sheetLabel = (material, thickness) => `${material === 'back' ? 'Back panel' : material === 'plywood' ? 'Plywood' : material} ${fmtIn(thickness)}`;
 
 export function normalizeShop(input = {}) {
-  const s = { ...SHOP_DEFAULTS, ...input, sheet: { ...SHOP_DEFAULTS.sheet, ...(input.sheet ?? {}) },
-    prices: { ...SHOP_DEFAULTS.prices, ...(input.prices ?? {}), sheets: { ...SHOP_DEFAULTS.prices.sheets, ...(input.prices?.sheets ?? {}) }, hardware: { ...SHOP_DEFAULTS.prices.hardware, ...(input.prices?.hardware ?? {}) } } };
-  for (const [k, label] of [['width', 'Sheet width'], ['length', 'Sheet length']]) if (!(Number.isFinite(s.sheet[k]) && s.sheet[k] > 0)) throw new Error(`${label} must be a positive number`);
+  const s = {
+    ...SHOP_DEFAULTS,
+    ...input,
+    sheet: { ...SHOP_DEFAULTS.sheet, ...(input.sheet ?? {}) },
+    prices: {
+      ...SHOP_DEFAULTS.prices,
+      ...(input.prices ?? {}),
+      sheets: { ...SHOP_DEFAULTS.prices.sheets, ...(input.prices?.sheets ?? {}) },
+      hardware: { ...SHOP_DEFAULTS.prices.hardware, ...(input.prices?.hardware ?? {}) },
+    },
+  };
+  for (const [k, label] of [
+    ['width', 'Sheet width'],
+    ['length', 'Sheet length'],
+  ])
+    if (!(Number.isFinite(s.sheet[k]) && s.sheet[k] > 0)) throw new Error(`${label} must be a positive number`);
   if (!(Number.isFinite(s.drawerFrontHeight) && s.drawerFrontHeight > 0)) throw new Error('Drawer front height must be a positive number');
-  const cents = (v, what) => { if (!Number.isSafeInteger(v) || v < 0) throw new Error(`${what} must be integer cents, zero or more`); };
+  const cents = (v, what) => {
+    if (!Number.isSafeInteger(v) || v < 0) throw new Error(`${what} must be integer cents, zero or more`);
+  };
   for (const [k, v] of Object.entries(s.prices.sheets)) cents(v, `Sheet price (${k})`);
   cents(s.prices.hardwoodBoardFootCents, 'Hardwood price');
   for (const [k, v] of Object.entries(s.prices.hardware)) cents(v, `Hardware price (${k})`);
@@ -48,24 +75,41 @@ const floor16 = (x) => Math.floor(x * 16 + 1e-9) / 16;
 //   mullions: bars across every door.
 export const DESIGN_LIMITS = { doors: 3, shelves: 5, drawers: 6, falseFronts: 2, mullions: 3 };
 export function effectiveDesign(item, { drawerFrontHeight = SHOP_DEFAULTS.drawerFrontHeight } = {}) {
-  const o = item.snapshot?.options ?? {}, d = item.design ?? {};
-  const construction = d.construction ?? o.construction ?? 'frameless', doors = d.doors ?? Number(o.doors ?? 0), shelves = d.shelves ?? Number(o.shelves ?? 0);
-  const height = item.top - item.bottom, toe = item.type === 'wall' ? 0 : TOE_KICK_HEIGHT, frontH = height - toe;
+  const o = item.snapshot?.options ?? {},
+    d = item.design ?? {};
+  const construction = d.construction ?? o.construction ?? 'frameless',
+    doors = d.doors ?? Number(o.doors ?? 0),
+    shelves = d.shelves ?? Number(o.shelves ?? 0);
+  const height = item.top - item.bottom,
+    toe = item.type === 'wall' ? 0 : TOE_KICK_HEIGHT,
+    frontH = height - toe;
   let drawers = d.drawers;
   if (!drawers) {
     const n = Number(o.drawers ?? 0);
     if (!n) drawers = [];
     else if (doors) drawers = Array(n).fill(drawerFrontHeight);
-    else if (construction === 'face-frame') drawers = Array(n).fill(floor16((frontH - 4 - 2 * (n - 1)) / n));      // leaves room for rails of up to 2 in
+    else if (construction === 'face-frame')
+      drawers = Array(n).fill(floor16((frontH - 4 - 2 * (n - 1)) / n)); // leaves room for rails of up to 2 in
     else drawers = Array(n).fill(floor16((frontH - 2 * EDGE_REVEAL - (n - 1) * DOOR_GAP) / n));
   }
-  return { construction, doorStyle: d.doorStyle ?? 'overlay', doors, shelves, drawers: [...drawers], falseFronts: [...(d.falseFronts ?? [])],
-    mullions: { vertical: d.mullions?.vertical ?? 0, horizontal: d.mullions?.horizontal ?? 0 }, custom: !!item.design };
+  return {
+    construction,
+    doorStyle: d.doorStyle ?? 'overlay',
+    doors,
+    shelves,
+    drawers: [...drawers],
+    falseFronts: [...(d.falseFronts ?? [])],
+    mullions: { vertical: d.mullions?.vertical ?? 0, horizontal: d.mullions?.horizontal ?? 0 },
+    custom: !!item.design,
+  };
 }
 
 // Checks a design from the dialog and returns it clean. Whether the cabinet can be built with it is for buildManufacturing to say.
 export function normalizeDesign(input, { type } = {}) {
-  const count = (v, max, what) => { if (!Number.isInteger(v) || v < 0 || v > max) throw new Error(`${what} must be a whole number from 0 to ${max}`); return v; };
+  const count = (v, max, what) => {
+    if (!Number.isInteger(v) || v < 0 || v > max) throw new Error(`${what} must be a whole number from 0 to ${max}`);
+    return v;
+  };
   const heights = (xs, max, what) => {
     if (!Array.isArray(xs) || xs.length > max) throw new Error(`${what}: at most ${max} heights`);
     for (const x of xs) if (!(Number.isFinite(x) && x > 0 && x <= 60)) throw new Error(`${what}: every height must be a number above 0 and up to 60 in`);
@@ -73,9 +117,18 @@ export function normalizeDesign(input, { type } = {}) {
   };
   if (!['frameless', 'face-frame'].includes(input.construction)) throw new Error('Construction must be frameless or face-frame');
   if (!['overlay', 'inset'].includes(input.doorStyle ?? 'overlay')) throw new Error('Door style must be overlay or inset');
-  const d = { construction: input.construction, doorStyle: input.doorStyle ?? 'overlay', doors: count(input.doors, DESIGN_LIMITS.doors, 'Doors'), shelves: count(input.shelves, DESIGN_LIMITS.shelves, 'Shelves'),
-    drawers: heights(input.drawers ?? [], DESIGN_LIMITS.drawers, 'Drawers'), falseFronts: heights(input.falseFronts ?? [], DESIGN_LIMITS.falseFronts, 'False fronts'),
-    mullions: { vertical: count(input.mullions?.vertical ?? 0, DESIGN_LIMITS.mullions, 'Vertical mullions'), horizontal: count(input.mullions?.horizontal ?? 0, DESIGN_LIMITS.mullions, 'Horizontal mullions') } };
+  const d = {
+    construction: input.construction,
+    doorStyle: input.doorStyle ?? 'overlay',
+    doors: count(input.doors, DESIGN_LIMITS.doors, 'Doors'),
+    shelves: count(input.shelves, DESIGN_LIMITS.shelves, 'Shelves'),
+    drawers: heights(input.drawers ?? [], DESIGN_LIMITS.drawers, 'Drawers'),
+    falseFronts: heights(input.falseFronts ?? [], DESIGN_LIMITS.falseFronts, 'False fronts'),
+    mullions: {
+      vertical: count(input.mullions?.vertical ?? 0, DESIGN_LIMITS.mullions, 'Vertical mullions'),
+      horizontal: count(input.mullions?.horizontal ?? 0, DESIGN_LIMITS.mullions, 'Horizontal mullions'),
+    },
+  };
   if (type === 'wall' && d.drawers.length) throw new Error('A wall cabinet has no drawers');
   if ((d.mullions.vertical || d.mullions.horizontal) && !d.doors) throw new Error('Mullions need doors');
   return d;
@@ -83,23 +136,50 @@ export function normalizeDesign(input, { type } = {}) {
 
 // A placed shop cabinet -> input for custom.js buildCabinet.
 export function shopInput(item, settings = {}) {
-  const d = effectiveDesign(item, settings), ff = d.construction === 'face-frame';
-  return { type: item.type, construction: d.construction, width: item.width, height: item.top - item.bottom, depth: item.depth - FRONT_THICKNESS, doors: d.doors, shelves: d.shelves,
-    ...(d.drawers.length ? (ff ? { drawerOpenings: d.drawers } : { drawerFronts: d.drawers }) : {}), ...(d.falseFronts.length ? { falseFronts: d.falseFronts } : {}),
-    ...(d.mullions.vertical || d.mullions.horizontal ? { mullions: { ...d.mullions } } : {}), ...(ff ? { doorStyle: d.doorStyle } : {}) };
+  const d = effectiveDesign(item, settings),
+    ff = d.construction === 'face-frame';
+  return {
+    type: item.type,
+    construction: d.construction,
+    width: item.width,
+    height: item.top - item.bottom,
+    depth: item.depth - FRONT_THICKNESS,
+    doors: d.doors,
+    shelves: d.shelves,
+    ...(d.drawers.length ? (ff ? { drawerOpenings: d.drawers } : { drawerFronts: d.drawers }) : {}),
+    ...(d.falseFronts.length ? { falseFronts: d.falseFronts } : {}),
+    ...(d.mullions.vertical || d.mullions.horizontal ? { mullions: { ...d.mullions } } : {}),
+    ...(ff ? { doorStyle: d.doorStyle } : {}),
+  };
 }
 
 // The front of a cabinet as rectangles in inches, origin at the top left, for the sketch beside the designer: false fronts, drawers, then doors
 // filling what is left, mullion bars inside each door, and the toe kick. Frameless sizes are exact; a face-frame cabinet is a sketch.
 export function frontLayout(input) {
-  const W = input.width, H = input.height, toe = input.type === 'wall' ? 0 : TOE_KICK_HEIGHT, bottom = H - toe, rects = [];
+  const W = input.width,
+    H = input.height,
+    toe = input.type === 'wall' ? 0 : TOE_KICK_HEIGHT,
+    bottom = H - toe,
+    rects = [];
   const heights = [...(input.falseFronts ?? []).map((h) => ['falseFront', h]), ...(input.drawerFronts ?? input.drawerOpenings ?? []).map((h) => ['drawer', h])];
   let y = EDGE_REVEAL;
-  for (const [kind, h] of heights) { rects.push({ kind, x: EDGE_REVEAL, y, w: W - 2 * EDGE_REVEAL, h }); y += h + DOOR_GAP; }
-  const n = input.doors ?? 0, doorH = bottom - EDGE_REVEAL - y;
+  for (const [kind, h] of heights) {
+    rects.push({ kind, x: EDGE_REVEAL, y, w: W - 2 * EDGE_REVEAL, h });
+    y += h + DOOR_GAP;
+  }
+  const n = input.doors ?? 0,
+    doorH = bottom - EDGE_REVEAL - y;
   if (n && doorH > 0) {
     const w = (W - 2 * EDGE_REVEAL - (n - 1) * DOOR_GAP) / n;
-    for (let k = 0; k < n; k++) rects.push({ kind: 'door', x: EDGE_REVEAL + k * (w + DOOR_GAP), y, w, h: doorH, bars: { vertical: input.mullions?.vertical ?? 0, horizontal: input.mullions?.horizontal ?? 0 } });
+    for (let k = 0; k < n; k++)
+      rects.push({
+        kind: 'door',
+        x: EDGE_REVEAL + k * (w + DOOR_GAP),
+        y,
+        w,
+        h: doorH,
+        bars: { vertical: input.mullions?.vertical ?? 0, horizontal: input.mullions?.horizontal ?? 0 },
+      });
   }
   if (toe) rects.push({ kind: 'toe', x: 0, y: bottom, w: W, h: toe });
   return { width: W, height: H, rects };
@@ -108,7 +188,10 @@ export function frontLayout(input) {
 // One line for the item list and properties.
 export function describeDesign(d) {
   const bits = [d.construction === 'face-frame' ? `Face frame, ${d.doorStyle}` : 'Frameless'];
-  if (d.doors) bits.push(`${d.doors} door${d.doors > 1 ? 's' : ''}${d.mullions.vertical || d.mullions.horizontal ? ` with ${d.mullions.vertical} \u00d7 ${d.mullions.horizontal} mullions` : ''}`);
+  if (d.doors)
+    bits.push(
+      `${d.doors} door${d.doors > 1 ? 's' : ''}${d.mullions.vertical || d.mullions.horizontal ? ` with ${d.mullions.vertical} \u00d7 ${d.mullions.horizontal} mullions` : ''}`,
+    );
   if (d.falseFronts.length) bits.push(`false front${d.falseFronts.length > 1 ? 's' : ''} ${d.falseFronts.map(fmtIn).join(', ')}`);
   if (d.drawers.length) bits.push(`drawer${d.drawers.length > 1 ? 's' : ''} ${d.drawers.map(fmtIn).join(', ')}`);
   if (d.shelves) bits.push(d.shelves === 1 ? '1 shelf' : `${d.shelves} shelves`);
@@ -120,29 +203,57 @@ const sum = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
 export function buildProjectCutList(runs, settings, { marks } = {}) {
   const s = normalizeShop(settings);
   const wallNo = new Map(runs.map((r, i) => [r.id, i + 1]));
-  const cabinets = [], failed = [], problems = [];
-  for (const run of runs) for (const item of run.items.filter(isShopItem)) {
-    const code = item.code ?? item.sku, mark = marks?.get(item.id);
-    try {
-      const input = shopInput(item, s);
-      const m = buildManufacturing(input);
-      cabinets.push({ runId: run.id, wall: wallNo.get(run.id), itemId: item.id, mark, code, sku: item.sku, input, parts: m.machiningCabinet.parts, hardware: m.cabinet.hardware,
-        fasteners: m.fasteners, warnings: m.warnings });
-    } catch (e) { failed.push({ runId: run.id, wall: wallNo.get(run.id), itemId: item.id, mark, code, message: e.message }); }
-  }
+  const cabinets = [],
+    failed = [],
+    problems = [];
+  for (const run of runs)
+    for (const item of run.items.filter(isShopItem)) {
+      const code = item.code ?? item.sku,
+        mark = marks?.get(item.id);
+      try {
+        const input = shopInput(item, s);
+        const m = buildManufacturing(input);
+        cabinets.push({
+          runId: run.id,
+          wall: wallNo.get(run.id),
+          itemId: item.id,
+          mark,
+          code,
+          sku: item.sku,
+          input,
+          parts: m.machiningCabinet.parts,
+          hardware: m.cabinet.hardware,
+          fasteners: m.fasteners,
+          warnings: m.warnings,
+        });
+      } catch (e) {
+        failed.push({ runId: run.id, wall: wallNo.get(run.id), itemId: item.id, mark, code, message: e.message });
+      }
+    }
   for (const f of failed) problems.push(`${f.mark ? `${f.mark} ` : ''}${f.code} (wall ${f.wall}): no parts, ${f.message}`);
   for (const c of cabinets) for (const w of c.warnings) problems.push(`${c.mark ? `${c.mark} ` : ''}${c.code} (wall ${c.wall}): ${w}`);
 
   // one list for the project: identical parts from different cabinets are one line
   const grouped = new Map();
-  for (const c of cabinets) for (const p of c.parts) {
-    const key = JSON.stringify([p.name, p.length, p.width, p.thickness, p.material, p.grain]);
-    const row = grouped.get(key) ?? { name: p.name, length: p.length, width: p.width, thickness: p.thickness, material: p.material, grain: p.grain, qty: 0, sources: [] };
-    row.qty += p.qty;
-    const src = row.sources.find((x) => x.itemId === c.itemId);
-    if (src) src.qty += p.qty; else row.sources.push({ itemId: c.itemId, mark: c.mark, code: c.code, qty: p.qty });
-    grouped.set(key, row);
-  }
+  for (const c of cabinets)
+    for (const p of c.parts) {
+      const key = JSON.stringify([p.name, p.length, p.width, p.thickness, p.material, p.grain]);
+      const row = grouped.get(key) ?? {
+        name: p.name,
+        length: p.length,
+        width: p.width,
+        thickness: p.thickness,
+        material: p.material,
+        grain: p.grain,
+        qty: 0,
+        sources: [],
+      };
+      row.qty += p.qty;
+      const src = row.sources.find((x) => x.itemId === c.itemId);
+      if (src) src.qty += p.qty;
+      else row.sources.push({ itemId: c.itemId, mark: c.mark, code: c.code, qty: p.qty });
+      grouped.set(key, row);
+    }
   const cutList = [...grouped.values()].sort((a, b) => byMaterial(a, b) || b.length - a.length || a.name.localeCompare(b.name));
 
   // sheets by material and thickness (a 1/2 in drawer side does not share a sheet with a 3/4 in side)
@@ -150,26 +261,54 @@ export function buildProjectCutList(runs, settings, { marks } = {}) {
   const sheetArea = s.sheet.width * s.sheet.length;
   const sheets = [];
   for (const key of new Set(allParts.filter((p) => p.material !== 'hardwood').map((p) => `${p.material}:${p.thickness}`))) {
-    const [material, thickness] = key.split(':'), parts = allParts.filter((p) => p.material === material && p.thickness === Number(thickness));
+    const [material, thickness] = key.split(':'),
+      parts = allParts.filter((p) => p.material === material && p.thickness === Number(thickness));
     try {
-      const n = estimateSheets({ parts }, s.sheet)[material], areaSqFt = sqInToSqFt(sum(parts, (p) => p.length * p.width * p.qty));
-      const priceKey = `${material}:${Number(thickness)}`, each = s.prices.sheets[priceKey] ?? 0;
-      sheets.push({ key: priceKey, material, thickness: Number(thickness), label: sheetLabel(material, Number(thickness)), sheets: n, areaSqFt, usedPct: Math.round(100 * sqFtToSqIn(areaSqFt) / (n * sheetArea)), eachCents: each, cents: n * each });
-    } catch (e) { problems.push(e.message); }
+      const n = estimateSheets({ parts }, s.sheet)[material],
+        areaSqFt = sqInToSqFt(sum(parts, (p) => p.length * p.width * p.qty));
+      const priceKey = `${material}:${Number(thickness)}`,
+        each = s.prices.sheets[priceKey] ?? 0;
+      sheets.push({
+        key: priceKey,
+        material,
+        thickness: Number(thickness),
+        label: sheetLabel(material, Number(thickness)),
+        sheets: n,
+        areaSqFt,
+        usedPct: Math.round((100 * sqFtToSqIn(areaSqFt)) / (n * sheetArea)),
+        eachCents: each,
+        cents: n * each,
+      });
+    } catch (e) {
+      problems.push(e.message);
+    }
   }
   sheets.sort(byMaterial);
 
-  const hardware = {}, fasteners = {};
+  const hardware = {},
+    fasteners = {};
   for (const c of cabinets) {
     for (const [k, n] of Object.entries(c.hardware)) if (k !== 'slideLength' && n) hardware[k] = (hardware[k] ?? 0) + n;
     for (const [k, n] of Object.entries(c.fasteners)) if (n) fasteners[k] = (fasteners[k] ?? 0) + n;
   }
-  const hardwareLines = Object.entries(hardware).map(([k, qty]) => ({ key: k, label: HARDWARE_LABELS[k] ?? k, qty, eachCents: s.prices.hardware[k] ?? 0, cents: qty * (s.prices.hardware[k] ?? 0) }));
+  const hardwareLines = Object.entries(hardware).map(([k, qty]) => ({
+    key: k,
+    label: HARDWARE_LABELS[k] ?? k,
+    qty,
+    eachCents: s.prices.hardware[k] ?? 0,
+    cents: qty * (s.prices.hardware[k] ?? 0),
+  }));
   const fastenerLines = Object.entries(fasteners).map(([k, qty]) => ({ key: k, label: FASTENER_LABELS[k] ?? k, qty }));
   const boardFeet = hardwoodBoardFeet({ parts: allParts });
   const totals = {
-    cabinets: cabinets.length, parts: sum(allParts, (p) => p.qty), sheets: sum(sheets, (x) => x.sheets), bandingIn: bandingLength({ parts: allParts }), boardFeet,
-    sheetCents: sum(sheets, (x) => x.cents), hardwoodCents: Math.round(boardFeet * s.prices.hardwoodBoardFootCents), hardwareCents: sum(hardwareLines, (x) => x.cents),
+    cabinets: cabinets.length,
+    parts: sum(allParts, (p) => p.qty),
+    sheets: sum(sheets, (x) => x.sheets),
+    bandingIn: bandingLength({ parts: allParts }),
+    boardFeet,
+    sheetCents: sum(sheets, (x) => x.cents),
+    hardwoodCents: Math.round(boardFeet * s.prices.hardwoodBoardFootCents),
+    hardwareCents: sum(hardwareLines, (x) => x.cents),
   };
   totals.cents = totals.sheetCents + totals.hardwoodCents + totals.hardwareCents;
   return { settings: s, cabinets, failed, cutList, sheets, hardware: hardwareLines, fasteners: fastenerLines, problems, totals };
@@ -183,7 +322,15 @@ export function cutListRows(cutList) {
   return cutList.map((r) => {
     const by = new Map();
     for (const x of r.sources) by.set(x.mark ?? x.code, (by.get(x.mark ?? x.code) ?? 0) + x.qty);
-    return { qty: r.qty, part: r.name, length_in: plain(r.length), width_in: plain(r.width), thickness_in: plain(r.thickness), material: r.material === 'back' ? 'back panel' : r.material, grain: r.grain,
-      cabinets: [...by].map(([k, n]) => `${k}${n > 1 ? ` x${n}` : ''}`).join(' ') };
+    return {
+      qty: r.qty,
+      part: r.name,
+      length_in: plain(r.length),
+      width_in: plain(r.width),
+      thickness_in: plain(r.thickness),
+      material: r.material === 'back' ? 'back panel' : r.material,
+      grain: r.grain,
+      cabinets: [...by].map(([k, n]) => `${k}${n > 1 ? ` x${n}` : ''}`).join(' '),
+    };
   });
 }

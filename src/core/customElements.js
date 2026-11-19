@@ -1,7 +1,10 @@
+// @ts-check
 // User-defined design elements: a named box-shaped type with bounded parameters, plus optional code references.
 import { boxMesh } from '../export/gltf.js';
 const BUILT_IN = ['wall', 'door', 'window', 'room', 'floor', 'ceiling', 'cabinet', 'countertop'];
-export function createElementRegistry() { return new Map(); }
+export function createElementRegistry() {
+  return new Map();
+}
 export function defineElementType(reg, def) {
   if (!def || !/^[a-z][a-z0-9-]*$/.test(def.id ?? '')) throw new Error('Type id must be lowercase letters, digits and hyphens');
   if (BUILT_IN.includes(def.id)) throw new Error(`"${def.id}" is a built-in element kind`);
@@ -33,9 +36,31 @@ export function createElement(reg, typeId, values = {}, place = {}) {
   const dim = (a) => (typeof def.shape[a] === 'string' ? resolved[def.shape[a]] : def.shape[a]);
   const size = { width: dim('width'), depth: dim('depth'), height: dim('height') };
   const m = boxMesh(size.width, size.depth, size.height);
-  const { x = 0, y = 0, z = 0, rotation = 0 } = place, c = Math.cos((rotation * Math.PI) / 180), s = Math.sin((rotation * Math.PI) / 180);
-  const rot = (a, t) => a.map((_, i) => (i % 3 === 0 ? c * a[i] - s * a[i + 1] + (t ? x : 0) : i % 3 === 1 ? s * a[i - 1] + c * a[i] + (t ? y : 0) : a[i] + (t ? z : 0)));
-  const mesh = { positions: rot(m.positions, true).map((v) => Math.round(v * 1e6) / 1e6), normals: rot(m.normals, false).map((v) => Math.round(v * 1e6) / 1e6), indices: m.indices };
-  return { id: place.id ?? null, kind: typeId, label: def.label, category: def.category ?? 'custom', params: resolved, size, placement: { x, y, z, rotation }, codeRefs: def.codeRefs, mesh };
+  const { x = 0, y = 0, z = 0, rotation = 0 } = place,
+    c = Math.cos((rotation * Math.PI) / 180),
+    s = Math.sin((rotation * Math.PI) / 180);
+  const rot = (a, t) =>
+    a.map((_, i) => (i % 3 === 0 ? c * a[i] - s * a[i + 1] + (t ? x : 0) : i % 3 === 1 ? s * a[i - 1] + c * a[i] + (t ? y : 0) : a[i] + (t ? z : 0)));
+  const mesh = {
+    positions: rot(m.positions, true).map((v) => Math.round(v * 1e6) / 1e6),
+    normals: rot(m.normals, false).map((v) => Math.round(v * 1e6) / 1e6),
+    indices: m.indices,
+  };
+  return {
+    id: place.id ?? null,
+    kind: typeId,
+    label: def.label,
+    category: def.category ?? 'custom',
+    params: resolved,
+    size,
+    placement: { x, y, z, rotation },
+    codeRefs: def.codeRefs,
+    mesh,
+  };
 }
-export const toGlbNode = (el) => ({ name: el.label, mesh: el.mesh, color: el.color, extras: { kind: el.kind, id: el.id, params: el.params, codeRefs: el.codeRefs } });
+export const toGlbNode = (el) => ({
+  name: el.label,
+  mesh: el.mesh,
+  color: el.color,
+  extras: { kind: el.kind, id: el.id, params: el.params, codeRefs: el.codeRefs },
+});

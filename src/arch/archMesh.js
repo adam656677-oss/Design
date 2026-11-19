@@ -1,3 +1,4 @@
+// @ts-check
 // 3D meshes for stairs, roofs, floor framing and terrain, in the same node shape the project export and the viewport use: { name, mesh: { positions, indices }, color, extras }.
 // Inches, plan x and y, z up (the viewport turns that into its own axes). Pure; no three.js here.
 import { stairBoxes } from './stairs.js';
@@ -13,84 +14,255 @@ const box = (x0, y0, z0, x1, y1, z1) => ({
   indices: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7],
 });
 function merge(meshes) {
-  const positions = [], indices = [];
-  for (const m of meshes) { const base = positions.length / 3; positions.push(...m.positions); for (const i of m.indices) indices.push(i + base); }
+  const positions = [],
+    indices = [];
+  for (const m of meshes) {
+    const base = positions.length / 3;
+    positions.push(...m.positions);
+    for (const i of m.indices) indices.push(i + base);
+  }
   return { positions, indices };
 }
-const fan = (pts) => { const indices = []; for (let i = 1; i < pts.length - 1; i++) indices.push(0, i, i + 1); return { positions: pts.flatMap((p) => [p.x, p.y, p.z]), indices }; };
+const fan = (pts) => {
+  const indices = [];
+  for (let i = 1; i < pts.length - 1; i++) indices.push(0, i, i + 1);
+  return { positions: pts.flatMap((p) => [p.x, p.y, p.z]), indices };
+};
 // a wall under a roof line that may bend (a gable beside a valley): vertical strips from the flat base up to each stretch of the line
 const gableWall = (g, toIn) => {
   if (!g.top || g.top.length < 2) return fan(g.poly3.map(toIn));
-  const top = g.top.map(toIn), base = toIn({ x: 0, y: 0, z: g.base ?? 0 }).z, parts = [];
+  const top = g.top.map(toIn),
+    base = toIn({ x: 0, y: 0, z: g.base ?? 0 }).z,
+    parts = [];
   for (let i = 0; i + 1 < top.length; i++) {
-    const a = top[i], b = top[i + 1];
+    const a = top[i],
+      b = top[i + 1];
     parts.push({ positions: [a.x, a.y, base, b.x, b.y, base, b.x, b.y, b.z, a.x, a.y, a.z], indices: [0, 1, 2, 0, 2, 3] });
   }
   return merge(parts);
 };
 // a box whose plan outline is four points (inches), standing between two heights
-const prism = (q, z0, z1) => ({ positions: [...q.flatMap((p) => [p.x, p.y, z0]), ...q.flatMap((p) => [p.x, p.y, z1])], indices: box(0, 0, 0, 1, 1, 1).indices });
-const twoSided = (poly3) => { const a = fan(poly3), b = fan([...poly3].reverse()); return merge([a, b]); };
-const slab = (poly3, thickness) => {                                              // a roof face with a little thickness, so it shows from below too
-  const top = fan(poly3), bottom = fan(poly3.map((p) => ({ ...p, z: p.z - thickness })));
+const prism = (q, z0, z1) => ({
+  positions: [...q.flatMap((p) => [p.x, p.y, z0]), ...q.flatMap((p) => [p.x, p.y, z1])],
+  indices: box(0, 0, 0, 1, 1, 1).indices,
+});
+const twoSided = (poly3) => {
+  const a = fan(poly3),
+    b = fan([...poly3].reverse());
+  return merge([a, b]);
+};
+const slab = (poly3, thickness) => {
+  // a roof face with a little thickness, so it shows from below too
+  const top = fan(poly3),
+    bottom = fan(poly3.map((p) => ({ ...p, z: p.z - thickness })));
   return merge([top, { positions: bottom.positions, indices: [...bottom.indices].reverse() }]);
 };
 
 export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode = 0 } = {}) {
-  const nodes = [], IN = feetToInches(1);
+  const nodes = [],
+    IN = feetToInches(1);
   if (!arch) return nodes;
-  const lvl = (id) => (levels.length > 1 && id ? levelOf(levels, id) : null), elev = (id) => lvl(id)?.elevation ?? 0;      // feet
+  const lvl = (id) => (levels.length > 1 && id ? levelOf(levels, id) : null),
+    elev = (id) => lvl(id)?.elevation ?? 0; // feet
 
   for (const p of arch.roofs ?? []) {
     if (!p.faces?.length) continue;
-    const up = elev(p.roof.levelId), toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: (q.z + up) * IN });
-    nodes.push({ name: `Roof ${p.roof.name}`, mesh: merge(p.faces.map((f) => slab(f.poly3.map(toIn), 2))), color: [0.55, 0.3, 0.2, 1], extras: { kind: 'roof', id: p.roof.id } });
+    const up = elev(p.roof.levelId),
+      toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: (q.z + up) * IN });
+    nodes.push({
+      name: `Roof ${p.roof.name}`,
+      mesh: merge(p.faces.map((f) => slab(f.poly3.map(toIn), 2))),
+      color: [0.55, 0.3, 0.2, 1],
+      extras: { kind: 'roof', id: p.roof.id },
+    });
     const gables = p.gables.filter((g) => g.poly3.length >= 3);
-    if (gables.length) nodes.push({ name: `Gable ends ${p.roof.name}`, mesh: merge(gables.map((g) => gableWall(g, toIn))), color: [0.9, 0.88, 0.8, 1], extras: { kind: 'gable', id: p.roof.id } });
+    if (gables.length)
+      nodes.push({
+        name: `Gable ends ${p.roof.name}`,
+        mesh: merge(gables.map((g) => gableWall(g, toIn))),
+        color: [0.9, 0.88, 0.8, 1],
+        extras: { kind: 'gable', id: p.roof.id },
+      });
   }
 
   // railings: posts, balusters and a top rail that follows the slope of a stair
   for (const rp of arch.railings ?? []) {
-    if (!rp.runs?.length) continue; const rl = rp.railing, up = elev(rl.levelId) * IN, [cr, cg, cb] = FINISHES[rl.finish] ?? [0.95, 0.95, 0.93];
-    const vbox = (x, y, z0, z1, wi) => prism([{ x: x * IN - wi / 2, y: y * IN - wi / 2 }, { x: x * IN + wi / 2, y: y * IN - wi / 2 }, { x: x * IN + wi / 2, y: y * IN + wi / 2 }, { x: x * IN - wi / 2, y: y * IN + wi / 2 }], z0 * IN + up, z1 * IN + up);
-    const slanted = (a, b, wi, hi) => { const dx = (b.x - a.x) * IN, dy = (b.y - a.y) * IN, L = Math.hypot(dx, dy) || 1, nx = (-dy / L) * (wi / 2), ny = (dx / L) * (wi / 2), z = (q, o) => q.z * IN + up + o, P = (q, s, zo) => [q.x * IN + nx * s, q.y * IN + ny * s, z(q, zo)];
-      const v = [P(a, -1, -hi), P(b, -1, -hi), P(b, 1, -hi), P(a, 1, -hi), P(a, -1, 0), P(b, -1, 0), P(b, 1, 0), P(a, 1, 0)]; return { positions: v.flat(), indices: box(0, 0, 0, 1, 1, 1).indices }; };
-    const parts = [...rp.posts.map((q) => vbox(q.x, q.y, q.z0, q.z1, 3.5)), ...rp.balusters.map((q) => vbox(q.x, q.y, q.z0, q.z1, 1.25)), ...rp.runs.map((run) => slanted(run.a, run.b, 2.5, 1.5)), ...rp.runs.map((run) => slanted({ ...run.a, z: run.a.zb + 0.25 }, { ...run.b, z: run.b.zb + 0.25 }, 2, 1.5))];
+    if (!rp.runs?.length) continue;
+    const rl = rp.railing,
+      up = elev(rl.levelId) * IN,
+      [cr, cg, cb] = FINISHES[rl.finish] ?? [0.95, 0.95, 0.93];
+    const vbox = (x, y, z0, z1, wi) =>
+      prism(
+        [
+          { x: x * IN - wi / 2, y: y * IN - wi / 2 },
+          { x: x * IN + wi / 2, y: y * IN - wi / 2 },
+          { x: x * IN + wi / 2, y: y * IN + wi / 2 },
+          { x: x * IN - wi / 2, y: y * IN + wi / 2 },
+        ],
+        z0 * IN + up,
+        z1 * IN + up,
+      );
+    const slanted = (a, b, wi, hi) => {
+      const dx = (b.x - a.x) * IN,
+        dy = (b.y - a.y) * IN,
+        L = Math.hypot(dx, dy) || 1,
+        nx = (-dy / L) * (wi / 2),
+        ny = (dx / L) * (wi / 2),
+        z = (q, o) => q.z * IN + up + o,
+        P = (q, s, zo) => [q.x * IN + nx * s, q.y * IN + ny * s, z(q, zo)];
+      const v = [P(a, -1, -hi), P(b, -1, -hi), P(b, 1, -hi), P(a, 1, -hi), P(a, -1, 0), P(b, -1, 0), P(b, 1, 0), P(a, 1, 0)];
+      return { positions: v.flat(), indices: box(0, 0, 0, 1, 1, 1).indices };
+    };
+    const parts = [
+      ...rp.posts.map((q) => vbox(q.x, q.y, q.z0, q.z1, 3.5)),
+      ...rp.balusters.map((q) => vbox(q.x, q.y, q.z0, q.z1, 1.25)),
+      ...rp.runs.map((run) => slanted(run.a, run.b, 2.5, 1.5)),
+      ...rp.runs.map((run) => slanted({ ...run.a, z: run.a.zb + 0.25 }, { ...run.b, z: run.b.zb + 0.25 }, 2, 1.5)),
+    ];
     nodes.push({ name: `${rl.name}`, mesh: merge(parts), color: [cr, cg, cb, 1], extras: { kind: 'railing', id: rl.id } });
   }
 
   // the edge of a roof: fascia boards, soffit panels, gutters and downspouts
   for (const p of arch.roofs ?? []) {
-    const tr = p.trim; if (!tr) continue; const up = elev(p.roof.levelId), Z = (z) => (z + up) * IN, nm = p.roof.name;
-    const along = (a, b, out, from, to, h0, h1) => { const f = (q, o) => ({ x: (q.x + out.x * o) * IN, y: (q.y + out.y * o) * IN }); return prism([f(a, from), f(b, from), f(b, to), f(a, to)], Z(h0), Z(h1)); };
-    if (tr.fascia.length) nodes.push({ name: `Fascia ${nm}`, mesh: merge(tr.fascia.map((f) => along(f.a, f.b, f.outward, 0, inchesToFeet(1.5), f.bottom, f.top))), color: [0.95, 0.95, 0.93, 1], extras: { kind: 'fascia', id: p.roof.id } });
-    if (tr.soffit.length) nodes.push({ name: `Soffit ${nm}`, mesh: merge(tr.soffit.map((s) => slab(s.poly.map((q) => ({ x: q.x * IN, y: q.y * IN, z: Z(q.z) })), 0.375))), color: [0.93, 0.92, 0.88, 1], extras: { kind: 'soffit', id: p.roof.id } });
-    if (tr.gutters.length) nodes.push({ name: `Gutters ${nm}`, mesh: merge(tr.gutters.map((g) => along(g.a, g.b, g.outward, -g.width / 2, g.width / 2, g.bottom, g.top))), color: [0.8, 0.82, 0.84, 1], extras: { kind: 'gutter', id: p.roof.id } });
-    if (tr.downspouts.length) nodes.push({ name: `Downspouts ${nm}`, mesh: merge(tr.downspouts.map((d) => prism([{ x: d.x * IN - 1.5, y: d.y * IN - 1 }, { x: d.x * IN + 1.5, y: d.y * IN - 1 }, { x: d.x * IN + 1.5, y: d.y * IN + 1 }, { x: d.x * IN - 1.5, y: d.y * IN + 1 }], Z(d.bottom), Z(d.top)))), color: [0.8, 0.82, 0.84, 1], extras: { kind: 'downspout', id: p.roof.id } });
+    const tr = p.trim;
+    if (!tr) continue;
+    const up = elev(p.roof.levelId),
+      Z = (z) => (z + up) * IN,
+      nm = p.roof.name;
+    const along = (a, b, out, from, to, h0, h1) => {
+      const f = (q, o) => ({ x: (q.x + out.x * o) * IN, y: (q.y + out.y * o) * IN });
+      return prism([f(a, from), f(b, from), f(b, to), f(a, to)], Z(h0), Z(h1));
+    };
+    if (tr.fascia.length)
+      nodes.push({
+        name: `Fascia ${nm}`,
+        mesh: merge(tr.fascia.map((f) => along(f.a, f.b, f.outward, 0, inchesToFeet(1.5), f.bottom, f.top))),
+        color: [0.95, 0.95, 0.93, 1],
+        extras: { kind: 'fascia', id: p.roof.id },
+      });
+    if (tr.soffit.length)
+      nodes.push({
+        name: `Soffit ${nm}`,
+        mesh: merge(
+          tr.soffit.map((s) =>
+            slab(
+              s.poly.map((q) => ({ x: q.x * IN, y: q.y * IN, z: Z(q.z) })),
+              0.375,
+            ),
+          ),
+        ),
+        color: [0.93, 0.92, 0.88, 1],
+        extras: { kind: 'soffit', id: p.roof.id },
+      });
+    if (tr.gutters.length)
+      nodes.push({
+        name: `Gutters ${nm}`,
+        mesh: merge(tr.gutters.map((g) => along(g.a, g.b, g.outward, -g.width / 2, g.width / 2, g.bottom, g.top))),
+        color: [0.8, 0.82, 0.84, 1],
+        extras: { kind: 'gutter', id: p.roof.id },
+      });
+    if (tr.downspouts.length)
+      nodes.push({
+        name: `Downspouts ${nm}`,
+        mesh: merge(
+          tr.downspouts.map((d) =>
+            prism(
+              [
+                { x: d.x * IN - 1.5, y: d.y * IN - 1 },
+                { x: d.x * IN + 1.5, y: d.y * IN - 1 },
+                { x: d.x * IN + 1.5, y: d.y * IN + 1 },
+                { x: d.x * IN - 1.5, y: d.y * IN + 1 },
+              ],
+              Z(d.bottom),
+              Z(d.top),
+            ),
+          ),
+        ),
+        color: [0.8, 0.82, 0.84, 1],
+        extras: { kind: 'downspout', id: p.roof.id },
+      });
   }
 
   for (const dm of arch.dormers ?? []) {
-    const g = dm.geometry; if (!g) continue;
-    const up = elev(dm.levelId), toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: (q.z + up) * IN }), tw = (poly) => twoSided(poly.map(toIn));
-    nodes.push({ name: `Dormer ${dm.dormer.name} walls`, mesh: merge([tw(g.front), ...(g.gable ? [tw(g.gable)] : []), ...g.cheeks.map(tw)]), color: [0.9, 0.88, 0.8, 1], extras: { kind: 'dormer-wall', id: dm.dormer.id } });
-    nodes.push({ name: `Dormer ${dm.dormer.name} roof`, mesh: merge(g.roofs.map((q) => slab(q.map(toIn), 2))), color: [0.55, 0.3, 0.2, 1], extras: { kind: 'dormer-roof', id: dm.dormer.id } });
-    const b = g.front[0], R = g.right, D = g.frontDir, w = g.window, at = (u, z) => ({ x: b.x + R.x * u + D.x * 0.03, y: b.y + R.y * u + D.y * 0.03, z: z + up });
+    const g = dm.geometry;
+    if (!g) continue;
+    const up = elev(dm.levelId),
+      toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: (q.z + up) * IN }),
+      tw = (poly) => twoSided(poly.map(toIn));
+    nodes.push({
+      name: `Dormer ${dm.dormer.name} walls`,
+      mesh: merge([tw(g.front), ...(g.gable ? [tw(g.gable)] : []), ...g.cheeks.map(tw)]),
+      color: [0.9, 0.88, 0.8, 1],
+      extras: { kind: 'dormer-wall', id: dm.dormer.id },
+    });
+    nodes.push({
+      name: `Dormer ${dm.dormer.name} roof`,
+      mesh: merge(g.roofs.map((q) => slab(q.map(toIn), 2))),
+      color: [0.55, 0.3, 0.2, 1],
+      extras: { kind: 'dormer-roof', id: dm.dormer.id },
+    });
+    const b = g.front[0],
+      R = g.right,
+      D = g.frontDir,
+      w = g.window,
+      at = (u, z) => ({ x: b.x + R.x * u + D.x * 0.03, y: b.y + R.y * u + D.y * 0.03, z: z + up });
     const gp = [at(w.u0, w.z0), at(w.u1, w.z0), at(w.u1, w.z1), at(w.u0, w.z1)].map((q) => ({ x: q.x * IN, y: q.y * IN, z: q.z * IN }));
-    nodes.push({ name: `Dormer ${dm.dormer.name} glass`, mesh: twoSided(gp), color: [0.66, 0.82, 0.92, 0.4], extras: { kind: 'dormer-glass', id: dm.dormer.id } });
+    nodes.push({
+      name: `Dormer ${dm.dormer.name} glass`,
+      mesh: twoSided(gp),
+      color: [0.66, 0.82, 0.92, 0.4],
+      extras: { kind: 'dormer-glass', id: dm.dormer.id },
+    });
   }
 
   for (const ch of arch.chimneys ?? []) {
-    const g = ch.geometry; if (!g) continue; const up = elev(ch.levelId), P2 = (q) => ({ x: q.x * IN, y: q.y * IN }), quad = (arr) => arr.map(P2);
-    nodes.push({ name: `Chimney ${ch.chimney.name}`, mesh: merge([prism(quad(g.corners), (g.base + up) * IN, (g.top + up) * IN), prism(quad(g.cap), (g.top + up) * IN, (g.capTop + up) * IN), prism(quad(g.flue), (g.capTop + up) * IN, (g.flueTop + up) * IN)]), color: [0.6, 0.3, 0.25, 1], extras: { kind: 'chimney', id: ch.chimney.id } });
+    const g = ch.geometry;
+    if (!g) continue;
+    const up = elev(ch.levelId),
+      P2 = (q) => ({ x: q.x * IN, y: q.y * IN }),
+      quad = (arr) => arr.map(P2);
+    nodes.push({
+      name: `Chimney ${ch.chimney.name}`,
+      mesh: merge([
+        prism(quad(g.corners), (g.base + up) * IN, (g.top + up) * IN),
+        prism(quad(g.cap), (g.top + up) * IN, (g.capTop + up) * IN),
+        prism(quad(g.flue), (g.capTop + up) * IN, (g.flueTop + up) * IN),
+      ]),
+      color: [0.6, 0.3, 0.25, 1],
+      extras: { kind: 'chimney', id: ch.chimney.id },
+    });
   }
   for (const sk of arch.skylights ?? []) {
-    const g = sk.geometry; if (!g) continue; const up = elev(sk.levelId), toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: (q.z + up) * IN });
-    nodes.push({ name: `Skylight ${sk.skylight.name} glass`, mesh: twoSided(g.glass.map(toIn)), color: [0.66, 0.82, 0.92, 0.45], extras: { kind: 'skylight', id: sk.skylight.id } });
-    nodes.push({ name: `Skylight ${sk.skylight.name} curb`, mesh: merge(g.base.map((b, i) => { const n2 = (i + 1) % 4; return twoSided([toIn(b), toIn(g.base[n2]), toIn(g.glass[n2]), toIn(g.glass[i])]); })), color: [0.85, 0.85, 0.82, 1], extras: { kind: 'skylight-curb', id: sk.skylight.id } });
+    const g = sk.geometry;
+    if (!g) continue;
+    const up = elev(sk.levelId),
+      toIn = (q) => ({ x: q.x * IN, y: q.y * IN, z: (q.z + up) * IN });
+    nodes.push({
+      name: `Skylight ${sk.skylight.name} glass`,
+      mesh: twoSided(g.glass.map(toIn)),
+      color: [0.66, 0.82, 0.92, 0.45],
+      extras: { kind: 'skylight', id: sk.skylight.id },
+    });
+    nodes.push({
+      name: `Skylight ${sk.skylight.name} curb`,
+      mesh: merge(
+        g.base.map((b, i) => {
+          const n2 = (i + 1) % 4;
+          return twoSided([toIn(b), toIn(g.base[n2]), toIn(g.glass[n2]), toIn(g.glass[i])]);
+        }),
+      ),
+      color: [0.85, 0.85, 0.82, 1],
+      extras: { kind: 'skylight-curb', id: sk.skylight.id },
+    });
   }
 
   for (const sp of arch.stairs ?? []) {
-    const s = sp.stair, c = Math.cos((s.rotation * Math.PI) / 180), n = Math.sin((s.rotation * Math.PI) / 180), ox = s.x * IN, oy = s.y * IN, oz = elev(s.levelId) * IN;
+    const s = sp.stair,
+      c = Math.cos((s.rotation * Math.PI) / 180),
+      n = Math.sin((s.rotation * Math.PI) / 180),
+      ox = s.x * IN,
+      oy = s.y * IN,
+      oz = elev(s.levelId) * IN;
     const to = (x, y) => ({ x: ox + x * c - y * n, y: oy + x * n + y * c });
     const parts = { tread: [], riser: [], landing: [] };
     for (const b of stairBoxes(s)) {
@@ -99,15 +271,31 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
       const pos = [...q.flatMap((p) => [p.x, p.y, b.z0 + oz]), ...q.flatMap((p) => [p.x, p.y, b.z1 + oz])];
       parts[b.kind]?.push({ positions: pos, indices: box(0, 0, 0, 1, 1, 1).indices });
     }
-    if (parts.tread.length || parts.landing.length) nodes.push({ name: `Stair ${s.name} treads`, mesh: merge([...parts.tread, ...parts.landing]), color: [0.72, 0.55, 0.35, 1], extras: { kind: 'stair', id: s.id } });
-    if (parts.riser.length) nodes.push({ name: `Stair ${s.name} risers`, mesh: merge(parts.riser), color: [0.85, 0.8, 0.7, 1], extras: { kind: 'stair-risers', id: s.id } });
+    if (parts.tread.length || parts.landing.length)
+      nodes.push({
+        name: `Stair ${s.name} treads`,
+        mesh: merge([...parts.tread, ...parts.landing]),
+        color: [0.72, 0.55, 0.35, 1],
+        extras: { kind: 'stair', id: s.id },
+      });
+    if (parts.riser.length)
+      nodes.push({ name: `Stair ${s.name} risers`, mesh: merge(parts.riser), color: [0.85, 0.8, 0.7, 1], extras: { kind: 'stair-risers', id: s.id } });
   }
 
   for (const fp of arch.floors ?? []) {
     if (!fp.pieces?.length) continue;
-    const L = LUMBER[fp.floor.size], depth = L.d, top = (fp.floor.mode === 'ceiling' ? feetToInches(lvl(fp.floor.levelId)?.height ?? ceilingHeightFt) : 0) + elev(fp.floor.levelId) * IN, meshes = [];
+    const L = LUMBER[fp.floor.size],
+      depth = L.d,
+      top = (fp.floor.mode === 'ceiling' ? feetToInches(lvl(fp.floor.levelId)?.height ?? ceilingHeightFt) : 0) + elev(fp.floor.levelId) * IN,
+      meshes = [];
     for (const piece of fp.pieces) {
-      const a = piece.from, b = piece.to, x0 = Math.min(a.x, b.x) * IN, x1 = Math.max(a.x, b.x) * IN, y0 = Math.min(a.y, b.y) * IN, y1 = Math.max(a.y, b.y) * IN, t = L.t / 2;
+      const a = piece.from,
+        b = piece.to,
+        x0 = Math.min(a.x, b.x) * IN,
+        x1 = Math.max(a.x, b.x) * IN,
+        y0 = Math.min(a.y, b.y) * IN,
+        y1 = Math.max(a.y, b.y) * IN,
+        t = L.t / 2;
       const alongX = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
       meshes.push(box(alongX ? x0 : x0 - t, alongX ? y0 - t : y0, top - depth, alongX ? x1 : x1 + t, alongX ? y1 + t : y1, top));
     }
@@ -116,8 +304,14 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
 
   // wall framing: every stud and plate, each as a box on its wall; lifted to the wall's level
   for (const wf of arch.wallFraming?.walls ?? []) {
-    const w = wf.wall, L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y); if (!L || !wf.pieces.length) continue;
-    const d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L }, nn = { x: -d.y, y: d.x }, up = elev(w.level) * IN, depth = (STUD_SIZES[wf.size]?.d ?? 3.5) / 2, meshes = [];
+    const w = wf.wall,
+      L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
+    if (!L || !wf.pieces.length) continue;
+    const d = { x: (w.end.x - w.start.x) / L, y: (w.end.y - w.start.y) / L },
+      nn = { x: -d.y, y: d.x },
+      up = elev(w.level) * IN,
+      depth = (STUD_SIZES[wf.size]?.d ?? 3.5) / 2,
+      meshes = [];
     for (const p of wf.pieces) {
       const at = (u, v) => ({ x: w.start.x * IN + d.x * u + nn.x * v, y: w.start.y * IN + d.y * u + nn.y * v });
       meshes.push(prism([at(p.u0, -depth), at(p.u1, -depth), at(p.u1, depth), at(p.u0, depth)], p.z0 + up, p.z1 + up));
@@ -128,38 +322,114 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
   // decks and porches: decking, joists, beam, posts and railing as boxes, lifted to the level
   for (const dp of arch.decks ?? []) {
     if (!dp.rect || !dp.pieces?.length) continue;
-    const d = dp.deck, jd = LUMBER[d.joistSize].d, bd = LUMBER[d.beamSize].d, jt = LUMBER[d.joistSize].t, surface = (elev(d.levelId) + d.top) * IN, deckTop = surface, joistTop = surface - d.boardThickness, beamTop = joistTop - jd, beamBottom = beamTop - bd;
-    const r = dp.rect, wood = [], rail = [], bx = (x0, y0, z0, x1, y1, z1) => box(Math.min(x0, x1), Math.min(y0, y1), z0, Math.max(x0, x1), Math.max(y0, y1), z1);
-    const member = (a, b, t2, z0, z1) => bx(Math.min(a.x, b.x) * IN - (a.x === b.x ? t2 / 2 : 0), Math.min(a.y, b.y) * IN - (a.y === b.y ? t2 / 2 : 0), z0, Math.max(a.x, b.x) * IN + (a.x === b.x ? t2 / 2 : 0), Math.max(a.y, b.y) * IN + (a.y === b.y ? t2 / 2 : 0), z1);
-    for (const p of dp.pieces) wood.push(p.kind === 'beam' ? member(p.from, p.to, jt * 2, beamBottom, beamTop) : member(p.from, p.to, jt, joistTop - jd, joistTop));
+    const d = dp.deck,
+      jd = LUMBER[d.joistSize].d,
+      bd = LUMBER[d.beamSize].d,
+      jt = LUMBER[d.joistSize].t,
+      surface = (elev(d.levelId) + d.top) * IN,
+      deckTop = surface,
+      joistTop = surface - d.boardThickness,
+      beamTop = joistTop - jd,
+      beamBottom = beamTop - bd;
+    const r = dp.rect,
+      wood = [],
+      rail = [],
+      bx = (x0, y0, z0, x1, y1, z1) => box(Math.min(x0, x1), Math.min(y0, y1), z0, Math.max(x0, x1), Math.max(y0, y1), z1);
+    const member = (a, b, t2, z0, z1) =>
+      bx(
+        Math.min(a.x, b.x) * IN - (a.x === b.x ? t2 / 2 : 0),
+        Math.min(a.y, b.y) * IN - (a.y === b.y ? t2 / 2 : 0),
+        z0,
+        Math.max(a.x, b.x) * IN + (a.x === b.x ? t2 / 2 : 0),
+        Math.max(a.y, b.y) * IN + (a.y === b.y ? t2 / 2 : 0),
+        z1,
+      );
+    for (const p of dp.pieces)
+      wood.push(p.kind === 'beam' ? member(p.from, p.to, jt * 2, beamBottom, beamTop) : member(p.from, p.to, jt, joistTop - jd, joistTop));
     const ph = Math.max(0, d.groundDrop * IN - d.boardThickness - jd - bd);
     for (const q of dp.posts) wood.push(bx(q.x * IN - 2.75, q.y * IN - 2.75, beamBottom - ph, q.x * IN + 2.75, q.y * IN + 2.75, beamBottom));
     nodes.push({ name: `${d.name} framing`, mesh: merge(wood), color: [0.62, 0.45, 0.28, 1], extras: { kind: 'deck-framing', id: d.id } });
-    nodes.push({ name: `${d.name} decking`, mesh: bx(r.x0 * IN, r.y0 * IN, joistTop, r.x1 * IN, r.y1 * IN, deckTop), color: [0.72, 0.56, 0.38, 1], extras: { kind: 'deck', id: d.id } });
+    nodes.push({
+      name: `${d.name} decking`,
+      mesh: bx(r.x0 * IN, r.y0 * IN, joistTop, r.x1 * IN, r.y1 * IN, deckTop),
+      color: [0.72, 0.56, 0.38, 1],
+      extras: { kind: 'deck', id: d.id },
+    });
     for (const l of dp.railLines) {
-      const len = l.length * IN, dx = (l.b.x - l.a.x) / l.length, dy = (l.b.y - l.a.y) / l.length, at = (s, w) => ({ x: l.a.x * IN + dx * s + (-dy) * w, y: l.a.y * IN + dy * s + dx * w }), h = d.railing.height, baseZ = deckTop;
-      const post = (s) => { const c = at(s, 0); rail.push(bx(c.x - 1.75, c.y - 1.75, baseZ, c.x + 1.75, c.y + 1.75, baseZ + h)); };
-      const n = Math.max(1, Math.ceil(l.length / d.railing.postSpacing)); for (let k = 0; k <= n; k++) post((len * k) / n);
-      const a = at(0, 0), b = at(len, 0); rail.push(bx(a.x - 1, a.y - 1, baseZ + h, b.x + 1, b.y + 1, baseZ + h + 1.5), bx(a.x - 0.75, a.y - 0.75, baseZ + 3, b.x + 0.75, b.y + 0.75, baseZ + 4.5));
-      const step = d.railing.balusterGap + 1.5; for (let s = step; s < len - 1; s += step) { const c = at(s, 0); rail.push(bx(c.x - 0.75, c.y - 0.75, baseZ + 4.5, c.x + 0.75, c.y + 0.75, baseZ + h)); }
-    }
-    if (dp.stairs) {                                                                                  // treads and closed risers stepping down from the deck surface, and the landing pad on the ground
-      const s = dp.stairs, r2_ = s.rect, st = [], horiz = s.side === 'south' || s.side === 'north', dirv = s.direction, groundZ = deckTop - feetToInches(d.groundDrop), tr = s.treadDepth, bx2 = (x0, y0, z0, x1, y1, z1) => box(Math.min(x0, x1), Math.min(y0, y1), z0, Math.max(x0, x1), Math.max(y0, y1), z1);
-      const x0s = (horiz ? r2_.x0 : Math.min(r2_.x0, r2_.x1)) * IN, x1s = (horiz ? r2_.x1 : Math.max(r2_.x0, r2_.x1)) * IN, y0s = Math.min(r2_.y0, r2_.y1) * IN, y1s = Math.max(r2_.y0, r2_.y1) * IN;
-      const edge = { south: r2_.y1, north: r2_.y0, west: r2_.x1, east: r2_.x0 }[s.side] * IN;                  // the deck edge, where the flight starts
-      for (let k = 1; k <= s.treads; k++) {
-        const near = edge + (dirv.x + dirv.y) * (k - 1) * tr, far = near + (dirv.x + dirv.y) * tr, top = deckTop - k * s.riser, a = Math.min(near, far), b = Math.max(near, far);
-        st.push(horiz ? bx2(x0s, a, top - 1, x1s, b, top) : bx2(a, y0s, top - 1, b, y1s, top));
-        st.push(horiz ? bx2(x0s, Math.min(near, near) - 0.5, top + s.riser - 0.5, x1s, near + 0.5, top) : bx2(near - 0.5, y0s, top + s.riser - 0.5, near + 0.5, y1s, top));
+      const len = l.length * IN,
+        dx = (l.b.x - l.a.x) / l.length,
+        dy = (l.b.y - l.a.y) / l.length,
+        at = (s, w) => ({ x: l.a.x * IN + dx * s + -dy * w, y: l.a.y * IN + dy * s + dx * w }),
+        h = d.railing.height,
+        baseZ = deckTop;
+      const post = (s) => {
+        const c = at(s, 0);
+        rail.push(bx(c.x - 1.75, c.y - 1.75, baseZ, c.x + 1.75, c.y + 1.75, baseZ + h));
+      };
+      const n = Math.max(1, Math.ceil(l.length / d.railing.postSpacing));
+      for (let k = 0; k <= n; k++) post((len * k) / n);
+      const a = at(0, 0),
+        b = at(len, 0);
+      rail.push(bx(a.x - 1, a.y - 1, baseZ + h, b.x + 1, b.y + 1, baseZ + h + 1.5), bx(a.x - 0.75, a.y - 0.75, baseZ + 3, b.x + 0.75, b.y + 0.75, baseZ + 4.5));
+      const step = d.railing.balusterGap + 1.5;
+      for (let s = step; s < len - 1; s += step) {
+        const c = at(s, 0);
+        rail.push(bx(c.x - 0.75, c.y - 0.75, baseZ + 4.5, c.x + 0.75, c.y + 0.75, baseZ + h));
       }
-      const lr = s.landing; st.push(bx2(lr.x0 * IN, lr.y0 * IN, groundZ - 4, lr.x1 * IN, lr.y1 * IN, groundZ));
+    }
+    if (dp.stairs) {
+      // treads and closed risers stepping down from the deck surface, and the landing pad on the ground
+      const s = dp.stairs,
+        r2_ = s.rect,
+        st = [],
+        horiz = s.side === 'south' || s.side === 'north',
+        dirv = s.direction,
+        groundZ = deckTop - feetToInches(d.groundDrop),
+        tr = s.treadDepth,
+        bx2 = (x0, y0, z0, x1, y1, z1) => box(Math.min(x0, x1), Math.min(y0, y1), z0, Math.max(x0, x1), Math.max(y0, y1), z1);
+      const x0s = (horiz ? r2_.x0 : Math.min(r2_.x0, r2_.x1)) * IN,
+        x1s = (horiz ? r2_.x1 : Math.max(r2_.x0, r2_.x1)) * IN,
+        y0s = Math.min(r2_.y0, r2_.y1) * IN,
+        y1s = Math.max(r2_.y0, r2_.y1) * IN;
+      const edge = { south: r2_.y1, north: r2_.y0, west: r2_.x1, east: r2_.x0 }[s.side] * IN; // the deck edge, where the flight starts
+      for (let k = 1; k <= s.treads; k++) {
+        const near = edge + (dirv.x + dirv.y) * (k - 1) * tr,
+          far = near + (dirv.x + dirv.y) * tr,
+          top = deckTop - k * s.riser,
+          a = Math.min(near, far),
+          b = Math.max(near, far);
+        st.push(horiz ? bx2(x0s, a, top - 1, x1s, b, top) : bx2(a, y0s, top - 1, b, y1s, top));
+        st.push(
+          horiz
+            ? bx2(x0s, Math.min(near, near) - 0.5, top + s.riser - 0.5, x1s, near + 0.5, top)
+            : bx2(near - 0.5, y0s, top + s.riser - 0.5, near + 0.5, y1s, top),
+        );
+      }
+      const lr = s.landing;
+      st.push(bx2(lr.x0 * IN, lr.y0 * IN, groundZ - 4, lr.x1 * IN, lr.y1 * IN, groundZ));
       nodes.push({ name: `${d.name} stairs`, mesh: merge(st), color: [0.72, 0.56, 0.38, 1], extras: { kind: 'deck-stairs', id: d.id } });
     }
-    if (dp.columns?.length) {                                                                             // porch columns and the header beam along each run
-      const col = [], top = (d.columns.top + elev(d.levelId)) * IN;
-      for (const c of dp.columns) { const h2 = (c.size / 2); col.push(bx(c.x * IN - h2, c.y * IN - h2, deckTop, c.x * IN + h2, c.y * IN + h2, top)); }
-      for (const hd of dp.headers) { const a = hd.a, b = hd.b, L2 = Math.hypot(b.x - a.x, b.y - a.y) * IN, ux = ((b.x - a.x) * IN) / L2, uy = ((b.y - a.y) * IN) / L2, w2 = d.columns.size / 2, nx = -uy * w2, ny = ux * w2, inward = { x: hd.side === 'west' ? w2 : hd.side === 'east' ? -w2 : 0, y: hd.side === 'south' ? w2 : hd.side === 'north' ? -w2 : 0 };
-        const P = (q, s) => ({ x: q.x * IN + inward.x + nx * s, y: q.y * IN + inward.y + ny * s }); col.push(prism([P(a, -1), P(b, -1), P(b, 1), P(a, 1)], top - 9, top)); }
+    if (dp.columns?.length) {
+      // porch columns and the header beam along each run
+      const col = [],
+        top = (d.columns.top + elev(d.levelId)) * IN;
+      for (const c of dp.columns) {
+        const h2 = c.size / 2;
+        col.push(bx(c.x * IN - h2, c.y * IN - h2, deckTop, c.x * IN + h2, c.y * IN + h2, top));
+      }
+      for (const hd of dp.headers) {
+        const a = hd.a,
+          b = hd.b,
+          L2 = Math.hypot(b.x - a.x, b.y - a.y) * IN,
+          ux = ((b.x - a.x) * IN) / L2,
+          uy = ((b.y - a.y) * IN) / L2,
+          w2 = d.columns.size / 2,
+          nx = -uy * w2,
+          ny = ux * w2,
+          inward = { x: hd.side === 'west' ? w2 : hd.side === 'east' ? -w2 : 0, y: hd.side === 'south' ? w2 : hd.side === 'north' ? -w2 : 0 };
+        const P = (q, s) => ({ x: q.x * IN + inward.x + nx * s, y: q.y * IN + inward.y + ny * s });
+        col.push(prism([P(a, -1), P(b, -1), P(b, 1), P(a, 1)], top - 9, top));
+      }
       nodes.push({ name: `${d.name} columns`, mesh: merge(col), color: [0.95, 0.94, 0.9, 1], extras: { kind: 'deck-columns', id: d.id } });
     }
     if (rail.length) nodes.push({ name: `${d.name} railing`, mesh: merge(rail), color: [0.92, 0.9, 0.85, 1], extras: { kind: 'deck-railing', id: d.id } });
@@ -167,28 +437,129 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
 
   // furniture: every part a box in the piece's frame, turned about the piece's corner and lifted to its level; explode pushes the parts apart from the middle of the piece
   for (const fp of arch.furniture ?? []) {
-    const pc = fp.piece, up = elev(pc.levelId) * IN, c = Math.cos((pc.rotation * Math.PI) / 180), s = Math.sin((pc.rotation * Math.PI) / 180), ox = pc.x * IN, oy = pc.y * IN, mid = { x: fp.bounds.w / 2, y: fp.bounds.d / 2, z: fp.bounds.h / 2 };
+    const pc = fp.piece,
+      up = elev(pc.levelId) * IN,
+      c = Math.cos((pc.rotation * Math.PI) / 180),
+      s = Math.sin((pc.rotation * Math.PI) / 180),
+      ox = pc.x * IN,
+      oy = pc.y * IN,
+      mid = { x: fp.bounds.w / 2, y: fp.bounds.d / 2, z: fp.bounds.h / 2 };
     const groups = new Map();
     for (const q of fp.parts) {
-      const cx = q.x + q.w / 2 - mid.x, cy = q.y + q.d / 2 - mid.y, cz = q.z + q.h / 2 - mid.z, dx = cx * explode, dy = cy * explode, dz = cz * explode * 0.6;
-      const loc = [[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.d], [q.x, q.y + q.d]].map(([lx, ly]) => ({ x: ox + (lx + dx) * c - (ly + dy) * s, y: oy + (lx + dx) * s + (ly + dy) * c }));
-      const list = groups.get(q.finish) ?? []; list.push(prism(loc, up + q.z + dz, up + q.z + dz + q.h)); groups.set(q.finish, list);
+      const cx = q.x + q.w / 2 - mid.x,
+        cy = q.y + q.d / 2 - mid.y,
+        cz = q.z + q.h / 2 - mid.z,
+        dx = cx * explode,
+        dy = cy * explode,
+        dz = cz * explode * 0.6;
+      const loc = [
+        [q.x, q.y],
+        [q.x + q.w, q.y],
+        [q.x + q.w, q.y + q.d],
+        [q.x, q.y + q.d],
+      ].map(([lx, ly]) => ({ x: ox + (lx + dx) * c - (ly + dy) * s, y: oy + (lx + dx) * s + (ly + dy) * c }));
+      const list = groups.get(q.finish) ?? [];
+      list.push(prism(loc, up + q.z + dz, up + q.z + dz + q.h));
+      groups.set(q.finish, list);
     }
-    for (const [finish, list] of groups) { const [r, g, b] = FINISHES[finish] ?? [0.7, 0.55, 0.38]; nodes.push({ name: `${pc.name} (${finish})`, mesh: merge(list), color: [r, g, b, 1], extras: { kind: 'furniture', id: pc.id } }); }
+    for (const [finish, list] of groups) {
+      const [r, g, b] = FINISHES[finish] ?? [0.7, 0.55, 0.38];
+      nodes.push({ name: `${pc.name} (${finish})`, mesh: merge(list), color: [r, g, b, 1], extras: { kind: 'furniture', id: pc.id } });
+    }
   }
 
   // retaining walls: a stem that follows the ground on the low side up to the retained ground, on a footing below the frost line
   for (const rp of arch.retainingWalls ?? []) {
     if (!rp.outline || !rp.quantities) continue;
-    const q = rp.quantities, base = (levels.length ? (stackLevels(levels)[0]?.elevation ?? 0) : 0) * IN, hi = rp.hi, T = (p, k) => ({ x: (p.x + hi.x * k) * IN, y: (p.y + hi.y * k) * IN });
-    const stemIn = q.stemThickness, toeIn = q.toe, footIn = q.footingWidth, parts = [], foot = [];
+    const q = rp.quantities,
+      base = (levels.length ? (stackLevels(levels)[0]?.elevation ?? 0) : 0) * IN,
+      hi = rp.hi,
+      T = (p, k) => ({ x: (p.x + hi.x * k) * IN, y: (p.y + hi.y * k) * IN });
+    const stemIn = q.stemThickness,
+      toeIn = q.toe,
+      footIn = q.footingWidth,
+      parts = [],
+      foot = [];
     for (let i = 0; i + 1 < rp.samples.length; i++) {
-      const s0 = rp.samples[i], s1 = rp.samples[i + 1], low0 = (s0.low ?? 0), low1 = (s1.low ?? 0), top0 = low0 + s0.h, top1 = low1 + s1.h, zb0 = low0 - inchesToFeet(q.embed), zb1 = low1 - inchesToFeet(q.embed);
-      const a0 = T(s0, 0), b0 = T(s1, 0), a1 = T(s0, inchesToFeet(stemIn)), b1 = T(s1, inchesToFeet(stemIn)), ft = q.footingThickness;
-      const zs = [[zb0 * IN + base + ft, top0 * IN + base], [zb1 * IN + base + ft, top1 * IN + base]];
-      parts.push({ positions: [a0.x, a0.y, zs[0][0], b0.x, b0.y, zs[1][0], b1.x, b1.y, zs[1][0], a1.x, a1.y, zs[0][0], a0.x, a0.y, zs[0][1], b0.x, b0.y, zs[1][1], b1.x, b1.y, zs[1][1], a1.x, a1.y, zs[0][1]], indices: box(0, 0, 0, 1, 1, 1).indices });
-      const f0 = T(s0, -inchesToFeet(toeIn)), f1 = T(s1, -inchesToFeet(toeIn)), g0 = T(s0, inchesToFeet(footIn - toeIn)), g1 = T(s1, inchesToFeet(footIn - toeIn));
-      foot.push({ positions: [f0.x, f0.y, zs[0][0] - ft, f1.x, f1.y, zs[1][0] - ft, g1.x, g1.y, zs[1][0] - ft, g0.x, g0.y, zs[0][0] - ft, f0.x, f0.y, zs[0][0], f1.x, f1.y, zs[1][0], g1.x, g1.y, zs[1][0], g0.x, g0.y, zs[0][0]], indices: box(0, 0, 0, 1, 1, 1).indices });
+      const s0 = rp.samples[i],
+        s1 = rp.samples[i + 1],
+        low0 = s0.low ?? 0,
+        low1 = s1.low ?? 0,
+        top0 = low0 + s0.h,
+        top1 = low1 + s1.h,
+        zb0 = low0 - inchesToFeet(q.embed),
+        zb1 = low1 - inchesToFeet(q.embed);
+      const a0 = T(s0, 0),
+        b0 = T(s1, 0),
+        a1 = T(s0, inchesToFeet(stemIn)),
+        b1 = T(s1, inchesToFeet(stemIn)),
+        ft = q.footingThickness;
+      const zs = [
+        [zb0 * IN + base + ft, top0 * IN + base],
+        [zb1 * IN + base + ft, top1 * IN + base],
+      ];
+      parts.push({
+        positions: [
+          a0.x,
+          a0.y,
+          zs[0][0],
+          b0.x,
+          b0.y,
+          zs[1][0],
+          b1.x,
+          b1.y,
+          zs[1][0],
+          a1.x,
+          a1.y,
+          zs[0][0],
+          a0.x,
+          a0.y,
+          zs[0][1],
+          b0.x,
+          b0.y,
+          zs[1][1],
+          b1.x,
+          b1.y,
+          zs[1][1],
+          a1.x,
+          a1.y,
+          zs[0][1],
+        ],
+        indices: box(0, 0, 0, 1, 1, 1).indices,
+      });
+      const f0 = T(s0, -inchesToFeet(toeIn)),
+        f1 = T(s1, -inchesToFeet(toeIn)),
+        g0 = T(s0, inchesToFeet(footIn - toeIn)),
+        g1 = T(s1, inchesToFeet(footIn - toeIn));
+      foot.push({
+        positions: [
+          f0.x,
+          f0.y,
+          zs[0][0] - ft,
+          f1.x,
+          f1.y,
+          zs[1][0] - ft,
+          g1.x,
+          g1.y,
+          zs[1][0] - ft,
+          g0.x,
+          g0.y,
+          zs[0][0] - ft,
+          f0.x,
+          f0.y,
+          zs[0][0],
+          f1.x,
+          f1.y,
+          zs[1][0],
+          g1.x,
+          g1.y,
+          zs[1][0],
+          g0.x,
+          g0.y,
+          zs[0][0],
+        ],
+        indices: box(0, 0, 0, 1, 1, 1).indices,
+      });
     }
     nodes.push({ name: `${rp.wall.name} wall`, mesh: merge(parts), color: [0.62, 0.62, 0.64, 1], extras: { kind: 'retaining-wall', id: rp.wall.id } });
     nodes.push({ name: `${rp.wall.name} footing`, mesh: merge(foot), color: [0.5, 0.5, 0.52, 1], extras: { kind: 'retaining-footing', id: rp.wall.id } });
@@ -197,30 +568,92 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
   // foundation: footings and stem wall strips along the walls (a little longer each end so the corners close), and the slab
   const fd = arch.foundation;
   if (fd?.footings?.length) {
-    const s = fd.settings, base = (stackLevels(levels)[0]?.elevation ?? 0) * IN, strip = (f, width, z0, z1) => {
-      const L = Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y) * IN, d = { x: (f.b.x - f.a.x) * IN / L, y: (f.b.y - f.a.y) * IN / L }, n2 = { x: -d.y, y: d.x }, h = width / 2;
-      const a = { x: f.a.x * IN - d.x * h, y: f.a.y * IN - d.y * h }, b = { x: f.b.x * IN + d.x * h, y: f.b.y * IN + d.y * h };
-      return prism([{ x: a.x - n2.x * h, y: a.y - n2.y * h }, { x: b.x - n2.x * h, y: b.y - n2.y * h }, { x: b.x + n2.x * h, y: b.y + n2.y * h }, { x: a.x + n2.x * h, y: a.y + n2.y * h }], z0 + base, z1 + base);
-    };
+    const s = fd.settings,
+      base = (stackLevels(levels)[0]?.elevation ?? 0) * IN,
+      strip = (f, width, z0, z1) => {
+        const L = Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y) * IN,
+          d = { x: ((f.b.x - f.a.x) * IN) / L, y: ((f.b.y - f.a.y) * IN) / L },
+          n2 = { x: -d.y, y: d.x },
+          h = width / 2;
+        const a = { x: f.a.x * IN - d.x * h, y: f.a.y * IN - d.y * h },
+          b = { x: f.b.x * IN + d.x * h, y: f.b.y * IN + d.y * h };
+        return prism(
+          [
+            { x: a.x - n2.x * h, y: a.y - n2.y * h },
+            { x: b.x - n2.x * h, y: b.y - n2.y * h },
+            { x: b.x + n2.x * h, y: b.y + n2.y * h },
+            { x: a.x + n2.x * h, y: a.y + n2.y * h },
+          ],
+          z0 + base,
+          z1 + base,
+        );
+      };
     // every piece of footing at its own depth: with a survey the footings step down the slope
-    const rel = (ft) => ft * IN - base, fdIn = s.footingDepth;
-    if (s.type === 'basement') nodes.push({ name: 'Footings', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, rel(f.bottom), rel(f.bottom) + fdIn))), color: [0.58, 0.58, 0.56, 1], extras: { kind: 'footing', id: 'foundation' } });     // the basement walls are the level's own walls
-    else if (s.type === 'slab') nodes.push({ name: 'Slab edge', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, rel(f.bottom), -s.slabThickness))), color: [0.62, 0.62, 0.6, 1], extras: { kind: 'footing', id: 'foundation' } });
+    const rel = (ft) => ft * IN - base,
+      fdIn = s.footingDepth;
+    if (s.type === 'basement')
+      nodes.push({
+        name: 'Footings',
+        mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, rel(f.bottom), rel(f.bottom) + fdIn))),
+        color: [0.58, 0.58, 0.56, 1],
+        extras: { kind: 'footing', id: 'foundation' },
+      }); // the basement walls are the level's own walls
+    else if (s.type === 'slab')
+      nodes.push({
+        name: 'Slab edge',
+        mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, rel(f.bottom), -s.slabThickness))),
+        color: [0.62, 0.62, 0.6, 1],
+        extras: { kind: 'footing', id: 'foundation' },
+      });
     else {
-      nodes.push({ name: 'Footings', mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, rel(f.bottom), rel(f.bottom) + fdIn))), color: [0.58, 0.58, 0.56, 1], extras: { kind: 'footing', id: 'foundation' } });
-      nodes.push({ name: 'Stem wall', mesh: merge(fd.footings.map((f) => strip(f, s.stemThickness, rel(f.bottom) + fdIn, 0))), color: [0.68, 0.68, 0.66, 1], extras: { kind: 'stem', id: 'foundation' } });
+      nodes.push({
+        name: 'Footings',
+        mesh: merge(fd.footings.map((f) => strip(f, s.footingWidth, rel(f.bottom), rel(f.bottom) + fdIn))),
+        color: [0.58, 0.58, 0.56, 1],
+        extras: { kind: 'footing', id: 'foundation' },
+      });
+      nodes.push({
+        name: 'Stem wall',
+        mesh: merge(fd.footings.map((f) => strip(f, s.stemThickness, rel(f.bottom) + fdIn, 0))),
+        color: [0.68, 0.68, 0.66, 1],
+        extras: { kind: 'stem', id: 'foundation' },
+      });
     }
-    const slabs = (fd.slabs ?? []).filter((o) => o?.length >= 3).map((o) => { const m = buildSlabMesh({ outline: o, holes: [], topElevation: 0, bottomElevation: -inchesToFeet(s.slabThickness) }); return { positions: m.positions.map((v) => v * IN), indices: m.indices }; });
-    if (slabs.length) nodes.push({ name: 'Slab', mesh: { positions: merge(slabs).positions.map((v, i) => (i % 3 === 2 ? v + base : v)), indices: merge(slabs).indices }, color: [0.72, 0.72, 0.7, 1], extras: { kind: 'slab', id: 'foundation' } });
+    const slabs = (fd.slabs ?? [])
+      .filter((o) => o?.length >= 3)
+      .map((o) => {
+        const m = buildSlabMesh({ outline: o, holes: [], topElevation: 0, bottomElevation: -inchesToFeet(s.slabThickness) });
+        return { positions: m.positions.map((v) => v * IN), indices: m.indices };
+      });
+    if (slabs.length)
+      nodes.push({
+        name: 'Slab',
+        mesh: { positions: merge(slabs).positions.map((v, i) => (i % 3 === 2 ? v + base : v)), indices: merge(slabs).indices },
+        color: [0.72, 0.72, 0.7, 1],
+        extras: { kind: 'slab', id: 'foundation' },
+      });
   }
 
   const t = arch.site?.terrain;
   if (t?.triangles?.length) {
-    const positions = [], indices = [];
-    const off = t.site?.pad?.elevation ?? 0;                                           // the building pad is the main floor, so the ground is measured from it
-    t.triangles.forEach((tri, k) => { for (const v of tri) positions.push(v.x * IN, v.y * IN, (v.z - off) * IN); indices.push(k * 3, k * 3 + 1, k * 3 + 2); });
+    const positions = [],
+      indices = [];
+    const off = t.site?.pad?.elevation ?? 0; // the building pad is the main floor, so the ground is measured from it
+    t.triangles.forEach((tri, k) => {
+      for (const v of tri) positions.push(v.x * IN, v.y * IN, (v.z - off) * IN);
+      indices.push(k * 3, k * 3 + 1, k * 3 + 2);
+    });
     // the triangles come counter-clockwise in plan; make sure they face up
-    for (let k = 0; k < indices.length; k += 3) { const [a, b, c] = [indices[k], indices[k + 1], indices[k + 2]], cross = (positions[b * 3] - positions[a * 3]) * (positions[c * 3 + 1] - positions[a * 3 + 1]) - (positions[c * 3] - positions[a * 3]) * (positions[b * 3 + 1] - positions[a * 3 + 1]); if (cross < 0) { indices[k + 1] = c; indices[k + 2] = b; } }
+    for (let k = 0; k < indices.length; k += 3) {
+      const [a, b, c] = [indices[k], indices[k + 1], indices[k + 2]],
+        cross =
+          (positions[b * 3] - positions[a * 3]) * (positions[c * 3 + 1] - positions[a * 3 + 1]) -
+          (positions[c * 3] - positions[a * 3]) * (positions[b * 3 + 1] - positions[a * 3 + 1]);
+      if (cross < 0) {
+        indices[k + 1] = c;
+        indices[k + 2] = b;
+      }
+    }
     nodes.push({ name: 'Terrain', mesh: { positions, indices }, color: [0.45, 0.55, 0.3, 1], extras: { kind: 'terrain', id: 'site' } });
   }
   return nodes;

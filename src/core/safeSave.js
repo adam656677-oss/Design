@@ -5,7 +5,14 @@
 //  - writeFileSafe / readFileSafe: for files on disk (the Electron shell): write to a temporary file, flush it, keep the old file as .bak, rename the
 //    new one into place. A rename is all or nothing, so the file is always either the old project or the new one.
 // Also a small recent-files list. The checksum is FNV-1a: it catches truncation and damage, it is not a security feature.
-const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
+const fnv = (s) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+};
 
 export const encodeSave = (text, now = Date.now()) => JSON.stringify({ designSave: 1, savedAt: now, length: text.length, check: fnv(text), body: text });
 
@@ -13,10 +20,15 @@ export const encodeSave = (text, now = Date.now()) => JSON.stringify({ designSav
 export function decodeSave(raw) {
   if (typeof raw !== 'string' || !raw) return { ok: false, reason: 'empty' };
   let env;
-  try { env = JSON.parse(raw); } catch { return { ok: false, reason: 'not readable (cut off or damaged)' }; }
+  try {
+    env = JSON.parse(raw);
+  } catch {
+    return { ok: false, reason: 'not readable (cut off or damaged)' };
+  }
   if (!env || typeof env !== 'object' || env.designSave === undefined) return { ok: true, text: raw, savedAt: null, legacy: true };
   if (env.designSave !== 1) return { ok: false, reason: `saved by a newer version (${env.designSave})` };
-  if (typeof env.body !== 'string' || env.body.length !== env.length || fnv(env.body) !== env.check) return { ok: false, reason: 'the checksum does not match' };
+  if (typeof env.body !== 'string' || env.body.length !== env.length || fnv(env.body) !== env.check)
+    return { ok: false, reason: 'the checksum does not match' };
   return { ok: true, text: env.body, savedAt: env.savedAt, legacy: false };
 }
 
@@ -24,7 +36,10 @@ export function decodeSave(raw) {
 export function writeSafe(storage, key, text, now = Date.now()) {
   const env = encodeSave(text, now);
   storage.setItem(`${key}.next`, env);
-  if (!decodeSave(storage.getItem(`${key}.next`)).ok) { storage.removeItem(`${key}.next`); throw new Error('The saved copy could not be read back'); }
+  if (!decodeSave(storage.getItem(`${key}.next`)).ok) {
+    storage.removeItem(`${key}.next`);
+    throw new Error('The saved copy could not be read back');
+  }
   const cur = storage.getItem(key);
   if (cur != null) storage.setItem(`${key}.prev`, cur);
   storage.setItem(key, env);
@@ -33,11 +48,25 @@ export function writeSafe(storage, key, text, now = Date.now()) {
 
 // The newest copy that checks out (and that `validate(text)` accepts), or null. source: 'current' | 'next' | 'previous'; recovered is true when it is not the current one.
 export function readSafe(storage, key, { validate = () => true } = {}) {
-  for (const [slot, source] of [[`${key}.next`, 'next'], [key, 'current'], [`${key}.prev`, 'previous']]) {
-    let raw; try { raw = storage.getItem(slot); } catch { continue; }
+  for (const [slot, source] of [
+    [`${key}.next`, 'next'],
+    [key, 'current'],
+    [`${key}.prev`, 'previous'],
+  ]) {
+    let raw;
+    try {
+      raw = storage.getItem(slot);
+    } catch {
+      continue;
+    }
     const d = decodeSave(raw);
     if (!d.ok) continue;
-    let good = false; try { good = !!validate(d.text); } catch { good = false; }
+    let good = false;
+    try {
+      good = !!validate(d.text);
+    } catch {
+      good = false;
+    }
     if (good) return { text: d.text, savedAt: d.savedAt, source, recovered: source !== 'current' && !(source === 'next' && raw == null) };
   }
   return null;
@@ -49,14 +78,32 @@ export async function writeFileSafe(fs, path, text) {
   await fs.writeFile(tmp, text, 'utf8');
   if (fs.flush) await fs.flush(tmp);
   let hadOld = true;
-  try { await fs.copyFile(path, `${path}.bak`); } catch (e) { if (e?.code !== 'ENOENT') throw e; hadOld = false; }
+  try {
+    await fs.copyFile(path, `${path}.bak`);
+  } catch (e) {
+    if (e?.code !== 'ENOENT') throw e;
+    hadOld = false;
+  }
   await fs.rename(tmp, path);
   return { path, backedUp: hadOld };
 }
 export async function readFileSafe(fs, path, { validate = () => true } = {}) {
-  for (const [p, source] of [[path, 'file'], [`${path}.bak`, 'backup']]) {
-    let text; try { text = await fs.readFile(p, 'utf8'); } catch { continue; }
-    let good = false; try { good = !!validate(text); } catch { good = false; }
+  for (const [p, source] of [
+    [path, 'file'],
+    [`${path}.bak`, 'backup'],
+  ]) {
+    let text;
+    try {
+      text = await fs.readFile(p, 'utf8');
+    } catch {
+      continue;
+    }
+    let good = false;
+    try {
+      good = !!validate(text);
+    } catch {
+      good = false;
+    }
     if (good) return { text, source, recovered: source !== 'file' };
   }
   return null;

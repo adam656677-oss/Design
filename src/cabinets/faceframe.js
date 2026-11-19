@@ -1,15 +1,28 @@
-
+// @ts-check
 // Face-frame layout: frame parts, opening sizes, and door/drawer-front sizes.
 // Standalone: not yet merged into buildCabinet. Inches, solid-wood frame, grain along length.
 // input.falseFronts: heights of fixed (non-opening) front panels stacked above the drawer openings.
 export const FF_DEFAULTS = {
-  thickness: 0.75, stile: 1.5, rail: 1.5, midStile: 1.5, toeKick: 4.5,
-  overlay: 0.5, insetGap: 0.0625, doorGap: 0.125, minOpening: 2,
+  thickness: 0.75,
+  stile: 1.5,
+  rail: 1.5,
+  midStile: 1.5,
+  toeKick: 4.5,
+  overlay: 0.5,
+  insetGap: 0.0625,
+  doorGap: 0.125,
+  minOpening: 2,
   sizes: { base: 34.5, wall: 30, tall: 84 },
 };
 const r16 = (x) => Math.round(x * 16) / 16;
 const fp = (name, length, width, qty = 1) => ({
-  name, length: r16(length), width: r16(width), thickness: 0.75, qty, material: 'hardwood', grain: 'length',
+  name,
+  length: r16(length),
+  width: r16(width),
+  thickness: 0.75,
+  qty,
+  material: 'hardwood',
+  grain: 'length',
 });
 
 export function buildFaceFrame(input, overrides = {}) {
@@ -41,8 +54,7 @@ export function buildFaceFrame(input, overrides = {}) {
 
   const drawerSum = stacked.reduce((a, b) => a + b, 0);
   const doorOpenH = frameH - 2 * s.rail - midRails * s.rail - drawerSum;
-  if (doors && doorOpenH < s.minOpening)
-    throw new Error('Drawer openings leave no room for doors');
+  if (doors && doorOpenH < s.minOpening) throw new Error('Drawer openings leave no room for doors');
   if (!doors && stacked.length) {
     const last = frameH - 2 * s.rail - midRails * s.rail - drawerSum;
     if (Math.abs(last) > 1e-9 && last < 0) throw new Error('Drawer openings are taller than the frame');
@@ -51,7 +63,8 @@ export function buildFaceFrame(input, overrides = {}) {
   const openings = [];
   falseOpenings.forEach((h, i) => openings.push({ kind: 'false-front', index: i + 1, width: r16(openW), height: r16(h) }));
   drawerOpenings.forEach((h, i) => openings.push({ kind: 'drawer', index: i + 1, width: r16(openW), height: r16(h) }));
-  let doorOpenW = 0, doorList = [];
+  let doorOpenW = 0,
+    doorList = [];
   if (doors) {
     const mids = doors - 1;
     if (mids) parts.push(fp('Center stile', doorOpenH, s.midStile, mids));
@@ -61,25 +74,36 @@ export function buildFaceFrame(input, overrides = {}) {
     for (let i = 0; i < doors; i++) {
       let w, h;
       if (style === 'inset') {
-        w = doorOpenW - 2 * s.insetGap; h = doorOpenH - 2 * s.insetGap;
+        w = doorOpenW - 2 * s.insetGap;
+        h = doorOpenH - 2 * s.insetGap;
       } else {
         const left = i === 0 ? s.overlay : (s.midStile - s.doorGap) / 2;
         const right = i === doors - 1 ? s.overlay : (s.midStile - s.doorGap) / 2;
-        w = doorOpenW + left + right; h = doorOpenH + 2 * s.overlay;
+        w = doorOpenW + left + right;
+        h = doorOpenH + 2 * s.overlay;
       }
       doorList.push({ width: r16(w), height: r16(h) });
     }
   }
-  const frontFor = (h) => (style === 'inset'
-    ? { width: r16(openW - 2 * s.insetGap), height: r16(h - 2 * s.insetGap) }
-    : { width: r16(openW + 2 * s.overlay), height: r16(h + 2 * s.overlay) });
+  const frontFor = (h) =>
+    style === 'inset'
+      ? { width: r16(openW - 2 * s.insetGap), height: r16(h - 2 * s.insetGap) }
+      : { width: r16(openW + 2 * s.overlay), height: r16(h + 2 * s.overlay) };
   const drawerFronts = drawerOpenings.map(frontFor);
   const falseFronts = falseOpenings.map(frontFor);
 
   const joints = 2 * 2 + midRails * 2 + (doors > 1 ? (doors - 1) * 2 : 0);
   return {
-    type, width, frameHeight: r16(frameH), style, parts, openings,
-    doors: doorList, drawerFronts, falseFronts,
-    joints, pocketScrews: joints * 2,
+    type,
+    width,
+    frameHeight: r16(frameH),
+    style,
+    parts,
+    openings,
+    doors: doorList,
+    drawerFronts,
+    falseFronts,
+    joints,
+    pocketScrews: joints * 2,
   };
 }

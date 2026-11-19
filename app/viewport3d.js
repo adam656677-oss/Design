@@ -16,37 +16,95 @@ export function createViewport(container) {
   const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.1); scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(6, 10, 4); scene.add(sun); scene.add(sun.target);
-  const grid = new THREE.GridHelper(30, 30, 0x889, 0xbbc); grid.material.transparent = true; grid.material.opacity = 0.35; grid.position.y = -0.2; scene.add(grid);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.1);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(6, 10, 4);
+  scene.add(sun);
+  scene.add(sun.target);
+  const grid = new THREE.GridHelper(30, 30, 0x889, 0xbbc);
+  grid.material.transparent = true;
+  grid.material.opacity = 0.35;
+  grid.position.y = -0.2;
+  scene.add(grid);
   const css = (v, d) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || d;
   scene.background = new THREE.Color(css('--canvas', '#f7f7f4'));
-  const content = new THREE.Group(); scene.add(content);
+  const content = new THREE.Group();
+  scene.add(content);
   const bounds = new THREE.Box3();
   const textures = createTextureCache(THREE);
-  let selectedId = null, raf = 0, disposed = false, hasContent = false;
-  const look = { on: false, azimuth: 225, elevation: 45 }, ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xc9cdc0, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.visible = false; scene.add(ground);
+  let selectedId = null,
+    raf = 0,
+    disposed = false,
+    hasContent = false;
+  const look = { on: false, azimuth: 225, elevation: 45 },
+    ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xc9cdc0, roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.visible = false;
+  scene.add(ground);
   const bg0 = scene.background.clone();
 
-  const dispose = (obj) => obj.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
+  const dispose = (obj) =>
+    obj.traverse((o) => {
+      o.geometry?.dispose();
+      o.material?.dispose?.();
+    });
   function resize() {
-    const w = container.clientWidth || 1, h = container.clientHeight || 1;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    const w = container.clientWidth || 1,
+      h = container.clientHeight || 1;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
   }
-  const ro = new ResizeObserver(resize); ro.observe(container);
-  function loop() { if (disposed) return; controls.update(); renderer.render(scene, camera); raf = requestAnimationFrame(loop); }
+  const ro = new ResizeObserver(resize);
+  ro.observe(container);
+  function loop() {
+    if (disposed) return;
+    controls.update();
+    renderer.render(scene, camera);
+    raf = requestAnimationFrame(loop);
+  }
 
   // Render mode: a sun with soft shadows, a sky and a ground that catches them, film-like tone mapping. This is a lit and shaded view, not ray tracing: no reflections, no bounced light.
   function applyLook() {
-    const on = look.on; renderer.shadowMap.enabled = on; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; renderer.toneMappingExposure = 1;
-    hemi.intensity = on ? 0.55 : 1.1; hemi.color.set(on ? 0xcfe3ff : 0xffffff); sun.intensity = on ? 3.2 : 1.6; sun.castShadow = on; grid.visible = !on; ground.visible = on && hasContent;
+    const on = look.on;
+    renderer.shadowMap.enabled = on;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    renderer.toneMappingExposure = 1;
+    hemi.intensity = on ? 0.55 : 1.1;
+    hemi.color.set(on ? 0xcfe3ff : 0xffffff);
+    sun.intensity = on ? 3.2 : 1.6;
+    sun.castShadow = on;
+    grid.visible = !on;
+    ground.visible = on && hasContent;
     scene.background = on ? new THREE.Color(0xbcd4ea) : bg0;
-    const c = hasContent ? bounds.getCenter(new THREE.Vector3()) : new THREE.Vector3(), s = hasContent ? bounds.getSize(new THREE.Vector3()) : new THREE.Vector3(10, 4, 10), R = Math.max(s.x, s.y, s.z, 4);
-    const az = (look.azimuth * Math.PI) / 180, el = (Math.max(0.5, look.elevation) * Math.PI) / 180;           // azimuth clockwise from north, which is plan +y and so three -z
-    sun.position.set(c.x + Math.sin(az) * Math.cos(el) * R * 2, c.y + Math.sin(el) * R * 2, c.z - Math.cos(az) * Math.cos(el) * R * 2); sun.target.position.copy(c); sun.target.updateMatrixWorld();
-    const sh = sun.shadow, ext = R * 1.2; sh.mapSize.set(2048, 2048); Object.assign(sh.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 0.1, far: R * 6 }); sh.camera.updateProjectionMatrix(); sh.bias = -0.0004; sh.normalBias = 0.02; sh.radius = 3;
-    ground.scale.set(R * 6, R * 6, 1); ground.position.set(c.x, hasContent ? bounds.min.y - 0.01 : -0.2, c.z); ground.receiveShadow = true;
-    content.traverse((o) => { if (o.isMesh) { o.castShadow = on && !(o.material.transparent && o.material.opacity < 0.9); o.receiveShadow = on; o.material.needsUpdate = true; } });
+    const c = hasContent ? bounds.getCenter(new THREE.Vector3()) : new THREE.Vector3(),
+      s = hasContent ? bounds.getSize(new THREE.Vector3()) : new THREE.Vector3(10, 4, 10),
+      R = Math.max(s.x, s.y, s.z, 4);
+    const az = (look.azimuth * Math.PI) / 180,
+      el = (Math.max(0.5, look.elevation) * Math.PI) / 180; // azimuth clockwise from north, which is plan +y and so three -z
+    sun.position.set(c.x + Math.sin(az) * Math.cos(el) * R * 2, c.y + Math.sin(el) * R * 2, c.z - Math.cos(az) * Math.cos(el) * R * 2);
+    sun.target.position.copy(c);
+    sun.target.updateMatrixWorld();
+    const sh = sun.shadow,
+      ext = R * 1.2;
+    sh.mapSize.set(2048, 2048);
+    Object.assign(sh.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 0.1, far: R * 6 });
+    sh.camera.updateProjectionMatrix();
+    sh.bias = -0.0004;
+    sh.normalBias = 0.02;
+    sh.radius = 3;
+    ground.scale.set(R * 6, R * 6, 1);
+    ground.position.set(c.x, hasContent ? bounds.min.y - 0.01 : -0.2, c.z);
+    ground.receiveShadow = true;
+    content.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = on && !(o.material.transparent && o.material.opacity < 0.9);
+        o.receiveShadow = on;
+        o.material.needsUpdate = true;
+      }
+    });
     ground.material.needsUpdate = true;
   }
 
@@ -54,66 +112,156 @@ export function createViewport(container) {
     content.traverse((o) => {
       if (!o.isMesh) return;
       const on = selectedId && o.userData.id === selectedId;
-      o.material.emissive.setHex(on ? 0x0f766e : 0x000000); o.material.emissiveIntensity = on ? 0.7 : 0;
+      o.material.emissive.setHex(on ? 0x0f766e : 0x000000);
+      o.material.emissiveIntensity = on ? 0.7 : 0;
     });
   }
 
   function setCamera(kind) {
     if (!hasContent) return;
-    const c = bounds.getCenter(new THREE.Vector3()), s = bounds.getSize(new THREE.Vector3());
+    const c = bounds.getCenter(new THREE.Vector3()),
+      s = bounds.getSize(new THREE.Vector3());
     const r = Math.max(s.x, s.z, 2) * 1.1;
     const dir = { persp: [0.9, 0.8, 1.1], iso: [1, 1, 1], top: [0, 1, 0.001], front: [0, 0.15, 1] }[kind] ?? [1, 1, 1];
     const v = new THREE.Vector3(...dir).normalize().multiplyScalar(r * 1.6);
-    camera.position.copy(c).add(v); controls.target.copy(c); controls.update();
+    camera.position.copy(c).add(v);
+    controls.target.copy(c);
+    controls.update();
   }
 
   function update(project, runs, surfaces = null, trim = null, extraNodes = [], materials = null, wallTypes = {}, roomProps = {}) {
-    content.children.slice().forEach((ch) => { content.remove(ch); dispose(ch); });
-    let nodes, failure = null;
-    try { nodes = buildProjectNodes(project, { roomProps, wallTypes, runs, surfaces, trim, extraNodes, materials, openingParts: true, cornerCheck: 'off', ceilings: false }).nodes; } catch (e) { nodes = []; failure = e.message; }
+    content.children.slice().forEach((ch) => {
+      content.remove(ch);
+      dispose(ch);
+    });
+    let nodes,
+      failure = null;
+    try {
+      nodes = buildProjectNodes(project, {
+        roomProps,
+        wallTypes,
+        runs,
+        surfaces,
+        trim,
+        extraNodes,
+        materials,
+        openingParts: true,
+        cornerCheck: 'off',
+        ceilings: false,
+      }).nodes;
+    } catch (e) {
+      nodes = [];
+      failure = e.message;
+    }
     for (const n of nodes) {
-      const g = new THREE.BufferGeometry(), p = n.mesh.positions, out = new Float32Array(p.length);
-      for (let i = 0; i < p.length; i += 3) { out[i] = p[i] * M; out[i + 1] = p[i + 2] * M; out[i + 2] = -p[i + 1] * M; }
+      const g = new THREE.BufferGeometry(),
+        p = n.mesh.positions,
+        out = new Float32Array(p.length);
+      for (let i = 0; i < p.length; i += 3) {
+        out[i] = p[i] * M;
+        out[i + 1] = p[i + 2] * M;
+        out[i + 2] = -p[i + 1] * M;
+      }
       g.setAttribute('position', new THREE.BufferAttribute(out, 3));
       if (n.mesh.normals) {
-        const nm = n.mesh.normals, no = new Float32Array(nm.length);
-        for (let i = 0; i < nm.length; i += 3) { no[i] = nm[i]; no[i + 1] = nm[i + 2]; no[i + 2] = -nm[i + 1]; }
+        const nm = n.mesh.normals,
+          no = new Float32Array(nm.length);
+        for (let i = 0; i < nm.length; i += 3) {
+          no[i] = nm[i];
+          no[i + 1] = nm[i + 2];
+          no[i + 2] = -nm[i + 1];
+        }
         g.setAttribute('normal', new THREE.BufferAttribute(no, 3));
       }
-      g.setIndex(n.mesh.indices); if (!n.mesh.normals) g.computeVertexNormals();
+      g.setIndex(n.mesh.indices);
+      if (!n.mesh.normals) g.computeVertexNormals();
       const [r, gg, b, a = 1] = n.color ?? [0.8, 0.8, 0.8, 1];
-      const spec = n.material, patterned = spec && spec.pattern && spec.pattern !== 'none';
-      const mat = new THREE.MeshStandardMaterial({ color: patterned ? new THREE.Color(1, 1, 1) : new THREE.Color(r, gg, b), roughness: spec?.roughness ?? 0.8, metalness: spec?.metalness ?? 0, transparent: a < 1, opacity: a, side: THREE.DoubleSide });
+      const spec = n.material,
+        patterned = spec && spec.pattern && spec.pattern !== 'none';
+      const mat = new THREE.MeshStandardMaterial({
+        color: patterned ? new THREE.Color(1, 1, 1) : new THREE.Color(r, gg, b),
+        roughness: spec?.roughness ?? 0.8,
+        metalness: spec?.metalness ?? 0,
+        transparent: a < 1,
+        opacity: a,
+        side: THREE.DoubleSide,
+      });
       let geo = g;
       if (patterned) {
         // pattern coordinates from the face's direction: a flat face is mapped on the two axes it lies along, so a pattern keeps its real size
-        geo = g.toNonIndexed(); geo.computeVertexNormals();
-        const pos = geo.attributes.position, nor = geo.attributes.normal, uv = new Float32Array(pos.count * 2), tile = (spec.scale ?? 24) * M;
+        geo = g.toNonIndexed();
+        geo.computeVertexNormals();
+        const pos = geo.attributes.position,
+          nor = geo.attributes.normal,
+          uv = new Float32Array(pos.count * 2),
+          tile = (spec.scale ?? 24) * M;
         for (let i = 0; i < pos.count; i++) {
-          const ax = Math.abs(nor.getX(i)), ay = Math.abs(nor.getY(i)), az = Math.abs(nor.getZ(i));
+          const ax = Math.abs(nor.getX(i)),
+            ay = Math.abs(nor.getY(i)),
+            az = Math.abs(nor.getZ(i));
           const [u, v] = ay >= ax && ay >= az ? [pos.getX(i), pos.getZ(i)] : ax >= az ? [pos.getZ(i), pos.getY(i)] : [pos.getX(i), pos.getY(i)];
-          uv[i * 2] = u / tile; uv[i * 2 + 1] = v / tile;
+          uv[i * 2] = u / tile;
+          uv[i * 2 + 1] = v / tile;
         }
-        geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); mat.map = textures.get(spec.pattern, spec.hex); g.dispose();
+        geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        mat.map = textures.get(spec.pattern, spec.hex);
+        g.dispose();
       }
-      const mesh = new THREE.Mesh(geo, mat); mesh.userData.material = spec?.id ?? null; mesh.userData.id = n.extras?.id; content.add(mesh);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.userData.material = spec?.id ?? null;
+      mesh.userData.id = n.extras?.id;
+      content.add(mesh);
     }
     hasContent = nodes.length > 0;
     const first = !bounds.isEmpty() ? false : true;
-    bounds.makeEmpty(); if (hasContent) bounds.setFromObject(content);
+    bounds.makeEmpty();
+    if (hasContent) bounds.setFromObject(content);
     if (hasContent && first) setCamera('persp');
-    applySelection(); if (look.on) applyLook();
-    return failure;                                              // why the model could not be built, if it could not, so the person can be told
+    applySelection();
+    if (look.on) applyLook();
+    return failure; // why the model could not be built, if it could not, so the person can be told
   }
-  loop(); resize();
+  loop();
+  resize();
   return {
-    update, setCamera, resize,
+    update,
+    setCamera,
+    resize,
     // look: { on, azimuth, elevation } (degrees); returns nothing. image(scale): the current view as a PNG data URL at scale times the pane size
-    setLook(next) { Object.assign(look, next); applyLook(); },
-    get look() { return { ...look }; },
-    image(scale = 2) { const w = renderer.domElement.width, h = renderer.domElement.height, pr = renderer.getPixelRatio(); renderer.setPixelRatio(pr * scale); renderer.setSize(w / pr, h / pr, false); renderer.render(scene, camera); const url = renderer.domElement.toDataURL('image/png'); renderer.setPixelRatio(pr); resize(); return url; },
-    select(id) { selectedId = id; applySelection(); },
-    get canvas() { return renderer.domElement; },
-    dispose() { disposed = true; textures.dispose(); cancelAnimationFrame(raf); ro.disconnect(); dispose(scene); renderer.dispose(); renderer.domElement.remove(); },
+    setLook(next) {
+      Object.assign(look, next);
+      applyLook();
+    },
+    get look() {
+      return { ...look };
+    },
+    image(scale = 2) {
+      const w = renderer.domElement.width,
+        h = renderer.domElement.height,
+        pr = renderer.getPixelRatio();
+      renderer.setPixelRatio(pr * scale);
+      renderer.setSize(w / pr, h / pr, false);
+      renderer.render(scene, camera);
+      const url = renderer.domElement.toDataURL('image/png');
+      renderer.setPixelRatio(pr);
+      resize();
+      return url;
+    },
+    select(id) {
+      selectedId = id;
+      applySelection();
+    },
+    get canvas() {
+      return renderer.domElement;
+    },
+    dispose() {
+      disposed = true;
+      textures.dispose();
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      dispose(scene);
+      renderer.dispose();
+      renderer.domElement.remove();
+    },
   };
 }

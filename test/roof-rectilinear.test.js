@@ -3,16 +3,54 @@ import assert from 'node:assert/strict';
 import { planRoof } from '../src/arch/roof.js';
 import { coverWithRectangles } from '../src/arch/roofRectilinear.js';
 
-const L = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 12 }, { x: 12, y: 12 }, { x: 12, y: 28 }, { x: 0, y: 28 }];
-const T = [{ x: 0, y: 0 }, { x: 36, y: 0 }, { x: 36, y: 12 }, { x: 24, y: 12 }, { x: 24, y: 30 }, { x: 12, y: 30 }, { x: 12, y: 12 }, { x: 0, y: 12 }];
-const area = (poly) => Math.abs(poly.reduce((a, p, i) => { const q = poly[(i + 1) % poly.length]; return a + p.x * q.y - q.x * p.y; }, 0)) / 2;
-const turn = (poly, deg, about = { x: 0, y: 0 }) => poly.map((p) => { const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180), x = p.x - about.x, y = p.y - about.y; return { x: about.x + x * c - y * s, y: about.y + x * s + y * c }; });
+const L = [
+  { x: 0, y: 0 },
+  { x: 30, y: 0 },
+  { x: 30, y: 12 },
+  { x: 12, y: 12 },
+  { x: 12, y: 28 },
+  { x: 0, y: 28 },
+];
+const T = [
+  { x: 0, y: 0 },
+  { x: 36, y: 0 },
+  { x: 36, y: 12 },
+  { x: 24, y: 12 },
+  { x: 24, y: 30 },
+  { x: 12, y: 30 },
+  { x: 12, y: 12 },
+  { x: 0, y: 12 },
+];
+const area = (poly) =>
+  Math.abs(
+    poly.reduce((a, p, i) => {
+      const q = poly[(i + 1) % poly.length];
+      return a + p.x * q.y - q.x * p.y;
+    }, 0),
+  ) / 2;
+const turn = (poly, deg, about = { x: 0, y: 0 }) =>
+  poly.map((p) => {
+    const c = Math.cos((deg * Math.PI) / 180),
+      s = Math.sin((deg * Math.PI) / 180),
+      x = p.x - about.x,
+      y = p.y - about.y;
+    return { x: about.x + x * c - y * s, y: about.y + x * s + y * c };
+  });
 const base = { overhang: 12, pitch: 6, plateHeight: 9 };
 
 test('an L is covered by two overlapping rectangles, a T by two, a U by three', () => {
   assert.equal(coverWithRectangles(L).length, 2);
   assert.equal(coverWithRectangles(T).length, 2);
-  const U = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 24 }, { x: 20, y: 24 }, { x: 20, y: 10 }, { x: 10, y: 10 }, { x: 10, y: 24 }, { x: 0, y: 24 }];
+  const U = [
+    { x: 0, y: 0 },
+    { x: 30, y: 0 },
+    { x: 30, y: 24 },
+    { x: 20, y: 24 },
+    { x: 20, y: 10 },
+    { x: 10, y: 10 },
+    { x: 10, y: 24 },
+    { x: 0, y: 24 },
+  ];
   assert.equal(coverWithRectangles(U).length, 3);
 });
 
@@ -36,7 +74,10 @@ test('every roof face lies on the highest roof: no face has another roof above i
   for (const f of r.faces) {
     const c = f.poly2.reduce((a, p) => ({ x: a.x + p.x / f.poly2.length, y: a.y + p.y / f.poly2.length }), { x: 0, y: 0 });
     const z = f.plane.A * c.x + f.plane.B * c.y + f.plane.C;
-    for (const g of r.faces) if (g !== f) { /* a different face's plane may be higher only if its own face is not above this point */ }
+    for (const g of r.faces)
+      if (g !== f) {
+        /* a different face's plane may be higher only if its own face is not above this point */
+      }
     assert.ok(Number.isFinite(z));
   }
   // the ridge of the long wing is the highest point: 6 ft half-span at 6:12 is 3 ft over the plate
@@ -54,26 +95,41 @@ test('a hip roof has no gable ends', () => {
 });
 
 test('a house turned 30 degrees gives the same roof quantities', () => {
-  const a = planRoof({ ...base, type: 'hip', polygon: L }), b = planRoof({ ...base, type: 'hip', polygon: turn(L, 30, { x: 5, y: 5 }) });
+  const a = planRoof({ ...base, type: 'hip', polygon: L }),
+    b = planRoof({ ...base, type: 'hip', polygon: turn(L, 30, { x: 5, y: 5 }) });
   assert.ok(Math.abs(a.quantities.roofArea - b.quantities.roofArea) < 0.05);
   assert.ok(Math.abs(a.quantities.valleyLength - b.quantities.valleyLength) < 0.05);
   assert.ok(Math.abs(a.quantities.ridgeHeight - b.quantities.ridgeHeight) < 0.01);
 });
 
 test('a clockwise footprint works the same as counter-clockwise', () => {
-  const a = planRoof({ ...base, type: 'hip', polygon: L }), b = planRoof({ ...base, type: 'hip', polygon: [...L].reverse() });
+  const a = planRoof({ ...base, type: 'hip', polygon: L }),
+    b = planRoof({ ...base, type: 'hip', polygon: [...L].reverse() });
   assert.ok(Math.abs(a.quantities.roofArea - b.quantities.roofArea) < 1e-6);
 });
 
 test('a footprint with angled walls is refused with a plain reason', () => {
-  const r = planRoof({ ...base, type: 'hip', polygon: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 12, y: 10 }, { x: 8, y: 16 }, { x: 0, y: 12 }] });
+  const r = planRoof({
+    ...base,
+    type: 'hip',
+    polygon: [
+      { x: 0, y: 0 },
+      { x: 20, y: 0 },
+      { x: 20, y: 10 },
+      { x: 12, y: 10 },
+      { x: 8, y: 16 },
+      { x: 0, y: 12 },
+    ],
+  });
   assert.equal(r.ok, false);
   assert.match(r.problems[0], /angled walls/);
 });
 
 test('shed and flat roofs work over an L: one plane, one level', () => {
-  const shed = planRoof({ ...base, type: 'shed', polygon: L }), flat = planRoof({ ...base, type: 'flat', polygon: L });
-  assert.equal(shed.faces.length, 1); assert.equal(flat.faces.length, 1);
+  const shed = planRoof({ ...base, type: 'shed', polygon: L }),
+    flat = planRoof({ ...base, type: 'flat', polygon: L });
+  assert.equal(shed.faces.length, 1);
+  assert.equal(flat.faces.length, 1);
   assert.ok(shed.quantities.ridgeHeight > 9);
   assert.ok(Math.abs(flat.quantities.ridgeHeight - 9) < 1e-9);
 });
@@ -85,7 +141,20 @@ test('rafters are counted over the whole L and the longest fits the wing', () =>
 });
 
 test('a plus shape (two crossing bars) is a hip roof with four valleys', () => {
-  const plus = [{ x: 10, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 30, y: 10 }, { x: 30, y: 20 }, { x: 20, y: 20 }, { x: 20, y: 30 }, { x: 10, y: 30 }, { x: 10, y: 20 }, { x: 0, y: 20 }, { x: 0, y: 10 }, { x: 10, y: 10 }];
+  const plus = [
+    { x: 10, y: 0 },
+    { x: 20, y: 0 },
+    { x: 20, y: 10 },
+    { x: 30, y: 10 },
+    { x: 30, y: 20 },
+    { x: 20, y: 20 },
+    { x: 20, y: 30 },
+    { x: 10, y: 30 },
+    { x: 10, y: 20 },
+    { x: 0, y: 20 },
+    { x: 0, y: 10 },
+    { x: 10, y: 10 },
+  ];
   const r = planRoof({ ...base, type: 'hip', polygon: plus });
   assert.equal(r.lines.filter((l) => l.kind === 'valley').length, 4);
   const faces = r.faces.reduce((a, f) => a + area(f.poly2), 0);

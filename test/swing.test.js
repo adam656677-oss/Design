@@ -1,5 +1,5 @@
-
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { doorLeaves, sectorHitsRect, perpendicularObstacles, oppositeObstacles, swingConflicts, aisleCheck } from '../src/cabinets/swing.js';
 const base = (id, u, width, depth = 24) => ({ id, type: 'base', u, width, depth, bottom: 0, top: 34.5 });
 test('single and double door leaves', () => {

@@ -1,5 +1,5 @@
-
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { buildCabinet, cutList, bandingLength, estimateSheets, costCabinet, hardwoodBoardFeet } from '../src/cabinets/custom.js';
 const get = (c, n) => c.parts.find((p) => p.name === n);
 test('base 24 one door', () => {
@@ -18,7 +18,8 @@ test('resize regenerates', () => {
 });
 test('wall has top, no toe', () => {
   const c = buildCabinet({ type: 'wall', width: 18, shelves: 2, doors: 1 });
-  assert.ok(get(c, 'Top')); assert.ok(!get(c, 'Toe kick'));
+  assert.ok(get(c, 'Top'));
+  assert.ok(!get(c, 'Toe kick'));
   assert.equal(c.hardware.shelfPins, 8);
   assert.equal(c.hardware.hinges, 2);
 });
@@ -107,11 +108,11 @@ test('face-frame errors propagate', () => {
 test('hardwood excluded from sheets, priced by board foot', () => {
   const c = buildCabinet({ type: 'base', width: 24, doors: 1, construction: 'face-frame' });
   assert.equal(estimateSheets(c).hardwood, undefined);
-  const prices = { sheets: { plywood: 8000, back: 3000 }, hardwoodBoardFoot: 900,
-    hardware: { hinges: 300, pulls: 500, pocketScrews: 10 } };
+  const prices = { sheets: { plywood: 8000, back: 3000 }, hardwoodBoardFoot: 900, hardware: { hinges: 300, pulls: 500, pocketScrews: 10 } };
   assert.throws(() => costCabinet(c, { ...prices, hardwoodBoardFoot: undefined }), /board-foot/);
   const bf = hardwoodBoardFeet(c);
-  const stile = 30 * 1.5 * 2, rail = 21 * 1.5 * 2;
+  const stile = 30 * 1.5 * 2,
+    rail = 21 * 1.5 * 2;
   assert.ok(Math.abs(bf - ((stile + rail) / 144) * 1.25) < 1e-9);
   const k = costCabinet(c, prices);
   const s = estimateSheets(c);

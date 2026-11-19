@@ -1,5 +1,5 @@
-
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { detectRooms } from '../src/core/rooms.js';
 import { roomWallSegments, createRunsForRoom, runPointToPlan, nearestRun, runToTrim } from '../src/cabinets/link.js';
 const walls = [
@@ -38,7 +38,10 @@ test('rectangular room corners all closed', () => {
   assert.ok(segs.every((s) => s.startsAtCorner && s.endsAtCorner));
 });
 test('runs carry link data and use injected factory', () => {
-  const runs = createRunsForRoom(room, walls, openings, { idPrefix: 'k', createRun: (id, w, l) => ({ id, wallId: w, lengthIn: l, items: [], nextId: 1, tag: 'x' }) });
+  const runs = createRunsForRoom(room, walls, openings, {
+    idPrefix: 'k',
+    createRun: (id, w, l) => ({ id, wallId: w, lengthIn: l, items: [], nextId: 1, tag: 'x' }),
+  });
   assert.equal(runs.length, 4);
   assert.equal(runs[0].tag, 'x');
   assert.equal(runs[0].link.startWall, 0);
@@ -70,7 +73,14 @@ test('run items convert to trim input', () => {
     { id: 'd', type: 'filler', u: 48, width: 3, bottom: 0, top: 34.5, depth: 24 },
   ];
   const t = runToTrim(run);
-  assert.deepEqual(t.cabinets.map((c) => [c.id, c.type]), [['a', 'base'], ['b', 'tall'], ['c', 'wall']]);
+  assert.deepEqual(
+    t.cabinets.map((c) => [c.id, c.type]),
+    [
+      ['a', 'base'],
+      ['b', 'tall'],
+      ['c', 'wall'],
+    ],
+  );
   assert.equal(t.cabinets[2].height, 30);
   assert.equal(t.run.startWall, 0);
 });
