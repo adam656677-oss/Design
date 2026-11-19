@@ -25,6 +25,7 @@ import { addUserCatalog, listUserCatalogs, readUserCatalog, removeUserCatalog } 
 import { composeCatalogs } from '../src/catalog/compose.js';
 import { createArchUi } from './archUi.js';
 import { createShopUi } from './shopUi.js';
+import { TEMPLATES, CATEGORIES } from '../src/furniture/furniture.js';
 import { exteriorElevation, buildingSection, defaultSections, FACES } from '../src/arch/houseViews.js';
 import { houseSvg } from './houseSvg.js';
 import { buildArchNodes } from '../src/arch/archMesh.js';
@@ -39,7 +40,7 @@ const AUTOSAVE = 'designapp.autosave.v1';
 // Catalogs the app can load. The choice is remembered; each catalog has its own autosave because a project's cabinets belong to one catalog.
 const CATALOGS = [
   { id: 'sample', file: 'sample-catalog.json', label: 'Sample (invented test data)' },
-  { id: 'kraftmaid', file: 'kraftmaid-2022-23-slice.json', label: 'KraftMaid 2022-23 Spec Book (corner slice, no prices)' },
+  { id: 'kraftmaid', file: 'kraftmaid-2022-23-slice.json', label: 'KraftMaid 2022-23 Spec Book (no prices)' },
   { id: 'shop', file: 'shop-catalog.json', label: 'Shop-built cabinets (custom, with cut list)' },
   { id: 'mixed', compose: ['kraftmaid', 'shop'], name: 'KraftMaid Spec Book + shop-built', label: 'KraftMaid + shop-built (one project)' },
 ];
@@ -796,6 +797,57 @@ function renderRibbonNow() {
   $('ribbon-mode').textContent = ui.simple ? 'Standard ribbon' : 'Simplify ribbon';
 }
 
+// the left panel shows one of: the cabinet catalog, the furniture library, the project browser
+function applyLtab() {
+  document.querySelectorAll('[data-ltab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.ltab === ui.ltab)));
+  for (const k of ['catalog', 'furniture', 'browser']) $(`ltab-${k}`).hidden = ui.ltab !== k;
+  if (ui.ltab === 'furniture') renderFurnitureLib();
+}
+function renderFurnitureLib() {
+  const q = String(ui.furnSearch ?? '')
+    .trim()
+    .toLowerCase();
+  const entries = Object.entries(TEMPLATES).filter(([, t]) => !q || `${t.cat} ${t.label}`.toLowerCase().includes(q));
+  const size = (t) => `${fmt(inchesToFeet(t.w))} x ${fmt(inchesToFeet(t.d))}`;
+  $('furn-list').replaceChildren(
+    ...[...CATEGORIES, 'Custom'].flatMap((cat) => {
+      const list = entries.filter(([, t]) => t.cat === cat);
+      if (!list.length) return [];
+      return [
+        h('div', { class: 'grp' }, `${cat} (${list.length})`),
+        ...list.map(([k, t]) =>
+          h(
+            'button',
+            { type: 'button', class: 'prod furn', draggable: 'true', 'data-furn': k, title: `Drag onto the plan or click to add: ${t.label}` },
+            h('span', { class: 'code' }, t.label),
+            h('span', { class: 'muted' }, size(t)),
+          ),
+        ),
+      ];
+    }),
+  );
+  if (!entries.length) $('furn-list').append(h('p', { class: 'muted', style: 'padding:8px 10px' }, 'No furniture matches.'));
+}
+// add a library piece with its usual size, centred on a plan point (feet), or in the middle of the walls on this level when there is no point
+function placeFurniture(key, at) {
+  const t = TEMPLATES[key];
+  if (!t) return;
+  const w = inchesToFeet(t.w),
+    d = inchesToFeet(t.d);
+  let c = at;
+  if (!c) {
+    const ws = Object.values(app.view.project.walls).filter((x) => !app.activeLevel || x.level === app.activeLevel || !x.level);
+    c = ws.length
+      ? { x: ws.reduce((a, q) => a + q.start.x + q.end.x, 0) / (2 * ws.length), y: ws.reduce((a, q) => a + q.start.y + q.end.y, 0) / (2 * ws.length) }
+      : { x: 0, y: 0 };
+  }
+  const id = app.addArch('furniture', { template: key, levelId: app.activeLevel, x: Math.round((c.x - w / 2) * 4) / 4, y: Math.round((c.y - d / 2) * 4) / 4 });
+  ui.selection = { type: 'arch', kind: 'furniture', id };
+  if (ui.panes[ui.active] !== 'plan' && ui.panes[ui.active] !== '3d') ui.panes[ui.active] = 'plan';
+  if (!PLAN_VIEWS[ui.planView]?.show?.furniture && ui.planView !== 'all') ui.planView = 'all';
+  render();
+  toast(`Added ${t.label}. Move it with its Position boxes or turn it in Properties.`);
+}
 function renderCatalog() {
   const list = $('catalog-list'),
     groups = groupProducts(catalog, ui.search);
@@ -972,6 +1024,7 @@ function renderPane(key) {
         { class: 'levelchip', role: 'group', 'aria-label': 'Level' },
         ...(app.levels.length > 1
           ? [
+              h('span', { class: 'levelchip-label', title: 'The level below shows faintly under this one' }, 'Drawing on'),
               h(
                 'select',
                 {
@@ -1060,7 +1113,15 @@ function renderPane(key) {
         ),
       ),
     );
-    body.innerHTML = elevationSvg(cur, { scale: 4, selectedId: ui.selection?.type === 'item' && ui.selection.runId === cur.id ? ui.selection.itemId : null });
+    // scale the wall to the pane's width so its labels stay readable, rather than drawing it at a fixed scale and shrinking the picture
+    const elScale = Math.max(
+      1.2,
+      Math.min(6, (body.clientWidth - 2 * 40 - 46 - 8) / Math.max(cur.lengthIn, 1), (body.clientHeight - 2 * 40 - 38) / Math.max(cur.wallHeight ?? 96, 1)),
+    );
+    body.innerHTML = elevationSvg(cur, {
+      scale: elScale,
+      selectedId: ui.selection?.type === 'item' && ui.selection.runId === cur.id ? ui.selection.itemId : null,
+    });
     // pointerdown, not click: the first press in a pane that is not active redraws it, which would swallow the click
     body.onpointerdown = (e) => {
       if (e.button !== 0) return;
@@ -1147,6 +1208,34 @@ function renderPane(key) {
       app.view.materials,
       app.view.arch.wallTypes,
       app.arch.rooms,
+    );
+    // camera presets and a one-view switch on the 3D view itself (the same commands are under View)
+    const camBtn = (cmd, label, title) => h('button', { type: 'button', title, onclick: () => run(cmd) }, label);
+    extra.append(
+      h(
+        'span',
+        { class: 'navbar', role: 'group', 'aria-label': '3D camera' },
+        camBtn('camPersp', 'Corner', 'Look at the house from a corner'),
+        camBtn('camFront', 'Front', 'Look at the front'),
+        camBtn('camTop', 'Top', 'Look down from above'),
+        camBtn('camIso', 'Iso', 'Isometric view'),
+        ui.layout === 'split'
+          ? h(
+              'button',
+              {
+                type: 'button',
+                title: 'Show only the 3D view',
+                onclick: () => {
+                  ui.panes.a = '3d';
+                  ui.active = 'a';
+                  ui.layout = 'single';
+                  render();
+                },
+              },
+              'Full size',
+            )
+          : null,
+      ),
     );
     if (failed && failed !== ui.lastViewFail) toast(`The 3D view could not be built: ${failed}`, true);
     ui.lastViewFail = failed ?? null;
@@ -1525,26 +1614,45 @@ function renderLists() {
     cur = catalog.currency;
   $('list-total').textContent = v.schedule.totalQty ? `${v.schedule.totalQty} item(s)` : '';
   $('itemlist').replaceChildren(
-    v.schedule.rows.length
-      ? h(
-          'table',
-          { class: 'list' },
-          h('tr', {}, h('th', {}, 'Mark'), h('th', {}, 'Code'), h('th', {}, 'Size'), h('th', { class: 'n' }, 'Qty'), h('th', { class: 'n' }, 'Total')),
-          ...v.schedule.rows.map((r) => {
-            const [runId, itemId] = r.locations.split(' ')[0].split(':');
-            return h(
-              'tr',
-              { tabindex: '0', style: 'cursor:pointer', onclick: () => select({ type: 'item', runId, itemId }) },
-              h('td', {}, r.mark),
-              h('td', {}, r.sku),
-              h('td', {}, r.size),
-              h('td', { class: 'n' }, String(r.qty)),
-              h('td', { class: 'n' }, money(r.totalCents)),
-            );
-          }),
-        )
-      : h('p', { class: 'muted' }, 'No items placed yet.'),
+    ...(v.schedule.rows.length
+      ? [
+          h(
+            'table',
+            { class: 'list' },
+            h('tr', {}, h('th', {}, 'Mark'), h('th', {}, 'Code'), h('th', {}, 'Size'), h('th', { class: 'n' }, 'Qty'), h('th', { class: 'n' }, 'Total')),
+            ...v.schedule.rows.map((r) => {
+              const [runId, itemId] = r.locations.split(' ')[0].split(':');
+              return h(
+                'tr',
+                { tabindex: '0', style: 'cursor:pointer', onclick: () => select({ type: 'item', runId, itemId }) },
+                h('td', {}, r.mark),
+                h('td', {}, r.sku),
+                h('td', {}, r.size),
+                h('td', { class: 'n' }, String(r.qty)),
+                h('td', { class: 'n' }, money(r.totalCents)),
+              );
+            }),
+          ),
+        ]
+      : []),
   );
+  // everything else in the project, not only cabinets: doors and windows, then each stair, roof, deck, furniture piece and so on (click a row to select it)
+  const ops = Object.values(v.project.openings ?? {}),
+    count = (k) => ops.filter((o) => o.kind === k).length,
+    house = archUi.summaryRows().filter((r) => r[0]);
+  if (ops.length || house.length)
+    $('itemlist').append(
+      h(
+        'table',
+        { class: 'list', style: v.schedule.rows.length ? 'margin-top:10px' : '' },
+        h('tr', {}, h('th', { colspan: 2 }, 'House and furniture')),
+        ...(ops.length ? [h('tr', {}, h('td', {}, 'Doors and windows'), h('td', {}, `${count('door')} door(s), ${count('window')} window(s)`))] : []),
+        ...house.map(([kind, id, name, detail]) =>
+          h('tr', { tabindex: '0', style: 'cursor:pointer', onclick: () => select({ type: 'arch', kind, id }) }, h('td', {}, name), h('td', {}, detail)),
+        ),
+      ),
+    );
+  if (!v.schedule.rows.length && !ops.length && !house.length) $('itemlist').append(h('p', { class: 'muted' }, 'Nothing placed yet.'));
   if (v.surfaces) {
     const sf = v.surfaces,
       priced = (c) => (c ? formatMoney(c, 'USD') : '');
@@ -1840,18 +1948,32 @@ const hideContextMenu = () => {
 function renderStatus() {
   const s = ui.selection,
     v = app.view;
+  const ARCH_NAMES = {
+    furniture: 'Furniture',
+    stairs: 'Stairs',
+    roofs: 'Roof',
+    decks: 'Deck',
+    railings: 'Railing',
+    annotations: 'Annotation',
+    dormers: 'Dormer',
+  };
   $('st-sel').textContent = ui.draw
     ? ui.draw.points.length
       ? `Drawing walls: ${ui.draw.points.length} point(s) placed`
       : 'Drawing walls: click a start point'
-    : !s
-      ? 'Nothing selected'
-      : s.type === 'item'
-        ? `Cabinet ${itemOf(s)?.item?.code ?? itemOf(s)?.item?.sku ?? ''}`
-        : s.type === 'wall'
-          ? 'Wall'
-          : 'Opening';
-  $('st-units').textContent = ui.units === 'imperial' ? 'Feet and inches' : 'Metric display';
+    : ui.pickWall
+      ? `Click the wall for the ${ui.pickWall.kind} (Esc cancels)`
+      : !s
+        ? 'Nothing selected'
+        : s.type === 'item'
+          ? `Cabinet ${itemOf(s)?.item?.code ?? itemOf(s)?.item?.sku ?? ''}`
+          : s.type === 'wall'
+            ? 'Wall'
+            : s.type === 'arch'
+              ? (ARCH_NAMES[s.kind] ?? s.kind.replace(/s$/, ''))
+              : 'Opening';
+  const lv = app.levels.length > 1 ? app.levels.find((l) => l.id === app.activeLevel) : null;
+  $('st-units').textContent = `${lv ? `Level: ${lv.name} \u00b7 ` : ''}${ui.units === 'imperial' ? 'Feet and inches' : 'Metric display'}`;
   $('st-total').textContent =
     v.schedule.totalQty && (catalog.priced !== false || surfaceLines().some((l) => l.priced))
       ? `${catalog.priced === false ? 'Extras' : 'Total'} ${grandTotal()}`
@@ -1907,11 +2029,25 @@ function bind() {
   document.querySelectorAll('[data-ltab]').forEach((b) =>
     b.addEventListener('click', () => {
       ui.ltab = b.dataset.ltab;
-      document.querySelectorAll('[data-ltab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
-      $('ltab-catalog').hidden = ui.ltab !== 'catalog';
-      $('ltab-browser').hidden = ui.ltab !== 'browser';
+      applyLtab();
     }),
   );
+  $('furn-search').addEventListener('input', (e) => {
+    ui.furnSearch = e.target.value;
+    renderFurnitureLib();
+  });
+  $('furn-list').addEventListener('dragstart', (e) => {
+    const b = e.target.closest('[data-furn]');
+    if (b) {
+      e.dataTransfer.setData('application/x-furniture', b.dataset.furn);
+      e.dataTransfer.setData('text/plain', `furniture:${b.dataset.furn}`);
+      e.dataTransfer.effectAllowed = 'copy';
+    }
+  });
+  $('furn-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-furn]');
+    if (b) run2(() => placeFurniture(b.dataset.furn, null));
+  });
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#ctx')) hideContextMenu();
   });
@@ -2234,6 +2370,8 @@ function bind() {
     body.addEventListener('drop', (e) => {
       e.preventDefault();
       body.classList.remove('drop');
+      const furn = e.dataTransfer.getData('application/x-furniture') || (/^furniture:(\w+)$/.exec(e.dataTransfer.getData('text/plain')) ?? [])[1];
+      if (furn && body._toWorld) return run2(() => placeFurniture(furn, body._toWorld(e.clientX, e.clientY)));
       const sku = e.dataTransfer.getData('text/plain');
       if (!sku || !findProduct(catalog, sku) || !body._toWorld) return;
       try {
@@ -2436,7 +2574,8 @@ async function loadCatalog(id) {
 async function boot() {
   CATALOGS.push(...safe(() => listUserCatalogs(localStorage), []).map((c) => ({ id: c.id, label: `${c.label} (imported)`, user: true })));
   const wanted = new URLSearchParams(location.search).get('catalog') ?? safe(() => localStorage.getItem('designapp.catalog'));
-  catalogId = CATALOGS.some((c) => c.id === wanted) ? wanted : 'sample';
+  // the desktop app starts on the real catalogs (KraftMaid and shop-built together); the browser keeps the priced sample for trying things out
+  catalogId = CATALOGS.some((c) => c.id === wanted) ? wanted : host ? 'mixed' : 'sample';
   safe(() => localStorage.setItem('designapp.catalog', catalogId));
   catalog = await loadCatalog(catalogId);
   try {
@@ -2445,6 +2584,7 @@ async function boot() {
     console.warn('3D unavailable', e);
   }
   Object.assign(ui, sanitizeLayout(safe(() => JSON.parse(localStorage.getItem(LAYOUT_KEY)), null)));
+  applyLtab();
   bind();
   app = createApp({ catalog });
   // the newest autosave that loads; an interrupted or damaged one falls back to the last good copy

@@ -2826,7 +2826,8 @@ export function createArchUi(env) {
   }
 
   // what exists, as a list in the properties pane when nothing is selected
-  function summary() {
+  // one row per stair, roof, deck, furniture piece and so on: [kind or null, id, name, what]; kind null rows switch the plan's Show menu instead of selecting
+  function summaryRows() {
     const arch = getApp().view.arch,
       rows = [];
     for (const p of arch.stairs) rows.push(['stairs', p.stair.id, p.stair.name, p.summary]);
@@ -2882,6 +2883,10 @@ export function createArchUi(env) {
       rows.push([null, 'wallframing', 'Wall framing', `${arch.wallFraming.totals.studs} studs, ${arch.wallFraming.totals.boardFeet} board ft`]);
     if (arch.foundation?.quantities)
       rows.push([null, 'foundation', 'Foundation', `${arch.foundation.settings.type}, ${arch.foundation.quantities.totalYards} cu yd`]);
+    return rows;
+  }
+  function summary() {
+    const rows = summaryRows();
     if (!rows.length) return null;
     return h(
       'div',
@@ -3122,5 +3127,5 @@ export function createArchUi(env) {
     );
   }
 
-  return { commands, placeClick, renderProps, summary, readSurvey, readDxf, readIfc, stairOpeningPlan, planStair };
+  return { commands, placeClick, renderProps, summary, summaryRows, readSurvey, readDxf, readIfc, stairOpeningPlan, planStair };
 }
