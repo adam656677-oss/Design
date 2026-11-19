@@ -23,6 +23,7 @@
       <aside id="catalog-panel" aria-label="Catalog">
         <div class="side-tabs" role="tablist" aria-label="Left panel">
           <button type="button" role="tab" data-ltab="catalog" aria-selected="true">Catalog</button
+          ><button type="button" role="tab" data-ltab="furniture" aria-selected="false">Furniture</button
           ><button type="button" role="tab" data-ltab="browser" aria-selected="false">Browser</button>
         </div>
         <div id="ltab-catalog">
@@ -30,6 +31,14 @@
           <select id="catalog-select" aria-label="Catalog" class="catalog-select"></select>
           <input id="catalog-search" type="search" placeholder="Search by code or name" aria-label="Search catalog" />
           <div id="catalog-list"></div>
+        </div>
+        <div id="ltab-furniture" hidden>
+          <div class="panel-head">Furniture library</div>
+          <p class="muted lib-hint">
+            Drag a piece onto the plan, or click it to add it in the middle. Sizes are common starting sizes; change them in Properties.
+          </p>
+          <input id="furn-search" type="search" placeholder="Search furniture" aria-label="Search furniture" />
+          <div id="furn-list"></div>
         </div>
         <div id="ltab-browser" hidden><div id="browser"></div></div>
       </aside>

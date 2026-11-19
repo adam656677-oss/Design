@@ -32,7 +32,7 @@ export function sanitizeLayout(raw) {
   if (LAYOUTS.includes(raw.layout)) out.layout = raw.layout;
   if (raw.panes && PANE_KINDS.includes(raw.panes.a) && PANE_KINDS.includes(raw.panes.b)) out.panes = { a: raw.panes.a, b: raw.panes.b };
   for (const k of ['catalogOpen', 'sideOpen', 'grid', 'simple']) if (typeof raw[k] === 'boolean') out[k] = raw[k];
-  if (['catalog', 'browser'].includes(raw.ltab)) out.ltab = raw.ltab;
+  if (['catalog', 'furniture', 'browser'].includes(raw.ltab)) out.ltab = raw.ltab;
   if (typeof raw.planView === 'string' && /^[a-z]{3,20}$/.test(raw.planView)) out.planView = raw.planView;
   if (UNITS.includes(raw.units)) out.units = raw.units;
   if (typeof raw.tab === 'string' && /^[a-z]{3,20}$/.test(raw.tab)) out.tab = raw.tab;

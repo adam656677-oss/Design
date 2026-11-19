@@ -1563,6 +1563,24 @@ const ok = (c, m) => {
     'Window with no wall selected: click a wall, then the dialog adds it there',
   );
   await ar.evaluate(() => window.__app.undo());
+  // the left panel's Furniture tab: click a piece to add it, or drag it onto the plan; the item list counts it
+  await ar.click('[data-ltab=furniture]');
+  ok((await ar.locator('#furn-list [data-furn]').count()) >= 40, 'the Furniture tab lists the library');
+  await ar.fill('#furn-search', 'sofa');
+  ok((await ar.locator('#furn-list [data-furn]').count()) >= 1 && (await ar.locator('#furn-list [data-furn]').count()) < 5, 'searching the library narrows it');
+  await ar.fill('#furn-search', '');
+  const fBefore = await ar.evaluate(() => window.__app.view.arch.furniture.length);
+  await ar.click('#furn-list [data-furn=armchair]');
+  await ar.waitForFunction((n) => window.__app.view.arch.furniture.length === n + 1, fBefore);
+  ok(/Armchair/.test(await ar.textContent('#itemlist')), 'a clicked piece is added and shows in the item list');
+  await ar.dragAndDrop('#furn-list [data-furn=sideTable]', '#body-a svg', { targetPosition: { x: 200, y: 200 } });
+  await ar.waitForFunction((n) => window.__app.view.arch.furniture.length === n + 2, fBefore, { timeout: 3000 }).catch(() => {});
+  ok(await ar.evaluate(() => window.__app.view.arch.furniture.some((f) => f.piece.template === 'sideTable')), 'a piece dragged onto the plan is placed there');
+  await ar.evaluate(() => {
+    window.__app.undo();
+    window.__app.undo();
+  });
+  await ar.click('[data-ltab=catalog]');
   await ar.click('[data-tab=build]');
   ok(
     (await ar.locator('[data-cmd=addStair]').isEnabled()) && (await ar.click('[data-tab=roof]'), await ar.locator('[data-cmd=addRoof]').isEnabled()),
