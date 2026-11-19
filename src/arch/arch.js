@@ -24,6 +24,7 @@ import { planTrusses } from './trusses.js';
 import { planRoofTrim } from './roofTrim.js';
 import { normalizeWallTypes, wallTypeById, studOfType } from './wallTypes.js';
 import { normalizeFurniture, planFurniture } from '../furniture/furniture.js';
+import { furnitureClearances } from '../furniture/clearance.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -108,6 +109,11 @@ export function buildArch(arch, levels = [], project = {}) {
   out.grade = grade;
   out.retainingWalls = Object.values(arch.retainingWalls ?? {}).map((x) => planRetainingWall(x, { grade }));
   out.furniture = Object.values(arch.furniture ?? {}).map((x) => planFurniture(x));
+  // furniture that overlaps, runs into a wall or a door's swing, and too little room round beds and dining tables (common starting values, see clearance.js)
+  if (out.furniture.length) {
+    const cl = furnitureClearances({ furniture: out.furniture, walls: project.walls ?? {}, openings: project.openings ?? {}, levels, openingType });
+    out.problems.push(...cl.problems.map((t) => `Furniture: ${t}`), ...cl.notes.map((t) => `Furniture: ${t}`));
+  }
   out.annotations = Object.values(arch.annotations ?? {}).map((x) => planAnnotation(x));
   const stairMap = new Map(out.stairs.map((p) => [p.stair.id, p]));
   out.railings = Object.values(arch.railings ?? {}).map((x) => planRailing(x, { stairs: stairMap }));

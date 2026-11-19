@@ -435,7 +435,10 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
     if (rail.length) nodes.push({ name: `${d.name} railing`, mesh: merge(rail), color: [0.92, 0.9, 0.85, 1], extras: { kind: 'deck-railing', id: d.id } });
   }
 
-  // furniture: every part a box in the piece's frame, turned about the piece's corner and lifted to its level; explode pushes the parts apart from the middle of the piece
+  // furniture: every part a box in the piece's frame, turned about the piece's corner and lifted to its level; explode pushes the parts apart from the middle of the piece.
+  // Each piece's meshes hang under one node whose origin is the middle of its footprint on the floor, turned like the piece, so a viewer such as Twinmotion can swap
+  // in a model of its own at the right place and angle (its "replace" keeps the replaced object's origin and rotation).
+  const furnNames = new Map();
   for (const fp of arch.furniture ?? []) {
     const pc = fp.piece,
       up = elev(pc.levelId) * IN,
@@ -462,9 +465,20 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
       list.push(prism(loc, up + q.z + dz, up + q.z + dz + q.h));
       groups.set(q.finish, list);
     }
+    const nth = (furnNames.get(pc.name) ?? 0) + 1;
+    furnNames.set(pc.name, nth);
+    const bw = fp.bounds.w,
+      bd = fp.bounds.d,
+      parent = {
+        key: `furniture:${pc.id}`,
+        name: `${pc.name} ${nth}`,
+        pivot: { x: ox + (bw / 2) * c - (bd / 2) * s, y: oy + (bw / 2) * s + (bd / 2) * c, z: up },
+        yaw: pc.rotation,
+        extras: { kind: 'furniture', id: pc.id, template: pc.template, widthIn: bw, depthIn: bd, heightIn: fp.bounds.h },
+      };
     for (const [finish, list] of groups) {
       const [r, g, b] = FINISHES[finish] ?? [0.7, 0.55, 0.38];
-      nodes.push({ name: `${pc.name} (${finish})`, mesh: merge(list), color: [r, g, b, 1], extras: { kind: 'furniture', id: pc.id } });
+      nodes.push({ name: `${pc.name} ${nth} (${finish})`, mesh: merge(list), color: [r, g, b, 1], extras: { kind: 'furniture', id: pc.id }, parent });
     }
   }
 

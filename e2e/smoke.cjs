@@ -1576,11 +1576,56 @@ const ok = (c, m) => {
   await ar.dragAndDrop('#furn-list [data-furn=sideTable]', '#body-a svg', { targetPosition: { x: 200, y: 200 } });
   await ar.waitForFunction((n) => window.__app.view.arch.furniture.length === n + 2, fBefore, { timeout: 3000 }).catch(() => {});
   ok(await ar.evaluate(() => window.__app.view.arch.furniture.some((f) => f.piece.template === 'sideTable')), 'a piece dragged onto the plan is placed there');
+  // drag a placed piece across the plan, then turn it with R about its middle
+  const sid = await ar.evaluate(() => window.__app.view.arch.furniture.find((f) => f.piece.template === 'sideTable')?.piece.id);
+  if (sid) {
+    const from = await ar.evaluate((id) => {
+      const el = document.querySelector(`#body-a [data-arch="furniture:${id}"]`).getBoundingClientRect();
+      return { x: el.x + el.width / 2, y: el.y + el.height / 2 };
+    }, sid);
+    const pxPerFt = await ar.evaluate(() => {
+      const b = document.getElementById('body-a');
+      return Math.abs(b._plan.toScreen({ x: 1, y: 0 }).x - b._plan.toScreen({ x: 0, y: 0 }).x);
+    });
+    const x0 = await ar.evaluate((id) => window.__app.view.arch.furniture.find((f) => f.piece.id === id).piece.x, sid);
+    await ar.mouse.move(from.x, from.y);
+    await ar.mouse.down();
+    await ar.mouse.move(from.x + pxPerFt * 1, from.y, { steps: 4 });
+    await ar.mouse.move(from.x + pxPerFt * 2, from.y, { steps: 4 });
+    await ar.mouse.up();
+    const x1 = await ar.evaluate((id) => window.__app.view.arch.furniture.find((f) => f.piece.id === id).piece.x, sid);
+    ok(Math.abs(x1 - x0 - 2) <= 0.25, `dragging a furniture piece moves it in 3 in steps: ${x0} to ${x1}`);
+    await ar.evaluate((id) => window.__select({ type: 'arch', kind: 'furniture', id }), sid);
+    await ar.keyboard.press('r');
+    ok(
+      (await ar.evaluate((id) => window.__app.view.arch.furniture.find((f) => f.piece.id === id).piece.rotation, sid)) === 90,
+      'R turns the selected piece a quarter turn',
+    );
+  }
   await ar.evaluate(() => {
-    window.__app.undo();
-    window.__app.undo();
+    while (window.__app.view.arch.furniture.length && window.__app.canUndo) window.__app.undo();
   });
   await ar.click('[data-ltab=catalog]');
+  // Kitchen layout: one dialog lays out cabinets and appliances in the room as one step
+  const itemsBefore = await ar.evaluate(() => window.__app.view.runs.reduce((n, r) => n + r.items.length, 0));
+  await ar.click('[data-cmd=kitchenLayout]');
+  await ar.waitForSelector('#dlg[open] #f-layout');
+  await ar.click('#dlg-ok');
+  await ar.waitForFunction(() => document.querySelector('#dlg[open]') && /Kitchen laid out/.test(document.getElementById('dlg-title').textContent), null, {
+    timeout: 5000,
+  });
+  const kitchenDone = await ar.evaluate(() => ({
+    items: window.__app.view.runs.reduce((n, r) => n + r.items.length, 0),
+    appliances: window.__app.view.arch.furniture.length,
+    last: window.__app.history.labels.at(-1),
+  }));
+  ok(
+    kitchenDone.items > itemsBefore + 3 && kitchenDone.appliances >= 3 && kitchenDone.last === 'Kitchen layout',
+    `Kitchen layout places cabinets and appliances as one step: ${JSON.stringify(kitchenDone)}`,
+  );
+  await ar.click('#dlg-ok');
+  await ar.evaluate(() => window.__app.undo());
+  ok((await ar.evaluate(() => window.__app.view.runs.reduce((n, r) => n + r.items.length, 0))) === itemsBefore, 'one Undo takes the whole kitchen back');
   await ar.click('[data-tab=build]');
   ok(
     (await ar.locator('[data-cmd=addStair]').isEnabled()) && (await ar.click('[data-tab=roof]'), await ar.locator('[data-cmd=addRoof]').isEnabled()),

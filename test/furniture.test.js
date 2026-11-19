@@ -197,3 +197,30 @@ test('a room full of the whole library exports to GLB and IFC and saves', () => 
   re.load(JSON.parse(JSON.stringify(app.save())));
   assert.equal(re.view.arch.furniture.length, LIB.length);
 });
+
+test('in the GLB each piece hangs under a node at the middle of its footprint, turned like the piece, so a viewer can swap in its own model', () => {
+  const app = createApp({ catalog });
+  app.newRoom(20, 14);
+  app.addArch('furniture', { template: 'sofa', x: 6, y: 4, rotation: 90 });
+  app.addArch('furniture', { template: 'sofa', x: 12, y: 8 });
+  const glb = app.exportGlb().glb,
+    b = Buffer.from(glb),
+    len = b.readUInt32LE(12),
+    json = JSON.parse(b.subarray(20, 20 + len).toString());
+  const parents = json.nodes.filter((n) => n.extras?.template === 'sofa');
+  assert.deepEqual(parents.map((n) => n.name).sort(), ['Sofa 1', 'Sofa 2']);
+  const turned = parents.find((n) => n.rotation);
+  assert.ok(turned && turned.children.length >= 2, 'the turned sofa has a rotation and its meshes as children');
+  // a 90 degree turn about the up axis: quaternion (0, sin 45, 0, cos 45)
+  assert.ok(Math.abs(turned.rotation[1] - Math.SQRT1_2) < 1e-9 && Math.abs(turned.rotation[3] - Math.SQRT1_2) < 1e-9);
+  // the pivot is the middle of the footprint on the floor: the sofa is 84 x 38 in, turned about its corner at (6, 4) ft
+  const M = 0.0254,
+    c = { x: 6 * 12 + -38 / 2, y: 4 * 12 + 84 / 2 };
+  assert.ok(
+    Math.abs(turned.translation[0] - c.x * M) < 1e-6 && Math.abs(turned.translation[2] + c.y * M) < 1e-6 && Math.abs(turned.translation[1]) < 1e-9,
+    JSON.stringify(turned.translation),
+  );
+  // the child meshes sit round the origin in the piece's own frame: 84 in across x, 38 in deep along -z
+  const acc = json.accessors[json.meshes[json.nodes[turned.children[0]].mesh].primitives[0].attributes.POSITION];
+  assert.ok(acc.min[0] >= (-84 / 2) * M - 1e-6 && acc.max[0] <= (84 / 2) * M + 1e-6 && acc.min[1] >= -1e-9, JSON.stringify(acc));
+});

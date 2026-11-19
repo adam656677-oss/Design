@@ -90,3 +90,28 @@ test('sheet setup: papers, scales and what they do to the sheets', () => {
   re.load(JSON.parse(JSON.stringify(app.save())));
   assert.equal(re.arch.sheet.paper, 'letter');
 });
+
+test('a dimension drawn to wall corners follows the wall when it is lengthened or moved; one away from the corners stays', () => {
+  const app = createApp({ catalog });
+  app.newRoom(20, 14);
+  const lv = app.levels[0].id,
+    walls = Object.values(app.view.project.walls),
+    south = walls.find((w) => Math.abs(w.start.y) < 1e-9 && Math.abs(w.end.y) < 1e-9),
+    east = walls.find((w) => Math.abs(w.start.x - 20) < 1e-9 && Math.abs(w.end.x - 20) < 1e-9);
+  const dim = app.addArch('annotations', { kind: 'dimension', levelId: lv, a: { x: 0, y: 0 }, b: { x: 20, y: 0 }, offset: -2 });
+  const face = app.addArch('annotations', { kind: 'dimension', levelId: lv, a: { x: -0.25, y: -0.25 }, b: { x: 20.25, y: -0.25 }, offset: -3 });
+  const far = app.addArch('annotations', { kind: 'text', levelId: lv, a: { x: 10, y: 7 }, text: 'Living' });
+  const get = (id) => app.view.arch.annotations.find((p) => p.annotation.id === id);
+  // lengthen the south wall from 20 to 24 ft: its far corner (and the east wall with it) moves 4 ft
+  app.resizeWall(south.id, 24);
+  assert.deepEqual(get(dim).annotation.b, { x: 24, y: 0 });
+  assert.equal(get(dim).length, 24);
+  assert.ok(Math.abs(get(face).annotation.b.x - 24.25) < 1e-9, 'an end on the outside face, near the corner, moves too');
+  assert.deepEqual(get(far).annotation.a, { x: 10, y: 7 }, 'a note in the middle of the room stays');
+  // slide the east wall out by 2 ft: the dimension's end follows again
+  app.moveWall(app.view.project.walls[east.id] ? east.id : south.id, -2);
+  assert.ok(Math.abs(get(dim).annotation.b.x - 26) < 1e-9, JSON.stringify(get(dim).annotation.b));
+  app.undo();
+  app.undo();
+  assert.deepEqual(get(dim).annotation.b, { x: 20, y: 0 }, 'undo puts the dimension back');
+});
