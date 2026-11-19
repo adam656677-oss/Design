@@ -16,7 +16,17 @@ const ok = (c, m) => {
   const server = spawn(process.execPath, ['serve.mjs'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
   await new Promise((r) => setTimeout(r, 700));
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  // a command can live on a different ribbon tab than when a check was written: clicking [data-cmd=x] first opens the tab that holds x
+  const autoTab = (pg) => {
+    const click = pg.click.bind(pg);
+    pg.click = async (sel, opts) => {
+      const m = /^\[data-cmd=([A-Za-z0-9]+)\]$/.exec(sel);
+      if (m) await pg.evaluate((id) => window.__openTabFor?.(id), m[1]).catch(() => {});
+      return click(sel, opts);
+    };
+  };
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  ctx.on('page', autoTab);
   const p = await ctx.newPage();
   const errors = [];
   p.on('console', (m) => {
@@ -140,14 +150,14 @@ const ok = (c, m) => {
   const dims = () => p2.locator('#body-a svg .dim').count();
   ok((await p2.locator('#body-a svg .grid').count()) > 10, 'plan shows a grid');
   ok((await dims()) === 4, 'All view shows the four wall dimensions');
-  await p2.click('#foot-a button:has-text("Cabinets")');
+  await p2.selectOption('#planshow-a', { label: 'Cabinets' });
   ok((await dims()) === 0 && (await p2.locator('#body-a svg .cabinet').count()) === 1, 'Cabinets tab hides dimensions and keeps cabinets');
-  await p2.click('#foot-a button:has-text("Architecture")');
+  await p2.selectOption('#planshow-a', { label: 'Architecture' });
   ok(
     (await p2.locator('#body-a svg .cabinet').count()) === 0 && (await p2.locator('#body-a svg .opening').count()) === 1,
     'Architecture tab hides cabinets and keeps openings',
   );
-  await p2.click('#foot-a button:has-text("All")');
+  await p2.selectOption('#planshow-a', { label: 'All' });
   const roomW = () => p2.evaluate(() => document.querySelector('#body-a svg .room').getBoundingClientRect().width);
   const wBefore = await roomW();
   await p2.click('[aria-label="Zoom in"]');
@@ -199,6 +209,7 @@ const ok = (c, m) => {
   await p2.screenshot({ path: OUT + '/final-plan.png' });
   // ======== draw walls, drag cabinets, square resize, move wall (fresh browser profile) ========
   const ctx3 = await b.newContext({ viewport: { width: 1440, height: 900 } });
+  ctx3.on('page', autoTab);
   await ctx3.addInitScript(() => {
     try {
       if (!sessionStorage.getItem('keepLayout')) localStorage.removeItem('designapp.layout.v1');
@@ -577,7 +588,7 @@ const ok = (c, m) => {
     (await sk.textContent('#itemlist')).includes('Countertops') && /sq ft/.test(await sk.textContent('#itemlist')),
     'the item list summarises the countertops',
   );
-  ok((await sk.locator('#foot-a button:has-text("Countertops")').count()) === 1, 'there is a Countertops plan tab');
+  ok((await sk.locator('#planshow-a option:has-text("Countertops")').count()) === 1, 'the plan can show Countertops');
   await sk.click('[data-cmd=topSettings]');
   await sk.fill('#f-material', 'Quartz');
   await sk.fill('#f-rate', '72');
@@ -603,6 +614,7 @@ const ok = (c, m) => {
   ok((await sk.evaluate(() => window.__app.surfaceSettings.pricePerSqFtCents)) === 0, 'undo takes the settings back');
   const glbCounts = await sk.evaluate(() => window.__app.exportGlb().counts);
   ok(glbCounts.countertops >= 1 && glbCounts.backsplashes >= 1, 'the GLB export includes the countertops: ' + JSON.stringify(glbCounts));
+  await sk.click('[data-cmd=layoutSplit]'); // two views: the second shows the elevation or 3D
   await sk.selectOption('#view-b', '3d');
   await sk.waitForSelector('#body-b canvas.three');
   ok((await sk.evaluate(() => document.querySelectorAll('#body-b canvas.three').length)) === 1, 'the 3D view renders with countertops on');
@@ -621,7 +633,7 @@ const ok = (c, m) => {
   ok((await sk.evaluate(() => document.querySelectorAll('#body-a svg .toe').length)) >= 1, 'switching trim on draws the toe kick under the cabinets');
   ok((await sk.evaluate(() => document.querySelectorAll('#body-a svg .endpanel').length)) >= 1, 'an open cabinet end gets an end panel');
   ok(/Toe kick/.test(await sk.textContent('#itemlist')) && /End panels/.test(await sk.textContent('#itemlist')), 'the item list summarises the trim');
-  ok((await sk.locator('#foot-a button:has-text("Trim")').count()) === 1, 'there is a Trim plan tab');
+  ok((await sk.locator('#planshow-a option:has-text("Trim")').count()) === 1, 'the plan can show Trim');
   await sk.evaluate(() => {
     const a = window.__app,
       r = a.view.runs[0];
@@ -762,6 +774,7 @@ const ok = (c, m) => {
     'a cabinet that cannot be built is a check, not a crash',
   );
   ok((await sh.textContent('#checks')).includes('Cut list'), 'the check appears in the Checks list');
+  await sh.click('[data-cmd=layoutSplit]'); // two views: the second shows the elevation or 3D
   await sh.selectOption('#view-b', '3d');
   await sh.waitForSelector('#body-b canvas.three');
   ok((await sh.evaluate(() => document.querySelectorAll('#body-b canvas.three').length)) === 1, 'the 3D view renders the shop-built cabinets');
@@ -1003,7 +1016,23 @@ const ok = (c, m) => {
     [3, 3],
   ])
     await clickPlan(x, y);
-  await ph.waitForFunction(() => Object.keys(window.__app.view.project.walls).length === 4);
+  await ph
+    .waitForFunction(() => Object.keys(window.__app.view.project.walls).length === 4, null, { timeout: 10000 })
+    .catch(async (err) => {
+      // say what the drawing looked like, so a failure on another machine can be read from the log
+      console.log(
+        'DEBUG draw state:',
+        JSON.stringify(
+          await ph.evaluate(() => ({
+            walls: Object.keys(window.__app.view.project.walls).length,
+            draw: window.__ui.draw && { points: window.__ui.draw.points },
+            pane: document.getElementById('body-a').getBoundingClientRect().toJSON(),
+            toast: document.querySelector('.toast')?.textContent,
+          })),
+        ),
+      );
+      throw err;
+    });
   const flagged = await ph.evaluate(() => [
     window.__app.view.unverified.length,
     window.__app.view.warnings.filter((w) => /traced from a photo/.test(w)).length,
@@ -1191,6 +1220,7 @@ const ok = (c, m) => {
   await qp.evaluate(() => {
     window.__ui.selection = null;
   });
+  await qp.click('[data-cmd=layoutSplit]'); // two views: the second shows the elevation or 3D
   ok((await qp.evaluate(() => document.querySelectorAll('#body-b svg [data-item]').length)) >= 1, 'cabinets in the wall elevation can be clicked');
   await qp.evaluate(() => {
     const a = window.__app;
@@ -1284,7 +1314,7 @@ const ok = (c, m) => {
   });
   await qp.reload();
   await qp.waitForFunction(() => window.__app);
-  ok(await qp.evaluate(() => window.__ui.layout === 'split' && window.__ui.units === 'imperial'), 'a damaged layout record is ignored');
+  ok(await qp.evaluate(() => window.__ui.layout === 'single' && window.__ui.units === 'imperial'), 'a damaged layout record is ignored');
   await qp.evaluate(() => {
     sessionStorage.removeItem('keepLayout');
     localStorage.removeItem('designapp.layout.v1');
@@ -1501,7 +1531,7 @@ const ok = (c, m) => {
   await ar.reload();
   await ar.waitForFunction(() => window.__app);
   ok(
-    (await ar.locator('.start-card .start-way').count()) === 4 && /Trace a picture/.test(await ar.textContent('.start-card')),
+    (await ar.locator('.start-card .start-way').count()) === 5 && /Trace a picture/.test(await ar.textContent('.start-card')),
     'a new project offers four ways to start, including tracing a picture',
   );
   await ar.click('.start-way >> nth=0');
@@ -1510,10 +1540,33 @@ const ok = (c, m) => {
   await ar.keyboard.press('Escape');
   await ar.evaluate(() => window.__app.newRoom(20, 14));
   ok((await ar.locator('.start-card').count()) === 0, 'the start card goes away once there is a room');
+  // the Home tab holds the everyday tools; Door works without first selecting a wall (click the wall next)
+  await ar.click('[data-tab=home]');
+  ok(
+    await ar.evaluate(() =>
+      ['drawWalls', 'newRoom', 'addDoor', 'addWindow', 'addStair', 'addAutoRoof', 'addFurniture', 'show3d'].every((id) =>
+        document.querySelector(`#ribbon [data-cmd=${id}]`),
+      ),
+    ),
+    'the Home tab holds walls, door, window, stairs, roof, furniture and 3D',
+  );
+  await ar.evaluate(() => window.__select?.(null));
+  const opsBefore = await ar.evaluate(() => Object.keys(window.__app.view.project.openings).length);
+  await ar.click('#ribbon [data-cmd=addWindow]');
+  const wid0 = await ar.evaluate(() => Object.keys(window.__app.view.project.walls)[0]);
+  await ar.click(`#body-a svg polygon.wall[data-wall="${wid0}"]`, { force: true });
+  await ar.waitForSelector('#dlg[open]');
+  await ar.click('#dlg-ok');
+  await ar.waitForFunction((n) => Object.keys(window.__app.view.project.openings).length === n + 1, opsBefore, { timeout: 3000 }).catch(() => {});
+  ok(
+    (await ar.evaluate(() => Object.keys(window.__app.view.project.openings).length)) === opsBefore + 1,
+    'Window with no wall selected: click a wall, then the dialog adds it there',
+  );
+  await ar.evaluate(() => window.__app.undo());
   await ar.click('[data-tab=build]');
   ok(
-    (await ar.locator('[data-cmd=addRoof]').isEnabled()) && (await ar.locator('[data-cmd=addStair]').isEnabled()),
-    'the Build tab offers stairs, joists, roof and survey',
+    (await ar.locator('[data-cmd=addStair]').isEnabled()) && (await ar.click('[data-tab=roof]'), await ar.locator('[data-cmd=addRoof]').isEnabled()),
+    'the Build tab offers stairs and the Roof & Site tab a roof',
   );
   await ar.click('[data-cmd=addStair]');
   await ar.selectOption('#f-shape', 'L');

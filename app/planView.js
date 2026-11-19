@@ -197,8 +197,8 @@ export function planView(
     maxX = Math.max(...feet.map((p) => p.x));
   const minY = Math.min(...feet.map((p) => p.y)),
     maxY = Math.max(...feet.map((p) => p.y));
-  const m = fit ? Math.min(margin, 36) : margin;
-  if (fit) scale = Math.max(8, Math.min(90, Math.min((fit.width - 2 * m) / Math.max(maxX - minX, 1), (fit.height - 2 * m) / Math.max(maxY - minY, 1))));
+  const m = fit ? Math.min(margin, 48) : margin;
+  if (fit) scale = Math.max(4, Math.min(90, Math.min((fit.width - 2 * m) / Math.max(maxX - minX, 1), (fit.height - 2 * m) / Math.max(maxY - minY, 1))));
   scale *= zoom;
   const spanX = (maxX - minX) * scale,
     spanY = (maxY - minY) * scale;

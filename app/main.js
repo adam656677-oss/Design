@@ -6,7 +6,7 @@ import { previewSegment, pointAlong, closesLoop, segmentsFromPoints, overlaySvg 
 import { snapMove, chooseTarget } from './dragMove.js';
 import { crossRunObstacles } from '../src/cabinets/crossrun.js';
 import { productBottom } from '../src/cabinets/run.js';
-import { renderRibbon } from './ribbon.js';
+import { renderRibbon, tabOf } from './ribbon.js';
 import { askForm, showInfo, toast } from './dialogs.js';
 import { dimValues, defaultConfig, groupProducts, formatMoney } from './catalogUi.js';
 import { importCatalog, configureProduct, findProduct } from '../src/catalog/catalog.js';
@@ -94,7 +94,7 @@ const ui = {
   sectionId: null,
   tab: 'home',
   simple: false,
-  layout: 'split',
+  layout: 'single',
   panes: { a: 'plan', b: 'elevation' },
   active: 'a',
   units: 'imperial',
@@ -204,9 +204,17 @@ async function cmdWallLength() {
   );
   if (r) app.resizeWall(w.id, parseLength(r.Length), { square: r.Corners === 'square' });
 }
-async function cmdOpening(kind) {
-  const w = app.view.project.walls[ui.selection?.id];
-  if (!w) return;
+// With a wall selected the dialog opens at once; otherwise the next click on a wall in the plan picks it (and where along it), Esc cancels.
+async function cmdOpening(kind, at = null) {
+  const w = app.view.project.walls[ui.selection?.type === 'wall' ? ui.selection.id : ''];
+  if (!w) {
+    if (!Object.keys(app.view.project.walls).length) return toast('Draw walls first (Home > Draw walls or New room).', true);
+    ui.pickWall = { kind };
+    if (ui.panes[ui.active] !== 'plan') ui.panes[ui.active] = 'plan';
+    render();
+    toast(`Click the wall for the ${kind}. Esc cancels.`);
+    return;
+  }
   const len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
   const types = openingTypesFor(kind),
     groups = [...new Set(types.map((x) => x.group ?? ''))];
@@ -221,13 +229,19 @@ async function cmdOpening(kind) {
         options: types.map((x) => [x.id, `${x.group ? `${x.group}: ` : ''}${x.name}`]),
         hint: groups.length > 1 ? "The opening takes the type's size; change it afterwards in Properties" : '',
       },
-      feetField('Offset', '', 'Distance from the start of the wall to the left edge. Leave blank to centre it'),
+      feetField(
+        'Offset',
+        '',
+        at === null
+          ? 'Distance from the start of the wall to the left edge. Leave blank to centre it'
+          : 'Distance from the start of the wall to the left edge. Leave blank to centre it where you clicked',
+      ),
     ],
     { ok: 'Add' },
   );
   if (!r) return;
   const t = openingType(r.type),
-    off = String(r.Offset ?? '').trim() ? parseLength(r.Offset) : Math.max(0, (len - t.width) / 2);
+    off = String(r.Offset ?? '').trim() ? parseLength(r.Offset) : Math.max(0, Math.min(len - t.width, at === null ? (len - t.width) / 2 : at - t.width / 2));
   app.addOpening(w.id, kind, off, undefined, undefined, undefined, r.type);
 }
 function cmdAddItem() {
@@ -864,7 +878,7 @@ function renderPane(key) {
       levelId: app.activeLevel,
     });
     body._plan = p;
-    body.classList.toggle('drawing', !!ui.draw || !!ui.calib);
+    body.classList.toggle('drawing', !!ui.draw || !!ui.calib || !!ui.pickWall);
     body.innerHTML = p.svg;
     body.scrollLeft = keep.x;
     body.scrollTop = keep.y;
@@ -890,9 +904,25 @@ function renderPane(key) {
           way('newRoom', 'A room of a known size', 'Type the width and depth. The walls and a floor appear at once.'),
           way('drawWalls', 'Draw walls', 'Click the corners, or type each wall length. Closed loops become rooms.'),
           way('addPhoto', 'Trace a picture', 'Add a photo or a floor-plan picture, set its scale from one known length, then Room > Trace walls.'),
+          way('addFurniture', 'A furniture piece', 'Pick a table, bed, sofa or bookcase from the library and change its size and parts.'),
           way('open', 'Open a saved project', 'Continue from a project file.'),
+          h('div', { class: 'start-recent', id: 'start-recent' }),
         ),
       );
+      if (host)
+        host
+          .recent()
+          .then((list) => {
+            const box = $('start-recent');
+            if (!box || !list?.length) return;
+            box.replaceChildren(
+              h('strong', {}, 'Recent projects'),
+              ...list
+                .slice(0, 5)
+                .map((r) => h('button', { type: 'button', class: 'link', title: r.path, onclick: () => host.openRecent(r.path).then(adopt) }, r.name)),
+            );
+          })
+          .catch(() => {});
     }
     if (ui.draw) {
       svg.insertAdjacentHTML('beforeend', '<g class="overlay"></g>');
@@ -974,23 +1004,23 @@ function renderPane(key) {
         ),
       ),
     );
-    foot.append(
-      ...Object.entries(PLAN_VIEWS).map(([id, v]) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            role: 'tab',
-            'aria-selected': String(ui.planView === id),
-            onclick: () => {
-              ui.planView = id;
-              render();
-            },
-          },
-          v.label,
-        ),
-      ),
+    // what the plan shows: one menu instead of a strip of tabs that ran off the edge
+    const show = h(
+      'select',
+      {
+        id: `planshow-${key}`,
+        class: 'planshow',
+        'aria-label': 'Show in plan',
+        title: 'What the plan shows',
+        onchange: (e) => {
+          ui.planView = e.target.value;
+          render();
+        },
+      },
+      ...Object.entries(PLAN_VIEWS).map(([id, v]) => h('option', { value: id }, v.label)),
     );
+    show.value = ui.planView;
+    extra.prepend(h('label', { class: 'planshow-label' }, 'Show ', show));
     body._toWorld = (cx, cy) => {
       const pt = svg.createSVGPoint();
       pt.x = cx;
@@ -1966,6 +1996,21 @@ function bind() {
         archUi.placeClick(body, e);
         return;
       }
+      if (ui.pickWall) {
+        const wl = e.target.closest('[data-wall]'),
+          w = wl && app.view.project.walls[wl.dataset.wall];
+        if (!w) return toast(`Click a wall for the ${ui.pickWall.kind}, or press Esc.`, true);
+        const { kind } = ui.pickWall,
+          p = body._toWorld?.(e.clientX, e.clientY),
+          dx = w.end.x - w.start.x,
+          dy = w.end.y - w.start.y,
+          L = Math.hypot(dx, dy),
+          at = p && L ? Math.max(0, Math.min(L, ((p.x - w.start.x) * dx + (p.y - w.start.y) * dy) / L)) : null;
+        ui.pickWall = null;
+        select({ type: 'wall', id: w.id });
+        cmdOpening(kind, at).catch((err) => toast(err.message, true));
+        return;
+      }
       const hit = e.target.closest('[data-item]'),
         wall = e.target.closest('[data-wall]'),
         op = e.target.closest('[data-opening]'),
@@ -2325,6 +2370,10 @@ function bind() {
     } else if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
       run('save');
+    } else if (ui.pickWall && e.key === 'Escape') {
+      ui.pickWall = null;
+      render();
+      toast('Cancelled.');
     } else if (ui.placing && e.key === 'Escape') {
       e.preventDefault();
       ui.placing = null;
@@ -2425,7 +2474,17 @@ async function boot() {
     else run(cmd);
   });
   window.__app = app;
+  // open the ribbon tab that holds a command when it is not on screen (used by the browser checks; a command search could use it too)
+  window.__openTabFor = (id) => {
+    if (document.querySelector(`#ribbon [data-cmd="${id}"], #quick [data-cmd="${id}"]`)) return;
+    const t = tabOf(id);
+    if (t) {
+      ui.tab = t;
+      render();
+    }
+  };
   window.__ui = ui; // for tests and debugging
+  window.__select = (s) => select(s);
 }
 boot().catch((e) => {
   document.body.prepend(h('pre', { style: 'color:#b42318;padding:12px' }, `Failed to start: ${e.message}`));

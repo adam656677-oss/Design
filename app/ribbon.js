@@ -43,7 +43,30 @@ export const ICONS = {
   joists: I('<path d="M3 5h18v14H3z"/><path d="M3 9h18M3 13h18M3 17h18"/>'),
   site: I('<path d="M3 17c4-8 8-8 18 0"/><path d="M3 20c4-5 8-5 18 0"/><path d="M3 14c4-8 8-8 18 0" opacity=".5"/>'),
   survey: I('<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="4"/>'),
+  level: I('<path d="M3 8h18M3 16h18"/><path d="M7 4v4M7 16v4"/><path d="m15 11 2-3 2 3M15 13l2 3 2-3"/>'),
+  dim: I('<path d="M4 8v8M20 8v8M4 12h16"/><path d="m7 10-3 2 3 2M17 10l3 2-3 2"/>'),
+  note: I('<path d="M5 4h14v12l-4 4H5z"/><path d="M8 9h8M8 13h5"/>'),
+  leader: I('<path d="M4 20 14 10"/><path d="M14 10h6"/><path d="m4 20 1-4 3 3z"/>'),
+  north: I('<path d="M12 3 7 21l5-4 5 4z"/>'),
+  railing: I('<path d="M3 8h18M3 20h18"/><path d="M5 8v12M9 8v12M13 8v12M17 8v12M21 8v12"/>'),
+  layers: I('<path d="M4 6h16M4 12h16M4 18h16"/><path d="M4 4v16M20 4v16" opacity=".4"/>'),
+  stud: I('<path d="M4 4h16M4 20h16"/><path d="M6 4v16M11 4v16M16 4v16"/>'),
+  table: I('<path d="M4 4h16M4 12h16"/><path d="M4 4v16M10 4v16M20 4v16"/>'),
+  deck: I('<path d="M3 10h18v4H3z"/><path d="M6 14v6M18 14v6M7 10V7M11 10V7M15 10V7M19 10V7"/>'),
+  porch: I('<path d="M3 10 12 4l9 6"/><path d="M5 10v10M19 10v10M3 20h18"/>'),
+  wallsite: I('<path d="M4 20V8h4v12"/><path d="M8 14c4-4 8-4 13 0"/>'),
+  section: I('<path d="M4 4h16v16H4z"/><path d="M12 2v20" stroke-dasharray="2 2"/><path d="m9 5 3-3 3 3"/>'),
+  footing: I('<path d="M8 4v10H4v6h16v-6h-4V4"/>'),
+  dormer: I('<path d="M2 16 12 6l10 10"/><path d="M9 13l3-3 3 3v4H9z"/>'),
+  chimney: I('<path d="M2 16 12 8l10 8"/><path d="M15 10V4h3v8"/>'),
+  skylight: I('<path d="M2 18 12 6l10 12"/><path d="M10 13h4v3h-4z"/>'),
+  sofa: I('<path d="M4 11V8h16v3"/><path d="M2 11h4v4h12v-4h4v7H2z"/><path d="M5 18v2M19 18v2"/>'),
+  cabinet: I('<path d="M4 4h16v16H4z"/><path d="M12 4v16M10 12h-1M15 12h-1"/>'),
+  sheet: I('<path d="M3 5h18v14H3z"/><path d="M15 15h6M15 15v4"/><path d="M6 8h6v5H6z"/>'),
 };
+
+// the tab each command is on (the first one, when a command is on more than one), for jumping to it
+export const tabOf = (id) => TABS.find((t) => t.groups.some((g) => g.items.some((b) => b.id === id)))?.id ?? null;
 
 export const QUICK = [
   { id: 'save', label: 'Save', icon: 'save' },
@@ -106,9 +129,34 @@ export const TABS = [
         items: [
           { id: 'undo', label: 'Undo', icon: 'undo', when: 'canUndo' },
           { id: 'redo', label: 'Redo', icon: 'redo', when: 'canRedo' },
+          { id: 'delete', label: 'Delete', icon: 'trash', when: 'canDelete' },
         ],
       },
-      { label: 'Edit', items: [{ id: 'delete', label: 'Delete', icon: 'trash', when: 'canDelete' }] },
+      {
+        label: 'Draw',
+        items: [
+          { id: 'drawWalls', label: 'Draw walls', icon: 'draw', toggle: 'drawing' },
+          { id: 'newRoom', label: 'New room', icon: 'room' },
+          { id: 'addDoor', label: 'Door', icon: 'door', when: 'hasWalls' },
+          { id: 'addWindow', label: 'Window', icon: 'window', when: 'hasWalls' },
+          { id: 'addStair', label: 'Stairs', icon: 'stairs' },
+          { id: 'addAutoRoof', label: 'Roof over the house', icon: 'roof', when: 'hasWalls' },
+        ],
+      },
+      {
+        label: 'Furnish',
+        items: [
+          { id: 'addItem', label: 'Cabinet', icon: 'cabinet', when: 'canAdd' },
+          { id: 'addFurniture', label: 'Furniture', icon: 'sofa' },
+        ],
+      },
+      {
+        label: 'Show',
+        items: [
+          { id: 'show3d', label: '3D', icon: 'cube' },
+          { id: 'sheets', label: 'Sheets (PDF)', icon: 'sheet', when: 'hasWalls' },
+        ],
+      },
     ],
   },
   {
@@ -137,8 +185,8 @@ export const TABS = [
       {
         label: 'Openings',
         items: [
-          { id: 'addDoor', label: 'Add door', icon: 'door', when: 'wallSelected' },
-          { id: 'addWindow', label: 'Add window', icon: 'window', when: 'wallSelected' },
+          { id: 'addDoor', label: 'Add door', icon: 'door', when: 'hasWalls' },
+          { id: 'addWindow', label: 'Add window', icon: 'window', when: 'hasWalls' },
         ],
       },
     ],
@@ -150,60 +198,55 @@ export const TABS = [
       {
         label: 'Levels',
         items: [
-          { id: 'addLevel', label: 'Add level', icon: 'stairs' },
+          { id: 'addLevel', label: 'Add level', icon: 'level' },
           { id: 'levelSettings', label: 'Level settings', icon: 'ruler' },
         ],
       },
       { label: 'Stairs', items: [{ id: 'addStair', label: 'Add stairs', icon: 'stairs' }] },
       {
-        label: 'Annotate',
-        items: [
-          { id: 'addDimension', label: 'Dimension', icon: 'ruler', when: 'hasWalls' },
-          { id: 'addNote', label: 'Note', icon: 'trim', when: 'hasWalls' },
-          { id: 'addLeader', label: 'Leader', icon: 'trim', when: 'hasWalls' },
-          { id: 'addNorthArrow', label: 'North arrow', icon: 'site', when: 'hasWalls' },
-        ],
-      },
-      {
         label: 'Railings',
         items: [
-          { id: 'addStairRailing', label: 'Stair railing', icon: 'stairs', when: 'hasWalls' },
-          { id: 'addGuard', label: 'Guard', icon: 'stairs', when: 'hasWalls' },
+          { id: 'addStairRailing', label: 'Stair railing', icon: 'railing', when: 'hasWalls' },
+          { id: 'addGuard', label: 'Guard', icon: 'railing', when: 'hasWalls' },
         ],
       },
       {
         label: 'Walls',
         items: [
-          { id: 'wallTypes', label: 'Wall types', icon: 'joists', when: 'hasWalls' },
-          { id: 'customWallType', label: 'Custom wall type', icon: 'joists' },
+          { id: 'wallTypes', label: 'Wall types', icon: 'layers', when: 'hasWalls' },
+          { id: 'customWallType', label: 'Custom wall type', icon: 'layers' },
         ],
       },
       {
         label: 'Framing',
         items: [
-          { id: 'wallFramingSettings', label: 'Wall framing', icon: 'joists', when: 'hasRooms' },
+          { id: 'wallFramingSettings', label: 'Wall framing', icon: 'stud', when: 'hasRooms' },
           { id: 'addFraming', label: 'Add joists', icon: 'joists', when: 'hasRooms' },
-          { id: 'sizeTables', label: 'Size tables', icon: 'joists' },
+          { id: 'sizeTables', label: 'Size tables', icon: 'table' },
         ],
       },
-      {
-        label: 'Deck',
-        items: [
-          { id: 'addDeck', label: 'Add deck or porch', icon: 'joists', when: 'hasWalls' },
-          { id: 'addPorchRoof', label: 'Porch roof and columns', icon: 'roof', when: 'hasWalls' },
-          { id: 'addRetainingWall', label: 'Add retaining wall', icon: 'site', when: 'hasWalls' },
-        ],
-      },
-      { label: 'Sections', items: [{ id: 'addSection', label: 'Add section', icon: 'elev', when: 'hasWalls' }] },
-      { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'site', when: 'hasRooms' }] },
+      { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'footing', when: 'hasRooms' }] },
+    ],
+  },
+  {
+    id: 'roof',
+    label: 'Roof & Site',
+    groups: [
       {
         label: 'Roof',
         items: [
-          { id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' },
           { id: 'addAutoRoof', label: 'Roof over the house', icon: 'roof', when: 'hasWalls' },
-          { id: 'addDormer', label: 'Add dormer', icon: 'roof', when: 'hasRoof' },
-          { id: 'addChimney', label: 'Add chimney', icon: 'roof', when: 'hasRoof' },
-          { id: 'addSkylight', label: 'Add skylight', icon: 'roof', when: 'hasRoof' },
+          { id: 'addRoof', label: 'Add roof', icon: 'roof', when: 'hasRooms' },
+          { id: 'addDormer', label: 'Add dormer', icon: 'dormer', when: 'hasRoof' },
+          { id: 'addChimney', label: 'Add chimney', icon: 'chimney', when: 'hasRoof' },
+          { id: 'addSkylight', label: 'Add skylight', icon: 'skylight', when: 'hasRoof' },
+        ],
+      },
+      {
+        label: 'Deck and porch',
+        items: [
+          { id: 'addDeck', label: 'Add deck or porch', icon: 'deck', when: 'hasWalls' },
+          { id: 'addPorchRoof', label: 'Porch roof and columns', icon: 'porch', when: 'hasWalls' },
         ],
       },
       {
@@ -211,16 +254,34 @@ export const TABS = [
         items: [
           { id: 'importSurvey', label: 'Import survey', icon: 'survey' },
           { id: 'sitePad', label: 'Building pad', icon: 'site', when: 'hasSurvey' },
+          { id: 'addRetainingWall', label: 'Add retaining wall', icon: 'wallsite', when: 'hasWalls' },
           { id: 'clearSite', label: 'Clear survey', icon: 'trash', when: 'hasSurvey' },
         ],
       },
     ],
   },
   {
+    id: 'annotate',
+    label: 'Annotate',
+    groups: [
+      {
+        label: 'Annotate',
+        items: [
+          { id: 'addDimension', label: 'Dimension', icon: 'dim', when: 'hasWalls' },
+          { id: 'addNote', label: 'Note', icon: 'note', when: 'hasWalls' },
+          { id: 'addLeader', label: 'Leader', icon: 'leader', when: 'hasWalls' },
+          { id: 'addNorthArrow', label: 'North arrow', icon: 'north', when: 'hasWalls' },
+        ],
+      },
+      { label: 'Sections', items: [{ id: 'addSection', label: 'Add section', icon: 'section', when: 'hasWalls' }] },
+      { label: 'Sheets', items: [{ id: 'sheetSetup', label: 'Sheet setup (paper, scale)', icon: 'sheet' }] },
+    ],
+  },
+  {
     id: 'items',
     label: 'Items',
     groups: [
-      { label: 'Place', items: [{ id: 'addItem', label: 'Add to run', icon: 'add', when: 'canAdd' }] },
+      { label: 'Place', items: [{ id: 'addItem', label: 'Add to run', icon: 'cabinet', when: 'canAdd' }] },
       {
         label: 'Arrange',
         items: [
@@ -229,7 +290,7 @@ export const TABS = [
           { id: 'addFillers', label: 'Add fillers', icon: 'filler', when: 'runSelected' },
         ],
       },
-      { label: 'Furniture', items: [{ id: 'addFurniture', label: 'Add furniture', icon: 'add' }] },
+      { label: 'Furniture', items: [{ id: 'addFurniture', label: 'Add furniture', icon: 'sofa' }] },
       {
         label: 'Surfaces',
         items: [
@@ -267,7 +328,7 @@ export const TABS = [
           { id: 'csv', label: 'Item list (CSV)', icon: 'csv', when: 'hasItems' },
           { id: 'cutList', label: 'Cut list', icon: 'cutlist', when: 'hasCutList' },
           { id: 'cutCsv', label: 'Cut list (CSV)', icon: 'csv', when: 'hasCutList' },
-          { id: 'sheets', label: 'Sheets (PDF)', icon: 'plan', when: 'hasWalls' },
+          { id: 'sheets', label: 'Sheets (PDF)', icon: 'sheet', when: 'hasWalls' },
           { id: 'print', label: 'Print', icon: 'print' },
         ],
       },
