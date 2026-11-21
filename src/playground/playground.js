@@ -29,6 +29,13 @@ export const PLAY_KINDS = {
   spinner: { label: 'Spinner', zone: 'stationary' },
   springRider: { label: 'Spring rider', zone: 'stationary' },
   fitness: { label: 'Fitness station', zone: 'stationary' },
+  // site furnishings: no use zone of their own, and they must stay out of the equipment's use zones (the handbook keeps use zones free of obstacles)
+  bench: { label: 'Bench', zone: 'none' },
+  picnicTable: { label: 'Picnic table', zone: 'none' },
+  shade: { label: 'Shade structure', zone: 'none' },
+  sign: { label: 'Sign', zone: 'none' },
+  trash: { label: 'Trash receptacle', zone: 'none' },
+  bikeRack: { label: 'Bike rack', zone: 'none' },
 };
 export const AGE_GROUPS = { '2-5': 'Ages 2 to 5', '5-12': 'Ages 5 to 12', '2-12': 'Ages 2 to 12' };
 
@@ -43,6 +50,12 @@ export const PLAY_TEMPLATES = {
   climber: { kind: 'climber', label: 'Dome climber', w: 10, d: 10, height: 6, deck: 6, age: '5-12', ground: 'climbing' },
   spinner: { kind: 'spinner', label: 'Spinner', w: 6, d: 6, height: 2.5, deck: 2, age: '2-12', ground: 'spinning' },
   springRider: { kind: 'springRider', label: 'Spring rider', w: 2, d: 4, height: 3, deck: 2, age: '2-5', ground: 'rocking' },
+  bench: { kind: 'bench', label: 'Bench, 6 ft', w: 6, d: 2, height: 3, deck: 0, age: '2-12' },
+  picnicTable: { kind: 'picnicTable', label: 'Picnic table', w: 6, d: 5, height: 2.5, deck: 0, age: '2-12' },
+  shade: { kind: 'shade', label: 'Shade structure, 20 x 20', w: 20, d: 20, height: 12, deck: 0, age: '2-12' },
+  sign: { kind: 'sign', label: 'Playground sign', w: 3, d: 0.5, height: 6, deck: 0, age: '2-12' },
+  trash: { kind: 'trash', label: 'Trash receptacle', w: 2, d: 2, height: 3, deck: 0, age: '2-12' },
+  bikeRack: { kind: 'bikeRack', label: 'Bike rack, 5 bikes', w: 8, d: 2, height: 3, deck: 0, age: '2-12' },
   fitness: { kind: 'fitness', label: 'Fitness station', w: 6, d: 3, height: 7, deck: 1.5, age: '5-12', ground: 'fitness' },
 };
 
@@ -59,6 +72,7 @@ export const SURFACES = {
 };
 
 const GROUND_KEYS = ['swing', 'spinning', 'rocking', 'climbing', 'sliding', 'social', 'sensory', 'fitness'];
+export const EDGINGS = { none: 'No border', timber: 'Timber border', plastic: 'Plastic border', concrete: 'Concrete curb' };
 export const PLAY_RULES = { zone: 6, lowSurface: 2.5, lowGap: 6, highGap: 9, slideExitMin: 6, slideExitMax: 8, tireBase: 6 };
 
 const num = (v, d, lo, hi) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.min(hi, Math.max(lo, Number(v))) : d);
@@ -92,8 +106,23 @@ export function normalizePlay(raw = {}) {
     elevated: Math.round(num(raw.elevated, T.elevated ?? 0, 0, 200)),
     elevatedRamp: Math.round(num(raw.elevatedRamp, 0, 0, 200)),
     elevatedTransfer: Math.round(num(raw.elevatedTransfer, 0, 0, 200)),
+    // the maker's own shape: a 3D model (src/core/modelImport.js fitModel) and a top-view drawing (dxfTopView), both scaled to w, d and height
+    model3d: cleanModel(raw.model3d),
+    topView: cleanTopView(raw.topView),
     groundType: typeof raw.groundType === 'string' && GROUND_KEYS.includes(raw.groundType) ? raw.groundType : raw.groundType === '' ? '' : (T.ground ?? ''),
   };
+}
+
+const finiteArr = (a) => Array.isArray(a) && a.every((v) => Number.isFinite(v));
+function cleanModel(m) {
+  if (!m || !finiteArr(m.positions) || !finiteArr(m.indices) || !(m.w > 0 && m.d > 0 && m.h > 0)) return null;
+  const n = m.positions.length / 3;
+  if (m.positions.length % 3 || m.indices.length % 3 || m.indices.some((i) => i < 0 || i >= n)) return null;
+  return { positions: m.positions, indices: m.indices, w: m.w, d: m.d, h: m.h, name: String(m.name ?? '').slice(0, 80) };
+}
+function cleanTopView(t) {
+  if (!t || !Array.isArray(t.lines) || !(t.w > 0 && t.d > 0) || !t.lines.every((l) => finiteArr(l) && l.length === 4)) return null;
+  return { lines: t.lines, w: t.w, d: t.d, name: String(t.name ?? '').slice(0, 80) };
 }
 
 export function normalizeSurfacing(raw = {}) {
@@ -106,6 +135,9 @@ export function normalizeSurfacing(raw = {}) {
     depth: num(raw.depth, 9, 0, 36), // inches
     rated: num(raw.rated, 0, 0, 30), // feet: the maker's ASTM F1292 critical height, for unitary surfaces
     pricePerSqFt: num(raw.pricePerSqFt, 0, 0, 1e4),
+    // border round the surfacing to hold loose fill in: none, timber, plastic or concrete, and its price per linear foot
+    edging: EDGINGS[raw.edging] ? raw.edging : 'none',
+    edgingPerFt: num(raw.edgingPerFt, 0, 0, 1e4),
     // meets ASTM F1951 (firm enough for a wheelchair): unitary surfaces and engineered wood fibre by default (the maker certifies it), loose fill not
     f1951:
       typeof raw.f1951 === 'boolean' ? raw.f1951 : ['ewf', 'pouredRubber', 'rubberTiles', 'turf'].includes(SURFACES[raw.material] ? raw.material : 'woodChips'),
@@ -254,6 +286,24 @@ function partsFor(p) {
   } else if (p.kind === 'climber') {
     posts(0, 0, W, D, H);
     for (let z = 24; z < H; z += 24) box('Rung', 0, D / 2 - 1, z, W, 2, 2, 'post');
+  } else if (p.kind === 'bench') {
+    box('Seat', 0, 0, 16, W, D * 0.7, 2, 'deck');
+    box('Back', 0, D - 3, 16, W, 3, H - 16, 'deck');
+    for (const x of [6, W - 10]) box('Leg', x, 0, 0, 4, D, 16, 'post');
+  } else if (p.kind === 'picnicTable') {
+    box('Top', 0, D / 2 - 15, H - 2, W, 30, 2, 'deck');
+    for (const y of [0, D - 10]) box('Seat', 0, y, 16, W, 10, 2, 'deck');
+    for (const x of [12, W - 16]) box('Frame', x, 0, 0, 4, D, H - 2, 'post');
+  } else if (p.kind === 'shade') {
+    posts(0, 0, W, D, H - 12);
+    box('Canopy', -12, -12, H - 12, W + 24, D + 24, 2, 'roof');
+  } else if (p.kind === 'sign') {
+    for (const x of [0, W - 3]) box('Post', x, 0, 0, 3, D, H, 'post');
+    box('Panel', 0, 0, H - 30, W, D, 28, 'slide');
+  } else if (p.kind === 'trash') box('Receptacle', 0, 0, 0, W, D, H, 'seat');
+  else if (p.kind === 'bikeRack') {
+    for (let x = 0; x + 2 <= W; x += 18) box('Hoop', x, D / 2 - 1, 0, 2, 2, H, 'post');
+    box('Rail', 0, D / 2 - 1, H - 2, W, 2, 2, 'post');
   } else {
     posts(0, 0, W, D, H);
     box('Bar', 0, D / 2 - 1, H - 6, W, 2, 2, 'post');
@@ -288,7 +338,7 @@ export function planPlay(input) {
   const zones = [];
   const kindZone = PLAY_KINDS[p.kind].zone;
   // every piece gets the 6 ft zone round its perimeter; swings and tire swings add their own zones on top
-  zones.push({ kind: 'stationary', poly: toPlan(grownRect(0, 0, p.w, p.d, R.zone)), noOverlap: false });
+  if (kindZone !== 'none') zones.push({ kind: 'stationary', poly: toPlan(grownRect(0, 0, p.w, p.d, R.zone)), noOverlap: false });
   if (kindZone === 'slide') {
     const len = p.deck <= 6 ? R.slideExitMin : Math.min(p.deck, R.slideExitMax);
     // the exit is at the front (y = 0); the zone runs forward from it, the width of the 6 ft side zones
@@ -324,7 +374,15 @@ export function planPlay(input) {
   }
   if (p.kind === 'tireSwing' && p.chain + 1.5 > p.deck)
     problems.push(`The chains (${p.chain} ft) are too long for the ${p.deck} ft pivot: the tire would touch the ground`);
-  const parts = partsFor(p);
+  const parts = p.model3d ? [] : partsFor(p);
+  // the maker's top view, stretched to the piece's size and turned with it
+  const topLines = p.topView
+    ? p.topView.lines.map(([x0, y0, x1, y1]) => {
+        const sx = p.w / p.topView.w,
+          sy = p.d / p.topView.d;
+        return [at(x0 * sx, y0 * sy), at(x1 * sx, y1 * sy)];
+      })
+    : null;
   // the outer outline of all zones (for fitting the view and sizing the surfacing)
   const all = zones.flatMap((z) => z.poly);
   return {
@@ -333,6 +391,7 @@ export function planPlay(input) {
     zones,
     fallHeight: p.deck,
     parts,
+    topLines,
     extent: all,
     problems,
     notes,
@@ -365,14 +424,26 @@ export function planSurfacing(input) {
   if (!m.loose && !(s.rated > 0)) problems.push(`Enter the critical height the maker rates this surface for (ASTM F1292)`);
   // loose fill is installed deeper than the compressed depth it is rated at; a common allowance is a quarter more (a starting value to confirm with the supplier)
   const cubicYards = m.loose ? Math.round(((area * (s.depth / 12) * 1.25) / 27) * 100) / 100 : 0;
+  let perimeter = 0;
+  for (let i = 0; i < s.points.length; i++) {
+    const a = s.points[i],
+      b = s.points[(i + 1) % s.points.length];
+    perimeter += Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  perimeter = Math.round(perimeter * 100) / 100;
+  if (m.loose && s.edging === 'none') notes.push('Loose fill needs a border to hold it in: choose an edging');
+  const edgingCost = s.edging === 'none' ? 0 : Math.round(perimeter * s.edgingPerFt * 100) / 100;
   return {
+    perimeter,
+    edgingFeet: s.edging === 'none' ? 0 : perimeter,
+    edgingCost,
     surfacing: s,
     accessible: s.f1951,
     area,
     protects: prot.height,
     why: prot.why,
     cubicYards,
-    cost: Math.round(area * s.pricePerSqFt * 100) / 100,
+    cost: Math.round((area * s.pricePerSqFt + edgingCost) * 100) / 100,
     problems,
     notes,
     ok: problems.length === 0,
@@ -400,6 +471,18 @@ export function playgroundChecks({ play, surfacing = [], levels = [] }) {
         problems.push(`${a} and ${B.piece.name} overlap: move one of them`);
         continue;
       }
+      // a bench, table, sign or other furnishing inside a piece's use zone (the handbook keeps use zones free of obstacles)
+      for (const [X, Y] of [
+        [A, B],
+        [B, A],
+      ])
+        if (!Y.zones.length && X.zones.length) {
+          const z = X.zones.find((q) => q.kind === 'stationary');
+          if (z && overlapDepth(z.poly, Y.footprint) > 0.01)
+            problems.push(
+              `${Y.piece.name} stands in the use zone of ${X.piece.name}: keep use zones free of benches, tables, signs and other obstacles (CPSC handbook)`,
+            );
+        }
       // zones that may not be shared
       for (const [X, Y] of [
         [A, B],
@@ -428,6 +511,7 @@ export function playgroundChecks({ play, surfacing = [], levels = [] }) {
   // surfacing: every point of each piece's use zone should stand on surfacing that protects the piece's fall height
   const surf = surfacing.map((s) => ({ s, poly: s.surfacing.points, lv: lv(s.surfacing.levelId) }));
   for (const P of play) {
+    if (!P.zones.length) continue; // furnishings need no protective surfacing
     const samples = [...P.zones.flatMap((z) => z.poly), ...P.footprint];
     let bare = 0,
       thin = null;

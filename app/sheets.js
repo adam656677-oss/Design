@@ -471,6 +471,7 @@ export function buildSheets(
       `${s.surfacing.depth} in`,
       `${s.area} sq ft`,
       s.cubicYards ? `${s.cubicYards} cu yd` : '',
+      s.edgingFeet ? `${formatLength(s.edgingFeet, units)} ${s.surfacing.edging}` : '',
       s.protects ? formatLength(s.protects, units) : 'not rated',
       money2(s.cost),
     ]);
@@ -483,7 +484,7 @@ export function buildSheets(
       archPlan(
         PLAN_VIEWS.playground.show,
         table(['Mark', 'Model', 'Equipment', 'Size', 'Fall height', 'Ages', 'Price'], equip, { right: [4, 6] }) +
-          (surfRows.length ? table(['Surfacing', 'Depth', 'Area', 'To order', 'Protects to', 'Cost'], surfRows, { right: [2, 3, 4, 5] }) : '') +
+          (surfRows.length ? table(['Surfacing', 'Depth', 'Area', 'To order', 'Border', 'Protects to', 'Cost'], surfRows, { right: [2, 3, 5, 6] }) : '') +
           (total ? `<p class="sh-note">Equipment and surfacing: $${total.toFixed(2)}</p>` : '') +
           checkHtml +
           '<p class="sh-note">Use zones and surfacing from the CPSC Public Playground Safety Handbook; access from the 2010 ADA Standards. These checks help a design; have a certified playground safety inspector check the built playground.</p>',
