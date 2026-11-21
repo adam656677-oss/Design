@@ -46,14 +46,12 @@ export function formatBearing(az) {
 const num = (v, d, lo, hi) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.min(hi, Math.max(lo, Number(v))) : d);
 
 export function normalizeLot(raw = {}) {
-  const calls = (Array.isArray(raw.calls) ? raw.calls : [])
-    .slice(0, 200)
-    .map((c) => ({
-      bearing: String(c?.bearing ?? '').slice(0, 40),
-      distance: num(c?.distance, 0, 0, 1e6),
-      setback: num(c?.setback, 0, 0, 1000),
-      label: String(c?.label ?? '').slice(0, 20),
-    }));
+  const calls = (Array.isArray(raw.calls) ? raw.calls : []).slice(0, 200).map((c) => ({
+    bearing: String(c?.bearing ?? '').slice(0, 40),
+    distance: num(c?.distance, 0, 0, 1e6),
+    setback: num(c?.setback, 0, 0, 1000),
+    label: String(c?.label ?? '').slice(0, 20),
+  }));
   return {
     id: String(raw.id ?? ''),
     name: String(raw.name ?? 'Property').slice(0, 80),
