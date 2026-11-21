@@ -17,6 +17,8 @@ import { gridPoints, fetchElevations } from '../src/site/usgs.js';
 import { aerialRequest } from '../src/site/aerial.js';
 import { UTILITY_KINDS } from '../src/site/utilities.js';
 import { PLANTS, PLANT_TYPES } from '../src/landscape/plants.js';
+import { HARDSCAPE_TYPES, HARDSCAPE_MATERIALS, EDGE_MATERIALS } from '../src/landscape/hardscape.js';
+import { BED_KINDS, COVERS, SEEDS } from '../src/landscape/beds.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1704,6 +1706,62 @@ export function createArchUi(env) {
       toast(`Click to plant ${PLANTS[r.species].label}; keep clicking for more; Esc when done.`);
       render();
     },
+    async addBed() {
+      const r = await askForm(
+        'Bed or lawn',
+        [
+          { name: 'kind', label: 'What', type: 'select', value: 'bed', options: Object.entries(BED_KINDS).map(([k, v]) => [k, v.label]) },
+          {
+            name: 'species',
+            label: 'Mass plant (beds)',
+            type: 'select',
+            value: '',
+            options: [
+              ['', 'None'],
+              ...Object.entries(PLANTS)
+                .filter(([, p]) => ['shrub', 'perennial', 'grass', 'groundcover'].includes(p.type))
+                .map(([k, p]) => [k, `${PLANT_TYPES[p.type]}: ${p.label}`]),
+            ],
+          },
+          { name: 'spacing', label: 'Spacing (in)', value: '18' },
+        ],
+        { ok: 'Then click its corners' },
+      );
+      if (!r) return;
+      ui.placing = {
+        kind: 'beds',
+        pts: [],
+        area: true,
+        props: { kind: r.kind, ...(r.kind === 'bed' && r.species ? { species: r.species, spacing: num(r.spacing || 18) } : {}) },
+      };
+      toast(`Click each corner of the ${BED_KINDS[r.kind].label.toLowerCase()}; press Enter or click the first corner to close it. Esc cancels.`);
+      render();
+    },
+    async addHardscape() {
+      const r = await askForm(
+        'Hardscape',
+        [
+          { name: 'type', label: 'What', type: 'select', value: 'patio', options: Object.entries(HARDSCAPE_TYPES).map(([k, v]) => [k, v.label]) },
+          {
+            name: 'material',
+            label: 'Material (areas and stones)',
+            type: 'select',
+            value: '',
+            options: [['', 'Usual for the kind'], ...Object.entries(HARDSCAPE_MATERIALS).map(([k, v]) => [k, v.label])],
+          },
+        ],
+        { ok: 'Then click its corners' },
+      );
+      if (!r) return;
+      const area = HARDSCAPE_TYPES[r.type].form === 'area';
+      ui.placing = { kind: 'hardscape', pts: [], props: { type: r.type, ...(r.material ? { material: r.material } : {}) }, area };
+      toast(
+        area
+          ? `Click each corner of the ${HARDSCAPE_TYPES[r.type].label.toLowerCase()}; press Enter or click the first corner to close it. Esc cancels.`
+          : `Click along the ${HARDSCAPE_TYPES[r.type].label.toLowerCase()}; press Enter at the last point. Esc cancels.`,
+      );
+      render();
+    },
     async addUtility() {
       const r = await askForm(
         'Utility line',
@@ -1820,6 +1878,23 @@ export function createArchUi(env) {
       }
     return best ? { x: best.x, y: best.y } : { x: Math.round(w.x * 4) / 4, y: Math.round(w.y * 4) / 4 };
   };
+  // Enter while placing hardscape: make it from the points clicked so far
+  function finishPlacing() {
+    const pl = ui.placing;
+    if (!pl || !['hardscape', 'beds'].includes(pl.kind)) return false;
+    if (pl.pts.length < (pl.area ? 3 : 2)) {
+      toast(pl.area ? 'Click at least three corners' : 'Click at least two points', true);
+      return true;
+    }
+    ui.placing = null;
+    const app = getApp();
+    run2(() => {
+      const id = app.addArch(pl.kind, { ...pl.props, points: pl.pts, levelId: app.activeLevel });
+      sel(pl.kind, id);
+      render();
+    });
+    return true;
+  }
   function placeClick(body, e) {
     const pl = ui.placing;
     if (!body._toWorld) {
@@ -1836,6 +1911,13 @@ export function createArchUi(env) {
         ui.placing = pl; // keep planting until Esc
         render();
       });
+      return;
+    }
+    if (pl.kind === 'hardscape' || pl.kind === 'beds') {
+      const q = snapPoint(w);
+      if (pl.area && pl.pts.length >= 3 && Math.hypot(q.x - pl.pts[0].x, q.y - pl.pts[0].y) < 1) return finishPlacing();
+      pl.pts.push(q);
+      toast(`${pl.pts.length} point${pl.pts.length > 1 ? 's' : ''}; Enter to finish`);
       return;
     }
     if (pl.kind === 'utilities') {
@@ -3069,6 +3151,239 @@ export function createArchUi(env) {
       del('plants', p.id),
     ];
   }
+  function bedProps(bp) {
+    const b = bp.bed,
+      upd = (c) => getApp().updateArch('beds', b.id, c),
+      setPt = (i, k, v) => upd({ points: b.points.map((q, j) => (j === i ? { ...q, [k]: len(v) } : q)) }),
+      lawn = b.kind === 'lawn';
+    const f = [
+      ...field(
+        'Name',
+        input(b.name, (v) => upd({ name: v }), 'Name'),
+      ),
+      ...field(
+        'What',
+        pick(
+          b.kind,
+          Object.entries(BED_KINDS).map(([k, v]) => [k, v.label]),
+          (v) => upd({ kind: v, cover: undefined, depth: undefined }),
+          'What',
+        ),
+      ),
+      ...field(
+        'Cover',
+        pick(
+          b.cover,
+          Object.entries(COVERS).map(([k, v]) => [k, v.label]),
+          (v) => upd({ cover: v, depth: undefined }),
+          'Cover',
+        ),
+      ),
+      ...field(
+        'Depth (in)',
+        input(String(b.depth), (v) => upd({ depth: v === '' ? undefined : num(v) }), 'Depth'),
+      ),
+    ];
+    if (lawn)
+      f.push(
+        ...field(
+          'Lawn from',
+          pick(
+            b.lawn,
+            [
+              ['sod', 'Sod'],
+              ['seed', 'Seed'],
+            ],
+            (v) => upd({ lawn: v }),
+            'Lawn from',
+          ),
+        ),
+        ...(b.lawn === 'seed'
+          ? field(
+              'Seed',
+              pick(
+                b.seed,
+                Object.entries(SEEDS).map(([k, v]) => [k, v.label]),
+                (v) => upd({ seed: v }),
+                'Seed',
+              ),
+            )
+          : []),
+        ...field(
+          'Price per sq ft',
+          input(String(b.price || ''), (v) => upd({ price: v === '' ? 0 : num(v) }), 'Price'),
+        ),
+      );
+    else
+      f.push(
+        ...field(
+          'Price per cu yd of cover',
+          input(String(b.price || ''), (v) => upd({ price: v === '' ? 0 : num(v) }), 'Price'),
+        ),
+        ...field(
+          'Mass plant',
+          pick(
+            b.species,
+            [
+              ['', 'None'],
+              ...Object.entries(PLANTS)
+                .filter(([, p]) => ['shrub', 'perennial', 'grass', 'groundcover'].includes(p.type))
+                .map(([k, p]) => [k, p.label]),
+            ],
+            (v) => upd({ species: v }),
+            'Mass plant',
+          ),
+        ),
+        ...(b.species
+          ? [
+              ...field(
+                'Spacing (in)',
+                input(String(b.spacing), (v) => upd({ spacing: num(v) }), 'Spacing'),
+              ),
+              ...field(
+                'Price per plant',
+                input(String(b.plantPrice || ''), (v) => upd({ plantPrice: v === '' ? 0 : num(v) }), 'Price per plant'),
+              ),
+            ]
+          : []),
+      );
+    f.push(
+      ...b.points.flatMap((q, i) => [
+        ...field(
+          `Point ${i + 1} x`,
+          input(fmt(q.x), (v) => setPt(i, 'x', v), `Point ${i + 1} x`),
+        ),
+        ...field(
+          `Point ${i + 1} y`,
+          input(fmt(q.y), (v) => setPt(i, 'y', v), `Point ${i + 1} y`),
+        ),
+      ]),
+    );
+    return [
+      h('h3', {}, b.name),
+      h('div', { class: 'kv' }, ...f),
+      h(
+        'table',
+        { class: 'takeoff' },
+        h('tr', {}, h('td', {}, 'Area'), h('td', { class: 'n' }, `${bp.area} sq ft`)),
+        ...bp.rows.map((r) => h('tr', {}, h('td', {}, r.item), h('td', { class: 'n' }, `${r.qty} ${r.unit}`))),
+        ...(bp.cost ? [h('tr', {}, h('td', {}, 'Cost'), h('td', { class: 'n' }, `$${bp.cost.toFixed(2)}`))] : []),
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        'Depths, sod roll size, seeding rates and spacings are starting values; confirm them with the supplier, the seed label and the nursery.',
+      ),
+      ...messages(bp),
+      del('beds', b.id),
+    ];
+  }
+  function hardscapeProps(hp) {
+    const x = hp.hardscape,
+      upd = (c) => getApp().updateArch('hardscape', x.id, c),
+      setPt = (i, k, v) => upd({ points: x.points.map((q, j) => (j === i ? { ...q, [k]: len(v) } : q)) }),
+      n = (label, key, title = label) =>
+        field(
+          label,
+          input(String(x[key] ?? ''), (v) => upd({ [key]: v === '' ? undefined : num(v) }), title),
+        ),
+      area = hp.form === 'area';
+    const f = [
+      ...field(
+        'Name',
+        input(x.name, (v) => upd({ name: v }), 'Name'),
+      ),
+      ...field(
+        'What',
+        pick(
+          x.type,
+          Object.entries(HARDSCAPE_TYPES)
+            .filter(([, v]) => v.form === HARDSCAPE_TYPES[x.type].form)
+            .map(([k, v]) => [k, v.label]),
+          (v) => upd({ type: v }),
+          'What',
+        ),
+      ),
+    ];
+    if (area || x.type === 'stones')
+      f.push(
+        ...field(
+          'Material',
+          pick(
+            x.material,
+            Object.entries(HARDSCAPE_MATERIALS).map(([k, v]) => [k, v.label]),
+            // a new material takes its own usual thickness, base and unit size
+            (v) => upd({ material: v, thickness: undefined, base: undefined, bed: undefined, unitW: undefined, unitL: undefined, waste: undefined }),
+            'Material',
+          ),
+        ),
+      );
+    if (area) {
+      f.push(
+        ...n('Thickness (in)', 'thickness', 'Thickness'),
+        ...n('Gravel base (in)', 'base', 'Gravel base'),
+        ...n('Bedding sand (in)', 'bed', 'Bedding sand'),
+      );
+      if (HARDSCAPE_MATERIALS[x.material].unit) f.push(...n('Unit width (in)', 'unitW', 'Unit width'), ...n('Unit length (in)', 'unitL', 'Unit length'));
+      f.push(
+        ...field(
+          'Waste (%)',
+          input(String(Math.round(x.waste * 100)), (v) => upd({ waste: v === '' ? undefined : num(v) / 100 }), 'Waste'),
+        ),
+        ...field(
+          'Edging round it',
+          pick(
+            x.edged ? x.edge : 'none',
+            [['none', 'None'], ...Object.entries(EDGE_MATERIALS).map(([k, v]) => [k, v.label])],
+            (v) => upd(v === 'none' ? { edged: false } : { edged: true, edge: v }),
+            'Edging round it',
+          ),
+        ),
+        ...n('Price per sq ft', 'price', 'Price'),
+      );
+    } else if (x.type === 'stones')
+      f.push(...n('Stone size (in)', 'stone', 'Stone size'), ...n('Stride (in)', 'stride', 'Stride'), ...n('Price per stone', 'price', 'Price'));
+    else if (x.type === 'curb')
+      f.push(...n('Curb width (in)', 'curbW', 'Curb width'), ...n('Curb height (in)', 'curbH', 'Curb height'), ...n('Price per ft', 'price', 'Price'));
+    else
+      f.push(
+        ...field(
+          'Edging',
+          pick(
+            x.edge,
+            Object.entries(EDGE_MATERIALS).map(([k, v]) => [k, v.label]),
+            (v) => upd({ edge: v }),
+            'Edging',
+          ),
+        ),
+        ...n('Price per ft', 'price', 'Price'),
+      );
+    f.push(
+      ...x.points.flatMap((q, i) => [
+        ...field(
+          `Point ${i + 1} x`,
+          input(fmt(q.x), (v) => setPt(i, 'x', v), `Point ${i + 1} x`),
+        ),
+        ...field(
+          `Point ${i + 1} y`,
+          input(fmt(q.y), (v) => setPt(i, 'y', v), `Point ${i + 1} y`),
+        ),
+      ]),
+    );
+    return [
+      h('h3', {}, x.name),
+      h('div', { class: 'kv' }, ...f),
+      h(
+        'table',
+        { class: 'takeoff' },
+        ...hp.rows.map((r) => h('tr', {}, h('td', {}, r.item), h('td', { class: 'n' }, `${r.qty} ${r.unit}`))),
+        ...(hp.cost ? [h('tr', {}, h('td', {}, 'Cost'), h('td', { class: 'n' }, `$${hp.cost.toFixed(2)}`))] : []),
+      ),
+      h('p', { class: 'muted' }, 'Thicknesses, base depths and waste are starting values; confirm them with the installer and the local code.'),
+      ...messages(hp),
+      del('hardscape', x.id),
+    ];
+  }
   function utilityProps(up) {
     const u = up.utility,
       upd = (c) => getApp().updateArch('utilities', u.id, c),
@@ -3679,6 +3994,12 @@ export function createArchUi(env) {
     } else if (s.kind === 'plants') {
       const p = arch.plants.find((x) => x.plant.id === s.id);
       if (p) kids = plantProps(p);
+    } else if (s.kind === 'beds') {
+      const p = arch.beds.find((x) => x.bed.id === s.id);
+      if (p) kids = bedProps(p);
+    } else if (s.kind === 'hardscape') {
+      const p = arch.hardscape.find((x) => x.hardscape.id === s.id);
+      if (p) kids = hardscapeProps(p);
     } else if (s.kind === 'utilities') {
       const p = arch.utilities.find((x) => x.utility.id === s.id);
       if (p) kids = utilityProps(p);
@@ -3752,6 +4073,14 @@ export function createArchUi(env) {
     for (const p of arch.playRoutes ?? []) rows.push(['playRoutes', p.route.id, p.route.name, `${p.route.width} in wide, ${fmt(p.length)} long`]);
     for (const p of arch.plants ?? []) rows.push(['plants', p.plant.id, p.plant.name, `${p.species.botanical}, ${p.plant.planted}`]);
     for (const p of arch.utilities ?? []) rows.push(['utilities', p.utility.id, p.utility.name, `${UTILITY_KINDS[p.utility.kind].label}, ${fmt(p.length)}`]);
+    for (const p of arch.beds ?? []) rows.push(['beds', p.bed.id, p.bed.name, `${p.area} sq ft${p.mass ? `, ${p.mass.length} plants` : ''}`]);
+    for (const p of arch.hardscape ?? [])
+      rows.push([
+        'hardscape',
+        p.hardscape.id,
+        p.hardscape.name,
+        p.form === 'area' ? `${p.area} sq ft` : p.stones ? `${p.stones.length} stones` : `${p.length} ft`,
+      ]);
     for (const p of arch.lots ?? []) rows.push(['lots', p.lot.id, p.lot.name, p.polygon ? `${p.area} sq ft, ${p.acres} acres` : 'does not close']);
     for (const p of arch.retainingWalls ?? [])
       rows.push([
@@ -4146,5 +4475,5 @@ export function createArchUi(env) {
     );
   }
 
-  return { commands, placeClick, renderProps, summary, summaryRows, readSurvey, readDxf, readIfc, stairOpeningPlan, planStair };
+  return { commands, placeClick, finishPlacing, renderProps, summary, summaryRows, readSurvey, readDxf, readIfc, stairOpeningPlan, planStair };
 }

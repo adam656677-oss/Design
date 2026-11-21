@@ -36,3 +36,23 @@ test('zones and crowding', () => {
   assert.equal(plantChecks([a, c]).notes.length, 0);
   assert.match(plantChecks([a], [{ x: 5, y: 0 }]).notes.join(), /5\.0 ft from the house/);
 });
+
+test('the schedule groups by species and planted size, with counts, closest spacing and cost, trees first', async () => {
+  const { plantSchedule } = await import('../src/landscape/plants.js');
+  const P = (id, species, x, y, price = 0, planted) => planPlant({ id, species, x, y, price, planted });
+  const rows = plantSchedule([
+    P('a', 'boxwood', 0, 0, 30),
+    P('b', 'boxwood', 3, 0, 30),
+    P('c', 'boxwood', 9, 0, 30),
+    P('d', 'red-maple', 0, 20, 250),
+    P('e', 'red-maple', 30, 20, 400, '3 in caliper'),
+  ]);
+  assert.deepEqual(
+    rows.map((r) => [r.label, r.planted, r.count, r.spacing, r.cost]),
+    [
+      ['Red maple', '2 in caliper', 1, null, 250],
+      ['Red maple', '3 in caliper', 1, null, 400],
+      ['Boxwood', '3 gal', 3, 3, 90],
+    ],
+  );
+});

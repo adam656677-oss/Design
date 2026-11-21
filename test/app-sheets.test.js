@@ -185,3 +185,74 @@ test('a playground gets its own sheet: plan with use zones, equipment schedule, 
   assert.ok(pages.find((p) => p.title === 'Cover').html.includes('Playground plan'), 'the cover lists it');
   assert.ok(!titles(buildSheets(createApp({ catalog: mixed }).view, { catalog: mixed })).includes('Playground plan'));
 });
+
+test('plants get a planting plan sheet with the schedule', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('plants', { species: 'boxwood', x: 0, y: 0, price: 30 });
+  app.addArch('plants', { species: 'boxwood', x: 4, y: 0, price: 30 });
+  app.addArch('plants', { species: 'red-maple', x: 20, y: 20 });
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Planting plan');
+  assert.ok(page);
+  assert.match(page.html, /Buxus sempervirens/);
+  assert.match(page.html, /<td class="n">2<\/td><td>Boxwood/);
+  assert.match(page.html, /Plants: \$60\.00/);
+  assert.match(page.html, /class="plant-mature/);
+});
+
+test('hardscape gets a hardscape plan sheet with the takeoff', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('hardscape', {
+    type: 'patio',
+    material: 'pavers',
+    price: 12,
+    points: [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+      { x: 0, y: 10 },
+    ],
+  });
+  app.addArch('hardscape', {
+    type: 'stones',
+    points: [
+      { x: 0, y: 12 },
+      { x: 10, y: 12 },
+    ],
+  });
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Hardscape plan');
+  assert.ok(page);
+  assert.match(page.html, /Concrete pavers 4 x 8 in/);
+  assert.match(page.html, /5 stones/);
+  assert.match(page.html, /Hardscape: \$1200\.00/);
+  assert.match(page.html, /class="hard hard-pavers/);
+});
+
+test('beds and lawns are listed on the planting plan', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('beds', {
+    kind: 'lawn',
+    price: 0.6,
+    points: [
+      { x: 0, y: 0 },
+      { x: 30, y: 0 },
+      { x: 30, y: 50 },
+      { x: 0, y: 50 },
+    ],
+  });
+  app.addArch('beds', {
+    species: 'creeping-phlox',
+    spacing: 12,
+    points: [
+      { x: 40, y: 0 },
+      { x: 50, y: 0 },
+      { x: 50, y: 6 },
+      { x: 40, y: 6 },
+    ],
+  });
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Planting plan');
+  assert.ok(page);
+  assert.match(page.html, /150 rolls Sod/);
+  assert.match(page.html, /57 each Creeping phlox/);
+  assert.match(page.html, /Beds and lawn: \$900\.00/);
+  assert.match(page.html, /class="bed-plant"/);
+});

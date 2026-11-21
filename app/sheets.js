@@ -1,6 +1,8 @@
 // Presentation sheets: the project as letter-size landscape pages (cover, floor plan, wall elevations, item list, countertops and trim, cut list,
 // checks) for printing or Save as PDF. Pure: takes the derived view and returns page objects { title, html }; the caller puts them in the page.
 // All text goes through esc(), so project and cabinet names cannot inject markup.
+import { plantSchedule } from '../src/landscape/plants.js';
+import { hardscapeTakeoff } from '../src/landscape/hardscape.js';
 import { planView, PLAN_VIEWS } from './planView.js';
 import { stackLevels } from '../src/arch/levels.js';
 import { materialById } from '../src/core/materials.js';
@@ -150,6 +152,8 @@ export function buildSheets(
     ...(hasStairs ? arch.stairs.map((p) => `Stairs: ${p.stair.name}`) : []),
     ...(hasSite ? ['Site plan'] : []),
     ...(arch?.lots?.length ? ['Property plan'] : []),
+    ...(arch?.plants?.length || arch?.beds?.length ? ['Planting plan'] : []),
+    ...(arch?.hardscape?.length ? ['Hardscape plan'] : []),
     ...(arch?.play?.length || arch?.surfacing?.length ? ['Playground plan'] : []),
     ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
@@ -476,6 +480,82 @@ export function buildSheets(
           (checks.length
             ? `<ul class="sh-checks">${checks.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`
             : '<p class="sh-note">Everything stands inside the setbacks.</p>'),
+      ),
+    );
+  }
+  // hardscape: the site plan with the paving, then the combined takeoff and each piece's own quantities
+  if (arch?.hardscape?.length) {
+    const t = hardscapeTakeoff(arch.hardscape),
+      notes = (arch.notes ?? []).filter((x) => /^Hardscape/.test(x)),
+      probs = (arch.problems ?? []).filter((x) => arch.hardscape.some((hp) => x.startsWith(hp.hardscape.name + ':')));
+    add(
+      'Hardscape plan',
+      archPlan(
+        PLAN_VIEWS.site.show,
+        table(
+          ['Material', 'Quantity', 'Unit'],
+          t.rows.map((r) => [r.item, String(r.qty), r.unit]),
+          { right: [1] },
+        ) +
+          table(
+            ['Piece', 'Size', 'Cost'],
+            arch.hardscape.map((hp) => [
+              hp.hardscape.name,
+              hp.form === 'area'
+                ? `${hp.area} sq ft, about ${formatLength(hp.width, units)} wide`
+                : hp.stones
+                  ? `${hp.stones.length} stones along ${formatLength(hp.length, units)}`
+                  : formatLength(hp.length, units),
+              hp.cost ? '$' + hp.cost.toFixed(2) : '',
+            ]),
+            { right: [2] },
+          ) +
+          (t.cost ? '<p class="sh-note">Hardscape: $' + t.cost.toFixed(2) + '</p>' : '') +
+          ([...probs, ...notes].length ? '<ul class="sh-checks">' + [...probs, ...notes].map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+          '<p class="sh-note">Thicknesses, gravel base depths, waste and weights are starting values; confirm them with the installer, the supplier and the local code.</p>',
+      ),
+    );
+  }
+  // planting: the plan with the plants at their mature spread, the plant schedule, the total and the planting notes
+  if (arch?.plants?.length || arch?.beds?.length) {
+    const beds = arch.beds ?? [],
+      bedCost = beds.reduce((a, b) => a + b.cost, 0),
+      rows = plantSchedule(arch.plants ?? []),
+      total = rows.reduce((a, r) => a + r.cost, 0),
+      notes = [...(arch.problems ?? []).filter((t) => /grows in zones/.test(t)), ...(arch.notes ?? []).filter((t) => /^Planting/.test(t))];
+    add(
+      'Planting plan',
+      archPlan(
+        PLAN_VIEWS.site.show,
+        table(
+          ['Qty', 'Plant', 'Botanical name', 'Planted', 'Mature (h x w)', 'Spacing', 'Cost'],
+          rows.map((r) => [
+            String(r.count),
+            r.label,
+            r.botanical,
+            r.planted,
+            r.mature,
+            r.spacing === null ? '' : formatLength(r.spacing, units),
+            r.cost ? '$' + r.cost.toFixed(2) : '',
+          ]),
+          { right: [0, 5, 6] },
+        ) +
+          (beds.length
+            ? table(
+                ['Bed or lawn', 'Area', 'Materials', 'Cost'],
+                beds.map((b) => [
+                  b.bed.name,
+                  `${b.area} sq ft`,
+                  b.rows.map((r) => `${r.qty} ${r.unit} ${r.item}`).join('; '),
+                  b.cost ? '$' + b.cost.toFixed(2) : '',
+                ]),
+                { right: [1, 3] },
+              )
+            : '') +
+          (total ? '<p class="sh-note">Plants: $' + total.toFixed(2) + '</p>' : '') +
+          (bedCost ? '<p class="sh-note">Beds and lawn: $' + bedCost.toFixed(2) + '</p>' : '') +
+          (notes.length ? '<ul class="sh-checks">' + notes.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
+          '<p class="sh-note">Mature sizes are typical values; confirm with the nursery. Circles show the spread at maturity.</p>',
       ),
     );
   }

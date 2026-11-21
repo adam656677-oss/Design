@@ -558,6 +558,78 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
     });
   }
 
+  // hardscape: areas as a slab just above the ground, stepping stones as pads, edging and curbs as strips along their run
+  const HARD_COL = {
+    concrete: [0.74, 0.73, 0.7],
+    asphalt: [0.2, 0.2, 0.22],
+    pavers: [0.62, 0.52, 0.45],
+    brick: [0.6, 0.3, 0.22],
+    flagstone: [0.55, 0.53, 0.47],
+    gravel: [0.68, 0.66, 0.6],
+    dg: [0.78, 0.66, 0.48],
+  };
+  const strip = (a, b, w) => {
+    const dx = b.x - a.x,
+      dy = b.y - a.y,
+      L = Math.hypot(dx, dy) || 1,
+      nx = (-dy / L) * (w / 2),
+      ny = (dx / L) * (w / 2);
+    return [
+      { x: a.x + nx, y: a.y + ny },
+      { x: b.x + nx, y: b.y + ny },
+      { x: b.x - nx, y: b.y - ny },
+      { x: a.x - nx, y: a.y - ny },
+    ];
+  };
+  for (const hp of arch.hardscape ?? []) {
+    const h = hp.hardscape,
+      up = elev(h.levelId) * IN,
+      P = h.points.map((q) => ({ x: q.x * IN, y: q.y * IN })),
+      parts = [];
+    if (hp.form === 'area') parts.push(prism(P, up, up + 1));
+    else if (h.type === 'stones')
+      for (const q of hp.stones ?? []) {
+        const c = { x: q.x * IN, y: q.y * IN },
+          r = h.stone / 2;
+        parts.push(
+          prism(
+            [
+              { x: c.x - r, y: c.y - r },
+              { x: c.x + r, y: c.y - r },
+              { x: c.x + r, y: c.y + r },
+              { x: c.x - r, y: c.y + r },
+            ],
+            up,
+            up + 1,
+          ),
+        );
+      }
+    else for (let i = 0; i + 1 < P.length; i++) parts.push(prism(strip(P[i], P[i + 1], h.type === 'curb' ? h.curbW : 1), up, up + (h.type === 'curb' ? 6 : 1)));
+    if (!parts.length) continue;
+    nodes.push({
+      name: `${h.name} (${h.material})`,
+      mesh: merge(parts),
+      color: [...(h.type === 'curb' ? HARD_COL.concrete : h.type === 'edging' ? [0.3, 0.3, 0.3] : (HARD_COL[h.material] ?? HARD_COL.concrete)), 1],
+      extras: { kind: 'hardscape', id: h.id, type: h.type },
+    });
+  }
+
+  // beds and lawns: a thin layer at the ground in mulch brown or lawn green
+  for (const bp of arch.beds ?? []) {
+    const b = bp.bed,
+      up = elev(b.levelId) * IN;
+    nodes.push({
+      name: `${b.name} (${b.kind === 'lawn' ? 'lawn' : b.cover})`,
+      mesh: prism(
+        b.points.map((q) => ({ x: q.x * IN, y: q.y * IN })),
+        up,
+        up + 0.5,
+      ),
+      color: [...(b.kind === 'lawn' ? [0.36, 0.56, 0.27] : b.cover === 'stone' ? [0.7, 0.68, 0.62] : [0.4, 0.27, 0.17]), 1],
+      extras: { kind: 'bed', id: b.id },
+    });
+  }
+
   // plants: a trunk and a crown (an eight-sided stack narrowing to the top) at their planted size; low plants are just a mound
   const ring = (cx, cy, r) => Array.from({ length: 8 }, (_, i) => ({ x: cx + r * Math.cos((i * Math.PI) / 4), y: cy + r * Math.sin((i * Math.PI) / 4) }));
   for (const pp of arch.plants ?? []) {

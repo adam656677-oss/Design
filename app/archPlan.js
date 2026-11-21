@@ -60,8 +60,10 @@ export function archExtent(view, show = {}) {
   if (show.site) {
     for (const lp of arch.lots ?? []) out.push(...(lp.polygon ?? lp.points));
     for (const up of arch.utilities ?? []) out.push(...up.utility.points);
+    for (const hp of arch.hardscape ?? []) out.push(...hp.hardscape.points);
   }
   if (show.plants) {
+    for (const bp of arch.beds ?? []) out.push(...bp.bed.points);
     for (const pp of arch.plants ?? []) {
       const r = pp.mature.spread / 2;
       out.push({ x: pp.plant.x - r, y: pp.plant.y - r }, { x: pp.plant.x + r, y: pp.plant.y + r });
@@ -369,6 +371,59 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       `<g class="true-north" transform="rotate(${f1(ang)} ${f1(c.x)} ${f1(c.y)})"><polygon points="${f1(c.x)},${f1(c.y - 22)} ${f1(c.x - 7)},${f1(c.y + 8)} ${f1(c.x)},${f1(c.y + 2)} ${f1(c.x + 7)},${f1(c.y + 8)}"/><text x="${f1(c.x)}" y="${f1(c.y - 26)}" text-anchor="middle">N</text></g>`,
     );
   }
+  // hardscape: areas tinted with their material and labelled with the area; stepping stones as squares along their path; edging and curbs as lines
+  if (show.site)
+    for (const hp of arch.hardscape ?? []) {
+      const h = hp.hardscape;
+      if (levelId && h.levelId && h.levelId !== levelId) continue;
+      const P = h.points;
+      if (hp.form === 'area') {
+        const c = S({ x: P.reduce((a, q) => a + q.x, 0) / P.length, y: P.reduce((a, q) => a + q.y, 0) / P.length });
+        o.push(
+          `<g class="hard hard-${esc(h.material)}${h.edged ? ' hard-edged' : ''}${sel('hardscape', h.id)}" data-arch="hardscape:${esc(h.id)}"><polygon points="${pts(P, S)}"/><text class="hard-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(h.name)}, ${hp.area} sq ft</text></g>`,
+        );
+      } else {
+        const d = P.map(S)
+          .map((q, i) => `${i ? 'L' : 'M'}${f1(q.x)} ${f1(q.y)}`)
+          .join(' ');
+        let marks = '';
+        if (h.type === 'stones') {
+          const half = h.stone / 24;
+          marks = (hp.stones ?? [])
+            .map(
+              (q) =>
+                `<polygon class="hard-stone" points="${pts(
+                  [
+                    { x: q.x - half, y: q.y - half },
+                    { x: q.x + half, y: q.y - half },
+                    { x: q.x + half, y: q.y + half },
+                    { x: q.x - half, y: q.y + half },
+                  ],
+                  S,
+                )}"/>`,
+            )
+            .join('');
+        }
+        o.push(
+          `<g class="hard hard-${esc(h.type)}${sel('hardscape', h.id)}" data-arch="hardscape:${esc(h.id)}"><path class="hard-line" d="${d}"/>${marks}</g>`,
+        );
+      }
+    }
+  // beds and lawns: tinted outlines with their name and area; mass planting as small dots at each plant
+  if (show.plants)
+    for (const bp of arch.beds ?? []) {
+      const b = bp.bed;
+      if (levelId && b.levelId && b.levelId !== levelId) continue;
+      const P = b.points,
+        c = S({ x: P.reduce((a, q) => a + q.x, 0) / P.length, y: P.reduce((a, q) => a + q.y, 0) / P.length }),
+        dots = (bp.mass ?? []).map((q) => {
+          const m = S(q);
+          return `<circle class="bed-plant" cx="${f1(m.x)}" cy="${f1(m.y)}" r="1.8"/>`;
+        });
+      o.push(
+        `<g class="bed bed-${esc(b.kind)} cover-${esc(b.cover)}${sel('beds', b.id)}" data-arch="beds:${esc(b.id)}"><polygon points="${pts(P, S)}"/>${dots.join('')}<text class="hard-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(b.name)}, ${bp.area} sq ft</text></g>`,
+      );
+    }
   // plants: the mature spread dashed, the size now solid, a mark for the kind of plant (a dot for trees, spikes for evergreens)
   if (show.plants)
     for (const pp of arch.plants ?? []) {

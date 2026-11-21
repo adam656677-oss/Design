@@ -2923,6 +2923,62 @@ const ok = (c, m) => {
   const plants = await wr.evaluate(() => ({ n: document.querySelectorAll('#body-a .plant').length, placing: !!window.__ui.placing }));
   ok(plants.n === 2 && !plants.placing, `Plants: two clicks plant two red maples with their mature spread; Esc stops (${JSON.stringify(plants)})`);
 
+  // hardscape: a paver patio from four corner clicks and Enter, with its takeoff in the properties
+  await wr.click('[data-cmd=addHardscape]');
+  await wr.waitForSelector('#dlg[open] #f-type');
+  await wr.selectOption('#f-type', 'patio');
+  await wr.selectOption('#f-material', 'pavers');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'hardscape');
+  for (const [x, y] of [
+    [-80, 40],
+    [0, 40],
+    [0, 100],
+    [-80, 100],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(80);
+  }
+  await wr.keyboard.press('Enter');
+  await wr.waitForFunction(() => window.__app.view.arch.hardscape.length === 1);
+  await wr.waitForSelector('.takeoff');
+  const hard = await wr.evaluate(() => ({
+    area: window.__app.view.arch.hardscape[0].area,
+    units: window.__app.view.arch.hardscape[0].units,
+    drawn: document.querySelectorAll('#body-a .hard-pavers').length,
+    takeoff: document.querySelector('.takeoff')?.textContent ?? '',
+  }));
+  ok(
+    hard.area > 0 && hard.units > 0 && hard.drawn === 1 && /Gravel base/.test(hard.takeoff),
+    `Hardscape: four corners and Enter make a paver patio with its takeoff (${JSON.stringify({ ...hard, takeoff: hard.takeoff.slice(0, 60) })})`,
+  );
+
+  // a bed mass-planted with creeping phlox: three corners and a click on the first corner close it
+  await wr.click('[data-cmd=addBed]');
+  await wr.waitForSelector('#dlg[open] #f-kind');
+  await wr.selectOption('#f-kind', 'bed');
+  await wr.selectOption('#f-species', 'creeping-phlox');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'beds');
+  for (const [x, y] of [
+    [40, 40],
+    [140, 40],
+    [140, 100],
+    [40, 40],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(80);
+  }
+  await wr.waitForFunction(() => window.__app.view.arch.beds.length === 1);
+  const bed = await wr.evaluate(() => ({
+    plants: window.__app.view.arch.beds[0].mass?.length ?? 0,
+    dots: document.querySelectorAll('#body-a .bed-plant').length,
+    placing: !!window.__ui.placing,
+  }));
+  ok(bed.plants > 0 && bed.dots === bed.plants && !bed.placing, `Beds: clicking back on the first corner closes a mass-planted bed (${JSON.stringify(bed)})`);
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();
