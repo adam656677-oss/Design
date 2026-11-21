@@ -116,6 +116,8 @@ const ui = {
   planView: 'all',
   grid: true,
   zoom: 1,
+  pan: { x: 0, y: 0 }, // screen px the plan is moved by in its pane (drag to pan)
+  frame: null, // the plan extent held still once the view is zoomed or panned; Fit lets go of it
   draw: null,
 };
 let app, catalog;
@@ -365,6 +367,36 @@ const archUi = createArchUi({
 });
 const commands = {
   ...archUi.commands,
+  // Wall specification: type, height and length of the selected wall (double-click a wall, or right-click it)
+  async wallSpec() {
+    const w = app.view.project.walls[ui.selection?.type === 'wall' ? ui.selection.id : ''];
+    if (!w) return toast('Click a wall first.', true);
+    const len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
+    const r = await askForm(
+      'Wall specification',
+      [
+        {
+          name: 'type',
+          label: 'Wall type',
+          type: 'select',
+          value: w.type ?? '',
+          options: [['', 'Plain wall (no layers)'], ...app.wallTypeList.map((t) => [t.id, t.label])],
+          hint: `Thickness now ${fmt(w.thickness)}; a wall type sets it from its layers`,
+        },
+        { name: 'height', label: 'Height', value: formatLength(w.height, ui.units) },
+        { name: 'length', label: 'Length', value: formatLength(len, ui.units), hint: 'The start stays put; the end moves (the walls joined there follow)' },
+      ],
+      { ok: 'Apply' },
+    );
+    if (!r) return;
+    if ((r.type || null) !== (w.type ?? null)) app.setWallType([w.id], r.type || null);
+    const hgt = parseLength(r.height),
+      newLen = parseLength(r.length);
+    if (Math.abs(hgt - w.height) > 1e-6) app.setWallHeight(w.id, hgt);
+    if (Math.abs(newLen - len) > 1e-6) app.resizeWall(w.id, newLen);
+    ui.selection = { type: 'wall', id: w.id };
+    render();
+  },
   // a first draft of a kitchen in one room: walls for a one-wall, galley, L or U kitchen, the appliances, then cabinets from the loaded catalog (one undo step)
   async kitchenLayout() {
     const lv = app.activeLevel,
@@ -745,15 +777,15 @@ const commands = {
   camTop: () => cam('top'),
   camFront: () => cam('front'),
   zoomIn() {
-    ui.zoom = Math.min(8, ui.zoom * 1.25);
-    render();
+    zoomPlanAt(null, 1.25);
   },
   zoomOut() {
-    ui.zoom = Math.max(0.25, ui.zoom / 1.25);
-    render();
+    zoomPlanAt(null, 1 / 1.25);
   },
   zoomFit() {
     ui.zoom = 1;
+    ui.pan = { x: 0, y: 0 };
+    ui.frame = null;
     render();
   },
   toggleGrid() {
@@ -824,7 +856,7 @@ function finishDraw(closed) {
   d.points = [];
   d.preview = null;
   if (!segs.length) return render();
-  app.addWalls(segs, { fromPhoto: app.references.some((r) => r.visible && r.calibration) }); // walls traced over a calibrated photo are flagged until measured
+  app.addWalls(segs, { fromPhoto: app.references.some((r) => r.visible && r.calibration), type: ui.drawType || null }); // walls traced over a calibrated photo are flagged until measured
   toast(closed ? 'Room closed' : `Drew ${segs.length} wall${segs.length > 1 ? 's' : ''}`);
 }
 function addDrawPoint(end) {
@@ -974,6 +1006,117 @@ function renderCatalog() {
   );
 }
 
+// Zoom the plan by `factor` keeping the point under the pointer (client x, y) where it is, as the mouse wheel does in a CAD program;
+// with no point it zooms about the middle of the pane. The first zoom or pan holds the plan's frame still (Fit lets go).
+// ---- wall edit handles
+const wallTypeLabel = (w) => (w.type ? (app.wallTypeList.find((t) => t.id === w.type)?.label ?? w.type) : 'Plain wall');
+function drawWallHandles(svg, p, w) {
+  if (!svg || !w || !svg.querySelector(`[data-wall="${CSS.escape(w.id)}"]`)) return;
+  const NS = 'http://www.w3.org/2000/svg',
+    el = (tag, attrs, text) => {
+      const n = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+      if (text) n.textContent = text;
+      return n;
+    };
+  const a = p.toScreen(w.start),
+    b = p.toScreen(w.end),
+    L = Math.hypot(b.x - a.x, b.y - a.y) || 1,
+    ux = (b.x - a.x) / L,
+    uy = (b.y - a.y) / L,
+    nx = -uy,
+    ny = ux,
+    mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const g = el('g', { class: 'wall-handles' });
+  for (const [which, q] of [
+    ['start', a],
+    ['end', b],
+  ]) {
+    const r = el('rect', { class: 'whandle end', 'data-handle': which, x: q.x - 6, y: q.y - 6, width: 12, height: 12, rx: 2 });
+    r.append(el('title', {}, 'Drag to change the length and angle (Shift: any angle)'));
+    g.append(r);
+  }
+  // the Move handle: a disc with arrows across the wall
+  const mv = el('g', { class: 'whandle move', 'data-handle': 'move' });
+  mv.append(
+    el('circle', { cx: mid.x, cy: mid.y, r: 9 }),
+    el('path', {
+      d: `M${mid.x + nx * 5} ${mid.y + ny * 5}L${mid.x + nx * 15} ${mid.y + ny * 15}M${mid.x - nx * 5} ${mid.y - ny * 5}L${mid.x - nx * 15} ${mid.y - ny * 15}`,
+    }),
+    el('title', {}, 'Drag to move the wall; the walls joined to it follow'),
+  );
+  g.append(mv);
+  // what the wall is: its type and length, beside it (double-click the wall to change them)
+  const off = 22,
+    tx = mid.x + nx * off,
+    ty = mid.y + ny * off,
+    lenFt = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
+  g.append(
+    el(
+      'text',
+      { class: 'whandle-label', x: tx, y: ty, 'text-anchor': 'middle' },
+      `${wallTypeLabel(w).split(',')[0]} \u00b7 ${fmt(lenFt)} \u00b7 double-click to change`,
+    ),
+  );
+  g.append(
+    el('line', { class: 'wall-preview', x1: a.x, y1: a.y, x2: b.x, y2: b.y, visibility: 'hidden' }),
+    el('text', { class: 'wall-preview-label', visibility: 'hidden' }),
+  );
+  svg.append(g);
+}
+// where a drag of a wall handle would put the wall (feet): the moved wall's two ends, and what to show
+function wallHandleDrag(d, pt, free) {
+  const w = d.wall;
+  if (d.mode === 'move') {
+    const L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y),
+      n = { x: -(w.end.y - w.start.y) / L, y: (w.end.x - w.start.x) / L };
+    let dist = (pt.x - d.p0.x) * n.x + (pt.y - d.p0.y) * n.y;
+    dist = inchesToFeet(Math.round(feetToInches(dist))); // whole inches
+    return {
+      dist,
+      start: { x: w.start.x + n.x * dist, y: w.start.y + n.y * dist },
+      end: { x: w.end.x + n.x * dist, y: w.end.y + n.y * dist },
+      text: `Move ${dist < 0 ? '-' : ''}${fmt(Math.abs(dist))}`,
+    };
+  }
+  const which = d.mode,
+    other = which === 'start' ? w.end : w.start,
+    moving = w[which],
+    near0 = (q) => Math.hypot(q.x - moving.x, q.y - moving.y) < 1e-6;
+  // snap like drawing: 45 degree steps from the other end and whole inches (Shift: any angle), and to the ends of walls not at this corner
+  const others = Object.fromEntries(Object.entries(app.view.project.walls).filter(([id, o]) => id !== w.id && !near0(o.start) && !near0(o.end)));
+  const pv = previewSegment({ walls: others }, other, pt, { ortho: !free });
+  const to = pv.end;
+  return {
+    to,
+    start: which === 'start' ? to : w.start,
+    end: which === 'end' ? to : w.end,
+    text: `${fmt(pv.length)}${pv.angleDeg !== undefined ? ` at ${Math.round(((pv.angleDeg % 360) + 360) % 360)}\u00b0` : ''}`,
+  };
+}
+// Space held down: a left drag pans the plan (as in many drawing programs)
+let spaceDown = false,
+  lastWallClick = null;
+function zoomPlanAt(at, factor) {
+  const key = ui.panes[ui.active] === 'plan' ? ui.active : ['a', 'b'].find((k) => ui.panes[k] === 'plan');
+  const body = key && $(`body-${key}`),
+    p = body?._plan;
+  const z = Math.min(40, Math.max(0.1, ui.zoom * factor));
+  if (!p || z === ui.zoom) {
+    ui.zoom = z;
+    return render();
+  }
+  const r = body.querySelector('svg').getBoundingClientRect(),
+    sx = at ? at.x - r.left : p.width / 2,
+    sy = at ? at.y - r.top : p.height / 2,
+    w = p.toWorld(sx, sy);
+  ui.frame = ui.frame ?? p.frame;
+  ui.zoom = z;
+  // where that world point lands at the new zoom with the same pan, then move the pan so it lands under the pointer again
+  const q = planView(app.view, { ...body._planOpts, zoom: z, pan: ui.pan, frame: ui.frame }).toScreen(w);
+  ui.pan = { x: ui.pan.x + sx - q.x, y: ui.pan.y + sy - q.y };
+  render();
+}
 function renderPane(key) {
   const kind = ui.panes[key],
     body = $(`body-${key}`),
@@ -988,6 +1131,7 @@ function renderPane(key) {
     $(`pane-${key}`)
       .querySelectorAll('.levelchip')
       .forEach((n) => n.remove());
+  body.classList.remove('planbody');
   if (kind !== '3d' && viewports[key]) {
     viewports[key].dispose();
     delete viewports[key];
@@ -995,7 +1139,6 @@ function renderPane(key) {
   }
   if (kind === 'plan') {
     const fit = { width: Math.max(300, body.clientWidth - 2), height: Math.max(200, body.clientHeight - 2) };
-    const keep = { x: body.scrollLeft, y: body.scrollTop };
     let include = [];
     if (ui.draw) {
       const pts = [...Object.values(app.view.project.walls).flatMap((w) => [w.start, w.end]), ...ui.draw.points];
@@ -1008,24 +1151,29 @@ function renderPane(key) {
         ];
       }
     }
-    const p = planView(app.view, {
+    const planOpts = {
       selection: ui.selection,
       units: ui.units,
       fit,
       show: PLAN_VIEWS[ui.planView].show,
       grid: ui.grid,
       zoom: ui.zoom,
+      pan: ui.pan,
+      frame: ui.frame,
       include,
       hint: !ui.draw,
       marks: ui.calib?.points ?? [],
       levelId: app.activeLevel,
-    });
+    };
+    const p = planView(app.view, planOpts);
+    body._planOpts = planOpts;
     body._plan = p;
     body.classList.toggle('drawing', !!ui.draw || !!ui.calib || !!ui.pickWall);
+    body.classList.add('planbody');
     body.innerHTML = p.svg;
-    body.scrollLeft = keep.x;
-    body.scrollTop = keep.y;
     const svg = body.querySelector('svg');
+    // a selected wall gets Chief Architect-style edit handles: one in the middle to slide it, one at each end to change its length and angle
+    if (!ui.draw && !ui.calib && ui.selection?.type === 'wall') drawWallHandles(svg, p, app.view.project.walls[ui.selection.id]);
     // a new, empty project gets a few clear ways to begin instead of a blank sheet
     if (
       !ui.draw &&
@@ -1068,6 +1216,21 @@ function renderPane(key) {
           .catch(() => {});
     }
     if (ui.draw) {
+      // the wall type new walls get (as Chief Architect's wall tools do); kept for the next time you draw
+      const wt = h(
+        'select',
+        {
+          id: `drawtype-${key}`,
+          'aria-label': 'Wall type for new walls',
+          title: 'The wall type the walls you draw get',
+          onchange: (e) => {
+            ui.drawType = e.target.value || null;
+          },
+        },
+        h('option', { value: '' }, 'Plain wall'),
+        ...app.wallTypeList.map((t) => h('option', { value: t.id, selected: t.id === ui.drawType }, t.label.split(',').slice(0, 2).join(','))),
+      );
+      extra.append(h('label', { class: 'planshow-label' }, ' Draw ', wt));
       svg.insertAdjacentHTML('beforeend', '<g class="overlay"></g>');
       updateOverlay(body);
       const len = h('input', {
@@ -1138,8 +1301,8 @@ function renderPane(key) {
       h(
         'span',
         { class: 'navbar', role: 'group', 'aria-label': 'Plan navigation' },
-        h('button', { type: 'button', 'aria-label': 'Zoom out', title: 'Zoom out (Ctrl + mouse wheel)', onclick: () => run('zoomOut') }, '\u2212'),
-        h('button', { type: 'button', 'aria-label': 'Zoom in', title: 'Zoom in (Ctrl + mouse wheel)', onclick: () => run('zoomIn') }, '+'),
+        h('button', { type: 'button', 'aria-label': 'Zoom out', title: 'Zoom out (mouse wheel)', onclick: () => run('zoomOut') }, '\u2212'),
+        h('button', { type: 'button', 'aria-label': 'Zoom in', title: 'Zoom in (mouse wheel)', onclick: () => run('zoomIn') }, '+'),
         h('button', { type: 'button', 'aria-label': 'Fit plan to view', title: 'Fit to view', onclick: () => run('zoomFit') }, 'Fit'),
         h(
           'button',
@@ -2007,6 +2170,32 @@ function showContextMenu(e, hit) {
     );
   } else if (hit?.type === 'wall') {
     head('Wall');
+    add('Wall specification\u2026', () => {
+      select(hit);
+      run('wallSpec');
+    });
+    // the wall types straight from the menu
+    const cur = app.view.project.walls[hit.id]?.type ?? null;
+    for (const t of [{ id: null, label: 'Plain wall' }, ...app.wallTypeList])
+      add(
+        `${t.id === cur ? '\u2713 ' : '\u2003'}${t.label}`,
+        () => {
+          select(hit);
+          run2(() => app.setWallType([hit.id], t.id));
+        },
+        'sub',
+      );
+    add('Split wall here', () => {
+      const w = app.view.project.walls[hit.id],
+        q = ui.ctxPoint;
+      if (!w || !q) return;
+      const L = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y),
+        at = inchesToFeet(Math.round(feetToInches(((q.x - w.start.x) * (w.end.x - w.start.x) + (q.y - w.start.y) * (w.end.y - w.start.y)) / L)));
+      run2(() => {
+        const nid = app.splitWall(hit.id, at);
+        if (nid) toast(`Split into ${fmt(at)} and ${fmt(L - at)}.`);
+      });
+    });
     add('Wall length\u2026', () => {
       select(hit);
       run('wallLength');
@@ -2238,8 +2427,11 @@ function bind() {
         cmdOpening(kind, at).catch((err) => toast(err.message, true));
         return;
       }
+      const handle = e.target.closest('[data-handle]');
+      if (handle && handle.dataset.handle !== 'move') return;
       const hit = e.target.closest('[data-item]'),
-        wall = e.target.closest('[data-wall]'),
+        // a plain click on a selected wall's Move handle counts as a click on the wall (so a double-click there opens it too)
+        wall = handle ? { dataset: { wall: ui.selection?.type === 'wall' ? ui.selection.id : '' } } : e.target.closest('[data-wall]'),
         op = e.target.closest('[data-opening]'),
         ar = e.target.closest('[data-arch]');
       if (ar) {
@@ -2247,20 +2439,29 @@ function bind() {
         select({ type: 'arch', kind, id });
       } else if (hit) select({ type: 'item', runId: hit.dataset.run, itemId: hit.dataset.item });
       else if (op) select({ type: 'opening', id: op.dataset.opening });
-      else if (wall) select({ type: 'wall', id: wall.dataset.wall });
-      else select(null);
+      else if (wall) {
+        // the second click of a double-click on the same wall opens its specification (the first click redraws the plan, so the browser's
+        // own dblclick event never fires; its click count still says it was the second click)
+        const again = e.detail >= 2 && lastWallClick === wall.dataset.wall;
+        lastWallClick = wall.dataset.wall;
+        select({ type: 'wall', id: wall.dataset.wall });
+        if (again) run('wallSpec');
+      } else select(null);
     });
-    body.addEventListener('dblclick', () => {
+    body.addEventListener('dblclick', (e) => {
       if (ui.draw && ui.panes[key] === 'plan') {
         try {
           finishDraw(false);
         } catch (err) {
           toast(err.message, true);
         }
+        return;
       }
+      // a double-click on a wall is caught in the click handler (two clicks on the same wall), which opens its specification
     });
     body.addEventListener('contextmenu', (e) => {
       if (ui.panes[key] !== 'plan') return;
+      ui.ctxPoint = body._toWorld ? body._toWorld(e.clientX, e.clientY) : null;
       e.preventDefault();
       if (ui.draw) {
         try {
@@ -2287,9 +2488,12 @@ function bind() {
     body.addEventListener(
       'wheel',
       (e) => {
-        if (ui.panes[key] === 'plan' && e.ctrlKey) {
+        // the wheel zooms the plan about the pointer (no key needed), as in Chief Architect and other CAD programs
+        if (ui.panes[key] === 'plan') {
           e.preventDefault();
-          run(e.deltaY < 0 ? 'zoomIn' : 'zoomOut');
+          ui.active = key;
+          const step = Math.min(3, Math.max(0.2, Math.abs(e.deltaY) / 100));
+          zoomPlanAt({ x: e.clientX, y: e.clientY }, Math.pow(1.15, e.deltaY < 0 ? step : -step));
         }
       },
       { passive: false },
@@ -2297,9 +2501,75 @@ function bind() {
     // ---- drag a cabinet along its wall, or onto another wall
     let drag = null,
       odrag = null,
-      fdrag = null;
+      fdrag = null,
+      wdrag = null;
+    // ---- pan: drag with the middle button (or the wheel pressed), with Space held, or on empty floor; the plan moves under the pointer
+    let pan = null;
+    const startPan = (e) => {
+      pan = { x: e.clientX, y: e.clientY, x0: ui.pan.x, y0: ui.pan.y, moved: false, pointerId: e.pointerId, svg: body.querySelector('svg') };
+      body.setPointerCapture?.(e.pointerId);
+    };
     body.addEventListener('pointerdown', (e) => {
-      if (ui.draw || ui.pickWall || ui.placing || e.button !== 0 || ui.panes[key] !== 'plan' || !body._toWorld) return;
+      if (ui.panes[key] !== 'plan' || !body._plan) return;
+      if (e.button === 1 || (e.button === 0 && spaceDown)) {
+        e.preventDefault();
+        startPan(e);
+      }
+    });
+    body.addEventListener('pointermove', (e) => {
+      if (!pan) return;
+      const dx = e.clientX - pan.x,
+        dy = e.clientY - pan.y;
+      if (!pan.moved && Math.hypot(dx, dy) < 4) return;
+      pan.moved = true;
+      body.classList.add('panning');
+      // move the drawing under the pointer now; the plan is redrawn (grid and all) when the button comes up
+      if (pan.svg) for (const g of pan.svg.children) g.setAttribute('transform', `translate(${dx} ${dy})`);
+    });
+    const endPan = (e) => {
+      if (!pan) return;
+      const p0 = pan;
+      pan = null;
+      body.classList.remove('panning');
+      body.releasePointerCapture?.(p0.pointerId);
+      if (!p0.moved) return;
+      body._suppressClick = true;
+      setTimeout(() => {
+        body._suppressClick = false;
+      }, 0);
+      ui.frame = ui.frame ?? body._plan?.frame ?? null;
+      ui.pan = { x: p0.x0 + e.clientX - p0.x, y: p0.y0 + e.clientY - p0.y };
+      render();
+    };
+    body.addEventListener('pointerup', endPan);
+    body.addEventListener('pointercancel', endPan);
+    // stop the browser's own middle-click auto-scroll, which would swallow the next click
+    body.addEventListener('mousedown', (e) => {
+      if (e.button === 1 && ui.panes[key] === 'plan') e.preventDefault();
+    });
+    // a middle double-click fits the drawing in the pane
+    body.addEventListener('auxclick', (e) => {
+      if (e.button === 1 && e.detail === 2 && ui.panes[key] === 'plan') run('zoomFit');
+    });
+    body.addEventListener('pointerdown', (e) => {
+      if (pan || ui.draw || ui.pickWall || ui.placing || e.button !== 0 || ui.panes[key] !== 'plan' || !body._toWorld) return;
+      const hHit = e.target.closest('[data-handle]');
+      if (hHit && ui.selection?.type === 'wall') {
+        const w = app.view.project.walls[ui.selection.id];
+        if (!w) return;
+        wdrag = {
+          mode: hHit.dataset.handle,
+          wall: structuredClone(w),
+          p0: body._toWorld(e.clientX, e.clientY),
+          x: e.clientX,
+          y: e.clientY,
+          moved: false,
+          pointerId: e.pointerId,
+          r: null,
+        };
+        e.preventDefault();
+        return;
+      }
       const fHit = e.target.closest('[data-arch^="furniture:"]');
       if (fHit) {
         // a furniture piece: drag it anywhere on the plan in 3 in steps
@@ -2345,7 +2615,11 @@ function bind() {
         return;
       }
       const hit = e.target.closest('[data-item]');
-      if (!hit) return;
+      if (!hit) {
+        // empty floor: drag to pan (a plain click still clears the selection)
+        if (!e.target.closest('[data-wall], [data-arch], [data-opening], [data-photo], [data-handle], .levelchip, input, button, select')) startPan(e);
+        return;
+      }
       const run0 = runById(hit.dataset.run),
         item = run0?.items.find((i) => i.id === hit.dataset.item);
       if (!item) return;
@@ -2388,7 +2662,31 @@ function bind() {
       d.el.nextElementSibling?.classList.contains('furn-front') && d.el.nextElementSibling.setAttribute('transform', tr);
       $('st-cursor').textContent = `Moving to ${fmt(d.to.x)}, ${fmt(d.to.y)}`;
     };
+    const wallMove = (e) => {
+      const d = wdrag;
+      if (!d.moved) {
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) return;
+        d.moved = true;
+        body.setPointerCapture?.(d.pointerId);
+      }
+      d.r = wallHandleDrag(d, body._toWorld(e.clientX, e.clientY), e.shiftKey);
+      const line = body.querySelector('.wall-preview'),
+        label = body.querySelector('.wall-preview-label');
+      if (line) {
+        const a = body._plan.toScreen(d.r.start),
+          b = body._plan.toScreen(d.r.end);
+        Object.entries({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, visibility: 'visible' }).forEach(([k, v]) => line.setAttribute(k, String(v)));
+        if (label) {
+          label.setAttribute('x', String((a.x + b.x) / 2));
+          label.setAttribute('y', String((a.y + b.y) / 2 - 12));
+          label.setAttribute('visibility', 'visible');
+          label.textContent = d.r.text;
+        }
+      }
+      $('st-cursor').textContent = d.r.text;
+    };
     const dragMove = (e) => {
+      if (wdrag) return wallMove(e);
       if (fdrag) return furnMove(e);
       if (odrag) return openingMove(e);
       const d = drag;
@@ -2428,6 +2726,23 @@ function bind() {
         : `Cannot drop here: ${s.reason}`;
     };
     const dragEnd = (e) => {
+      if (wdrag) {
+        const d = wdrag;
+        wdrag = null;
+        if (!d.moved) return;
+        body._suppressClick = true;
+        setTimeout(() => {
+          body._suppressClick = false;
+        }, 0);
+        body.releasePointerCapture?.(d.pointerId);
+        if (e.type === 'pointercancel' || !d.r) return render();
+        if (d.mode === 'move') {
+          if (Math.abs(d.r.dist) < 1e-9) return render();
+          run2(() => app.moveWall(d.wall.id, d.r.dist, { along: 'left' }));
+        } else run2(() => app.moveWallEnd(d.wall.id, d.mode, d.r.to));
+        ui.selection = { type: 'wall', id: d.wall.id };
+        return render();
+      }
       if (fdrag) {
         const d = fdrag;
         fdrag = null;
@@ -2488,7 +2803,7 @@ function bind() {
     body.addEventListener('pointerup', dragEnd);
     body.addEventListener('pointercancel', dragEnd);
     body.addEventListener('pointermove', (e) => {
-      if (drag || odrag || fdrag) return dragMove(e);
+      if (drag || odrag || fdrag || wdrag) return dragMove(e);
       if (ui.draw && ui.panes[key] === 'plan' && body._toWorld) {
         ui.draw.pointer = body._toWorld(e.clientX, e.clientY);
         refreshPreview(!e.shiftKey);
@@ -2640,9 +2955,21 @@ function bind() {
       toast(`Could not open file: ${err.message}`, true);
     }
   });
+  document.addEventListener('keyup', (e) => {
+    if (e.key === ' ') spaceDown = false;
+  });
+  window.addEventListener('blur', () => {
+    spaceDown = false;
+  });
   document.addEventListener('keydown', (e) => {
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName),
       mod = e.ctrlKey || e.metaKey;
+    if (e.key === ' ' && !typing && !e.target.closest?.('button, [role=tab]')) {
+      // Space held: a left drag pans the plan
+      spaceDown = true;
+      e.preventDefault();
+      return;
+    }
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       run(e.shiftKey ? 'redo' : 'undo');

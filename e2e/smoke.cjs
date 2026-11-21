@@ -83,14 +83,14 @@ const ok = (c, m) => {
   ok((await N()) === 1, 'undo brings it back');
 
   // wall length via ribbon
-  await p.click('#body-a svg .wall >> nth=1');
+  await p.click('#body-a svg .wall >> nth=1', { force: true });
   await p.click('[data-cmd=wallLength]');
   await p.fill('#f-Length', "15'");
   await p.click('#dlg-ok');
   ok((await p.evaluate(() => window.__app.view.rooms.length)) === 1, 'resizing a wall keeps one closed room');
 
   // door
-  await p.click('#body-a svg .wall >> nth=2');
+  await p.click('#body-a svg .wall >> nth=2', { force: true });
   await p.click('[data-cmd=addDoor]');
   await p.click('#dlg-ok');
   await p.waitForFunction(() => Object.keys(window.__app.view.project.openings).length === 1, null, { timeout: 3000 }).catch(() => {});
@@ -364,13 +364,13 @@ const ok = (c, m) => {
       Object.values(window.__app.view.project.walls).every((w) => Math.abs(w.start.x - w.end.x) < 1e-9 || Math.abs(w.start.y - w.end.y) < 1e-9),
     );
   await r2.click('[data-tab=room]');
-  await r2.click('#body-a svg .wall >> nth=0');
+  await r2.click('#body-a svg .wall >> nth=0', { force: true });
   await r2.click('[data-cmd=wallLength]');
   await r2.fill('#f-Length', "17'");
   await r2.click('#dlg-ok');
   await r2.waitForFunction(() => Object.values(window.__app.view.project.walls)[0].end.x === 17);
   ok((await axis()) && (await r2.evaluate(() => window.__app.view.rooms.length)) === 1, 'Wall length keeps corners square by default');
-  await r2.click('#body-a svg .wall >> nth=0');
+  await r2.click('#body-a svg .wall >> nth=0', { force: true });
   await r2.click('[data-cmd=wallLength]');
   await r2.selectOption('#f-Corners', 'corner');
   await r2.fill('#f-Length', "18'");
@@ -378,7 +378,7 @@ const ok = (c, m) => {
   await r2.waitForFunction(() => Object.values(window.__app.view.project.walls)[0].end.x === 18);
   ok(!(await axis()), 'choosing "only move the shared corner" skews the room as before');
   await r2.evaluate(() => window.__app.goTo(1)); // back to the plain 14 x 10 room
-  await r2.click('#body-a svg .wall >> nth=2');
+  await r2.click('#body-a svg .wall >> nth=2', { force: true });
   await r2.click('[data-cmd=moveWall]');
   await r2.fill('#f-Distance', "2'");
   await r2.click('#dlg-ok');
@@ -438,7 +438,7 @@ const ok = (c, m) => {
   });
   ok(near3.items === 2 && near3.conflicts === 0, 'a drop beside the corner cabinet is accepted without overlap: ' + JSON.stringify(near3));
   // the other corner takes a blind corner via the dialog-free Add to wall on a selected wall
-  await r3.click('#body-a svg .wall >> nth=2');
+  await r3.click('#body-a svg .wall >> nth=2', { force: true });
   await r3.click('.prod[data-sku=BB-BLIND]');
   await r3.click('#props button.primary');
   ok(
@@ -454,7 +454,7 @@ const ok = (c, m) => {
     a.place(r.id, 'B-STD', c(24), 40);
     a.place(r.id, 'B-STD', c(24), 66.5);
   });
-  await r3.click('#body-a svg .wall >> nth=1');
+  await r3.click('#body-a svg .wall >> nth=1', { force: true });
   await r3.click('[data-tab=items]');
   await r3.click('[data-cmd=addFillers]');
   await r3.waitForFunction(() => window.__app.view.runs[1].items.some((i) => i.sku === 'F-BASE'));
@@ -492,7 +492,7 @@ const ok = (c, m) => {
     'Add to wall puts BBC39 in the start corner with its blind side facing it: ' + JSON.stringify(blind),
   );
   ok((await k.textContent('#body-a')).includes('BBC39 R'), 'the plan labels it with the order code');
-  await k.click('#body-a svg .wall >> nth=2');
+  await k.click('#body-a svg .wall >> nth=2', { force: true });
   await k.click('.prod[data-sku=WBC30]');
   await k.selectOption('#props .kv select >> nth=1', '23.5').catch(() => {});
   await k.click('#props button.primary');
@@ -502,7 +502,7 @@ const ok = (c, m) => {
     return { code: i?.code, bottom: i?.bottom, h: i && i.top - i.bottom };
   });
   ok(wall.bottom === 54 && /^WBC30\d+ [LR]$/.test(wall.code), 'a wall blind corner goes on the selected wall with its code: ' + JSON.stringify(wall));
-  await k.click('#body-a svg .wall >> nth=0');
+  await k.click('#body-a svg .wall >> nth=0', { force: true });
   await k.click('.prod[data-sku=EZR36]');
   await k.click('#props button.primary');
   ok(
@@ -1540,6 +1540,112 @@ const ok = (c, m) => {
   await ar.keyboard.press('Escape');
   await ar.evaluate(() => window.__app.newRoom(20, 14));
   ok((await ar.locator('.start-card').count()) === 0, 'the start card goes away once there is a room');
+  // ---- mouse: the wheel zooms about the pointer, the middle button and a drag on empty floor move the view
+  {
+    const scr = (x, y) =>
+      ar.evaluate(
+        ([x, y]) => {
+          const b = document.getElementById('body-a'),
+            r = b.querySelector('svg').getBoundingClientRect(),
+            s = b._plan.toScreen({ x, y });
+          return { x: r.left + s.x, y: r.top + s.y };
+        },
+        [x, y],
+      );
+    const corner0 = await ar.evaluate(() => {
+      const ws = Object.values(window.__app.view.project.walls);
+      return { x: Math.max(...ws.map((w) => w.end.x)), y: Math.max(...ws.map((w) => w.end.y)) };
+    });
+    const c0 = await scr(corner0.x, corner0.y);
+    await ar.mouse.move(c0.x, c0.y);
+    await ar.mouse.wheel(0, -300);
+    await ar.waitForTimeout(150);
+    const c1 = await scr(corner0.x, corner0.y);
+    ok(
+      (await ar.evaluate(() => window.__ui.zoom)) > 1.2 && Math.hypot(c1.x - c0.x, c1.y - c0.y) < 2,
+      'the mouse wheel zooms in about the pointer: the corner under it stays put',
+    );
+    const m0 = await scr(corner0.x / 2, corner0.y / 2);
+    await ar.mouse.move(m0.x, m0.y);
+    await ar.mouse.down({ button: 'middle' });
+    await ar.mouse.move(m0.x + 40, m0.y + 30, { steps: 5 });
+    await ar.mouse.up({ button: 'middle' });
+    await ar.waitForTimeout(150);
+    const m1 = await scr(corner0.x / 2, corner0.y / 2);
+    ok(Math.abs(m1.x - m0.x - 40) < 1.5 && Math.abs(m1.y - m0.y - 30) < 1.5, 'dragging with the middle button moves the view with the mouse');
+    await ar.click('#body-a ~ * button:has-text("Fit"), #pane-a button:has-text("Fit")');
+    await ar.waitForTimeout(150);
+    const f0 = await scr(corner0.x / 2, corner0.y / 2),
+      empty = await scr(-1, corner0.y / 2);
+    await ar.mouse.move(empty.x, empty.y);
+    await ar.mouse.down();
+    await ar.mouse.move(empty.x - 50, empty.y + 20, { steps: 5 });
+    await ar.mouse.up();
+    await ar.waitForTimeout(150);
+    const f1 = await scr(corner0.x / 2, corner0.y / 2);
+    ok(Math.abs(f1.x - f0.x + 50) < 1.5 && Math.abs(f1.y - f0.y - 20) < 1.5, 'dragging on empty floor moves the view');
+    await ar.click('#pane-a button:has-text("Fit")');
+    await ar.waitForTimeout(150);
+    ok(await ar.evaluate(() => window.__ui.zoom === 1 && window.__ui.pan.x === 0 && window.__ui.frame === null), 'Fit puts the whole drawing back in the pane');
+    // ---- a selected wall: handles to move it and to stretch it, its specification on double-click, its types on right-click
+    const sid = await ar.evaluate(() => {
+      const ws = Object.values(window.__app.view.project.walls),
+        minY = Math.min(...ws.map((w) => Math.min(w.start.y, w.end.y)));
+      return ws.find((w) => Math.abs(w.start.y - minY) < 1e-9 && Math.abs(w.end.y - minY) < 1e-9).id;
+    });
+    await ar.evaluate((id) => window.__select({ type: 'wall', id }), sid);
+    await ar.waitForTimeout(100);
+    ok((await ar.locator('#body-a [data-handle]').count()) === 3, 'a selected wall shows a move handle and two end handles');
+    const w0 = await ar.evaluate((id) => window.__app.view.project.walls[id], sid),
+      hiX = Math.max(w0.start.x, w0.end.x),
+      hiKey = w0.end.x >= w0.start.x ? 'end' : 'start';
+    const h0 = await scr(hiX, w0.start.y),
+      h1 = await scr(hiX + 3, w0.start.y);
+    await ar.mouse.move(h0.x, h0.y);
+    await ar.mouse.down();
+    await ar.mouse.move((h0.x + h1.x) / 2, h0.y, { steps: 4 });
+    await ar.mouse.move(h1.x, h1.y, { steps: 4 });
+    await ar.mouse.up();
+    await ar.waitForTimeout(150);
+    const w1 = await ar.evaluate((id) => window.__app.view.project.walls[id], sid);
+    ok(
+      Math.abs(w1[hiKey].x - (hiX + 3)) < 0.02 && (await ar.evaluate(() => window.__app.view.rooms.length)) >= 1,
+      `dragging an end handle stretches the wall 3 ft and the room stays closed: ${JSON.stringify(w1[hiKey])}`,
+    );
+    const mid = await scr((w1.start.x + w1.end.x) / 2, w1.start.y),
+      down = await scr((w1.start.x + w1.end.x) / 2, w1.start.y - 2);
+    await ar.mouse.move(mid.x, mid.y);
+    await ar.mouse.down();
+    await ar.mouse.move(mid.x, (mid.y + down.y) / 2, { steps: 4 });
+    await ar.mouse.move(down.x, down.y, { steps: 4 });
+    await ar.mouse.up();
+    await ar.waitForTimeout(150);
+    const w2 = await ar.evaluate((id) => window.__app.view.project.walls[id], sid);
+    ok(Math.abs(w2.start.y - (w1.start.y - 2)) < 0.02, `dragging the move handle moves the wall 2 ft: ${w1.start.y} to ${w2.start.y}`);
+    const on = await scr(w2.start.x + (w2.end.x - w2.start.x) * 0.3, w2.start.y);
+    await ar.mouse.dblclick(on.x, on.y);
+    await ar.waitForSelector('#dlg[open] #f-type', { timeout: 3000 }).catch(() => {});
+    ok(/Wall specification/.test((await ar.textContent('#dlg-title').catch(() => '')) ?? ''), 'double-clicking a wall opens its specification');
+    await ar.selectOption('#f-type', 'ext-2x6-brick');
+    await ar.click('#dlg-ok');
+    await ar.waitForTimeout(150);
+    ok((await ar.evaluate((id) => window.__app.view.project.walls[id].type, sid)) === 'ext-2x6-brick', 'the specification sets the wall type');
+    await ar.mouse.click(on.x, on.y, { button: 'right' });
+    await ar.waitForSelector('#ctx:not([hidden])');
+    const menu = await ar.evaluate(() => [...document.querySelectorAll('#ctx button')].map((b) => b.textContent));
+    ok(
+      menu.some((t) => /\u2713 Exterior, 2x6 studs, sheathing, air space, brick veneer/.test(t)) && menu.some((t) => /Split wall here/.test(t)),
+      'right-clicking a wall lists the wall types (the current one ticked) and Split wall here',
+    );
+    const nWalls = await ar.evaluate(() => Object.keys(window.__app.view.project.walls).length);
+    await ar.click('#ctx button:has-text("Split wall here")');
+    ok(
+      (await ar.evaluate(() => Object.keys(window.__app.view.project.walls).length)) === nWalls + 1,
+      'Split wall here breaks the wall in two where it was clicked',
+    );
+    for (let i = 0; i < 4; i++) await ar.evaluate(() => window.__app.undo());
+    await ar.click('#pane-a button:has-text("Fit")');
+  }
   // the Home tab holds the everyday tools; Door works without first selecting a wall (click the wall next)
   await ar.click('[data-tab=home]');
   ok(

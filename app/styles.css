@@ -1954,3 +1954,62 @@ svg .roof-truss {
   stroke-width: 1.2px;
   pointer-events: none;
 }
+
+/* the plan pane: a window the drawing moves under (wheel zooms, drag pans) */
+.pane-body.planbody {
+  overflow: hidden;
+  touch-action: none;
+}
+.pane-body.panning,
+.pane-body.panning * {
+  cursor: grabbing !important;
+}
+
+/* edit handles on a selected wall */
+svg .whandle {
+  cursor: grab;
+}
+svg .whandle.end {
+  fill: #fff;
+  stroke: var(--accent, #0a7a5a);
+  stroke-width: 2px;
+  cursor: crosshair;
+}
+svg .whandle.move circle {
+  fill: var(--accent, #0a7a5a);
+  stroke: #fff;
+  stroke-width: 2px;
+}
+svg .whandle.move path {
+  stroke: var(--accent, #0a7a5a);
+  stroke-width: 2.5px;
+  fill: none;
+}
+svg .whandle-label {
+  font-size: 11px;
+  fill: var(--accent, #0a7a5a);
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+  pointer-events: none;
+}
+svg .wall-preview {
+  stroke: var(--accent, #0a7a5a);
+  stroke-width: 3px;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+}
+svg .wall-preview-label {
+  font-size: 12px;
+  font-weight: 600;
+  fill: #000;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+  text-anchor: middle;
+  pointer-events: none;
+}
+#ctx button.sub {
+  font-size: 12px;
+  padding-left: 14px;
+}

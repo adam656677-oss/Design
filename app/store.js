@@ -48,7 +48,7 @@ import { buildManufacturing } from '../src/cabinets/manufacturing.js';
 import { normalizeQuote } from '../src/cabinets/quoteLines.js';
 import { normalizeReference, placeReference, calibrateReference, REFERENCE_LIMITS } from '../src/core/references.js';
 import { formatLength } from '../src/core/units.js';
-import { feetToInches } from '../src/core/scale.js';
+import { feetToInches, inchesToFeet } from '../src/core/scale.js';
 
 export const DOCUMENT_FORMAT = 'designapp-document';
 export const DOCUMENT_VERSION = 1;
@@ -328,9 +328,12 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     },
 
     // Draw walls from a chain of segments ({ start, end } in feet) as one history step.
-    addWalls(segments, { fromPhoto = false } = {}) {
+    // type: a wall type id the new walls take (their thickness comes from its layers), as when a wall type is picked before drawing
+    addWalls(segments, { fromPhoto = false, type: typeId = null } = {}) {
       commit('Draw walls', (d) => {
         if (!segments?.length) throw new Error('Nothing to draw');
+        const wtype = typeId ? wallTypeById(d.arch.wallTypes, typeId) : null;
+        if (typeId && !wtype) throw new Error(`No wall type "${typeId}"`);
         const existing = Object.values(d.project.walls).filter((w) => (w.level ?? d.project.levels[0].id) === levelIn(d));
         const same = (a, b) => (samePoint(a.start, b.start) && samePoint(a.end, b.end)) || (samePoint(a.start, b.end) && samePoint(a.end, b.start));
         const added = [];
@@ -346,6 +349,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
             thickness: seg.thickness > 0 ? seg.thickness : WALL_THICKNESS,
             height: seg.height > 0 ? seg.height : levelHeight(d, levelIn(d)),
             ...(fromPhoto ? { source: 'photo', verified: false } : {}),
+            ...(wtype ? { type: wtype.id, thickness: typeThicknessFt(wtype) } : {}),
           };
           added.push(wall);
           d.project.walls[id] = wall;
@@ -402,14 +406,15 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     },
 
     // Slide a wall sideways by `distance` feet (positive = toward the room it bounds, negative = away); walls joined to its ends follow.
-    moveWall(id, distance) {
+    // { along: 'left' } measures the distance along the wall's own left-hand normal instead (what dragging its Move handle gives).
+    moveWall(id, distance, { along = 'room' } = {}) {
       commit('Move wall', (d) => {
         const w = d.project.walls[id];
         if (!w) throw new Error(`No wall ${id}`);
         if (!Number.isFinite(distance)) throw new Error('Distance must be a number');
         const L = wallLength(w);
         let n = { x: -(w.end.y - w.start.y) / L, y: (w.end.x - w.start.x) / L };
-        const room = detectRooms(sameLevelWalls(d, w)).find((r) => r.walls.includes(id));
+        const room = along === 'room' ? detectRooms(sameLevelWalls(d, w)).find((r) => r.walls.includes(id)) : null;
         if (room) {
           const c = { x: room.polygon.reduce((a, p) => a + p.x, 0) / room.polygon.length, y: room.polygon.reduce((a, p) => a + p.y, 0) / room.polygon.length };
           const mid = { x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 };
@@ -434,6 +439,94 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
           if (wallLength(o) < EPS) throw new Error('A wall would shrink to zero length');
           for (const op of Object.values(d.project.openings))
             if (op.wallId === o.id && !openingFits(o, op)) throw new Error(`Opening ${op.id} no longer fits wall ${o.id}`);
+        }
+      });
+    },
+
+    // Drag one end of a wall to a new point (feet): its length and angle change, and every wall on the same level that met it at that corner
+    // moves its end with it, so the room stays closed (what dragging a wall's end handle does). Refused when a wall would vanish or an opening
+    // would no longer fit.
+    moveWallEnd(id, which, to) {
+      commit('Move wall end', (d) => {
+        const w = d.project.walls[id];
+        if (!w) throw new Error(`No wall ${id}`);
+        if (which !== 'start' && which !== 'end') throw new Error('Say which end: start or end');
+        if (!Number.isFinite(to?.x) || !Number.isFinite(to?.y)) throw new Error('The new point needs x and y');
+        const cornersBefore = wallCorners(d),
+          old = { ...w[which] },
+          p = { x: to.x, y: to.y },
+          fixed = which === 'start' ? w.end : w.start,
+          L0 = wallLength(w),
+          dir = { x: (old.x - fixed.x) / L0, y: (old.y - fixed.y) / L0 },
+          delta = { x: p.x - old.x, y: p.y - old.y },
+          inLine = Math.abs(delta.x * dir.y - delta.y * dir.x) < 1e-9;
+        const walls = sameLevelWalls(d, w);
+        for (const o of walls) {
+          if (o.id === id) continue;
+          const atStart = samePoint(o.start, old),
+            atEnd = samePoint(o.end, old);
+          if (!atStart && !atEnd) continue;
+          const ol = wallLength(o),
+            perpendicular = ol > EPS && Math.abs((dir.x * (o.end.x - o.start.x)) / ol + (dir.y * (o.end.y - o.start.y)) / ol) < 1e-6;
+          // stretching a wall along its own line: a wall square to it at that corner slides along (with the wall at its far end), so a
+          // rectangle stays a rectangle; any other drag swings the joined wall's end to the new point
+          if (inLine && perpendicular) {
+            const farKey = atStart ? 'end' : 'start',
+              oldFar = { ...o[farKey] };
+            o.start = { x: o.start.x + delta.x, y: o.start.y + delta.y };
+            o.end = { x: o.end.x + delta.x, y: o.end.y + delta.y };
+            for (const m of walls) {
+              if (m.id === id || m.id === o.id) continue;
+              if (samePoint(m.start, oldFar)) m.start = { ...o[farKey] };
+              if (samePoint(m.end, oldFar)) m.end = { ...o[farKey] };
+            }
+          } else {
+            if (atStart) o.start = { ...p };
+            if (atEnd) o.end = { ...p };
+          }
+        }
+        w[which] = { ...p };
+        carryAnnotations(d, cornersBefore);
+        if (w.verified === false) w.verified = true;
+        for (const o of sameLevelWalls(d, w)) {
+          if (wallLength(o) < EPS) throw new Error('A wall would shrink to zero length');
+          for (const op of Object.values(d.project.openings))
+            if (op.wallId === o.id && !openingFits(o, op)) throw new Error(`A ${op.kind} would no longer fit its wall: move it first`);
+        }
+      });
+    },
+
+    // Split a wall in two at a point along it (feet from its start), as a break: both halves keep its type, height and level, and each
+    // door or window goes with the half it stands in. Refused where an opening straddles the point or a half would be under 1 in.
+    splitWall(id, at) {
+      let created = null;
+      commit('Split wall', (d) => {
+        const w = d.project.walls[id];
+        if (!w) throw new Error(`No wall ${id}`);
+        const L = wallLength(w);
+        if (!(at > inchesToFeet(1) && at < L - inchesToFeet(1))) throw new Error('Split a wall somewhere along it, not at its end');
+        const ops = Object.values(d.project.openings).filter((o) => o.wallId === id);
+        if (ops.some((o) => o.offset < at && o.offset + o.width > at)) throw new Error('A door or window is in the way: split the wall beside it');
+        const mid = { x: w.start.x + ((w.end.x - w.start.x) * at) / L, y: w.start.y + ((w.end.y - w.start.y) * at) / L };
+        const nid = newId('wall');
+        d.project.walls[nid] = { ...structuredClone(w), id: nid, start: { ...mid }, end: { ...w.end } };
+        w.end = { ...mid };
+        for (const o of ops) if (o.offset >= at) Object.assign(o, { wallId: nid, offset: o.offset - at });
+        created = nid;
+      });
+      return created;
+    },
+
+    // Wall height (feet), for one wall or several
+    setWallHeight(ids, height) {
+      if (!(height > 0.5 && height < 60)) throw new Error('Wall height must be between 6 in and 60 ft');
+      commit('Wall height', (d) => {
+        for (const id of [].concat(ids)) {
+          const w = d.project.walls[id];
+          if (!w) throw new Error(`No wall ${id}`);
+          w.height = height;
+          for (const op of Object.values(d.project.openings))
+            if (op.wallId === id && !openingFits(w, op)) throw new Error(`A ${op.kind} would no longer fit under the top of the wall`);
         }
       });
     },
