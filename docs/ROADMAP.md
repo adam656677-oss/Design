@@ -25,8 +25,8 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 1.5 Accessibility: accessible route, ground-level and elevated play component counts, accessible surfacing (ADA 2010 Standards section 240, ASTM F1951) (M)
 - [x] 1.6 Catalog import (CSV): model number, name, footprint, use zone, fall height, age group, price; GameTime data only with their written permission (M)
 - [x] 1.7 Playground sheet: plan with use zones, equipment schedule, surfacing takeoff, checks (S)
-- [ ] 1.8 Shade structures, benches, borders, signage, site furnishings (M)
-- [ ] 1.9 Top-view drawings traced in (DXF) and 3D models (GLB/OBJ import) for equipment (L)
+- [x] 1.8 Shade structures, benches, borders, signage, site furnishings (M)
+- [x] 1.9 Top-view drawings traced in (DXF) and 3D models (GLB/OBJ import) for equipment (L)
 
 ## 2. Property and terrain
 - [ ] 2.1 Property lines from deed bearings and distances (N 45°30'00" E 120.00 ft), closure check, area (M)

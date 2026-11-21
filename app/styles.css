@@ -2122,3 +2122,13 @@ svg .play-route.selected .play-route-line {
   stroke: var(--accent);
   stroke-width: 2.5px;
 }
+
+svg .play-foot.traced {
+  fill: rgba(46, 125, 50, 0.12);
+  stroke-dasharray: 3 3;
+}
+svg .play-top {
+  stroke: #1b5e20;
+  stroke-width: 1px;
+  pointer-events: none;
+}

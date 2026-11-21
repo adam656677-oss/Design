@@ -494,6 +494,20 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
       ox = pc.x * IN,
       oy = pc.y * IN,
       groups = new Map();
+    if (pc.model3d) {
+      // the maker's model, stretched to the piece's size, turned about its corner and lifted to its level (inches)
+      const m = pc.model3d,
+        sx = (pc.w / m.w) * IN,
+        sy = (pc.d / m.d) * IN,
+        sz = (pc.height / m.h) * IN,
+        P = [];
+      for (let i = 0; i < m.positions.length; i += 3) {
+        const lx = m.positions[i] * sx,
+          ly = m.positions[i + 1] * sy;
+        P.push(ox + lx * c - ly * s, oy + lx * s + ly * c, up + m.positions[i + 2] * sz);
+      }
+      groups.set('model', [{ positions: P, indices: m.indices }]);
+    }
     for (const q of pp.parts) {
       const loc = [
         [q.x, q.y],
@@ -517,7 +531,7 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
         extras: { kind: 'play', id: pc.id, template: pc.template, model: pc.model, maker: pc.maker },
       };
     for (const [finish, list] of groups) {
-      const [r, g, b] = PLAY_FINISHES[finish] ?? [0.5, 0.5, 0.5];
+      const [r, g, b] = PLAY_FINISHES[finish] ?? [0.2, 0.42, 0.25];
       nodes.push({ name: `${pc.name} ${nth} (${finish})`, mesh: merge(list), color: [r, g, b, 1], extras: { kind: 'play', id: pc.id }, parent });
     }
   }

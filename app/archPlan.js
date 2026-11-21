@@ -193,9 +193,16 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       o.push(
         `<g class="play${sel('play', p.id)}" data-arch="play:${esc(p.id)}">`,
         ...pp.zones.map((z) => `<polygon class="play-zone${z.noOverlap ? ' no-overlap' : ''}" points="${pts(z.poly, S)}"/>`),
-        `<polygon class="play-foot" points="${pts(F, S)}"/>`,
+        `<polygon class="play-foot${pp.topLines ? ' traced' : ''}" points="${pts(F, S)}"/>`,
+        ...(pp.topLines ?? []).map(([a, b]) => {
+          const A = S(a),
+            B = S(b);
+          return `<line class="play-top" x1="${f1(A.x)}" y1="${f1(A.y)}" x2="${f1(B.x)}" y2="${f1(B.y)}"/>`;
+        }),
         `<text class="framing-label" x="${f1(mid.x)}" y="${f1(mid.y)}" text-anchor="middle">${esc(p.name)}</text>`,
-        `<text class="play-sub" x="${f1(mid.x)}" y="${f1(mid.y + 12)}" text-anchor="middle">fall height ${esc(formatLength(pp.fallHeight, units))}, ages ${esc(p.age)}</text>`,
+        pp.zones.length
+          ? `<text class="play-sub" x="${f1(mid.x)}" y="${f1(mid.y + 12)}" text-anchor="middle">fall height ${esc(formatLength(pp.fallHeight, units))}, ages ${esc(p.age)}</text>`
+          : '',
         `</g>`,
       );
     }

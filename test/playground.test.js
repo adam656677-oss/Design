@@ -10,6 +10,7 @@ import {
   polygonGap,
   normalizePlay,
   PLAY_TEMPLATES,
+  PLAY_KINDS,
 } from '../src/playground/playground.js';
 
 const close = (a, b, e = 1e-3) => Math.abs(a - b) < e;
@@ -20,6 +21,8 @@ test('every template plans with a footprint, a 6 ft use zone and parts', () => {
   for (const t of Object.keys(PLAY_TEMPLATES)) {
     const P = planPlay({ template: t, x: 0, y: 0 });
     assert.ok(P.ok, `${t}: ${P.problems}`);
+    assert.ok(P.parts.length >= 1);
+    if (PLAY_KINDS[P.piece.kind].zone === 'none') continue; // site furnishings have no use zone
     const z = P.zones.find((q) => q.kind === 'stationary');
     assert.ok(close(Math.min(...xs(z.poly)), -6) && close(Math.max(...xs(z.poly)), P.piece.w + 6), `${t}: 6 ft each side`);
     assert.ok(P.parts.length >= 1);
@@ -115,4 +118,65 @@ test('normalize keeps a typed product and falls back to the template', () => {
   assert.equal(p.w, 3);
   assert.equal(p.age, '5-12');
   assert.equal(p.model, 'XYZ-123');
+});
+
+test('site furnishings have no use zone of their own and must stay out of the equipment use zones', () => {
+  const climber = planPlay({ id: 'c', template: 'climber', x: 0, y: 0 });
+  const bench = planPlay({ id: 'b', template: 'bench', x: 12, y: 2 }); // 2 ft from the climber: inside its 6 ft zone
+  assert.equal(bench.zones.length, 0);
+  assert.match(playgroundChecks({ play: [climber, bench] }).problems.join(), /Bench, 6 ft stands in the use zone of Dome climber/);
+  const far = planPlay({ id: 'b', template: 'bench', x: 17, y: 2 });
+  const probs = playgroundChecks({ play: [climber, far] }).problems;
+  assert.equal(probs.filter((t) => /use zone of|Bench.*surfacing/.test(t)).length, 0, 'outside the zone, and no surfacing needed');
+  for (const t of ['picnicTable', 'shade', 'sign', 'trash', 'bikeRack']) assert.ok(planPlay({ template: t }).parts.length);
+});
+
+test('surfacing border: perimeter in linear feet and its cost; loose fill without one gets a note', () => {
+  const pts = [
+    { x: 0, y: 0 },
+    { x: 20, y: 0 },
+    { x: 20, y: 10 },
+    { x: 0, y: 10 },
+  ];
+  const bare = planSurfacing({ material: 'woodChips', points: pts });
+  assert.equal(bare.edgingFeet, 0);
+  assert.match(bare.notes.join(), /needs a border/);
+  const edged = planSurfacing({ material: 'woodChips', points: pts, edging: 'timber', edgingPerFt: 4, pricePerSqFt: 2 });
+  assert.equal(edged.perimeter, 60);
+  assert.equal(edged.edgingFeet, 60);
+  assert.equal(edged.edgingCost, 240);
+  assert.equal(edged.cost, 200 * 2 + 240);
+});
+
+test("a maker's 3D model and top view replace the generic shape and stretch with the piece", async () => {
+  const { fitModel } = await import('../src/core/modelImport.js');
+  const { buildArchNodes } = await import('../src/arch/archMesh.js');
+  const model3d = fitModel({ positions: [0, 0, 0, 4, 0, 0, 4, 2, 0, 0, 0, 3], indices: [0, 1, 2, 0, 2, 3] }, { unit: 'ft', up: 'z' });
+  const P = planPlay({
+    id: 'm',
+    template: 'climber',
+    model: 'XY-1',
+    model3d,
+    topView: { lines: [[0, 0, 2, 0]], w: 2, d: 1 },
+    w: 8,
+    d: 4,
+    height: 6,
+    x: 10,
+    y: 0,
+  });
+  assert.equal(P.piece.model, 'XY-1', 'the model number is kept apart from the 3D model');
+  assert.equal(P.parts.length, 0, 'no generic boxes');
+  assert.deepEqual(
+    P.topLines[0],
+    [
+      { x: 10, y: 0 },
+      { x: 18, y: 0 },
+    ],
+    'the top view stretched to the 8 ft width',
+  );
+  const nodes = buildArchNodes({ play: [P], surfacing: [] });
+  const n = nodes.find((x) => x.extras?.kind === 'play');
+  const xs = n.mesh.positions.filter((_, i) => i % 3 === 0);
+  assert.equal(Math.max(...xs) - Math.min(...xs), 8 * 12, 'the model stretched to 8 ft in 3D (inches)');
+  assert.equal(normalizePlay({ model3d: { positions: [0, 0], indices: [0], w: 1, d: 1, h: 1 } }).model3d, null, 'a broken model is dropped');
 });

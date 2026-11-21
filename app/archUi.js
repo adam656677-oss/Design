@@ -10,8 +10,9 @@ import { openingGuardPoints } from '../src/arch/railings.js';
 import { exteriorOutline } from '../src/arch/autoRoof.js';
 import { allWallTypes, typeThicknessIn } from '../src/arch/wallTypes.js';
 import { TEMPLATES, FINISHES } from '../src/furniture/furniture.js';
-import { PLAY_TEMPLATES, PLAY_KINDS, AGE_GROUPS, SURFACES, surfacingAround } from '../src/playground/playground.js';
+import { PLAY_TEMPLATES, PLAY_KINDS, AGE_GROUPS, SURFACES, EDGINGS, surfacingAround } from '../src/playground/playground.js';
 import { GROUND_TYPES } from '../src/playground/access.js';
+import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
 import { parseDxf, dxfToWalls, dxfToPoints, feetPerUnit, DXF_UNITS } from '../src/core/dxf.js';
 import { MATERIALS, MATERIAL_CATEGORIES } from '../src/core/materials.js';
@@ -2512,6 +2513,35 @@ export function createArchUi(env) {
         `Use zone: ${pp.zones.map(zoneText).join('; ')}. From the CPSC Public Playground Safety Handbook. Sizes are generic starting values: type the product's own.`,
       ),
       ...messages(pp),
+      h(
+        'div',
+        { class: 'btnrow' },
+        h(
+          'button',
+          { type: 'button', onclick: () => run2(() => pickFile('.glb,.obj', (f) => loadModel('play', p.id, f))) },
+          p.model3d ? 'Replace 3D model' : 'Load 3D model (GLB or OBJ)',
+        ),
+        h(
+          'button',
+          { type: 'button', onclick: () => run2(() => pickFile('.dxf', (f) => loadTopView('play', p.id, f))) },
+          p.topView ? 'Replace top view' : 'Load top view (DXF)',
+        ),
+        p.model3d || p.topView
+          ? h('button', { type: 'button', onclick: () => run2(() => up({ model3d: null, topView: null })) }, 'Back to the generic shape')
+          : null,
+      ),
+      p.model3d || p.topView
+        ? h(
+            'p',
+            { class: 'muted' },
+            [
+              p.model3d ? `3D model: ${p.model3d.name || 'imported'} (${Math.round(p.model3d.indices.length / 3)} triangles)` : '',
+              p.topView ? `top view: ${p.topView.name || 'imported'} (${p.topView.lines.length} lines)` : '',
+            ]
+              .filter(Boolean)
+              .join('; ') + '. Both stretch to the width, depth and height above.',
+          )
+        : null,
       del('play', p.id),
     ];
   }
@@ -2523,6 +2553,7 @@ export function createArchUi(env) {
       `${sp.area} sq ft.`,
       sp.protects ? `Protects to ${fmt(sp.protects)}: ${sp.why}.` : `Not rated: ${sp.why}.`,
       sp.cubicYards ? `About ${sp.cubicYards} cu yd to order (installed a quarter deeper than the compressed depth; confirm with the supplier).` : '',
+      sp.edgingFeet ? `${EDGINGS[s.edging]}: ${fmt(sp.edgingFeet)}.` : '',
       sp.cost ? `Cost $${sp.cost.toFixed(2)}.` : '',
     ];
     return [
@@ -2557,6 +2588,16 @@ export function createArchUi(env) {
           'Price per sq ft',
           input(String(s.pricePerSqFt || ''), (v) => up({ pricePerSqFt: v === '' ? 0 : num(v) }), 'Price per sq ft'),
         ),
+        ...field(
+          'Border',
+          pick(s.edging, Object.entries(EDGINGS), (v) => up({ edging: v }), 'Border'),
+        ),
+        ...(s.edging === 'none'
+          ? []
+          : field(
+              'Border price per ft',
+              input(String(s.edgingPerFt || ''), (v) => up({ edgingPerFt: v === '' ? 0 : num(v) }), 'Border price per ft'),
+            )),
         ...field(
           'Accessible surface (ASTM F1951)',
           pick(
@@ -3277,6 +3318,74 @@ export function createArchUi(env) {
         ),
       ),
     );
+  }
+
+  // ---- makers' models and top views for an item ----
+  function pickFile(accept, then) {
+    const inp = h('input', { type: 'file', accept, hidden: true });
+    inp.addEventListener('change', () => {
+      const f = inp.files?.[0];
+      inp.remove();
+      if (f) Promise.resolve(then(f)).catch((err) => toast(err.message, true));
+    });
+    document.body.append(inp);
+    inp.click();
+  }
+  // a GLB or OBJ: its geometry laid out in the item's frame; the item takes the model's size
+  async function loadModel(kind, id, file) {
+    const isGlb = /\.glb$/i.test(file.name);
+    const r = await askForm(
+      `3D model: ${file.name}`,
+      [
+        {
+          name: 'unit',
+          label: 'Units of the file',
+          type: 'select',
+          value: isGlb ? 'm' : 'in',
+          options: Object.keys(MODEL_UNITS).map((k) => [k, k]),
+          hint: isGlb ? 'glTF files are in metres' : 'OBJ files do not say: pick the unit it was made in',
+        },
+        {
+          name: 'up',
+          label: 'Up is',
+          type: 'select',
+          value: 'y',
+          options: [
+            ['y', 'Y (glTF, most OBJ)'],
+            ['z', 'Z (some CAD exports)'],
+          ],
+        },
+      ],
+      { ok: 'Load' },
+    );
+    if (!r) return;
+    const mesh = isGlb ? parseGlb(new Uint8Array(await file.arrayBuffer())) : parseObj(await file.text());
+    const m = fitModel(mesh, { unit: r.unit, up: r.up });
+    getApp().updateArch(kind, id, { model3d: { ...m, name: file.name }, w: m.w, d: m.d, height: m.h });
+    render();
+    toast(`${file.name}: ${m.triangles} triangles, ${fmt(m.w)} x ${fmt(m.d)} x ${fmt(m.h)}. It shows in 3D and goes into the GLB export.`);
+  }
+  // a DXF top view drawn in the plan instead of the plain rectangle
+  async function loadTopView(kind, id, file) {
+    const parsed = parseDxf(await file.text());
+    const r = await askForm(
+      `Top view: ${file.name}`,
+      [
+        {
+          name: 'unit',
+          label: 'Drawing units',
+          type: 'select',
+          value: parsed.unit ?? 'in',
+          options: Object.entries(DXF_UNITS).map(([k, u]) => [k, `${u.label}${k === parsed.unit ? ' (from the file)' : ''}`]),
+        },
+      ],
+      { ok: 'Load' },
+    );
+    if (!r) return;
+    const t = dxfTopView(parsed, { scale: feetPerUnit(r.unit) ?? 1 });
+    getApp().updateArch(kind, id, { topView: { ...t, name: file.name }, w: t.w, d: t.d });
+    render();
+    toast(`${file.name}: ${t.lines.length} lines, ${fmt(t.w)} x ${fmt(t.d)}. The use zone follows the new size.`);
   }
 
   // a DXF drawing: pick what it becomes (walls, or survey points), which layers, and its units
