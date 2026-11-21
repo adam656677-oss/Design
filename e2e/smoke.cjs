@@ -2863,6 +2863,20 @@ const ok = (c, m) => {
     `LandXML: points read with northing as y, moved near 0, 0 and the offset noted (${JSON.stringify(lx)})`,
   );
 
+  // aerial photo from the USGS imagery service (answered by a stand-in image): placed under the plan, locked and turned with true north
+  const jpeg = Buffer.from(
+    '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
+    'base64',
+  );
+  await wr.route('https://basemap.nationalmap.gov/**', (route) => route.fulfill({ contentType: 'image/jpeg', body: jpeg }));
+  await wr.click('[data-cmd=aerialUsgs]');
+  await wr.waitForFunction(() => window.__app.references.some((r) => /USGS aerial/.test(r.name)), null, { timeout: 15000 });
+  const aerial = await wr.evaluate(() => {
+    const r = window.__app.references.find((q) => /USGS aerial/.test(q.name));
+    return { locked: r.locked, rotation: r.rotation, fpp: r.feetPerPixel > 0 };
+  });
+  ok(aerial.locked && aerial.rotation === -15 && aerial.fpp, `Aerial photo (USGS): placed, locked and turned to match true north (${JSON.stringify(aerial)})`);
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

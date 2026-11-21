@@ -14,6 +14,7 @@ import { PLAY_TEMPLATES, PLAY_KINDS, AGE_GROUPS, SURFACES, EDGINGS, GUARDS, surf
 import { GROUND_TYPES } from '../src/playground/access.js';
 import { formatBearing } from '../src/site/property.js';
 import { gridPoints, fetchElevations } from '../src/site/usgs.js';
+import { aerialRequest } from '../src/site/aerial.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1633,6 +1634,44 @@ export function createArchUi(env) {
       ui.planView = 'site';
       render();
       toast('True north and the sun path (June, March/September and December, local solar time) are drawn on the site plan. The sun study uses this latitude.');
+    },
+    // an aerial photo under the site plan from the USGS National Map (public domain), placed and turned to match the plan
+    async aerialUsgs() {
+      const app = getApp(),
+        loc = app.arch.location;
+      if (!loc) throw new Error('Set the site location first (Roof & Site > Site location and sun)');
+      const arch = app.view.arch,
+        pts = [
+          ...Object.values(app.view.project.walls).flatMap((w) => [w.start, w.end]),
+          ...(arch.lots ?? []).flatMap((l) => l.polygon ?? []),
+          ...(arch.play ?? []).flatMap((p) => p.extent),
+        ];
+      const ext = pts.length
+        ? {
+            x0: Math.min(...pts.map((q) => q.x)) - 40,
+            y0: Math.min(...pts.map((q) => q.y)) - 40,
+            x1: Math.max(...pts.map((q) => q.x)) + 40,
+            y1: Math.max(...pts.map((q) => q.y)) + 40,
+          }
+        : { x0: -150, y0: -150, x1: 150, y1: 150 };
+      const req = aerialRequest({ lat: loc.lat, lon: loc.lon, north: loc.north, ...ext, maxPx: 1400 });
+      toast('Asking the USGS for the aerial photo...');
+      const res = await globalThis.fetch(req.url);
+      if (!res.ok) throw new Error(`The USGS imagery service answered ${res.status}`);
+      const blob = await res.blob();
+      const dataUrl = await new Promise((ok, bad) => {
+        const fr = new FileReader();
+        fr.onload = () => ok(String(fr.result));
+        fr.onerror = () => bad(new Error('The aerial photo could not be read'));
+        fr.readAsDataURL(blob);
+      });
+      const id = app.addReference({ name: 'USGS aerial (public domain)', dataUrl, widthPx: req.widthPx, heightPx: req.heightPx });
+      app.updateReference(id, { cx: req.cx, cy: req.cy, feetPerPixel: req.feetPerPixel, rotation: req.rotation, opacity: 0.6, locked: true });
+      ui.planView = 'site';
+      render();
+      toast(
+        `Aerial photo placed under the plan: ${fmt(ext.x1 - ext.x0)} x ${fmt(ext.y1 - ext.y0)}, ${req.feetPerPixel.toFixed(2)} ft per pixel. USGS National Map imagery, public domain; it is locked in place (Room > Photo to change it).`,
+      );
     },
     // ground from the USGS 3D Elevation Program: a grid of points around the house and the property, asked of the USGS service
     async terrainUsgs() {
