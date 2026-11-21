@@ -60,6 +60,8 @@ export const ICONS = {
   dormer: I('<path d="M2 16 12 6l10 10"/><path d="M9 13l3-3 3 3v4H9z"/>'),
   chimney: I('<path d="M2 16 12 8l10 8"/><path d="M15 10V4h3v8"/>'),
   skylight: I('<path d="M2 18 12 6l10 12"/><path d="M10 13h4v3h-4z"/>'),
+  play: I('<path d="M4 20V8h6v12"/><path d="M4 8l3-4 3 4"/><path d="M10 12l10 8"/>'),
+  surface: I('<path d="M3 17l4-4h14l-4 4z"/><path d="M6 15h2M11 15h2M16 15h1"/>'),
   sofa: I('<path d="M4 11V8h16v3"/><path d="M2 11h4v4h12v-4h4v7H2z"/><path d="M5 18v2M19 18v2"/>'),
   cabinet: I('<path d="M4 4h16v16H4z"/><path d="M12 4v16M10 12h-1M15 12h-1"/>'),
   sheet: I('<path d="M3 5h18v14H3z"/><path d="M15 15h6M15 15v4"/><path d="M6 8h6v5H6z"/>'),
@@ -257,6 +259,13 @@ export const TABS = [
           { id: 'sitePad', label: 'Building pad', icon: 'site', when: 'hasSurvey' },
           { id: 'addRetainingWall', label: 'Add retaining wall', icon: 'wallsite', when: 'hasWalls' },
           { id: 'clearSite', label: 'Clear survey', icon: 'trash', when: 'hasSurvey' },
+        ],
+      },
+      {
+        label: 'Playground',
+        items: [
+          { id: 'addPlay', label: 'Play equipment', icon: 'play' },
+          { id: 'addSurfacing', label: 'Surfacing', icon: 'surface' },
         ],
       },
     ],

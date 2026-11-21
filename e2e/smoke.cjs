@@ -1531,7 +1531,7 @@ const ok = (c, m) => {
   await ar.reload();
   await ar.waitForFunction(() => window.__app);
   ok(
-    (await ar.locator('.start-card .start-way').count()) === 5 && /Trace a picture/.test(await ar.textContent('.start-card')),
+    (await ar.locator('.start-card .start-way').count()) === 6 && /Trace a picture/.test(await ar.textContent('.start-card')),
     'a new project offers four ways to start, including tracing a picture',
   );
   await ar.click('.start-way >> nth=0');
@@ -2712,6 +2712,26 @@ const ok = (c, m) => {
   ok(
     keptPlan >= 1 && keptSheet >= 1 && (await wr.evaluate(() => window.__app.measuredItems().length)) === 1,
     `M keeps a wall's measurements on the plan after deselecting, and they print on the sheets (${keptPlan} on the plan, ${keptSheet} on the sheet)`,
+  );
+
+  // playground: equipment from the ribbon with its use zone, surfacing over the zones, the handbook checks
+  await wr.click('[data-cmd=addPlay]');
+  await wr.selectOption('#f-template', 'climber');
+  await wr.click('#dlg-ok');
+  await wr.waitForTimeout(150);
+  const playZones = await wr.locator('#body-a .play-zone').count();
+  const bare = await wr.evaluate(() => window.__app.view.arch.problems.some((t) => /no protective surfacing/.test(t)));
+  await wr.click('[data-cmd=addSurfacing]');
+  await wr.selectOption('#f-material', 'sand');
+  await wr.click('#dlg-ok');
+  await wr.waitForTimeout(150);
+  const tooThin = await wr.evaluate(() => window.__app.view.arch.problems.some((t) => /protects to 4 ft but the fall height is 6 ft/.test(t)));
+  await wr.selectOption('[aria-label="Material"]', 'woodChips');
+  await wr.waitForTimeout(150);
+  const fine = await wr.evaluate(() => !window.__app.view.arch.problems.some((t) => /Playground/.test(t)));
+  ok(
+    playZones >= 1 && bare && tooThin && fine,
+    `Playground: a climber gets its 6 ft use zone; without surfacing, and on 9 in of sand (4 ft), it is flagged; on 9 in of wood chips (10 ft) it passes (${playZones}, ${bare}, ${tooThin}, ${fine})`,
   );
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));

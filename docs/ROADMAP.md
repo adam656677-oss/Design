@@ -1,97 +1,105 @@
-# Roadmap
+# Work list
 
-The goal is the best house, site and playground design software we can build. This list comes from comparing the app with Chief Architect,
-SoftPlan, Revit, ArchiCAD, Vectorworks Landmark and the playground makers (GameTime, Landscape Structures, Playworld), on 2026-11-21.
-Effort: S about a day or two, M about a week, L several weeks. What the app already does is in CHECKLIST.md.
+The goal is the best house, site and playground design software we can build. The list comes from comparing the app with Chief Architect,
+SoftPlan, Revit, ArchiCAD, Vectorworks Landmark and the playground makers (GameTime, Landscape Structures, Playworld) on 2026-11-21, plus the
+owner's requests. It is worked top to bottom: each item is built, tested, merged and ticked here, then the next one starts.
+Effort: S about a day or two, M about a week, L several weeks. What the app already does in detail is in CHECKLIST.md.
 
-## Order agreed with the owner
-1. Distances to nearby walls (type a distance to move a wall), multi-select and group edit
-2. Playground module: use zones, fall heights, age groups, safety and accessibility checks, surfacing, GameTime catalog import
-3. Property lines and setbacks, then terrain from USGS 3DEP elevation data
-4. Plant library, plant schedule, hardscape
-5. Grading and drainage
-6. Electrical plans
-7. Lumber list and cost estimating
+Rule for safety and code numbers: a check cites the source of each number. When a number cannot be confirmed from the source itself, it is
+marked as a starting value the user must confirm, not presented as a code check.
 
-Everything below is the full list; items move into the order above as they are picked.
+## Done
+- [x] 0.1 Furniture library: 47 pieces in eight groups (PR #39)
+- [x] 0.2 App review fixes: layout, Home tab, usability, clearance checks, kitchen layout, delivery, code health (PRs #41 to #43)
+- [x] 0.3 Mouse navigation (wheel zoom, middle-drag and Space-drag pan), wall handles, wall types on click, wall specification (PR #44)
+- [x] 0.4 Distances from a selected wall to the walls beside it; type a distance to move the wall (PR #45)
+- [x] 0.5 Shift + click and Shift + drag box selection; group wall type, height and delete; delete walls (PR #45)
+- [x] 0.6 Kept measurements that stay on a wall, door, window or furniture piece and follow it (PR #46)
 
-## 1. Wall and plan editing
-- [x] Distances from a selected wall to the walls beside it; click one and type a distance to move the wall exactly (M)
-- [x] Box select (Shift + drag) and Shift + click; change wall type or height, or delete, for all of them at once (M)
-- [x] Kept measurements: measurements that stay on a selected wall, door, window or furniture piece and follow it (S)
-- [ ] Copy and paste, mirror, repeated copies at even spacing (M)
-- [ ] Automatic outside and inside dimension strings (M)
-- [ ] Curved walls and arc-shaped rooms (L)
-- [ ] Edit behaviour choice: keep square, or move the end freely (S)
-- [ ] Snap toggles in the status bar: grid, angle, object ends (S)
-- [ ] Align, distribute and rotate tools for any object (M)
-- [ ] Wall hatching and poché by wall type in plan (S)
-- [ ] Ceiling plans: soffits, coffers, tray and vaulted ceilings (M)
+## 1. Playgrounds
+- [x] 1.1 Play equipment objects: structures, freestanding pieces (slides, swings, climbers, spinners), fitness pieces; footprint, height, platform height, age group (2-5, 5-12); plan symbol, 3D block, properties (M)
+- [x] 1.2 Use zones drawn from the CPSC Public Playground Safety Handbook (6 ft around stationary equipment, slide exit zones, swing front and rear zones of twice the pivot height, tire swings) (M)
+- [x] 1.3 Safety checks: use zones that overlap where the handbook does not allow it (6 ft and 9 ft spacing), anything in a slide exit or swing zone, overlapping equipment (M)
+- [ ] 1.3b Heights for each age group (needs the ASTM F1487 numbers confirmed from the standard itself) (S)
+- [x] 1.4 Surfacing areas: engineered wood fibre, wood mulch, sand, pea gravel, shredded rubber, poured rubber, tiles, turf; depth, area, volume and the fall height each depth protects (handbook table) (M)
+- [ ] 1.5 Accessibility: accessible route, ground-level and elevated play component counts, accessible surfacing (ADA 2010 Standards section 240, ASTM F1951) (M)
+- [ ] 1.6 Catalog import (CSV): model number, name, footprint, use zone, fall height, age group, price; GameTime data only with their written permission (M)
+- [ ] 1.7 Playground sheet: plan with use zones, equipment schedule, surfacing takeoff, checks (S)
+- [ ] 1.8 Shade structures, benches, borders, signage, site furnishings (M)
+- [ ] 1.9 Top-view drawings traced in (DXF) and 3D models (GLB/OBJ import) for equipment (L)
 
-## 2. Landscaping
-- [ ] Plant library: trees, shrubs, perennials, grasses, ground covers; plan symbol, mature size, 3D form, zone, sun, water (L)
-- [ ] Plant schedule: counts by species, size, spacing and cost (M)
-- [ ] Hardscape: driveways, walks, patios, pavers, stepping stones, edging, curbs; area and volume takeoff (M)
-- [ ] Beds with mulch or soil volume, lawn areas, mass planting at a spacing (M)
-- [ ] Fences and gates that follow the ground; landscape walls (M)
-- [ ] Ponds, pools, spas, fountains (M)
-- [ ] Irrigation: zones, heads and spray patterns, pipe runs, flow and pressure, water budget (L)
-- [ ] Landscape lighting: fixtures, circuits, schedule (S)
-- [ ] Growth over time: plants at their size after a number of years (M)
-- [ ] Outdoor kitchens, pergolas, arbors, sheds, gazebos as parametric objects (M)
+## 2. Property and terrain
+- [ ] 2.1 Property lines from deed bearings and distances (N 45°30'00" E 120.00 ft), closure check, area (M)
+- [ ] 2.2 Setback lines and checks: the house, decks and equipment inside the setbacks (M)
+- [ ] 2.3 Terrain from USGS 3DEP elevation data for the job's location (M)
+- [ ] 2.4 North arrow and sun path tied to the real location and date (S)
+- [ ] 2.5 Survey import: LandXML, point files; lidar point clouds (M)
+- [ ] 2.6 Aerial or satellite image under the site plan (licence terms permitting) (M)
+- [ ] 2.7 Utilities on the site: water, sewer, gas, electric lines and easements (M)
 
-## 3. Topography and site
-- [ ] Terrain from USGS 3DEP elevation data for the job's location (M)
-- [ ] Grading: proposed contours and spot elevations, existing vs proposed, slope arrows, drainage direction (L)
-- [ ] Property lines from deed bearings and distances; setback lines and checks (M)
-- [ ] Survey import: LandXML, point files, lidar point clouds (M)
-- [ ] Paths and driveways that follow the ground, with slope checks (driveway grade, ADA ramp limits) (M)
-- [ ] Swales, berms, catch basins, downspout runs, a basic runoff check (L)
-- [ ] Earthwork report by area: cut, fill, topsoil strip (S)
-- [ ] Aerial or satellite image under the site plan (licence terms permitting) (M)
-- [ ] Utilities on the site: water, sewer, gas, electric lines and easements (M)
-- [ ] North arrow and sun path tied to the real location and date (S)
+## 3. Landscaping
+- [ ] 3.1 Plant library: trees, shrubs, perennials, grasses, ground covers; plan symbol, mature size, 3D form, hardiness zone, sun, water (L)
+- [ ] 3.2 Plant schedule: counts by species, size, spacing and cost (M)
+- [ ] 3.3 Hardscape: driveways, walks, patios, pavers, stepping stones, edging, curbs; area and volume takeoff (M)
+- [ ] 3.4 Beds with mulch or soil volume, lawn areas, mass planting at a spacing (M)
+- [ ] 3.5 Fences and gates that follow the ground; landscape walls (M)
+- [ ] 3.6 Ponds, pools, spas, fountains (M)
+- [ ] 3.7 Irrigation: zones, heads and spray patterns, pipe runs, flow and pressure, water budget (L)
+- [ ] 3.8 Landscape lighting: fixtures, circuits, schedule (S)
+- [ ] 3.9 Growth over time: plants at their size after a number of years (M)
+- [ ] 3.10 Outdoor kitchens, pergolas, arbors, sheds, gazebos as parametric objects (M)
 
-## 4. Playgrounds (GameTime and others)
-GameTime publishes free DWG CAD files, top-view PDFs and SketchUp models on each product page, and offers free design help. No data feed
-was found. Ask GameTime in writing before shipping their product data or models inside the app.
-- [ ] Play equipment objects: play structures, freestanding pieces, fitness equipment; footprint, use zone, fall height, age group (2-5, 5-12) (L)
-- [ ] Safety checks from the CPSC Public Playground Safety Handbook and ASTM F1487: overlapping use zones, height for age group,
-      surfacing rated for the fall height (ASTM F1292). The numbers must be taken from the handbook and standards themselves (M)
-- [ ] Accessibility: accessible route to play components, ground-level and elevated component counts, accessible surface
-      (ADA 2010 Standards, ASTM F1951) (M)
-- [ ] Surfacing areas: engineered wood fibre, poured rubber, turf, tiles; depth, area, volume, cost (M)
-- [ ] Catalog import (CSV): model number, footprint, use zone, fall height, age group, price (M)
-- [ ] Top-view drawings traced in (DXF), and 3D models (GLB/OBJ; SketchUp needs its own importer) (L)
-- [ ] Shade structures, benches, borders, signage, site furnishings (M)
+## 4. Grading and drainage
+- [ ] 4.1 Proposed contours and spot elevations, existing vs proposed, slope arrows, drainage direction (L)
+- [ ] 4.2 Paths and driveways that follow the ground, with slope checks (driveway grade, ADA ramp limits) (M)
+- [ ] 4.3 Swales, berms, catch basins, downspout runs, a basic runoff check (L)
+- [ ] 4.4 Earthwork report by area: cut, fill, topsoil strip (S)
 
-## 5. Building design
-- [ ] Electrical plans: outlets, switches, lights, fans, switch-to-light wiring, legend (M)
-- [ ] Lumber list by length with waste optimisation; cost reports with labour and markup from supplier prices (L)
-- [ ] Energy code: export to REScheck (M)
-- [ ] Plumbing and HVAC layouts: fixtures, supply and drain runs, ducts, registers (L)
-- [ ] Beam, header and point-load tracing to the foundation (L)
-- [ ] Code checks: egress windows, stair geometry, guard heights, smoke and CO alarm placement (M)
-- [ ] Real 3D models for furniture, appliances, plants (GLB/OBJ import) (L)
-- [ ] Wall layers in IFC export; more IFC import; a commercial BIM viewer check (M)
-- [ ] Interior finishes: flooring patterns, tile layouts, paint colours, trim profiles (M)
-- [ ] More cabinet makers' catalogs and appliance catalogs (M each)
+## 5. Building systems
+- [ ] 5.1 Electrical plans: outlets, switches, lights, fans, switch-to-light wiring, legend (M)
+- [ ] 5.2 Lumber list by length with waste optimisation (M)
+- [ ] 5.3 Cost reports with labour and markup from supplier prices (M)
+- [ ] 5.4 Plumbing layouts: fixtures, supply and drain runs (L)
+- [ ] 5.5 HVAC layouts: ducts, registers, equipment (L)
+- [ ] 5.6 Beam, header and point-load tracing to the foundation (L)
+- [ ] 5.7 Code checks: egress windows, stair geometry, guard heights, smoke and CO alarm placement (M)
+- [ ] 5.8 Energy code: export to REScheck (M)
 
-## 6. Drawings and presentation
-- [ ] Ray-traced rendering, walkthrough video, 360 panoramas (L)
-- [ ] Revision clouds and revision tables; drawing index on the cover sheet (S)
-- [ ] Saved layer sets and per-sheet view settings (M)
-- [ ] Section and detail callouts that link to their sheets (M)
-- [ ] Construction details library (footings, wall sections, roof edges) (M)
+## 6. Wall and plan editing
+- [ ] 6.1 Copy and paste, mirror, repeated copies at even spacing (M)
+- [ ] 6.2 Automatic outside and inside dimension strings (M)
+- [ ] 6.3 Snap toggles in the status bar: grid, angle, object ends (S)
+- [ ] 6.4 Edit behaviour choice: keep square, or move the end freely (S)
+- [ ] 6.5 Align, distribute and rotate tools for any object (M)
+- [ ] 6.6 Wall hatching and poché by wall type in plan (S)
+- [ ] 6.7 Curved walls and arc-shaped rooms (L)
+- [ ] 6.8 Ceiling plans: soffits, coffers, tray and vaulted ceilings (M)
 
-## 7. Clients, teams and delivery
-- [ ] Shareable 3D link or panorama for clients (M)
-- [ ] Markup and comments on plans (M)
-- [ ] Project templates: house, kitchen remodel, backyard, playground (S)
-- [ ] Automatic updates (needs public releases) and a signed installer (needs a certificate) (S)
-- [ ] Mobile or tablet viewer for job sites (L)
+## 7. Interiors and models
+- [ ] 7.1 Interior finishes: flooring patterns, tile layouts, paint colours, trim profiles (M)
+- [ ] 7.2 Real 3D models for furniture, appliances, plants (GLB/OBJ import) (L)
+- [ ] 7.3 More cabinet makers' catalogs and appliance catalogs (M each)
+- [ ] 7.4 Wall layers in IFC export; more IFC import; a commercial BIM viewer check (M)
+
+## 8. Drawings and presentation
+- [ ] 8.1 Revision clouds and revision tables; drawing index on the cover sheet (S)
+- [ ] 8.2 Saved layer sets and per-sheet view settings (M)
+- [ ] 8.3 Section and detail callouts that link to their sheets (M)
+- [ ] 8.4 Construction details library (footings, wall sections, roof edges) (M)
+- [ ] 8.5 Ray-traced rendering, walkthrough video, 360 panoramas (L)
+
+## 9. Clients, teams and delivery
+- [ ] 9.1 Project templates: house, kitchen remodel, backyard, playground (S)
+- [ ] 9.2 Markup and comments on plans (M)
+- [ ] 9.3 Shareable 3D link or panorama for clients (M)
+- [ ] 9.4 Mobile or tablet viewer for job sites (L)
+- [ ] 9.5 Automatic updates (needs public releases) and a signed installer (needs a certificate) — needs the owner (S)
+
+## Needs the owner
+- GameTime's written permission before their product data or models ship inside the app (1.6, 1.9).
+- A code-signing certificate and a public release channel (9.5).
 
 ## Sources
 Chief Architect product pages and knowledge base; SoftPlan product pages and 2024 brochure; Vectorworks Landmark capabilities; GameTime CAD
 downloads and design resources; CPSC Public Playground Safety Handbook; U.S. Access Board play area guides; ASTM; USGS 3D Elevation Program.
-The links are in the conversation of 2026-11-21 and in each feature's code comments as it is built.
+Each feature's code comments name the source it was built from.

@@ -8,6 +8,7 @@ import { levelOf, stackLevels } from './levels.js';
 import { STUD_SIZES } from './wallFraming.js';
 import { buildSlabMesh } from '../export/slabMesh.js';
 import { FINISHES } from '../furniture/furniture.js';
+import { PLAY_FINISHES, SURFACES } from '../playground/playground.js';
 
 const box = (x0, y0, z0, x1, y1, z1) => ({
   positions: [x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1],
@@ -480,6 +481,67 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
       const [r, g, b] = FINISHES[finish] ?? [0.7, 0.55, 0.38];
       nodes.push({ name: `${pc.name} ${nth} (${finish})`, mesh: merge(list), color: [r, g, b, 1], extras: { kind: 'furniture', id: pc.id }, parent });
     }
+  }
+
+  // playground equipment: boxes in the piece's frame like furniture, one node per piece and colour under a parent at the middle of its footprint;
+  // protective surfacing as a thin slab at the ground
+  const playNames = new Map();
+  for (const pp of arch.play ?? []) {
+    const pc = pp.piece,
+      up = elev(pc.levelId) * IN,
+      c = Math.cos((pc.rotation * Math.PI) / 180),
+      s = Math.sin((pc.rotation * Math.PI) / 180),
+      ox = pc.x * IN,
+      oy = pc.y * IN,
+      groups = new Map();
+    for (const q of pp.parts) {
+      const loc = [
+        [q.x, q.y],
+        [q.x + q.w, q.y],
+        [q.x + q.w, q.y + q.d],
+        [q.x, q.y + q.d],
+      ].map(([lx, ly]) => ({ x: ox + lx * c - ly * s, y: oy + lx * s + ly * c }));
+      const list = groups.get(q.finish) ?? [];
+      list.push(prism(loc, up + q.z, up + q.z + q.h));
+      groups.set(q.finish, list);
+    }
+    const nth = (playNames.get(pc.name) ?? 0) + 1;
+    playNames.set(pc.name, nth);
+    const bw = pc.w * IN,
+      bd = pc.d * IN,
+      parent = {
+        key: `play:${pc.id}`,
+        name: `${pc.name} ${nth}`,
+        pivot: { x: ox + (bw / 2) * c - (bd / 2) * s, y: oy + (bw / 2) * s + (bd / 2) * c, z: up },
+        yaw: pc.rotation,
+        extras: { kind: 'play', id: pc.id, template: pc.template, model: pc.model, maker: pc.maker },
+      };
+    for (const [finish, list] of groups) {
+      const [r, g, b] = PLAY_FINISHES[finish] ?? [0.5, 0.5, 0.5];
+      nodes.push({ name: `${pc.name} ${nth} (${finish})`, mesh: merge(list), color: [r, g, b, 1], extras: { kind: 'play', id: pc.id }, parent });
+    }
+  }
+  for (const sp of arch.surfacing ?? []) {
+    const sf = sp.surfacing,
+      up = elev(sf.levelId) * IN,
+      loose = SURFACES[sf.material].loose;
+    const col = {
+      sand: [0.86, 0.78, 0.58],
+      peaGravel: [0.7, 0.68, 0.62],
+      woodMulch: [0.48, 0.33, 0.2],
+      woodChips: [0.58, 0.42, 0.26],
+      rubberMulch: [0.25, 0.25, 0.27],
+    }[sf.material] ?? [0.2, 0.45, 0.6];
+    nodes.push({
+      name: `${sf.name} (${sf.material})`,
+      mesh: prism(
+        sf.points.map((q) => ({ x: q.x * IN, y: q.y * IN })),
+        up - (loose ? 0 : 0),
+        up + 1,
+      ),
+      color: [...col, 1],
+      extras: { kind: 'surfacing', id: sf.id },
+    });
   }
 
   // retaining walls: a stem that follows the ground on the low side up to the retained ground, on a footing below the frost line

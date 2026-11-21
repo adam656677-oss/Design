@@ -1292,6 +1292,9 @@ function renderPane(key) {
       !app.view.references.length &&
       !app.view.arch.stairs.length &&
       !app.view.arch.roofs.length &&
+      !app.view.arch.furniture.length &&
+      !app.view.arch.play.length &&
+      !app.view.arch.surfacing.length &&
       !app.arch.site.points.length
     ) {
       const way = (cmd, title, text) =>
@@ -1306,6 +1309,7 @@ function renderPane(key) {
           way('drawWalls', 'Draw walls', 'Click the corners, or type each wall length. Closed loops become rooms.'),
           way('addPhoto', 'Trace a picture', 'Add a photo or a floor-plan picture, set its scale from one known length, then Room > Trace walls.'),
           way('addFurniture', 'A furniture piece', 'Pick a table, bed, sofa or bookcase from the library and change its size and parts.'),
+          way('addPlay', 'A playground', 'Place play equipment with its use zones, then surfacing; the checks follow the CPSC playground handbook.'),
           way('open', 'Open a saved project', 'Continue from a project file.'),
           h('div', { class: 'start-recent', id: 'start-recent' }),
         ),
@@ -2423,6 +2427,8 @@ function renderStatus() {
     decks: 'Deck',
     railings: 'Railing',
     annotations: 'Annotation',
+    play: 'Play equipment',
+    surfacing: 'Surfacing',
     dormers: 'Dormer',
   };
   $('st-sel').textContent = ui.draw
@@ -2814,13 +2820,14 @@ function bind() {
         e.preventDefault();
         return;
       }
-      const fHit = e.target.closest('[data-arch^="furniture:"]');
+      const fHit = e.target.closest('[data-arch^="furniture:"], [data-arch^="play:"]');
       if (fHit) {
-        // a furniture piece: drag it anywhere on the plan in 3 in steps
-        const id = fHit.dataset.arch.slice('furniture:'.length),
-          f = app.view.arch.furniture.find((x) => x.piece.id === id);
+        // a furniture piece or play equipment: drag it anywhere on the plan in 3 in steps
+        const [fkind, id] = fHit.dataset.arch.split(':'),
+          f = app.view.arch[fkind].find((x) => x.piece.id === id);
         if (!f) return;
         fdrag = {
+          kind: fkind,
           id,
           el: fHit,
           p0: body._toWorld(e.clientX, e.clientY),
@@ -3001,8 +3008,8 @@ function bind() {
         }, 0);
         body.releasePointerCapture?.(d.pointerId);
         if (e.type === 'pointercancel' || !d.to || (d.to.x === d.x0 && d.to.y === d.y0)) return render();
-        ui.selection = { type: 'arch', kind: 'furniture', id: d.id };
-        run2(() => app.updateArch('furniture', d.id, d.to));
+        ui.selection = { type: 'arch', kind: d.kind, id: d.id };
+        run2(() => app.updateArch(d.kind, d.id, d.to));
         return render();
       }
       if (odrag) {
@@ -3263,16 +3270,23 @@ function bind() {
     } else if (!typing && !mod && e.key === '?') {
       e.preventDefault();
       run('shortcuts');
-    } else if (!typing && !mod && (e.key === 'r' || e.key === 'R') && ui.selection?.type === 'arch' && ui.selection.kind === 'furniture') {
-      // turn the selected furniture piece a quarter turn (Shift+R the other way) about the middle of its footprint, so it stays where it is
+    } else if (
+      !typing &&
+      !mod &&
+      (e.key === 'r' || e.key === 'R') &&
+      ui.selection?.type === 'arch' &&
+      (ui.selection.kind === 'furniture' || ui.selection.kind === 'play')
+    ) {
+      // turn the selected furniture piece or play equipment a quarter turn (Shift+R the other way) about the middle of its footprint, so it stays where it is
       e.preventDefault();
-      const f = app.view.arch.furniture.find((x) => x.piece.id === ui.selection.id);
+      const kind = ui.selection.kind,
+        f = app.view.arch[kind].find((x) => x.piece.id === ui.selection.id);
       if (f) {
         const pc = f.piece,
           step = e.shiftKey ? -90 : 90,
           rot = (pc.rotation + step + 360) % 360,
-          w = inchesToFeet(f.bounds.w),
-          d = inchesToFeet(f.bounds.d),
+          w = kind === 'play' ? pc.w : inchesToFeet(f.bounds.w),
+          d = kind === 'play' ? pc.d : inchesToFeet(f.bounds.d),
           ctr = (r) => {
             const c = Math.cos((r * Math.PI) / 180),
               s2 = Math.sin((r * Math.PI) / 180);
@@ -3281,7 +3295,7 @@ function bind() {
           a0 = ctr(pc.rotation),
           a1 = ctr(rot);
         run2(() =>
-          app.updateArch('furniture', pc.id, {
+          app.updateArch(kind, pc.id, {
             rotation: rot,
             x: Math.round((pc.x + a0.x - a1.x) * 1000) / 1000,
             y: Math.round((pc.y + a0.y - a1.y) * 1000) / 1000,
