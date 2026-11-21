@@ -24,6 +24,11 @@ export function askForm(title, fields, { ok = 'OK' } = {}) {
         input.append(o);
       }
       input.value = f.value;
+    } else if (f.type === 'textarea') {
+      input = document.createElement('textarea');
+      input.rows = f.rows ?? 6;
+      input.value = f.value ?? '';
+      input.style.fontFamily = 'monospace';
     } else {
       input = document.createElement('input');
       input.type = 'text';

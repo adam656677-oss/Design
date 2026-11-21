@@ -10,8 +10,10 @@ import { openingGuardPoints } from '../src/arch/railings.js';
 import { exteriorOutline } from '../src/arch/autoRoof.js';
 import { allWallTypes, typeThicknessIn } from '../src/arch/wallTypes.js';
 import { TEMPLATES, FINISHES } from '../src/furniture/furniture.js';
-import { PLAY_TEMPLATES, PLAY_KINDS, AGE_GROUPS, SURFACES, EDGINGS, surfacingAround } from '../src/playground/playground.js';
+import { PLAY_TEMPLATES, PLAY_KINDS, AGE_GROUPS, SURFACES, EDGINGS, GUARDS, surfacingAround } from '../src/playground/playground.js';
 import { GROUND_TYPES } from '../src/playground/access.js';
+import { formatBearing } from '../src/site/property.js';
+import { gridPoints, fetchElevations } from '../src/site/usgs.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
 import { parseDxf, dxfToWalls, dxfToPoints, feetPerUnit, DXF_UNITS } from '../src/core/dxf.js';
@@ -1250,6 +1252,37 @@ export function createArchUi(env) {
       toast('Click where the accessible route starts, then where it ends. Add corners in its properties. Esc cancels.');
       render();
     },
+    // ---- property lines ----
+    async addLot() {
+      const r = await askForm(
+        'Property lines',
+        [
+          { name: 'name', label: 'Name', value: 'Property' },
+          {
+            name: 'calls',
+            label: 'Calls from the deed or plat',
+            type: 'textarea',
+            value: 'N 0 E, 100, 25\nN 90 E, 60, 8\nS 0 E, 100, 25\nS 90 W, 60, 8',
+            hint: 'One line per call: bearing, distance in feet, setback in feet. Example: N 45 30 00 E, 120.00, 25. Start at the point of beginning and go round the lot.',
+          },
+          { name: 'x', label: 'Point of beginning x (ft)', value: '-20' },
+          { name: 'y', label: 'Point of beginning y (ft)', value: '-20' },
+        ],
+        { ok: 'Add' },
+      );
+      if (!r) return;
+      const id = getApp().addArch('lots', { name: r.name, calls: parseCalls(r.calls), start: { x: num(r.x), y: num(r.y) } });
+      sel('lots', id);
+      ui.planView = 'site';
+      render();
+      const lp = getApp().view.arch.lots.find((x) => x.lot.id === id);
+      toast(
+        lp?.ok
+          ? `${lp.area} sq ft (${lp.acres} acres). The setback line is drawn inside; anything built outside it is flagged.`
+          : `Added, with problems: ${lp?.problems[0]}`,
+        !lp?.ok,
+      );
+    },
     // ---- retaining walls ----
     async addRetainingWall() {
       const app = getApp(),
@@ -1565,6 +1598,66 @@ export function createArchUi(env) {
       app.setSite({ interval: Number(r.interval), pad: chosen ? { polygon: chosen.footprint, elevation: Number(r.elevation) } : null });
       ui.planView = 'site';
       render();
+    },
+    // ground from the USGS 3D Elevation Program: a grid of points around the house and the property, asked of the USGS service
+    async terrainUsgs() {
+      const app = getApp(),
+        loc = app.arch.location,
+        arch = app.view.arch,
+        pts = [
+          ...Object.values(app.view.project.walls).flatMap((w) => [w.start, w.end]),
+          ...(arch.lots ?? []).flatMap((l) => l.polygon ?? []),
+          ...(arch.play ?? []).flatMap((p) => p.extent),
+        ];
+      const ext = pts.length
+        ? {
+            x0: Math.min(...pts.map((q) => q.x)) - 30,
+            y0: Math.min(...pts.map((q) => q.y)) - 30,
+            x1: Math.max(...pts.map((q) => q.x)) + 30,
+            y1: Math.max(...pts.map((q) => q.y)) + 30,
+          }
+        : { x0: -100, y0: -100, x1: 100, y1: 100 };
+      const r = await askForm(
+        'Ground from USGS elevation data',
+        [
+          {
+            name: 'lat',
+            label: 'Latitude of the plan origin',
+            value: loc ? String(loc.lat) : '',
+            hint: 'Decimal degrees, north positive (from a map: right-click a spot in most map apps)',
+          },
+          {
+            name: 'lon',
+            label: 'Longitude of the plan origin',
+            value: loc ? String(loc.lon) : '',
+            hint: 'Decimal degrees, east positive (the United States is negative)',
+          },
+          {
+            name: 'spacing',
+            label: 'Point spacing (ft)',
+            value: '20',
+            hint: `Samples ${Math.round(ext.x1 - ext.x0)} x ${Math.round(ext.y1 - ext.y0)} ft round the house, the property and the playground`,
+          },
+        ],
+        { ok: 'Get the ground' },
+      );
+      if (!r) return;
+      const lat = num(r.lat),
+        lon = num(r.lon);
+      const g = gridPoints({ lat, lon, ...ext, spacing: num(r.spacing), max: 400 });
+      toast(`Asking the USGS for ${g.points.length} elevations...`);
+      const res = await fetchElevations(g.points, {
+        fetch: (url) => globalThis.fetch(url),
+        onProgress: (d, n) => d % 20 === 0 && toast(`USGS elevations: ${d} of ${n}`),
+      });
+      if (res.points.length < 3) throw new Error('The USGS service has no elevation data here (it covers the United States and its territories)');
+      app.setLocation({ lat, lon });
+      app.setSite({ points: res.points });
+      ui.planView = 'site';
+      render();
+      toast(
+        `${res.points.length} ground points from the USGS 3D Elevation Program, ${g.spacing} ft apart${res.missing ? ` (${res.missing} had no data)` : ''}. Set the building pad next for cut and fill.`,
+      );
     },
     clearSite() {
       getApp().setSite({ points: [], pad: null });
@@ -2470,6 +2563,12 @@ export function createArchUi(env) {
               input(fmt(p.chain), (v) => up({ chain: len(v) }), 'Chain length'),
             )
           : []),
+        ...(p.kind === 'structure' || p.kind === 'slide'
+          ? field(
+              'Fall protection on the platform',
+              pick(p.guard, Object.entries(GUARDS), (v) => up({ guard: v }), 'Fall protection'),
+            )
+          : []),
         ...field(
           'Position x',
           input(fmt(p.x), (v) => up({ x: len(v) }), 'Position x'),
@@ -2681,6 +2780,81 @@ export function createArchUi(env) {
       ),
       ...messages(rp),
       del('playRoutes', r.id),
+    ];
+  }
+  // deed calls typed one per line: bearing, distance, setback (commas or two spaces between them)
+  function parseCalls(text) {
+    return String(text ?? '')
+      .split(/\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l, i) => {
+        const parts = l.split(/\s*,\s*|\t+/);
+        if (parts.length < 2) throw new Error(`Call ${i + 1}: write the bearing, then a comma, then the distance (and a setback if there is one)`);
+        const distance = Number(parts[1]),
+          setback = parts[2] === undefined || parts[2] === '' ? 0 : Number(parts[2]);
+        if (!(distance > 0)) throw new Error(`Call ${i + 1}: "${parts[1]}" is not a distance in feet`);
+        if (!(setback >= 0)) throw new Error(`Call ${i + 1}: "${parts[2]}" is not a setback in feet`);
+        return { bearing: parts[0], distance, setback };
+      });
+  }
+  function lotProps(lp) {
+    const l = lp.lot,
+      up = (c) => getApp().updateArch('lots', l.id, c);
+    const text = l.calls.map((c) => `${c.bearing}, ${c.distance}, ${c.setback}`).join('\n');
+    return [
+      h('h3', {}, l.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(l.name, (v) => up({ name: v }), 'Name'),
+        ),
+        ...field(
+          'Point of beginning x',
+          input(fmt(l.start.x), (v) => up({ start: { ...l.start, x: len(v) } }), 'Point of beginning x'),
+        ),
+        ...field(
+          'Point of beginning y',
+          input(fmt(l.start.y), (v) => up({ start: { ...l.start, y: len(v) } }), 'Point of beginning y'),
+        ),
+      ),
+      h('label', { class: 'muted' }, 'Calls: bearing, distance (ft), setback (ft), one per line'),
+      h(
+        'textarea',
+        {
+          rows: Math.min(12, l.calls.length + 1),
+          'aria-label': 'Calls',
+          style: 'width:100%;font-family:monospace',
+          onchange: (e) => run2(() => up({ calls: parseCalls(e.target.value) })),
+        },
+        text,
+      ),
+      lp.polygon
+        ? h(
+            'p',
+            { class: 'muted' },
+            `${lp.area} sq ft (${lp.acres} acres), perimeter ${fmt(lp.perimeter)}. Closure: ${lp.misclosure ? `misses by ${lp.misclosure} ft (1 in ${lp.precision})` : 'exact'}.${lp.buildableArea !== null ? ` Inside the setbacks: ${lp.buildableArea} sq ft.` : ''} Setbacks come from the local zoning code: confirm them there.`,
+          )
+        : null,
+      h(
+        'table',
+        { class: 'mini' },
+        h('tr', {}, h('th', {}, '#'), h('th', {}, 'Bearing'), h('th', {}, 'Distance'), h('th', {}, 'Setback')),
+        ...lp.legs.map((g, i) =>
+          h(
+            'tr',
+            {},
+            h('td', {}, String(i + 1)),
+            h('td', {}, formatBearing(g.azimuth)),
+            h('td', {}, fmt(g.distance)),
+            h('td', {}, g.setback ? fmt(g.setback) : ''),
+          ),
+        ),
+      ),
+      ...messages(lp),
+      del('lots', l.id),
     ];
   }
   function retainingProps(p) {
@@ -3204,6 +3378,9 @@ export function createArchUi(env) {
     } else if (s.kind === 'playRoutes') {
       const p = arch.playRoutes.find((x) => x.route.id === s.id);
       if (p) kids = routeProps(p);
+    } else if (s.kind === 'lots') {
+      const p = arch.lots.find((x) => x.lot.id === s.id);
+      if (p) kids = lotProps(p);
     } else if (s.kind === 'retainingWalls') {
       const p = arch.retainingWalls.find((x) => x.wall.id === s.id);
       if (p) kids = retainingProps(p);
@@ -3272,6 +3449,7 @@ export function createArchUi(env) {
     for (const p of arch.surfacing ?? [])
       rows.push(['surfacing', p.surfacing.id, p.surfacing.name, `${p.area} sq ft, ${p.protects ? `protects to ${fmt(p.protects)}` : 'not rated'}`]);
     for (const p of arch.playRoutes ?? []) rows.push(['playRoutes', p.route.id, p.route.name, `${p.route.width} in wide, ${fmt(p.length)} long`]);
+    for (const p of arch.lots ?? []) rows.push(['lots', p.lot.id, p.lot.name, p.polygon ? `${p.area} sq ft, ${p.acres} acres` : 'does not close']);
     for (const p of arch.retainingWalls ?? [])
       rows.push([
         'retainingWalls',

@@ -2132,3 +2132,28 @@ svg .play-top {
   stroke-width: 1px;
   pointer-events: none;
 }
+
+/* property lines: the boundary dash-dot, heavy; the setback line dashed inside it */
+svg .lot-line {
+  fill: none;
+  stroke: #5b2c83;
+  stroke-width: 2px;
+  stroke-dasharray: 14 4 3 4;
+  cursor: pointer;
+}
+svg .lot-line.selected {
+  stroke: var(--accent);
+  stroke-width: 3px;
+}
+svg .setback-line {
+  fill: rgba(91, 44, 131, 0.04);
+  stroke: #8e63b3;
+  stroke-width: 1px;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+}
+svg .lot-call {
+  font-size: 10px;
+  fill: #5b2c83;
+  pointer-events: none;
+}

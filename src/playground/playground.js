@@ -28,6 +28,7 @@ export const PLAY_KINDS = {
   climber: { label: 'Climber', zone: 'stationary' },
   spinner: { label: 'Spinner', zone: 'stationary' },
   springRider: { label: 'Spring rider', zone: 'stationary' },
+  overheadLadder: { label: 'Overhead ladder', zone: 'stationary' },
   fitness: { label: 'Fitness station', zone: 'stationary' },
   // site furnishings: no use zone of their own, and they must stay out of the equipment's use zones (the handbook keeps use zones free of obstacles)
   bench: { label: 'Bench', zone: 'none' },
@@ -56,6 +57,7 @@ export const PLAY_TEMPLATES = {
   sign: { kind: 'sign', label: 'Playground sign', w: 3, d: 0.5, height: 6, deck: 0, age: '2-12' },
   trash: { kind: 'trash', label: 'Trash receptacle', w: 2, d: 2, height: 3, deck: 0, age: '2-12' },
   bikeRack: { kind: 'bikeRack', label: 'Bike rack, 5 bikes', w: 8, d: 2, height: 3, deck: 0, age: '2-12' },
+  overheadLadder: { kind: 'overheadLadder', label: 'Overhead ladder', w: 2, d: 12, height: 7, deck: 7, age: '5-12', ground: 'climbing' },
   fitness: { kind: 'fitness', label: 'Fitness station', w: 6, d: 3, height: 7, deck: 1.5, age: '5-12', ground: 'fitness' },
 };
 
@@ -72,6 +74,7 @@ export const SURFACES = {
 };
 
 const GROUND_KEYS = ['swing', 'spinning', 'rocking', 'climbing', 'sliding', 'social', 'sensory', 'fitness'];
+export const GUARDS = { none: 'None', guardrail: 'Guardrail', barrier: 'Protective barrier' };
 export const EDGINGS = { none: 'No border', timber: 'Timber border', plastic: 'Plastic border', concrete: 'Concrete curb' };
 export const PLAY_RULES = { zone: 6, lowSurface: 2.5, lowGap: 6, highGap: 9, slideExitMin: 6, slideExitMax: 8, tireBase: 6 };
 
@@ -107,6 +110,8 @@ export function normalizePlay(raw = {}) {
     elevatedRamp: Math.round(num(raw.elevatedRamp, 0, 0, 200)),
     elevatedTransfer: Math.round(num(raw.elevatedTransfer, 0, 0, 200)),
     // the maker's own shape: a 3D model (src/core/modelImport.js fitModel) and a top-view drawing (dxfTopView), both scaled to w, d and height
+    // what stops a fall from the platform (CPSC handbook Table 4): none, a guardrail or a protective barrier
+    guard: GUARDS[raw.guard] ? raw.guard : (T.guard ?? (['structure', 'slide'].includes(T.kind) ? 'barrier' : 'none')),
     model3d: cleanModel(raw.model3d),
     topView: cleanTopView(raw.topView),
     groundType: typeof raw.groundType === 'string' && GROUND_KEYS.includes(raw.groundType) ? raw.groundType : raw.groundType === '' ? '' : (T.ground ?? ''),
@@ -283,6 +288,13 @@ function partsFor(p) {
   else if (p.kind === 'springRider') {
     box('Spring', W / 2 - 4, D / 2 - 4, 0, 8, 8, deck - 6, 'post');
     box('Rider', 0, 0, deck - 6, W, D, 10, 'slide');
+  } else if (p.kind === 'overheadLadder') {
+    for (const x of [0, W - 4]) {
+      box('Post', x, 0, 0, 4, 4, H);
+      box('Post', x, D - 4, 0, 4, 4, H);
+    }
+    box('Rail', 0, 0, H - 2, W, 2, 2, 'post');
+    for (let y = 6; y < D - 6; y += 12) box('Rung', 0, y, H - 2, W, 1.5, 1.5, 'slide');
   } else if (p.kind === 'climber') {
     posts(0, 0, W, D, H);
     for (let z = 24; z < H; z += 24) box('Rung', 0, D / 2 - 1, z, W, 2, 2, 'post');
@@ -372,6 +384,7 @@ export function planPlay(input) {
     const r = R.tireBase + p.chain;
     zones.push({ kind: 'tire', poly: toPlan(circle(p.w / 2, p.d / 2, r)), noOverlap: true, length: r });
   }
+  problems.push(...ageChecks(p));
   if (p.kind === 'tireSwing' && p.chain + 1.5 > p.deck)
     problems.push(`The chains (${p.chain} ft) are too long for the ${p.deck} ft pivot: the tire would touch the ground`);
   const parts = p.model3d ? [] : partsFor(p);
@@ -397,6 +410,36 @@ export function planPlay(input) {
     notes,
     ok: problems.length === 0,
   };
+}
+
+// Heights for the age group, from the CPSC Public Playground Safety Handbook (checked against the printed pages):
+//   Table 4, guardrails and barriers on elevated platforms: preschool-age (2-5) a guardrail or barrier when the platform is over 20 in and
+//   up to 30 in high, a barrier above 30 in; school-age (5-12) a guardrail or barrier over 30 in up to 48 in, a barrier above 48 in.
+//   Section 5.3.2.4, horizontal (overhead) ladders: no more than 60 in high for preschool-age (4 and 5 years), 84 in for school-age;
+//   not for toddlers and 3-year-olds.
+// A piece for ages 2 to 12 is held to the preschool rules (the stricter ones).
+export const AGE_RULES = {
+  preschool: { guardrailAbove: 20, barrierAbove: 30, ladderMax: 60 },
+  school: { guardrailAbove: 30, barrierAbove: 48, ladderMax: 84 },
+};
+export function ageChecks(p) {
+  const out = [],
+    young = p.age === '2-5' || p.age === '2-12',
+    rule = young ? AGE_RULES.preschool : AGE_RULES.school,
+    group = young ? 'preschool-age children' : 'school-age children',
+    hIn = Math.round(p.deck * 12 * 10) / 10;
+  if (p.kind === 'structure' || p.kind === 'slide') {
+    if (hIn > rule.barrierAbove && p.guard !== 'barrier')
+      out.push(`A ${hIn} in platform for ${group} needs a protective barrier (over ${rule.barrierAbove} in; CPSC handbook Table 4)`);
+    else if (hIn > rule.guardrailAbove && p.guard === 'none')
+      out.push(`A ${hIn} in platform for ${group} needs a guardrail or a protective barrier (over ${rule.guardrailAbove} in; CPSC handbook Table 4)`);
+  }
+  if (p.kind === 'overheadLadder') {
+    if (hIn > rule.ladderMax)
+      out.push(`An overhead ladder for ${group} should be no more than ${rule.ladderMax} in high; this one is ${hIn} in (CPSC handbook 5.3.2.4)`);
+    if (young) out.push('Overhead ladders are not for toddlers and 3-year-olds: set the age group to 5-12, or use another piece (CPSC handbook 5.3.2.4)');
+  }
+  return out;
 }
 
 // the height a surfacing protects (feet), and why when it is not known

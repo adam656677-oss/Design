@@ -87,7 +87,11 @@ const ok = (c, m) => {
   await p.click('[data-cmd=wallLength]');
   await p.fill('#f-Length', "15'");
   await p.click('#dlg-ok');
+  // the plan redraws after the resize: wait for the dialog to close and the room to close up before clicking the next wall
+  await p.waitForSelector('#dlg:not([open])', { state: 'attached' });
+  await p.waitForFunction(() => window.__app.view.rooms.length === 1, null, { timeout: 3000 }).catch(() => {});
   ok((await p.evaluate(() => window.__app.view.rooms.length)) === 1, 'resizing a wall keeps one closed room');
+  await p.waitForTimeout(100);
 
   // door
   await p.click('#body-a svg .wall >> nth=2', { force: true });
@@ -2777,6 +2781,53 @@ const ok = (c, m) => {
   ok(
     firstOption === 'cat:T-9' && placed && placed.w === 5 && placed.kind === 'spinner' && placed.maker === 'Test maker',
     `Playground catalog CSV: the product is offered first and placed with its own size (${firstOption}, ${JSON.stringify(placed && [placed.w, placed.kind])})`,
+  );
+
+  // property lines: the dialog takes deed calls one per line; the lot, its setback line and the bearings are drawn
+  await wr.click('[data-cmd=addLot]');
+  await wr.waitForSelector('#dlg[open] #f-calls');
+  await wr.fill('#f-calls', 'N 0 E, 200, 25\nN 90 E, 200, 10\nS 0 E, 200, 25\nS 90 W, 200, 10');
+  await wr.fill('#f-x', '-80');
+  await wr.fill('#f-y', '-80');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.view.arch.lots.length === 1);
+  const lot = await wr.evaluate(() => ({
+    area: window.__app.view.arch.lots[0].area,
+    line: document.querySelectorAll('#body-a .lot-line').length,
+    calls: document.querySelectorAll('#body-a .lot-call').length,
+  }));
+  ok(
+    lot.area === 40000 && lot.line === 1 && lot.calls === 4,
+    `Property lines: four deed calls make a 40,000 sq ft lot with its bearings drawn (${JSON.stringify(lot)})`,
+  );
+
+  // ground from USGS: the requests are answered by a stand-in (a slope rising 1 ft for every 10 ft north), turned into survey points
+  await wr.route('https://epqs.nationalmap.gov/**', (route) => {
+    const y = Number(/[?&]y=([-0-9.]+)/.exec(route.request().url())[1]);
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ value: 5000 + (y - 40) * 36400 }) });
+  });
+  await wr.click('[data-cmd=terrainUsgs]');
+  await wr.waitForSelector('#dlg[open] #f-lat');
+  await wr.fill('#f-lat', '40');
+  await wr.fill('#f-lon', '-105');
+  await wr.fill('#f-spacing', '40');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.arch.site.points.length > 10, null, { timeout: 20000 });
+  const usgs = await wr.evaluate(() => {
+    const a = window.__app;
+    const pts = a.arch.site.points,
+      p0 = pts.find((p) => Math.abs(p.y - pts[0].y) < 1e-6 && p !== pts[0]),
+      north = pts.find((p) => Math.abs(p.x - pts[0].x) < 1e-6 && p.y > pts[0].y);
+    return {
+      n: pts.length,
+      loc: a.arch.location,
+      rise: north && Math.round(((north.z - pts[0].z) / (north.y - pts[0].y)) * 100) / 100,
+      flat: p0 && p0.z === pts[0].z,
+    };
+  });
+  ok(
+    usgs.n > 10 && usgs.loc?.lat === 40 && usgs.rise === 0.1 && usgs.flat,
+    `Ground from USGS: the grid of elevations becomes survey points and the site remembers where it is (${JSON.stringify(usgs)})`,
   );
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));

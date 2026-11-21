@@ -61,6 +61,7 @@ export const ICONS = {
   chimney: I('<path d="M2 16 12 8l10 8"/><path d="M15 10V4h3v8"/>'),
   skylight: I('<path d="M2 18 12 6l10 12"/><path d="M10 13h4v3h-4z"/>'),
   play: I('<path d="M4 20V8h6v12"/><path d="M4 8l3-4 3 4"/><path d="M10 12l10 8"/>'),
+  lot: I('<path d="M4 18 7 5l13 3-2 12z" stroke-dasharray="4 2"/><path d="M9 10h6v5H9z"/>'),
   route: I('<path d="M4 20c4-8 12-4 16-16"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="4" r="1.5"/>'),
   surface: I('<path d="M3 17l4-4h14l-4 4z"/><path d="M6 15h2M11 15h2M16 15h1"/>'),
   sofa: I('<path d="M4 11V8h16v3"/><path d="M2 11h4v4h12v-4h4v7H2z"/><path d="M5 18v2M19 18v2"/>'),
@@ -256,7 +257,9 @@ export const TABS = [
       {
         label: 'Site',
         items: [
+          { id: 'addLot', label: 'Property lines', icon: 'lot' },
           { id: 'importSurvey', label: 'Import survey', icon: 'survey' },
+          { id: 'terrainUsgs', label: 'Ground from USGS', icon: 'survey' },
           { id: 'sitePad', label: 'Building pad', icon: 'site', when: 'hasSurvey' },
           { id: 'addRetainingWall', label: 'Add retaining wall', icon: 'wallsite', when: 'hasWalls' },
           { id: 'clearSite', label: 'Clear survey', icon: 'trash', when: 'hasSurvey' },

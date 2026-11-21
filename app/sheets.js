@@ -149,6 +149,7 @@ export function buildSheets(
     ...(hasRoof ? ['Roof plan'] : []),
     ...(hasStairs ? arch.stairs.map((p) => `Stairs: ${p.stair.name}`) : []),
     ...(hasSite ? ['Site plan'] : []),
+    ...(arch?.lots?.length ? ['Property plan'] : []),
     ...(arch?.play?.length || arch?.surfacing?.length ? ['Playground plan'] : []),
     ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
@@ -448,6 +449,33 @@ export function buildSheets(
               ])}<p class="sh-note">Without compaction, swell or footing excavation. Drainage rule checked: 5% fall in 10 ft away from the foundation.</p></div>`
             : '<div></div>'
         }</div>`,
+      ),
+    );
+  }
+  // property: the plan with the property and setback lines, the calls, area, closure and the setback checks
+  if (arch?.lots?.length) {
+    const checks = (arch.problems ?? []).filter((t) => /^Property/.test(t));
+    add(
+      'Property plan',
+      archPlan(
+        PLAN_VIEWS.site.show,
+        arch.lots
+          .map(
+            (lp) =>
+              `<h3>${esc(lp.lot.name)}${lp.polygon ? ` · ${lp.area} sq ft (${lp.acres} acres)` : ''}</h3>` +
+              table(
+                ['Line', 'Bearing', 'Distance', 'Setback'],
+                lp.legs.map((g, i) => [String(i + 1), g.bearing, formatLength(g.distance, units), g.setback ? formatLength(g.setback, units) : '']),
+                { right: [2, 3] },
+              ) +
+              (lp.polygon
+                ? `<p class="sh-note">Closure: ${lp.misclosure ? `${lp.misclosure} ft (1 in ${lp.precision})` : 'exact'}. Setbacks from the local zoning code.</p>`
+                : ''),
+          )
+          .join('') +
+          (checks.length
+            ? `<ul class="sh-checks">${checks.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`
+            : '<p class="sh-note">Everything stands inside the setbacks.</p>'),
       ),
     );
   }
