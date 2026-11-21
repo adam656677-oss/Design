@@ -282,3 +282,35 @@ test('fences get a fences and walls sheet with an elevation of each run', () => 
   assert.match(page.html, /Wall block 16 x 6 in face/);
   assert.match(page.html, /class="fence-post"/);
 });
+
+test('a pool gets a water features sheet and a barrier problem without a fence', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('water', {
+    kind: 'pool',
+    name: 'Pool',
+    points: [
+      { x: 0, y: 0 },
+      { x: 32, y: 0 },
+      { x: 32, y: 16 },
+      { x: 0, y: 16 },
+    ],
+  });
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Pools and water features');
+  assert.ok(page);
+  assert.match(page.html, /gal/);
+  assert.match(page.html, /needs a barrier at least 48 in/);
+  assert.match(page.html, /class="water water-pool/);
+  // a closed metal fence 5 ft high round it clears the problem
+  app.addArch('fences', {
+    style: 'metal',
+    height: 5,
+    points: [
+      { x: -5, y: -5 },
+      { x: 37, y: -5 },
+      { x: 37, y: 21 },
+      { x: -5, y: 21 },
+      { x: -5, y: -5 },
+    ],
+  });
+  assert.ok(!app.view.arch.problems.some((t) => /needs a barrier/.test(t)));
+});

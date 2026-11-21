@@ -2385,3 +2385,21 @@ svg .fence.selected .fence-run {
   fill: none;
   stroke: #4a3520;
 }
+
+/* pools, spas, ponds and fountains */
+svg .water polygon {
+  fill: #6fb3e0;
+  fill-opacity: 0.6;
+  stroke: #2b6c9e;
+  stroke-width: 1.2;
+}
+svg .water-coped polygon {
+  stroke: #b8b2a6;
+  stroke-width: 4;
+}
+svg .water-pond polygon {
+  fill: #5a9a8a;
+}
+svg .water.selected polygon {
+  stroke: var(--accent, #2a7de1);
+}

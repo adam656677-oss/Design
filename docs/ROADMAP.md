@@ -43,7 +43,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 3.3 Hardscape: driveways, walks, patios, pavers, stepping stones, edging, curbs; area and volume takeoff (M)
 - [x] 3.4 Beds with mulch or soil volume, lawn areas, mass planting at a spacing (M)
 - [x] 3.5 Fences and gates that follow the ground; landscape walls (M)
-- [ ] 3.6 Ponds, pools, spas, fountains (M)
+- [x] 3.6 Ponds, pools, spas, fountains (M)
 - [ ] 3.7 Irrigation: zones, heads and spray patterns, pipe runs, flow and pressure, water budget (L)
 - [ ] 3.8 Landscape lighting: fixtures, circuits, schedule (S)
 - [ ] 3.9 Growth over time: plants at their size after a number of years (M)

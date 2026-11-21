@@ -614,6 +614,35 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
     });
   }
 
+  // water: the water body from its depth up to just below the ground, in translucent blue, and the coping as a band round it
+  for (const wp of arch.water ?? []) {
+    const w = wp.water,
+      up = elev(w.levelId) * IN,
+      P = w.points.map((q) => ({ x: q.x * IN, y: q.y * IN }));
+    nodes.push({
+      name: `${w.name} (${w.kind}, water)`,
+      mesh: prism(P, up - wp.avgDepth * IN, up - 4),
+      color: [0.25, 0.55, 0.8, 0.75],
+      extras: { kind: 'water', id: w.id, gallons: wp.gallons },
+    });
+    if (w.coping > 0) {
+      // the outside is to the right of a counter-clockwise outline and to the left of a clockwise one
+      const turn = Math.sign(P.reduce((a, q, i) => a + q.x * P[(i + 1) % P.length].y - P[(i + 1) % P.length].x * q.y, 0)) || 1;
+      const parts = [];
+      for (let i = 0; i < P.length; i++) {
+        const a = P[i],
+          b = P[(i + 1) % P.length],
+          dx = b.x - a.x,
+          dy = b.y - a.y,
+          L = Math.hypot(dx, dy) || 1,
+          ox = ((turn * dy) / L) * w.coping,
+          oy = ((-turn * dx) / L) * w.coping;
+        parts.push(prism([a, b, { x: b.x + ox, y: b.y + oy }, { x: a.x + ox, y: a.y + oy }], up, up + 2));
+      }
+      nodes.push({ name: `${w.name} coping`, mesh: merge(parts), color: [0.82, 0.8, 0.75, 1], extras: { kind: 'coping', id: w.id } });
+    }
+  }
+
   // fences and landscape walls: posts from the ground to the top, each bay a thin panel between its bottom and top lines (racked or stepped);
   // a gate is a panel too, a little narrower; a wall is one thick band
   const skew = (a, b, w, za0, za1, zb0, zb1) => {

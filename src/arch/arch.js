@@ -36,6 +36,7 @@ import { normalizePlant, planPlant, plantChecks } from '../landscape/plants.js';
 import { normalizeHardscape, planHardscape } from '../landscape/hardscape.js';
 import { normalizeBed, planBed } from '../landscape/beds.js';
 import { normalizeFence, planFence } from '../landscape/fences.js';
+import { normalizeWater, planWater, barrierChecks } from '../landscape/water.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -71,6 +72,7 @@ export const ARCH_KINDS = {
   hardscape: { normalize: normalizeHardscape, plan: planHardscape, label: 'Hardscape' },
   beds: { normalize: normalizeBed, plan: planBed, label: 'Bed or lawn' },
   fences: { normalize: normalizeFence, plan: (x) => planFence(x), label: 'Fence or wall' },
+  water: { normalize: normalizeWater, plan: planWater, label: 'Water feature' },
   railings: { normalize: normalizeRailing, plan: (d) => planRailing(d), label: 'Railing' },
   annotations: { normalize: normalizeAnnotation, plan: planAnnotation, label: 'Annotation' },
 };
@@ -145,6 +147,17 @@ export function buildArch(arch, levels = [], project = {}) {
   // fences, gates and landscape walls read the ground at each post when there is a survey and a pad (src/landscape/fences.js)
   out.fences = Object.values(arch.fences ?? {}).map((x) => planFence(x, { grade }));
   for (const fp of out.fences) out.notes.push(...fp.notes.map((t) => `Fences: ${t}`));
+  // pools, spas, ponds and fountains; a pool or spa needs a barrier: a closed fence at least 48 in high, which may close against the house (src/landscape/water.js)
+  out.water = Object.values(arch.water ?? {}).map((x) => planWater(x));
+  if (out.water.length) {
+    const bc = barrierChecks(
+      out.water,
+      out.fences,
+      Object.values(project.walls ?? {}).map((w) => [w.start, w.end]),
+    );
+    out.problems.push(...bc.problems.map((t) => `Water: ${t}`));
+    out.notes.push(...bc.notes.map((t) => `Water: ${t}`), ...out.water.flatMap((w) => w.notes.map((t) => `Water: ${t}`)));
+  }
   out.furniture = Object.values(arch.furniture ?? {}).map((x) => planFurniture(x));
   // playground equipment and protective surfacing, checked against the CPSC Public Playground Safety Handbook (src/playground/playground.js)
   out.play = Object.values(arch.play ?? {}).map((x) => planPlay(x));
@@ -285,6 +298,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.hardscape ??
         p.bed ??
         p.fence ??
+        p.water ??
         p.annotation
       ).name;
       out.problems.push(...p.problems.map((t) => `${name}: ${t}`));

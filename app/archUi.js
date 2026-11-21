@@ -20,6 +20,7 @@ import { PLANTS, PLANT_TYPES } from '../src/landscape/plants.js';
 import { HARDSCAPE_TYPES, HARDSCAPE_MATERIALS, EDGE_MATERIALS } from '../src/landscape/hardscape.js';
 import { BED_KINDS, COVERS, SEEDS } from '../src/landscape/beds.js';
 import { FENCE_STYLES, isWall, fenceProfileSvg } from '../src/landscape/fences.js';
+import { WATER_KINDS } from '../src/landscape/water.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1707,6 +1708,17 @@ export function createArchUi(env) {
       toast(`Click to plant ${PLANTS[r.species].label}; keep clicking for more; Esc when done.`);
       render();
     },
+    async addWater() {
+      const r = await askForm(
+        'Pool, spa, pond or fountain',
+        [{ name: 'kind', label: 'What', type: 'select', value: 'pool', options: Object.entries(WATER_KINDS).map(([k, v]) => [k, v.label]) }],
+        { ok: 'Then click its corners' },
+      );
+      if (!r) return;
+      ui.placing = { kind: 'water', pts: [], area: true, props: { kind: r.kind } };
+      toast(`Click each corner of the ${WATER_KINDS[r.kind].label.toLowerCase()}; press Enter or click the first corner to close it. Esc cancels.`);
+      render();
+    },
     async addFence() {
       const r = await askForm(
         'Fence or wall',
@@ -1906,7 +1918,7 @@ export function createArchUi(env) {
   // Enter while placing hardscape: make it from the points clicked so far
   function finishPlacing() {
     const pl = ui.placing;
-    if (!pl || !['hardscape', 'beds', 'fences'].includes(pl.kind)) return false;
+    if (!pl || !['hardscape', 'beds', 'fences', 'water'].includes(pl.kind)) return false;
     if (pl.pts.length < (pl.area ? 3 : 2)) {
       toast(pl.area ? 'Click at least three corners' : 'Click at least two points', true);
       return true;
@@ -1938,7 +1950,7 @@ export function createArchUi(env) {
       });
       return;
     }
-    if (pl.kind === 'hardscape' || pl.kind === 'beds' || pl.kind === 'fences') {
+    if (['hardscape', 'beds', 'fences', 'water'].includes(pl.kind)) {
       const q = snapPoint(w);
       if (pl.area && pl.pts.length >= 3 && Math.hypot(q.x - pl.pts[0].x, q.y - pl.pts[0].y) < 1) return finishPlacing();
       pl.pts.push(q);
@@ -3176,6 +3188,65 @@ export function createArchUi(env) {
       del('plants', p.id),
     ];
   }
+  function waterProps(wp) {
+    const w = wp.water,
+      upd = (c) => getApp().updateArch('water', w.id, c),
+      setPt = (i, k, v) => upd({ points: w.points.map((q, j) => (j === i ? { ...q, [k]: len(v) } : q)) }),
+      n = (label, key, title = label) =>
+        field(
+          label,
+          input(String(w[key] ?? ''), (v) => upd({ [key]: v === '' ? undefined : num(v) }), title),
+        );
+    return [
+      h('h3', {}, w.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(w.name, (v) => upd({ name: v }), 'Name'),
+        ),
+        ...field(
+          'What',
+          pick(
+            w.kind,
+            Object.entries(WATER_KINDS).map(([k, v]) => [k, v.label]),
+            (v) => upd({ kind: v, shallow: undefined, deep: undefined, turnover: undefined, coping: undefined }),
+            'What',
+          ),
+        ),
+        ...n('Shallow end (ft)', 'shallow', 'Shallow end'),
+        ...n('Deep end (ft)', 'deep', 'Deep end'),
+        ...n('Turnover (hours)', 'turnover', 'Turnover'),
+        ...n('Coping width (in)', 'coping', 'Coping width'),
+        ...n('Price', 'price', 'Price'),
+        ...w.points.flatMap((q, i) => [
+          ...field(
+            `Point ${i + 1} x`,
+            input(fmt(q.x), (v) => setPt(i, 'x', v), `Point ${i + 1} x`),
+          ),
+          ...field(
+            `Point ${i + 1} y`,
+            input(fmt(q.y), (v) => setPt(i, 'y', v), `Point ${i + 1} y`),
+          ),
+        ]),
+      ),
+      h(
+        'table',
+        { class: 'takeoff' },
+        ...wp.rows.map((r) => h('tr', {}, h('td', {}, r.item), h('td', { class: 'n' }, `${r.qty.toLocaleString('en-US')} ${r.unit}`))),
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        wp.needsBarrier
+          ? 'Needs a barrier at least 48 in high all round (IRC Appendix AG / ISPSC as commonly adopted): draw a closed fence round it, or one that closes against the house. Confirm the local code.'
+          : 'Turnover times and liner sizes are starting values; confirm with the builder or supplier.',
+      ),
+      ...messages(wp),
+      del('water', w.id),
+    ];
+  }
   function fenceProps(fp) {
     const f = fp.fence,
       upd = (c) => getApp().updateArch('fences', f.id, c),
@@ -4127,6 +4198,9 @@ export function createArchUi(env) {
     } else if (s.kind === 'plants') {
       const p = arch.plants.find((x) => x.plant.id === s.id);
       if (p) kids = plantProps(p);
+    } else if (s.kind === 'water') {
+      const p = arch.water.find((x) => x.water.id === s.id);
+      if (p) kids = waterProps(p);
     } else if (s.kind === 'fences') {
       const p = arch.fences.find((x) => x.fence.id === s.id);
       if (p) kids = fenceProps(p);
@@ -4209,6 +4283,7 @@ export function createArchUi(env) {
     for (const p of arch.playRoutes ?? []) rows.push(['playRoutes', p.route.id, p.route.name, `${p.route.width} in wide, ${fmt(p.length)} long`]);
     for (const p of arch.plants ?? []) rows.push(['plants', p.plant.id, p.plant.name, `${p.species.botanical}, ${p.plant.planted}`]);
     for (const p of arch.utilities ?? []) rows.push(['utilities', p.utility.id, p.utility.name, `${UTILITY_KINDS[p.utility.kind].label}, ${fmt(p.length)}`]);
+    for (const p of arch.water ?? []) rows.push(['water', p.water.id, p.water.name, `${p.area} sq ft, ${p.gallons.toLocaleString('en-US')} gal`]);
     for (const p of arch.fences ?? [])
       rows.push(['fences', p.fence.id, p.fence.name, `${p.length} ft${p.gates.length ? `, ${p.gates.length} gate${p.gates.length > 1 ? 's' : ''}` : ''}`]);
     for (const p of arch.beds ?? []) rows.push(['beds', p.bed.id, p.bed.name, `${p.area} sq ft${p.mass ? `, ${p.mass.length} plants` : ''}`]);

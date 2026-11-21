@@ -62,6 +62,7 @@ export function archExtent(view, show = {}) {
     for (const up of arch.utilities ?? []) out.push(...up.utility.points);
     for (const hp of arch.hardscape ?? []) out.push(...hp.hardscape.points);
     for (const fp of arch.fences ?? []) out.push(...fp.fence.points);
+    for (const wp of arch.water ?? []) out.push(...wp.water.points);
   }
   if (show.plants) {
     for (const bp of arch.beds ?? []) out.push(...bp.bed.points);
@@ -409,6 +410,18 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
           `<g class="hard hard-${esc(h.type)}${sel('hardscape', h.id)}" data-arch="hardscape:${esc(h.id)}"><path class="hard-line" d="${d}"/>${marks}</g>`,
         );
       }
+    }
+  // water: the outline in blue with its coping, the name, depth and volume
+  if (show.site)
+    for (const wp of arch.water ?? []) {
+      const w = wp.water;
+      if (levelId && w.levelId && w.levelId !== levelId) continue;
+      const P = w.points,
+        c = S({ x: P.reduce((a, q) => a + q.x, 0) / P.length, y: P.reduce((a, q) => a + q.y, 0) / P.length }),
+        depth = w.shallow === w.deep ? `${w.deep} ft deep` : `${w.shallow} to ${w.deep} ft deep`;
+      o.push(
+        `<g class="water water-${esc(w.kind)}${w.coping ? ' water-coped' : ''}${sel('water', w.id)}" data-arch="water:${esc(w.id)}"><polygon points="${pts(P, S)}"/><text class="hard-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(w.name)}, ${esc(depth)}, ${wp.gallons.toLocaleString('en-US')} gal</text></g>`,
+      );
     }
   // fences and landscape walls: the run (gate openings left out), a square at each post, gates as a swing arc; walls as a thick band
   if (show.site)

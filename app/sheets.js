@@ -156,6 +156,7 @@ export function buildSheets(
     ...(arch?.plants?.length || arch?.beds?.length ? ['Planting plan'] : []),
     ...(arch?.hardscape?.length ? ['Hardscape plan'] : []),
     ...(arch?.fences?.length ? ['Fences and walls'] : []),
+    ...(arch?.water?.length ? ['Pools and water features'] : []),
     ...(arch?.play?.length || arch?.surfacing?.length ? ['Playground plan'] : []),
     ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
@@ -486,6 +487,32 @@ export function buildSheets(
     );
   }
   // hardscape: the site plan with the paving, then the combined takeoff and each piece's own quantities
+  // water features: the site plan, a schedule with volume, pump and liner, and the barrier checks
+  if (arch?.water?.length) {
+    const msgs = [...(arch.problems ?? []), ...(arch.notes ?? [])].filter((x) => /^Water/.test(x));
+    add(
+      'Pools and water features',
+      archPlan(
+        PLAN_VIEWS.site.show,
+        table(
+          ['Feature', 'Surface', 'Depth', 'Volume', 'Pump', 'Liner or coping'],
+          arch.water.map((wp) => [
+            wp.water.name,
+            `${wp.area} sq ft`,
+            wp.water.shallow === wp.water.deep
+              ? formatLength(wp.water.deep, units)
+              : `${formatLength(wp.water.shallow, units)} to ${formatLength(wp.water.deep, units)}`,
+            `${wp.gallons.toLocaleString('en-US')} gal`,
+            `${wp.pumpGpm} gpm`,
+            wp.liner ? `liner ${wp.liner.w} x ${wp.liner.l} ft` : wp.water.coping ? `${wp.perimeter} ft coping` : '',
+          ]),
+          { right: [1, 3, 4] },
+        ) +
+          (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+          '<p class="sh-note">Pools and spas need a barrier at least 48 in high with self-closing, self-latching gates (IRC Appendix AG / ISPSC as commonly adopted); confirm the local code. Turnover times and liner sizes are starting values.</p>',
+      ),
+    );
+  }
   // fences and landscape walls: the site plan, then each run's elevation along the ground and its takeoff
   if (arch?.fences?.length) {
     const notes = (arch.notes ?? []).filter((x) => /^Fences/.test(x)),
