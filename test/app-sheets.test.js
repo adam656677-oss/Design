@@ -185,3 +185,16 @@ test('a playground gets its own sheet: plan with use zones, equipment schedule, 
   assert.ok(pages.find((p) => p.title === 'Cover').html.includes('Playground plan'), 'the cover lists it');
   assert.ok(!titles(buildSheets(createApp({ catalog: mixed }).view, { catalog: mixed })).includes('Playground plan'));
 });
+
+test('plants get a planting plan sheet with the schedule', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('plants', { species: 'boxwood', x: 0, y: 0, price: 30 });
+  app.addArch('plants', { species: 'boxwood', x: 4, y: 0, price: 30 });
+  app.addArch('plants', { species: 'red-maple', x: 20, y: 20 });
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Planting plan');
+  assert.ok(page);
+  assert.match(page.html, /Buxus sempervirens/);
+  assert.match(page.html, /<td class="n">2<\/td><td>Boxwood/);
+  assert.match(page.html, /Plants: \$60\.00/);
+  assert.match(page.html, /class="plant-mature/);
+});

@@ -140,3 +140,39 @@ export function plantChecks(plants, housePts = []) {
     }
   return { problems, notes };
 }
+
+/**
+ * The plant schedule: one row per species and planted size, with the count, the closest spacing between plants of that row, and cost.
+ * @param {any[]} plants planPlant results
+ */
+export function plantSchedule(plants) {
+  const rows = new Map();
+  for (const P of plants) {
+    const k = `${P.plant.species}|${P.plant.planted}`;
+    const r = rows.get(k) ?? {
+      key: k,
+      label: P.species.label,
+      botanical: P.species.botanical,
+      type: P.species.type,
+      planted: P.plant.planted,
+      mature: `${P.species.height}' x ${P.species.spread}'`,
+      items: [],
+    };
+    r.items.push(P.plant);
+    rows.set(k, r);
+  }
+  const order = Object.keys(PLANT_TYPES);
+  return [...rows.values()]
+    .map((r) => {
+      let spacing = null;
+      for (let i = 0; i < r.items.length; i++)
+        for (let j = i + 1; j < r.items.length; j++) {
+          const d = Math.hypot(r.items[i].x - r.items[j].x, r.items[i].y - r.items[j].y);
+          if (spacing === null || d < spacing) spacing = d;
+        }
+      const cost = r.items.reduce((a, p) => a + (p.price || 0), 0);
+      const { items, ...rest } = r;
+      return { ...rest, count: items.length, spacing: spacing === null ? null : Math.round(spacing * 10) / 10, cost: Math.round(cost * 100) / 100 };
+    })
+    .sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type) || a.label.localeCompare(b.label));
+}

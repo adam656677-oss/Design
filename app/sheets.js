@@ -1,6 +1,7 @@
 // Presentation sheets: the project as letter-size landscape pages (cover, floor plan, wall elevations, item list, countertops and trim, cut list,
 // checks) for printing or Save as PDF. Pure: takes the derived view and returns page objects { title, html }; the caller puts them in the page.
 // All text goes through esc(), so project and cabinet names cannot inject markup.
+import { plantSchedule } from '../src/landscape/plants.js';
 import { planView, PLAN_VIEWS } from './planView.js';
 import { stackLevels } from '../src/arch/levels.js';
 import { materialById } from '../src/core/materials.js';
@@ -150,6 +151,7 @@ export function buildSheets(
     ...(hasStairs ? arch.stairs.map((p) => `Stairs: ${p.stair.name}`) : []),
     ...(hasSite ? ['Site plan'] : []),
     ...(arch?.lots?.length ? ['Property plan'] : []),
+    ...(arch?.plants?.length ? ['Planting plan'] : []),
     ...(arch?.play?.length || arch?.surfacing?.length ? ['Playground plan'] : []),
     ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
@@ -476,6 +478,34 @@ export function buildSheets(
           (checks.length
             ? `<ul class="sh-checks">${checks.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`
             : '<p class="sh-note">Everything stands inside the setbacks.</p>'),
+      ),
+    );
+  }
+  // planting: the plan with the plants at their mature spread, the plant schedule, the total and the planting notes
+  if (arch?.plants?.length) {
+    const rows = plantSchedule(arch.plants),
+      total = rows.reduce((a, r) => a + r.cost, 0),
+      notes = [...(arch.problems ?? []).filter((t) => /grows in zones/.test(t)), ...(arch.notes ?? []).filter((t) => /^Planting/.test(t))];
+    add(
+      'Planting plan',
+      archPlan(
+        PLAN_VIEWS.site.show,
+        table(
+          ['Qty', 'Plant', 'Botanical name', 'Planted', 'Mature (h x w)', 'Spacing', 'Cost'],
+          rows.map((r) => [
+            String(r.count),
+            r.label,
+            r.botanical,
+            r.planted,
+            r.mature,
+            r.spacing === null ? '' : formatLength(r.spacing, units),
+            r.cost ? '$' + r.cost.toFixed(2) : '',
+          ]),
+          { right: [0, 5, 6] },
+        ) +
+          (total ? '<p class="sh-note">Plants: $' + total.toFixed(2) + '</p>' : '') +
+          (notes.length ? '<ul class="sh-checks">' + notes.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
+          '<p class="sh-note">Mature sizes are typical values; confirm with the nursery. Circles show the spread at maturity.</p>',
       ),
     );
   }
