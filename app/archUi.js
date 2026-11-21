@@ -19,6 +19,7 @@ import { UTILITY_KINDS } from '../src/site/utilities.js';
 import { PLANTS, PLANT_TYPES } from '../src/landscape/plants.js';
 import { HARDSCAPE_TYPES, HARDSCAPE_MATERIALS, EDGE_MATERIALS } from '../src/landscape/hardscape.js';
 import { BED_KINDS, COVERS, SEEDS } from '../src/landscape/beds.js';
+import { FENCE_STYLES, isWall, fenceProfileSvg } from '../src/landscape/fences.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1706,6 +1707,30 @@ export function createArchUi(env) {
       toast(`Click to plant ${PLANTS[r.species].label}; keep clicking for more; Esc when done.`);
       render();
     },
+    async addFence() {
+      const r = await askForm(
+        'Fence or wall',
+        [
+          { name: 'style', label: 'Kind', type: 'select', value: 'privacy', options: Object.entries(FENCE_STYLES).map(([k, v]) => [k, v.label]) },
+          { name: 'height', label: 'Height (ft)', value: '' },
+          {
+            name: 'follow',
+            label: 'On a slope',
+            type: 'select',
+            value: 'rack',
+            options: [
+              ['rack', 'Follow the ground (racked)'],
+              ['step', 'Level panels that step'],
+            ],
+          },
+        ],
+        { ok: 'Then click along it' },
+      );
+      if (!r) return;
+      ui.placing = { kind: 'fences', pts: [], area: false, props: { style: r.style, follow: r.follow, ...(r.height ? { height: num(r.height) } : {}) } };
+      toast(`Click along the ${FENCE_STYLES[r.style].label.toLowerCase()}; press Enter at the last point. Add gates in its properties. Esc cancels.`);
+      render();
+    },
     async addBed() {
       const r = await askForm(
         'Bed or lawn',
@@ -1881,7 +1906,7 @@ export function createArchUi(env) {
   // Enter while placing hardscape: make it from the points clicked so far
   function finishPlacing() {
     const pl = ui.placing;
-    if (!pl || !['hardscape', 'beds'].includes(pl.kind)) return false;
+    if (!pl || !['hardscape', 'beds', 'fences'].includes(pl.kind)) return false;
     if (pl.pts.length < (pl.area ? 3 : 2)) {
       toast(pl.area ? 'Click at least three corners' : 'Click at least two points', true);
       return true;
@@ -1913,7 +1938,7 @@ export function createArchUi(env) {
       });
       return;
     }
-    if (pl.kind === 'hardscape' || pl.kind === 'beds') {
+    if (pl.kind === 'hardscape' || pl.kind === 'beds' || pl.kind === 'fences') {
       const q = snapPoint(w);
       if (pl.area && pl.pts.length >= 3 && Math.hypot(q.x - pl.pts[0].x, q.y - pl.pts[0].y) < 1) return finishPlacing();
       pl.pts.push(q);
@@ -3151,6 +3176,114 @@ export function createArchUi(env) {
       del('plants', p.id),
     ];
   }
+  function fenceProps(fp) {
+    const f = fp.fence,
+      upd = (c) => getApp().updateArch('fences', f.id, c),
+      setPt = (i, k, v) => upd({ points: f.points.map((q, j) => (j === i ? { ...q, [k]: len(v) } : q)) }),
+      setGate = (i, c) => upd({ gates: f.gates.map((g, j) => (j === i ? { ...g, ...c } : g)) }),
+      wall = isWall(f.style);
+    const rows = [
+      ...field(
+        'Name',
+        input(f.name, (v) => upd({ name: v }), 'Name'),
+      ),
+      ...field(
+        'Kind',
+        pick(
+          f.style,
+          Object.entries(FENCE_STYLES).map(([k, v]) => [k, v.label]),
+          (v) => upd({ style: v, height: undefined, spacing: undefined }),
+          'Kind',
+        ),
+      ),
+      ...field(
+        'Height (ft)',
+        input(String(f.height), (v) => upd({ height: v === '' ? undefined : num(v) }), 'Height'),
+      ),
+    ];
+    if (!wall)
+      rows.push(
+        ...field(
+          'Post spacing (ft)',
+          input(String(f.spacing), (v) => upd({ spacing: v === '' ? undefined : num(v) }), 'Post spacing'),
+        ),
+        ...field(
+          'On a slope',
+          pick(
+            f.follow,
+            [
+              ['rack', 'Follow the ground (racked)'],
+              ['step', 'Level panels that step'],
+            ],
+            (v) => upd({ follow: v }),
+            'On a slope',
+          ),
+        ),
+        ...f.gates.flatMap((g, i) => [
+          ...field(
+            `Gate ${i + 1} from the start (ft)`,
+            input(String(g.at), (v) => setGate(i, { at: num(v) }), `Gate ${i + 1} from the start`),
+          ),
+          ...field(
+            `Gate ${i + 1} width (ft)`,
+            input(String(g.width), (v) => setGate(i, { width: num(v) }), `Gate ${i + 1} width`),
+          ),
+        ]),
+        ...field(
+          'Price per gate',
+          input(String(f.gatePrice || ''), (v) => upd({ gatePrice: v === '' ? 0 : num(v) }), 'Price per gate'),
+        ),
+      );
+    rows.push(
+      ...field(
+        'Price per ft',
+        input(String(f.price || ''), (v) => upd({ price: v === '' ? 0 : num(v) }), 'Price per ft'),
+      ),
+      ...f.points.flatMap((q, i) => [
+        ...field(
+          `Point ${i + 1} x`,
+          input(fmt(q.x), (v) => setPt(i, 'x', v), `Point ${i + 1} x`),
+        ),
+        ...field(
+          `Point ${i + 1} y`,
+          input(fmt(q.y), (v) => setPt(i, 'y', v), `Point ${i + 1} y`),
+        ),
+      ]),
+    );
+    const profile = h('div', { class: 'fence-profile-box' });
+    profile.innerHTML = fenceProfileSvg(fp, { width: 280, height: 110 });
+    return [
+      h('h3', {}, f.name),
+      h('div', { class: 'kv' }, ...rows),
+      ...(wall
+        ? []
+        : [
+            h(
+              'button',
+              {
+                class: 'btn',
+                'data-act': 'add-gate',
+                onclick: () => upd({ gates: [...f.gates, { at: Math.max(0, Math.round(fp.length / 2 - 2)), width: 4 }] }),
+              },
+              'Add a gate',
+            ),
+          ]),
+      profile,
+      h(
+        'table',
+        { class: 'takeoff' },
+        h('tr', {}, h('td', {}, 'Length'), h('td', { class: 'n' }, `${fp.length} ft${fp.rise ? `, ground rises ${fp.rise} ft` : ''}`)),
+        ...fp.rows.map((r) => h('tr', {}, h('td', {}, r.item), h('td', { class: 'n' }, r.unit === '$' ? `$${r.qty.toFixed(2)}` : `${r.qty} ${r.unit}`))),
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        'Post spacing and depth, board, block and concrete amounts are starting values; check the local code for height limits and permits.',
+      ),
+      ...messages(fp),
+      del('fences', f.id),
+    ];
+  }
   function bedProps(bp) {
     const b = bp.bed,
       upd = (c) => getApp().updateArch('beds', b.id, c),
@@ -3994,6 +4127,9 @@ export function createArchUi(env) {
     } else if (s.kind === 'plants') {
       const p = arch.plants.find((x) => x.plant.id === s.id);
       if (p) kids = plantProps(p);
+    } else if (s.kind === 'fences') {
+      const p = arch.fences.find((x) => x.fence.id === s.id);
+      if (p) kids = fenceProps(p);
     } else if (s.kind === 'beds') {
       const p = arch.beds.find((x) => x.bed.id === s.id);
       if (p) kids = bedProps(p);
@@ -4073,6 +4209,8 @@ export function createArchUi(env) {
     for (const p of arch.playRoutes ?? []) rows.push(['playRoutes', p.route.id, p.route.name, `${p.route.width} in wide, ${fmt(p.length)} long`]);
     for (const p of arch.plants ?? []) rows.push(['plants', p.plant.id, p.plant.name, `${p.species.botanical}, ${p.plant.planted}`]);
     for (const p of arch.utilities ?? []) rows.push(['utilities', p.utility.id, p.utility.name, `${UTILITY_KINDS[p.utility.kind].label}, ${fmt(p.length)}`]);
+    for (const p of arch.fences ?? [])
+      rows.push(['fences', p.fence.id, p.fence.name, `${p.length} ft${p.gates.length ? `, ${p.gates.length} gate${p.gates.length > 1 ? 's' : ''}` : ''}`]);
     for (const p of arch.beds ?? []) rows.push(['beds', p.bed.id, p.bed.name, `${p.area} sq ft${p.mass ? `, ${p.mass.length} plants` : ''}`]);
     for (const p of arch.hardscape ?? [])
       rows.push([
