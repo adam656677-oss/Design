@@ -2103,3 +2103,22 @@ svg .play-surf.selected {
   stroke: var(--accent);
   stroke-width: 2px;
 }
+
+svg .play-route-band {
+  fill: none;
+  stroke: rgba(29, 95, 168, 0.22);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  cursor: pointer;
+}
+svg .play-route-line {
+  fill: none;
+  stroke: #1d5fa8;
+  stroke-width: 1.5px;
+  stroke-dasharray: 8 4;
+  pointer-events: none;
+}
+svg .play-route.selected .play-route-line {
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+}

@@ -1077,6 +1077,16 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         d.arch.rooms[key] = next;
       });
     },
+    // Playground products from a CSV catalog; importing again replaces products with the same model number
+    importPlayCatalog(products) {
+      commit(`Import ${products.length} playground products`, (d) => {
+        const keep = (d.arch.playCatalog ?? []).filter((p) => !products.some((q) => q.model === p.model));
+        d.arch.playCatalog = [...keep, ...products];
+      });
+    },
+    get playCatalog() {
+      return doc.arch?.playCatalog ?? [];
+    },
     setSheetSetup(change) {
       commit('Sheet setup', (d) => {
         d.arch.sheet = normalizeSheetSetup({ ...d.arch.sheet, ...change });

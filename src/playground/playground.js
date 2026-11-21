@@ -34,16 +34,16 @@ export const AGE_GROUPS = { '2-5': 'Ages 2 to 5', '5-12': 'Ages 5 to 12', '2-12'
 
 // Starting sizes for generic pieces (feet). They are typical sizes to start from, not any maker's product: change them to the product's own.
 export const PLAY_TEMPLATES = {
-  structure512: { kind: 'structure', label: 'Play structure, ages 5-12', w: 30, d: 20, height: 12, deck: 6, age: '5-12' },
-  structure25: { kind: 'structure', label: 'Play structure, ages 2-5', w: 20, d: 14, height: 9, deck: 4, age: '2-5' },
-  slide: { kind: 'slide', label: 'Freestanding slide', w: 3, d: 14, height: 8, deck: 6, age: '5-12' },
-  swing2: { kind: 'swing', label: 'Belt swings, 2 seats', w: 12, d: 8, height: 8, deck: 8, age: '5-12' },
-  swing4: { kind: 'swing', label: 'Belt swings, 4 seats', w: 22, d: 8, height: 8, deck: 8, age: '5-12' },
-  tireSwing: { kind: 'tireSwing', label: 'Tire swing', w: 12, d: 12, height: 8, deck: 8, chain: 5, age: '5-12' },
-  climber: { kind: 'climber', label: 'Dome climber', w: 10, d: 10, height: 6, deck: 6, age: '5-12' },
-  spinner: { kind: 'spinner', label: 'Spinner', w: 6, d: 6, height: 2.5, deck: 2, age: '2-12' },
-  springRider: { kind: 'springRider', label: 'Spring rider', w: 2, d: 4, height: 3, deck: 2, age: '2-5' },
-  fitness: { kind: 'fitness', label: 'Fitness station', w: 6, d: 3, height: 7, deck: 1.5, age: '5-12' },
+  structure512: { kind: 'structure', label: 'Play structure, ages 5-12', w: 30, d: 20, height: 12, deck: 6, age: '5-12', elevated: 6 },
+  structure25: { kind: 'structure', label: 'Play structure, ages 2-5', w: 20, d: 14, height: 9, deck: 4, age: '2-5', elevated: 4 },
+  slide: { kind: 'slide', label: 'Freestanding slide', w: 3, d: 14, height: 8, deck: 6, age: '5-12', ground: 'sliding' },
+  swing2: { kind: 'swing', label: 'Belt swings, 2 seats', w: 12, d: 8, height: 8, deck: 8, age: '5-12', ground: 'swing' },
+  swing4: { kind: 'swing', label: 'Belt swings, 4 seats', w: 22, d: 8, height: 8, deck: 8, age: '5-12', ground: 'swing' },
+  tireSwing: { kind: 'tireSwing', label: 'Tire swing', w: 12, d: 12, height: 8, deck: 8, chain: 5, age: '5-12', ground: 'swing' },
+  climber: { kind: 'climber', label: 'Dome climber', w: 10, d: 10, height: 6, deck: 6, age: '5-12', ground: 'climbing' },
+  spinner: { kind: 'spinner', label: 'Spinner', w: 6, d: 6, height: 2.5, deck: 2, age: '2-12', ground: 'spinning' },
+  springRider: { kind: 'springRider', label: 'Spring rider', w: 2, d: 4, height: 3, deck: 2, age: '2-5', ground: 'rocking' },
+  fitness: { kind: 'fitness', label: 'Fitness station', w: 6, d: 3, height: 7, deck: 1.5, age: '5-12', ground: 'fitness' },
 };
 
 export const SURFACES = {
@@ -58,6 +58,7 @@ export const SURFACES = {
   turf: { label: 'Synthetic turf on pad (rated by the maker)', loose: false },
 };
 
+const GROUND_KEYS = ['swing', 'spinning', 'rocking', 'climbing', 'sliding', 'social', 'sensory', 'fitness'];
 export const PLAY_RULES = { zone: 6, lowSurface: 2.5, lowGap: 6, highGap: 9, slideExitMin: 6, slideExitMax: 8, tireBase: 6 };
 
 const num = (v, d, lo, hi) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.min(hi, Math.max(lo, Number(v))) : d);
@@ -86,6 +87,12 @@ export function normalizePlay(raw = {}) {
     chain: num(raw.chain, T.chain ?? 5, 0.5, 20),
     age: AGE_GROUPS[raw.age] ? raw.age : T.age,
     price: num(raw.price, 0, 0, 1e7),
+    // accessibility (src/playground/access.js): elevated play components on this piece and how many a ramp or transfer system reaches;
+    // the type of a ground-level component ('' when the piece is not one)
+    elevated: Math.round(num(raw.elevated, T.elevated ?? 0, 0, 200)),
+    elevatedRamp: Math.round(num(raw.elevatedRamp, 0, 0, 200)),
+    elevatedTransfer: Math.round(num(raw.elevatedTransfer, 0, 0, 200)),
+    groundType: typeof raw.groundType === 'string' && GROUND_KEYS.includes(raw.groundType) ? raw.groundType : raw.groundType === '' ? '' : (T.ground ?? ''),
   };
 }
 
@@ -99,6 +106,9 @@ export function normalizeSurfacing(raw = {}) {
     depth: num(raw.depth, 9, 0, 36), // inches
     rated: num(raw.rated, 0, 0, 30), // feet: the maker's ASTM F1292 critical height, for unitary surfaces
     pricePerSqFt: num(raw.pricePerSqFt, 0, 0, 1e4),
+    // meets ASTM F1951 (firm enough for a wheelchair): unitary surfaces and engineered wood fibre by default (the maker certifies it), loose fill not
+    f1951:
+      typeof raw.f1951 === 'boolean' ? raw.f1951 : ['ewf', 'pouredRubber', 'rubberTiles', 'turf'].includes(SURFACES[raw.material] ? raw.material : 'woodChips'),
     points: pts.length >= 3 ? pts : [pt({ x: 0, y: 0 }), pt({ x: 10, y: 0 }), pt({ x: 10, y: 10 }), pt({ x: 0, y: 10 })],
   };
 }
@@ -357,6 +367,7 @@ export function planSurfacing(input) {
   const cubicYards = m.loose ? Math.round(((area * (s.depth / 12) * 1.25) / 27) * 100) / 100 : 0;
   return {
     surfacing: s,
+    accessible: s.f1951,
     area,
     protects: prot.height,
     why: prot.why,

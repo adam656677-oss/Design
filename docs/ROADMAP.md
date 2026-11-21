@@ -22,9 +22,9 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 1.3 Safety checks: use zones that overlap where the handbook does not allow it (6 ft and 9 ft spacing), anything in a slide exit or swing zone, overlapping equipment (M)
 - [ ] 1.3b Heights for each age group (needs the ASTM F1487 numbers confirmed from the standard itself) (S)
 - [x] 1.4 Surfacing areas: engineered wood fibre, wood mulch, sand, pea gravel, shredded rubber, poured rubber, tiles, turf; depth, area, volume and the fall height each depth protects (handbook table) (M)
-- [ ] 1.5 Accessibility: accessible route, ground-level and elevated play component counts, accessible surfacing (ADA 2010 Standards section 240, ASTM F1951) (M)
-- [ ] 1.6 Catalog import (CSV): model number, name, footprint, use zone, fall height, age group, price; GameTime data only with their written permission (M)
-- [ ] 1.7 Playground sheet: plan with use zones, equipment schedule, surfacing takeoff, checks (S)
+- [x] 1.5 Accessibility: accessible route, ground-level and elevated play component counts, accessible surfacing (ADA 2010 Standards section 240, ASTM F1951) (M)
+- [x] 1.6 Catalog import (CSV): model number, name, footprint, use zone, fall height, age group, price; GameTime data only with their written permission (M)
+- [x] 1.7 Playground sheet: plan with use zones, equipment schedule, surfacing takeoff, checks (S)
 - [ ] 1.8 Shade structures, benches, borders, signage, site furnishings (M)
 - [ ] 1.9 Top-view drawings traced in (DXF) and 3D models (GLB/OBJ import) for equipment (L)
 

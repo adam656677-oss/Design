@@ -37,6 +37,7 @@ export function archExtent(view, show = {}) {
   if (show.play) {
     for (const pp of arch.play ?? []) out.push(...pp.extent);
     for (const sp of arch.surfacing ?? []) out.push(...sp.surfacing.points);
+    for (const rp of arch.playRoutes ?? []) out.push(...rp.route.points);
   }
   if (show.stairs) for (const rp of arch.railings ?? []) for (const r of rp.runs) out.push(r.a, r.b);
   if (show.annotations)
@@ -170,6 +171,18 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       o.push(
         `<polygon class="play-surf surf-${esc(s.material)}${sel('surfacing', s.id)}" data-arch="surfacing:${esc(s.id)}" points="${pts(P, S)}"/>`,
         `<text class="play-surf-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(s.name)}: ${esc(sp.protects ? `protects to ${formatLength(sp.protects, units)}` : 'not rated')}</text>`,
+      );
+    }
+    // accessible routes: a wide translucent band as wide as the route, with its name and width
+    for (const rp of arch.playRoutes ?? []) {
+      const r = rp.route;
+      if (levelId && r.levelId && r.levelId !== levelId) continue;
+      const P = r.points.map(S),
+        wpx = Math.max(3, inchesToFeet(r.width) * scale),
+        d = P.map((q, i) => `${i ? 'L' : 'M'}${f1(q.x)} ${f1(q.y)}`).join(' '),
+        m = P[Math.floor(P.length / 2) - (P.length % 2 ? 0 : 1)];
+      o.push(
+        `<g class="play-route${sel('playRoutes', r.id)}" data-arch="playRoutes:${esc(r.id)}"><path class="play-route-band" d="${d}" stroke-width="${f1(wpx)}"/><path class="play-route-line" d="${d}"/><text class="play-sub" x="${f1(m.x + 6)}" y="${f1(m.y - 6)}">${esc(r.name)}, ${r.width} in</text></g>`,
       );
     }
     for (const pp of arch.play ?? []) {

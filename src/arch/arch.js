@@ -27,6 +27,7 @@ import { normalizeWallTypes, wallTypeById, studOfType } from './wallTypes.js';
 import { normalizeFurniture, planFurniture } from '../furniture/furniture.js';
 import { furnitureClearances } from '../furniture/clearance.js';
 import { normalizePlay, planPlay, normalizeSurfacing, planSurfacing, playgroundChecks } from '../playground/playground.js';
+import { normalizeRoute, planRoute, accessibilityChecks } from '../playground/access.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -55,6 +56,7 @@ export const ARCH_KINDS = {
   furniture: { normalize: normalizeFurniture, plan: planFurniture, label: 'Furniture' },
   play: { normalize: normalizePlay, plan: planPlay, label: 'Play equipment' },
   surfacing: { normalize: normalizeSurfacing, plan: planSurfacing, label: 'Surfacing' },
+  playRoutes: { normalize: normalizeRoute, plan: planRoute, label: 'Accessible route' },
   railings: { normalize: normalizeRailing, plan: (d) => planRailing(d), label: 'Railing' },
   annotations: { normalize: normalizeAnnotation, plan: planAnnotation, label: 'Annotation' },
 };
@@ -68,6 +70,8 @@ export function normalizeArch(raw = {}) {
     wallTypes: normalizeWallTypes(raw.wallTypes ?? {}),
     rooms: normalizeRoomsProps(raw.rooms ?? {}),
     sheet: normalizeSheetSetup(raw.sheet ?? {}),
+    // playground products imported from a CSV catalog (src/playground/catalog.js), kept with the project
+    playCatalog: Array.isArray(raw.playCatalog) ? raw.playCatalog.filter((p) => p && typeof p.model === 'string').slice(0, 2000) : [],
   };
   for (const [kind, k] of Object.entries(ARCH_KINDS)) {
     out[kind] = {};
@@ -121,6 +125,11 @@ export function buildArch(arch, levels = [], project = {}) {
     out.problems.push(...pc.problems.map((t) => `Playground: ${t}`));
     out.notes.push(...pc.notes);
   }
+  out.playRoutes = Object.values(arch.playRoutes ?? {}).map((x) => planRoute(x));
+  // accessibility of the play area (ADA 2010 Standards 240 and 1008, src/playground/access.js)
+  out.playAccess = accessibilityChecks({ play: out.play, surfacing: out.surfacing, routes: out.playRoutes.map((r) => r.route) });
+  out.problems.push(...out.playAccess.problems.map((t) => `Playground access: ${t}`));
+  out.notes.push(...out.playAccess.notes);
   // furniture that overlaps, runs into a wall or a door's swing, and too little room round beds and dining tables (common starting values, see clearance.js)
   if (out.furniture.length) {
     const cl = furnitureClearances({ furniture: out.furniture, walls: project.walls ?? {}, openings: project.openings ?? {}, levels, openingType });
@@ -169,6 +178,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.piece ??
         p.railing ??
         p.surfacing ??
+        p.route ??
         p.annotation
       ).name;
       out.problems.push(...p.problems.map((t) => `${name}: ${t}`));

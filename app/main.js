@@ -1,4 +1,5 @@
 // UI wiring: ribbon, catalog panel, work area panes, properties and lists. All design logic lives in store.js and src/.
+import { parsePlayCatalog, PLAY_CATALOG_TEMPLATE } from '../src/playground/catalog.js';
 import { createApp } from './store.js';
 import { planView, PLAN_VIEWS, cabinetPolygon } from './planView.js';
 import { wallLength, wallFootprint } from '../src/core/geometry.js';
@@ -625,6 +626,13 @@ const commands = {
   moveWall: cmdMoveWall,
   drawWalls() {
     toggleDraw();
+  },
+  importPlayCatalog() {
+    $('play-catalog-open').click();
+  },
+  playCatalogTemplate() {
+    download(fileName('playground-catalog-template.csv'), PLAY_CATALOG_TEMPLATE, 'text/csv');
+    toast("Template saved: one product per row, sizes in feet. Fill it in from the maker's spec sheets, then Playground catalog (CSV).");
   },
   importOpeningCatalog() {
     $('opening-catalog-open').click();
@@ -1295,6 +1303,7 @@ function renderPane(key) {
       !app.view.arch.furniture.length &&
       !app.view.arch.play.length &&
       !app.view.arch.surfacing.length &&
+      !app.view.arch.playRoutes.length &&
       !app.arch.site.points.length
     ) {
       const way = (cmd, title, text) =>
@@ -2429,6 +2438,7 @@ function renderStatus() {
     annotations: 'Annotation',
     play: 'Play equipment',
     surfacing: 'Surfacing',
+    playRoutes: 'Accessible route',
     dormers: 'Dormer',
   };
   $('st-sel').textContent = ui.draw
@@ -3130,6 +3140,25 @@ function bind() {
           )
         : null;
       showInfo(`Could not import ${f.name}`, h('div', {}, h('p', {}, err.message), list));
+    }
+  });
+  $('play-catalog-open').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const r = parsePlayCatalog(await f.text());
+      if (!r.products.length) throw new Error(`No usable rows in ${f.name}${r.problems.length ? `: ${r.problems[0]}` : ''}`);
+      app.importPlayCatalog(r.products);
+      render();
+      if (r.problems.length)
+        showInfo(
+          `Imported ${r.products.length} products; ${r.problems.length} rows skipped`,
+          h('ul', {}, ...r.problems.slice(0, 20).map((t) => h('li', {}, t))),
+        );
+      else toast(`Imported ${r.products.length} playground products from ${f.name}. Play equipment lists them first.`);
+    } catch (err) {
+      toast(err.message, true);
     }
   });
   $('opening-catalog-open').addEventListener('change', async (e) => {
