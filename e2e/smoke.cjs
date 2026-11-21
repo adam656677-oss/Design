@@ -2877,6 +2877,22 @@ const ok = (c, m) => {
   });
   ok(aerial.locked && aerial.rotation === -15 && aerial.fpp, `Aerial photo (USGS): placed, locked and turned to match true north (${JSON.stringify(aerial)})`);
 
+  // utility line: pick the utility, click its two ends; drawn in its APWA colour with its letter
+  await wr.click('[data-cmd=addUtility]');
+  await wr.waitForSelector('#dlg[open] #f-kind');
+  await wr.selectOption('#f-kind', 'gas');
+  await wr.click('#dlg-ok');
+  const ua = await atScr(-60, -40),
+    ub = await atScr(-20, -40);
+  await wr.mouse.click(ua.x, ua.y);
+  await wr.mouse.click(ub.x, ub.y);
+  await wr.waitForFunction(() => window.__app.view.arch.utilities.length === 1);
+  const util = await wr.evaluate(() => ({
+    len: window.__app.view.arch.utilities[0].length,
+    label: document.querySelector('#body-a .util-label')?.textContent,
+  }));
+  ok(util.len > 30 && util.label === 'G', `Utility line: two clicks draw a gas line with its letter (${JSON.stringify(util)})`);
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

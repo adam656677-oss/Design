@@ -15,6 +15,7 @@ import { GROUND_TYPES } from '../src/playground/access.js';
 import { formatBearing } from '../src/site/property.js';
 import { gridPoints, fetchElevations } from '../src/site/usgs.js';
 import { aerialRequest } from '../src/site/aerial.js';
+import { UTILITY_KINDS } from '../src/site/utilities.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1673,6 +1674,36 @@ export function createArchUi(env) {
         `Aerial photo placed under the plan: ${fmt(ext.x1 - ext.x0)} x ${fmt(ext.y1 - ext.y0)}, ${req.feetPerPixel.toFixed(2)} ft per pixel. USGS National Map imagery, public domain; it is locked in place (Room > Photo to change it).`,
       );
     },
+    async addUtility() {
+      const r = await askForm(
+        'Utility line',
+        [
+          {
+            name: 'kind',
+            label: 'Utility',
+            type: 'select',
+            value: 'water',
+            options: Object.entries(UTILITY_KINDS).map(([k, v]) => [k, `${v.letter}: ${v.label}`]),
+          },
+          {
+            name: 'existing',
+            label: 'Status',
+            type: 'select',
+            value: 'yes',
+            options: [
+              ['yes', 'Existing'],
+              ['no', 'Proposed'],
+            ],
+          },
+          { name: 'easement', label: 'Easement width (ft)', value: '0', hint: 'The recorded easement, if any: total width, centred on the line' },
+        ],
+        { ok: 'Then click its ends' },
+      );
+      if (!r) return;
+      ui.placing = { kind: 'utilities', pts: [], props: { kind: r.kind, existing: r.existing === 'yes', easement: num(r.easement || 0) } };
+      toast('Click where the line starts, then where it ends. Add bends in its properties. Esc cancels.');
+      render();
+    },
     // ground from the USGS 3D Elevation Program: a grid of points around the house and the property, asked of the USGS service
     async terrainUsgs() {
       const app = getApp(),
@@ -1767,6 +1798,21 @@ export function createArchUi(env) {
     }
     const w = body._toWorld(e.clientX, e.clientY),
       app = getApp();
+    if (pl.kind === 'utilities') {
+      pl.pts.push(snapPoint(w));
+      if (pl.pts.length < 2) {
+        toast('Now click where the line ends');
+        return;
+      }
+      ui.placing = null;
+      run2(() => {
+        const id = app.addArch('utilities', { ...pl.props, points: pl.pts, levelId: app.activeLevel });
+        sel('utilities', id);
+        ui.planView = 'site';
+        render();
+      });
+      return;
+    }
     if (pl.kind === 'playRoutes') {
       pl.pts.push(snapPoint(w));
       if (pl.pts.length < 2) {
@@ -2931,6 +2977,89 @@ export function createArchUi(env) {
       del('lots', l.id),
     ];
   }
+  function utilityProps(up) {
+    const u = up.utility,
+      upd = (c) => getApp().updateArch('utilities', u.id, c),
+      setPt = (i, k, v) => upd({ points: u.points.map((q, j) => (j === i ? { ...q, [k]: len(v) } : q)) });
+    return [
+      h('h3', {}, u.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(u.name, (v) => upd({ name: v }), 'Name'),
+        ),
+        ...field(
+          'Utility',
+          pick(
+            u.kind,
+            Object.entries(UTILITY_KINDS).map(([k, v]) => [k, `${v.letter}: ${v.label}`]),
+            (v) => upd({ kind: v }),
+            'Utility',
+          ),
+        ),
+        ...field(
+          'Status',
+          pick(
+            u.existing ? 'yes' : 'no',
+            [
+              ['yes', 'Existing'],
+              ['no', 'Proposed'],
+            ],
+            (v) => upd({ existing: v === 'yes' }),
+            'Status',
+          ),
+        ),
+        ...field(
+          'Size (in)',
+          input(String(u.size || ''), (v) => upd({ size: v === '' ? 0 : num(v) }), 'Size'),
+        ),
+        ...field(
+          'Depth of cover (ft)',
+          input(String(u.depth || ''), (v) => upd({ depth: v === '' ? 0 : num(v) }), 'Depth'),
+        ),
+        ...field(
+          'Easement width (ft)',
+          input(String(u.easement || ''), (v) => upd({ easement: v === '' ? 0 : num(v) }), 'Easement width'),
+        ),
+        ...u.points.flatMap((q, i) => [
+          ...field(
+            `Point ${i + 1} x`,
+            input(fmt(q.x), (v) => setPt(i, 'x', v), `Point ${i + 1} x`),
+          ),
+          ...field(
+            `Point ${i + 1} y`,
+            input(fmt(q.y), (v) => setPt(i, 'y', v), `Point ${i + 1} y`),
+          ),
+        ]),
+      ),
+      h(
+        'div',
+        { class: 'btnrow' },
+        h(
+          'button',
+          {
+            type: 'button',
+            onclick: () => {
+              const a = u.points[u.points.length - 2],
+                b = u.points[u.points.length - 1];
+              run2(() => upd({ points: [...u.points, { x: b.x + (b.x - a.x), y: b.y + (b.y - a.y) }] }));
+            },
+          },
+          'Add a bend at the end',
+        ),
+        u.points.length > 2 ? h('button', { type: 'button', onclick: () => run2(() => upd({ points: u.points.slice(0, -1) })) }, 'Remove the last bend') : null,
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        `${fmt(up.length)} long. Colours follow the APWA uniform colour code. Locate existing lines before digging (811 in the United States).`,
+      ),
+      ...messages(up),
+      del('utilities', u.id),
+    ];
+  }
   function retainingProps(p) {
     const w = p.wall,
       up = (c) => getApp().updateArch('retainingWalls', w.id, c),
@@ -3455,6 +3584,9 @@ export function createArchUi(env) {
     } else if (s.kind === 'lots') {
       const p = arch.lots.find((x) => x.lot.id === s.id);
       if (p) kids = lotProps(p);
+    } else if (s.kind === 'utilities') {
+      const p = arch.utilities.find((x) => x.utility.id === s.id);
+      if (p) kids = utilityProps(p);
     } else if (s.kind === 'retainingWalls') {
       const p = arch.retainingWalls.find((x) => x.wall.id === s.id);
       if (p) kids = retainingProps(p);
@@ -3523,6 +3655,7 @@ export function createArchUi(env) {
     for (const p of arch.surfacing ?? [])
       rows.push(['surfacing', p.surfacing.id, p.surfacing.name, `${p.area} sq ft, ${p.protects ? `protects to ${fmt(p.protects)}` : 'not rated'}`]);
     for (const p of arch.playRoutes ?? []) rows.push(['playRoutes', p.route.id, p.route.name, `${p.route.width} in wide, ${fmt(p.length)} long`]);
+    for (const p of arch.utilities ?? []) rows.push(['utilities', p.utility.id, p.utility.name, `${UTILITY_KINDS[p.utility.kind].label}, ${fmt(p.length)}`]);
     for (const p of arch.lots ?? []) rows.push(['lots', p.lot.id, p.lot.name, p.polygon ? `${p.area} sq ft, ${p.acres} acres` : 'does not close']);
     for (const p of arch.retainingWalls ?? [])
       rows.push([

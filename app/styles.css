@@ -2195,3 +2195,35 @@ svg .true-north text {
   font-weight: 700;
   fill: #1f2933;
 }
+
+/* utility lines (APWA colours set inline), easements as a light band */
+svg .util-line {
+  fill: none;
+  stroke-width: 2px;
+  stroke-dasharray: 10 3 2 3;
+  pointer-events: none;
+}
+svg .util.proposed .util-line {
+  stroke-dasharray: 6 6;
+}
+svg .util-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 10px;
+  cursor: pointer;
+}
+svg .util.selected .util-line {
+  stroke-width: 3.5px;
+}
+svg .util-label {
+  font-size: 10px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+  pointer-events: none;
+}
+svg .util-easement {
+  opacity: 0.08;
+  pointer-events: none;
+}

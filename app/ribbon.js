@@ -261,6 +261,7 @@ export const TABS = [
         items: [
           { id: 'siteLocation', label: 'Site location and sun', icon: 'sun' },
           { id: 'addLot', label: 'Property lines', icon: 'lot' },
+          { id: 'addUtility', label: 'Utility line', icon: 'route' },
           { id: 'importSurvey', label: 'Import survey', icon: 'survey' },
           { id: 'terrainUsgs', label: 'Ground from USGS', icon: 'survey' },
           { id: 'aerialUsgs', label: 'Aerial photo (USGS)', icon: 'aerial' },

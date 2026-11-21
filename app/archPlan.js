@@ -1,5 +1,6 @@
 // Plan drawing of stairs, roofs, floor framing and the site (contours, survey points, building pad). Pure: takes the derived view and a feet-to-screen function, returns SVG text
 // and the plan points the drawing covers, so planView can include them in its extent. Classes are styled in styles.css.
+import { UTILITY_KINDS } from '../src/site/utilities.js';
 import { formatLength } from '../src/core/units.js';
 import { inchesToFeet, feetToInches } from '../src/core/scale.js';
 import { dimensionGeometry } from '../src/arch/annotations.js';
@@ -58,6 +59,7 @@ export function archExtent(view, show = {}) {
   if (show.framing) for (const f of arch.floors) if (f.rect) out.push({ x: f.rect.x0, y: f.rect.y0 }, { x: f.rect.x1, y: f.rect.y1 });
   if (show.site) {
     for (const lp of arch.lots ?? []) out.push(...(lp.polygon ?? lp.points));
+    for (const up of arch.utilities ?? []) out.push(...up.utility.points);
     if (arch.sunPath) {
       const { center: c, radius: r } = arch.sunPath;
       out.push({ x: c.x - r, y: c.y - r }, { x: c.x + r, y: c.y + r });
@@ -361,6 +363,29 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       `<g class="true-north" transform="rotate(${f1(ang)} ${f1(c.x)} ${f1(c.y)})"><polygon points="${f1(c.x)},${f1(c.y - 22)} ${f1(c.x - 7)},${f1(c.y + 8)} ${f1(c.x)},${f1(c.y + 2)} ${f1(c.x + 7)},${f1(c.y + 8)}"/><text x="${f1(c.x)}" y="${f1(c.y - 26)}" text-anchor="middle">N</text></g>`,
     );
   }
+  // utility lines in the APWA colours with their letter along them, the easement as a light band
+  if (show.site)
+    for (const up of arch.utilities ?? []) {
+      const u = up.utility,
+        K = UTILITY_KINDS[u.kind],
+        P = u.points.map(S),
+        d = P.map((q, i) => `${i ? 'L' : 'M'}${f1(q.x)} ${f1(q.y)}`).join(' ');
+      for (const b of up.easementBands) o.push(`<polygon class="util-easement" points="${pts(b, S)}" style="fill:${K.color}"/>`);
+      o.push(
+        `<g class="util${u.existing ? '' : ' proposed'}${sel('utilities', u.id)}" data-arch="utilities:${esc(u.id)}"><path class="util-hit" d="${d}"/><path class="util-line" d="${d}" style="stroke:${K.color}"/>`,
+      );
+      for (let i = 0; i + 1 < P.length; i++) {
+        const a = P[i],
+          b = P[i + 1],
+          m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        let ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+        if (ang > 90 || ang < -90) ang += 180;
+        o.push(
+          `<text class="util-label" x="${f1(m.x)}" y="${f1(m.y + 3)}" text-anchor="middle" style="fill:${K.color}" transform="rotate(${f1(ang)} ${f1(m.x)} ${f1(m.y)})">${esc(K.letter)}${u.size ? ` ${u.size}"` : ''}</text>`,
+        );
+      }
+      o.push('</g>');
+    }
   // property lines: the boundary heavy and dashed with its bearing and distance on each line, the setback line lighter inside it
   if (show.site)
     for (const lp of arch.lots ?? []) {
