@@ -762,7 +762,7 @@ const commands = {
         {
           name: 'lat',
           label: 'Latitude (degrees, south is negative)',
-          value: String(ui.look.latitude),
+          value: String(app.arch.location?.lat ?? ui.look.latitude),
           hint: 'About 40 for Philadelphia or Denver, 34 for Los Angeles, 47.6 for Seattle',
         },
         {
@@ -791,11 +791,21 @@ const commands = {
       hour = Number(r.hour);
     if (![lat, day, hour].every(Number.isFinite) || lat < -90 || lat > 90) throw new Error('Latitude is -90 to 90, the day 1 to 31 and the hour 0 to 24');
     const s = sunPosition({ latitude: lat, month: Number(r.month), day, hour });
-    Object.assign(ui.look, { latitude: lat, month: Number(r.month), day, hour, azimuth: s.azimuth, elevation: Math.max(s.elevation, 0.5), on: true });
+    // the 3D view measures from plan up; true north may be turned on the plan (Roof & Site > Site location)
+    const north = app.arch.location?.north ?? 0;
+    Object.assign(ui.look, {
+      latitude: lat,
+      month: Number(r.month),
+      day,
+      hour,
+      azimuth: (s.azimuth + north) % 360,
+      elevation: Math.max(s.elevation, 0.5),
+      on: true,
+    });
     render();
     toast(
       s.up
-        ? `Sun at ${s.azimuth} degrees from north, ${s.elevation} degrees up. North is the top of the plan.`
+        ? `Sun at ${s.azimuth} degrees from true north, ${s.elevation} degrees up. ${app.arch.location?.north ? `True north is turned ${app.arch.location.north} degrees on the plan.` : 'North is the top of the plan.'}`
         : 'The sun is below the horizon at that time, so shadows are shown from just above the horizon.',
       !s.up,
     );

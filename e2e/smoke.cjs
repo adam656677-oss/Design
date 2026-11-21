@@ -2556,7 +2556,7 @@ const ok = (c, m) => {
   await sl.click('#dlg-ok');
   await sl.waitForSelector('#toast.show');
   await sl.waitForTimeout(500);
-  ok((await sl.textContent('#toast')).includes('degrees from north'), 'the sun study places the sun: ' + (await sl.textContent('#toast')));
+  ok((await sl.textContent('#toast')).includes('degrees from true north'), 'the sun study places the sun: ' + (await sl.textContent('#toast')));
   const [dlImg] = await Promise.all([sl.waitForEvent('download'), sl.click('[data-cmd=saveImage]')]);
   const imgPath = await dlImg.path();
   const head = fs.readFileSync(imgPath).subarray(0, 8);
@@ -2829,6 +2829,19 @@ const ok = (c, m) => {
     usgs.n > 10 && usgs.loc?.lat === 40 && usgs.rise === 0.1 && usgs.flat,
     `Ground from USGS: the grid of elevations becomes survey points and the site remembers where it is (${JSON.stringify(usgs)})`,
   );
+
+  // site location: true north and the sun path over the house on the site plan
+  await wr.click('[data-cmd=siteLocation]');
+  await wr.waitForSelector('#dlg[open] #f-north');
+  await wr.fill('#f-north', '15');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.arch.location?.north === 15);
+  await wr.waitForTimeout(150);
+  const sun = await wr.evaluate(() => ({
+    arcs: document.querySelectorAll('#body-a .sun-arc').length,
+    north: document.querySelectorAll('#body-a .true-north').length,
+  }));
+  ok(sun.arcs === 3 && sun.north === 1, `Site location: the sun path (three arcs) and the true-north arrow are drawn (${JSON.stringify(sun)})`);
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();

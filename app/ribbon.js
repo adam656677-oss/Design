@@ -61,6 +61,7 @@ export const ICONS = {
   chimney: I('<path d="M2 16 12 8l10 8"/><path d="M15 10V4h3v8"/>'),
   skylight: I('<path d="M2 18 12 6l10 12"/><path d="M10 13h4v3h-4z"/>'),
   play: I('<path d="M4 20V8h6v12"/><path d="M4 8l3-4 3 4"/><path d="M10 12l10 8"/>'),
+  sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'),
   lot: I('<path d="M4 18 7 5l13 3-2 12z" stroke-dasharray="4 2"/><path d="M9 10h6v5H9z"/>'),
   route: I('<path d="M4 20c4-8 12-4 16-16"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="4" r="1.5"/>'),
   surface: I('<path d="M3 17l4-4h14l-4 4z"/><path d="M6 15h2M11 15h2M16 15h1"/>'),
@@ -257,6 +258,7 @@ export const TABS = [
       {
         label: 'Site',
         items: [
+          { id: 'siteLocation', label: 'Site location and sun', icon: 'sun' },
           { id: 'addLot', label: 'Property lines', icon: 'lot' },
           { id: 'importSurvey', label: 'Import survey', icon: 'survey' },
           { id: 'terrainUsgs', label: 'Ground from USGS', icon: 'survey' },

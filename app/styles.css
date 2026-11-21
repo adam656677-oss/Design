@@ -2157,3 +2157,41 @@ svg .lot-call {
   fill: #5b2c83;
   pointer-events: none;
 }
+
+/* sun path over the house, and the true-north arrow */
+svg .sun-ring {
+  fill: none;
+  stroke: #d9a20d;
+  stroke-width: 1px;
+  stroke-dasharray: 2 3;
+  pointer-events: none;
+}
+svg .sun-arc {
+  fill: none;
+  stroke: #e08a00;
+  stroke-width: 1.5px;
+  pointer-events: none;
+}
+svg .sun-arc-1 {
+  stroke-dasharray: 6 3;
+}
+svg .sun-arc-2 {
+  stroke: #b06a00;
+  stroke-dasharray: 2 3;
+}
+svg .sun-hour {
+  fill: #e08a00;
+}
+svg .sun-label {
+  font-size: 9px;
+  fill: #9a6200;
+  pointer-events: none;
+}
+svg .true-north polygon {
+  fill: #1f2933;
+}
+svg .true-north text {
+  font-size: 12px;
+  font-weight: 700;
+  fill: #1f2933;
+}
