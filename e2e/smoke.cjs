@@ -2803,7 +2803,7 @@ const ok = (c, m) => {
 
   // ground from USGS: the requests are answered by a stand-in (a slope rising 1 ft for every 10 ft north), turned into survey points
   await wr.route('https://epqs.nationalmap.gov/**', (route) => {
-    const y = Number(new URL(route.request().url()).searchParams.get('y'));
+    const y = Number(/[?&]y=([-0-9.]+)/.exec(route.request().url())[1]);
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ value: 5000 + (y - 40) * 36400 }) });
   });
   await wr.click('[data-cmd=terrainUsgs]');
