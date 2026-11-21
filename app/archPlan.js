@@ -60,6 +60,12 @@ export function archExtent(view, show = {}) {
   if (show.site) {
     for (const lp of arch.lots ?? []) out.push(...(lp.polygon ?? lp.points));
     for (const up of arch.utilities ?? []) out.push(...up.utility.points);
+  }
+  if (show.plants) {
+    for (const pp of arch.plants ?? []) {
+      const r = pp.mature.spread / 2;
+      out.push({ x: pp.plant.x - r, y: pp.plant.y - r }, { x: pp.plant.x + r, y: pp.plant.y + r });
+    }
     if (arch.sunPath) {
       const { center: c, radius: r } = arch.sunPath;
       out.push({ x: c.x - r, y: c.y - r }, { x: c.x + r, y: c.y + r });
@@ -363,6 +369,30 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       `<g class="true-north" transform="rotate(${f1(ang)} ${f1(c.x)} ${f1(c.y)})"><polygon points="${f1(c.x)},${f1(c.y - 22)} ${f1(c.x - 7)},${f1(c.y + 8)} ${f1(c.x)},${f1(c.y + 2)} ${f1(c.x + 7)},${f1(c.y + 8)}"/><text x="${f1(c.x)}" y="${f1(c.y - 26)}" text-anchor="middle">N</text></g>`,
     );
   }
+  // plants: the mature spread dashed, the size now solid, a mark for the kind of plant (a dot for trees, spikes for evergreens)
+  if (show.plants)
+    for (const pp of arch.plants ?? []) {
+      const p = pp.plant,
+        c = S({ x: p.x, y: p.y }),
+        edge = S({ x: p.x + pp.mature.spread / 2, y: p.y }),
+        k = Math.abs(edge.x - c.x) / (pp.mature.spread / 2 || 1),
+        rm = (pp.mature.spread / 2) * k,
+        rn = Math.max(2, (pp.now.spread / 2) * k),
+        t = pp.species.type;
+      let mark = '';
+      if (t === 'evergreen') {
+        const spikes = [];
+        for (let i = 0; i < 16; i++) {
+          const a = (i * Math.PI) / 8,
+            rr = i % 2 ? rn * 0.55 : rn;
+          spikes.push(`${f1(c.x + rr * Math.cos(a))},${f1(c.y + rr * Math.sin(a))}`);
+        }
+        mark = `<polygon class="plant-now evergreen" points="${spikes.join(' ')}"/>`;
+      } else mark = `<circle class="plant-now ${esc(t)}" cx="${f1(c.x)}" cy="${f1(c.y)}" r="${f1(rn)}"/>`;
+      o.push(
+        `<g class="plant${sel('plants', p.id)}" data-arch="plants:${esc(p.id)}"><circle class="plant-mature" cx="${f1(c.x)}" cy="${f1(c.y)}" r="${f1(rm)}"/>${mark}<circle class="plant-dot" cx="${f1(c.x)}" cy="${f1(c.y)}" r="1.6"/></g>`,
+      );
+    }
   // utility lines in the APWA colours with their letter along them, the easement as a light band
   if (show.site)
     for (const up of arch.utilities ?? []) {

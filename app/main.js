@@ -1316,6 +1316,7 @@ function renderPane(key) {
       !app.view.arch.playRoutes.length &&
       !app.view.arch.lots.length &&
       !app.view.arch.utilities.length &&
+      !app.view.arch.plants.length &&
       !app.arch.site.points.length
     ) {
       const way = (cmd, title, text) =>
@@ -2453,6 +2454,7 @@ function renderStatus() {
     playRoutes: 'Accessible route',
     lots: 'Property',
     utilities: 'Utility line',
+    plants: 'Plant',
     dormers: 'Dormer',
   };
   $('st-sel').textContent = ui.draw

@@ -61,6 +61,7 @@ export const ICONS = {
   chimney: I('<path d="M2 16 12 8l10 8"/><path d="M15 10V4h3v8"/>'),
   skylight: I('<path d="M2 18 12 6l10 12"/><path d="M10 13h4v3h-4z"/>'),
   play: I('<path d="M4 20V8h6v12"/><path d="M4 8l3-4 3 4"/><path d="M10 12l10 8"/>'),
+  tree: I('<circle cx="12" cy="9" r="6"/><path d="M12 15v6M9 21h6"/>'),
   aerial: I('<path d="M3 5h18v14H3z"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/>'),
   sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'),
   lot: I('<path d="M4 18 7 5l13 3-2 12z" stroke-dasharray="4 2"/><path d="M9 10h6v5H9z"/>'),
@@ -269,6 +270,10 @@ export const TABS = [
           { id: 'addRetainingWall', label: 'Add retaining wall', icon: 'wallsite', when: 'hasWalls' },
           { id: 'clearSite', label: 'Clear survey', icon: 'trash', when: 'hasSurvey' },
         ],
+      },
+      {
+        label: 'Landscape',
+        items: [{ id: 'addPlant', label: 'Plants', icon: 'tree' }],
       },
       {
         label: 'Playground',

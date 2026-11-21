@@ -32,6 +32,7 @@ import { normalizeLot, planLot, setbackChecks } from '../site/property.js';
 import { wallFootprint } from '../core/geometry.js';
 import { sunPath } from '../site/sunPath.js';
 import { normalizeUtility, planUtility, utilityChecks } from '../site/utilities.js';
+import { normalizePlant, planPlant, plantChecks } from '../landscape/plants.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -63,6 +64,7 @@ export const ARCH_KINDS = {
   playRoutes: { normalize: normalizeRoute, plan: planRoute, label: 'Accessible route' },
   lots: { normalize: normalizeLot, plan: planLot, label: 'Property' },
   utilities: { normalize: normalizeUtility, plan: planUtility, label: 'Utility line' },
+  plants: { normalize: normalizePlant, plan: (x) => planPlant(x), label: 'Plant' },
   railings: { normalize: normalizeRailing, plan: (d) => planRailing(d), label: 'Railing' },
   annotations: { normalize: normalizeAnnotation, plan: planAnnotation, label: 'Annotation' },
 };
@@ -73,7 +75,8 @@ export function normalizeLocation(raw) {
     lon = Number(raw.lon),
     north = Number.isFinite(Number(raw.north)) ? ((Number(raw.north) % 360) + 360) % 360 : 0;
   if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
-  return { lat, lon, north, sunPath: raw.sunPath !== false };
+  const zone = Number.isFinite(Number(raw.zone)) && raw.zone !== '' && raw.zone !== null ? Math.min(13, Math.max(1, Number(raw.zone))) : null;
+  return { lat, lon, north, sunPath: raw.sunPath !== false, zone };
 }
 
 export function normalizeArch(raw = {}) {
@@ -186,6 +189,15 @@ export function buildArch(arch, levels = [], project = {}) {
     ];
     out.problems.push(...[...new Set(utilityChecks(out.utilities, structures))].map((t) => `Utilities: ${t}`));
   }
+  // plants: checked against the site's hardiness zone when it is known; crowding and trees close to the house are noted
+  out.plants = Object.values(arch.plants ?? {}).map((x) => planPlant(x, { zone: arch.location?.zone ?? null }));
+  if (out.plants.length) {
+    const pc = plantChecks(
+      out.plants,
+      Object.values(project.walls ?? {}).flatMap((w) => [w.start, w.end]),
+    );
+    out.notes.push(...pc.notes.map((t) => `Planting: ${t}`));
+  }
   // the site's location: a true-north arrow and the sun path over the house (src/site/sunPath.js)
   out.location = arch.location ?? null;
   if (out.location) {
@@ -254,6 +266,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.route ??
         p.lot ??
         p.utility ??
+        p.plant ??
         p.annotation
       ).name;
       out.problems.push(...p.problems.map((t) => `${name}: ${t}`));
