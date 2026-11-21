@@ -61,6 +61,7 @@ export function archExtent(view, show = {}) {
     for (const lp of arch.lots ?? []) out.push(...(lp.polygon ?? lp.points));
     for (const up of arch.utilities ?? []) out.push(...up.utility.points);
     for (const hp of arch.hardscape ?? []) out.push(...hp.hardscape.points);
+    for (const fp of arch.fences ?? []) out.push(...fp.fence.points);
   }
   if (show.plants) {
     for (const bp of arch.beds ?? []) out.push(...bp.bed.points);
@@ -408,6 +409,30 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
           `<g class="hard hard-${esc(h.type)}${sel('hardscape', h.id)}" data-arch="hardscape:${esc(h.id)}"><path class="hard-line" d="${d}"/>${marks}</g>`,
         );
       }
+    }
+  // fences and landscape walls: the run (gate openings left out), a square at each post, gates as a swing arc; walls as a thick band
+  if (show.site)
+    for (const fp of arch.fences ?? []) {
+      const f = fp.fence;
+      if (levelId && f.levelId && f.levelId !== levelId) continue;
+      const parts = [];
+      for (const b of fp.bays) {
+        const a = S(fp.posts[b.a]),
+          c = S(fp.posts[b.b]);
+        if (!b.gate) parts.push(`<line class="fence-run" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(c.x)}" y2="${f1(c.y)}"/>`);
+        else {
+          const r = Math.hypot(c.x - a.x, c.y - a.y);
+          parts.push(
+            `<path class="fence-gate" d="M${f1(a.x)} ${f1(a.y)} L${f1(c.x)} ${f1(c.y)} A${f1(r)} ${f1(r)} 0 0 0 ${f1(a.x + (a.y - c.y))} ${f1(a.y + (c.x - a.x))} Z"/>`,
+          );
+        }
+      }
+      if (!fp.wall)
+        for (const p of fp.posts) {
+          const q = S(p);
+          parts.push(`<rect class="fence-post" x="${f1(q.x - 2)}" y="${f1(q.y - 2)}" width="4" height="4"/>`);
+        }
+      o.push(`<g class="fence fence-${esc(f.style)}${sel('fences', f.id)}" data-arch="fences:${esc(f.id)}">${parts.join('')}</g>`);
     }
   // beds and lawns: tinted outlines with their name and area; mass planting as small dots at each plant
   if (show.plants)

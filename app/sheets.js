@@ -3,6 +3,7 @@
 // All text goes through esc(), so project and cabinet names cannot inject markup.
 import { plantSchedule } from '../src/landscape/plants.js';
 import { hardscapeTakeoff } from '../src/landscape/hardscape.js';
+import { FENCE_STYLES, fenceProfileSvg } from '../src/landscape/fences.js';
 import { planView, PLAN_VIEWS } from './planView.js';
 import { stackLevels } from '../src/arch/levels.js';
 import { materialById } from '../src/core/materials.js';
@@ -154,6 +155,7 @@ export function buildSheets(
     ...(arch?.lots?.length ? ['Property plan'] : []),
     ...(arch?.plants?.length || arch?.beds?.length ? ['Planting plan'] : []),
     ...(arch?.hardscape?.length ? ['Hardscape plan'] : []),
+    ...(arch?.fences?.length ? ['Fences and walls'] : []),
     ...(arch?.play?.length || arch?.surfacing?.length ? ['Playground plan'] : []),
     ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
@@ -484,6 +486,39 @@ export function buildSheets(
     );
   }
   // hardscape: the site plan with the paving, then the combined takeoff and each piece's own quantities
+  // fences and landscape walls: the site plan, then each run's elevation along the ground and its takeoff
+  if (arch?.fences?.length) {
+    const notes = (arch.notes ?? []).filter((x) => /^Fences/.test(x)),
+      probs = (arch.problems ?? []).filter((x) => arch.fences.some((fp) => x.startsWith(fp.fence.name + ':')));
+    add(
+      'Fences and walls',
+      archPlan(
+        PLAN_VIEWS.site.show,
+        arch.fences
+          .map(
+            (fp) =>
+              '<h3>' +
+              esc(fp.fence.name) +
+              ' (' +
+              esc(FENCE_STYLES[fp.fence.style].label) +
+              ', ' +
+              esc(formatLength(fp.fence.height, units)) +
+              ' high, ' +
+              esc(formatLength(fp.length, units)) +
+              ' long)</h3>' +
+              fenceProfileSvg(fp) +
+              table(
+                ['Item', 'Quantity'],
+                fp.rows.map((r) => [r.item, r.unit === '$' ? '$' + r.qty.toFixed(2) : `${r.qty} ${r.unit}`]),
+                { right: [1] },
+              ),
+          )
+          .join('') +
+          ([...probs, ...notes].length ? '<ul class="sh-checks">' + [...probs, ...notes].map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+          '<p class="sh-note">Elevations show the ground and the top at each post; heights are exaggerated on long runs. Post spacing and depth, material amounts and height guides are starting values; check the local code for limits and permits.</p>',
+      ),
+    );
+  }
   if (arch?.hardscape?.length) {
     const t = hardscapeTakeoff(arch.hardscape),
       notes = (arch.notes ?? []).filter((x) => /^Hardscape/.test(x)),

@@ -2340,3 +2340,48 @@ svg .bed.selected polygon {
   stroke: var(--accent, #2a7de1);
   stroke-width: 2;
 }
+
+/* fences and landscape walls */
+svg .fence-run {
+  stroke: #6b4f33;
+  stroke-width: 2;
+}
+svg .fence-chainLink .fence-run {
+  stroke: #888;
+  stroke-dasharray: 2 2;
+}
+svg .fence-wall .fence-run,
+svg .fence-stoneWall .fence-run {
+  stroke: #9a948a;
+  stroke-width: 6;
+}
+svg .fence-post {
+  fill: #6b4f33;
+}
+svg .fence-gate {
+  fill: none;
+  stroke: #6b4f33;
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+svg .fence.selected .fence-run {
+  stroke: var(--accent, #2a7de1);
+}
+.fence-profile .fp-ground {
+  fill: none;
+  stroke: #6b4f33;
+  stroke-width: 1.5;
+}
+.fence-profile .fp-bay {
+  fill: #c9b08f;
+  fill-opacity: 0.6;
+  stroke: #8a6a4a;
+}
+.fence-profile .fp-post {
+  stroke: #4a3520;
+  stroke-width: 2;
+}
+.fence-profile .fp-gate {
+  fill: none;
+  stroke: #4a3520;
+}

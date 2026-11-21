@@ -1319,6 +1319,7 @@ function renderPane(key) {
       !app.view.arch.plants.length &&
       !app.view.arch.hardscape.length &&
       !app.view.arch.beds.length &&
+      !app.view.arch.fences.length &&
       !app.arch.site.points.length
     ) {
       const way = (cmd, title, text) =>
@@ -2459,6 +2460,7 @@ function renderStatus() {
     plants: 'Plant',
     hardscape: 'Hardscape',
     beds: 'Bed or lawn',
+    fences: 'Fence or wall',
     dormers: 'Dormer',
   };
   $('st-sel').textContent = ui.draw
@@ -3287,7 +3289,7 @@ function bind() {
       ui.pickWall = null;
       render();
       toast('Cancelled.');
-    } else if ((ui.placing?.kind === 'hardscape' || ui.placing?.kind === 'beds') && e.key === 'Enter') {
+    } else if (['hardscape', 'beds', 'fences'].includes(ui.placing?.kind) && e.key === 'Enter') {
       e.preventDefault();
       archUi.finishPlacing();
     } else if (ui.placing && e.key === 'Escape') {

@@ -256,3 +256,29 @@ test('beds and lawns are listed on the planting plan', () => {
   assert.match(page.html, /Beds and lawn: \$900\.00/);
   assert.match(page.html, /class="bed-plant"/);
 });
+
+test('fences get a fences and walls sheet with an elevation of each run', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('fences', {
+    style: 'privacy',
+    points: [
+      { x: 0, y: 0 },
+      { x: 24, y: 0 },
+    ],
+    gates: [{ at: 10, width: 4 }],
+  });
+  app.addArch('fences', {
+    style: 'wall',
+    height: 3,
+    points: [
+      { x: 0, y: 10 },
+      { x: 20, y: 10 },
+    ],
+  });
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Fences and walls');
+  assert.ok(page);
+  assert.equal((page.html.match(/class="fence-profile"/g) ?? []).length, 2);
+  assert.match(page.html, /Gates/);
+  assert.match(page.html, /Wall block 16 x 6 in face/);
+  assert.match(page.html, /class="fence-post"/);
+});

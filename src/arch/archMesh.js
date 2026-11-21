@@ -614,6 +614,76 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
     });
   }
 
+  // fences and landscape walls: posts from the ground to the top, each bay a thin panel between its bottom and top lines (racked or stepped);
+  // a gate is a panel too, a little narrower; a wall is one thick band
+  const skew = (a, b, w, za0, za1, zb0, zb1) => {
+    const dx = b.x - a.x,
+      dy = b.y - a.y,
+      L = Math.hypot(dx, dy) || 1,
+      nx = (-dy / L) * (w / 2),
+      ny = (dx / L) * (w / 2);
+    const v = [
+      [a.x + nx, a.y + ny, za0],
+      [b.x + nx, b.y + ny, zb0],
+      [b.x - nx, b.y - ny, zb0],
+      [a.x - nx, a.y - ny, za0],
+      [a.x + nx, a.y + ny, za1],
+      [b.x + nx, b.y + ny, zb1],
+      [b.x - nx, b.y - ny, zb1],
+      [a.x - nx, a.y - ny, za1],
+    ];
+    return {
+      positions: v.flat(),
+      indices: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7],
+    };
+  };
+  for (const fp of arch.fences ?? []) {
+    const f = fp.fence,
+      base = (levels.length ? (stackLevels(levels)[0]?.elevation ?? 0) : 0) * IN,
+      Z = (g) => base + g * IN,
+      W = (p) => ({ x: p.x * IN, y: p.y * IN }),
+      parts = [];
+    for (const b of fp.bays) {
+      const a = W(fp.posts[b.a]),
+        c = W(fp.posts[b.b]),
+        g0 = fp.posts[b.a].ground,
+        g1 = fp.posts[b.b].ground;
+      if (fp.wall) parts.push(skew(a, c, 12, Z(g0) - 6, Z(b.topA), Z(g1) - 6, Z(b.topB)));
+      else {
+        const lift = b.gate ? 2 : f.style === 'splitRail' ? 0 : 0;
+        parts.push(skew(a, c, b.gate ? 1.5 : f.style === 'chainLink' ? 0.3 : 1, Z(b.bottomA) + lift, Z(b.topA), Z(b.bottomB) + lift, Z(b.topB)));
+      }
+    }
+    if (!fp.wall)
+      for (const p of fp.posts) {
+        const q = W(p);
+        parts.push(
+          prism(
+            [
+              { x: q.x - 1.75, y: q.y - 1.75 },
+              { x: q.x + 1.75, y: q.y - 1.75 },
+              { x: q.x + 1.75, y: q.y + 1.75 },
+              { x: q.x - 1.75, y: q.y + 1.75 },
+            ],
+            Z(p.ground),
+            Z(p.ground) + (f.height + 0.25) * IN,
+          ),
+        );
+      }
+    if (!parts.length) continue;
+    const col = {
+      privacy: [0.6, 0.45, 0.3],
+      picket: [0.93, 0.93, 0.9],
+      splitRail: [0.5, 0.38, 0.26],
+      chainLink: [0.6, 0.62, 0.64],
+      vinyl: [0.95, 0.95, 0.93],
+      metal: [0.12, 0.12, 0.13],
+      wall: [0.68, 0.64, 0.58],
+      stoneWall: [0.58, 0.55, 0.5],
+    }[f.style] ?? [0.6, 0.45, 0.3];
+    nodes.push({ name: `${f.name} (${f.style})`, mesh: merge(parts), color: [...col, 1], extras: { kind: fp.wall ? 'landscape-wall' : 'fence', id: f.id } });
+  }
+
   // beds and lawns: a thin layer at the ground in mulch brown or lawn green
   for (const bp of arch.beds ?? []) {
     const b = bp.bed,

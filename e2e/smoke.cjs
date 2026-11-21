@@ -2979,6 +2979,34 @@ const ok = (c, m) => {
   }));
   ok(bed.plants > 0 && bed.dots === bed.plants && !bed.placing, `Beds: clicking back on the first corner closes a mass-planted bed (${JSON.stringify(bed)})`);
 
+  // a fence: two clicks and Enter, then a gate from the properties; posts in the plan and an elevation in the properties
+  await wr.click('[data-cmd=addFence]');
+  await wr.waitForSelector('#dlg[open] #f-style');
+  await wr.selectOption('#f-style', 'privacy');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'fences');
+  for (const [x, y] of [
+    [-150, -120],
+    [150, -120],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(80);
+  }
+  await wr.keyboard.press('Enter');
+  await wr.waitForFunction(() => window.__app.view.arch.fences.length === 1);
+  await wr.click('[data-act=add-gate]');
+  await wr.waitForFunction(() => window.__app.view.arch.fences[0].gates.length === 1);
+  const fence = await wr.evaluate(() => ({
+    posts: document.querySelectorAll('#body-a .fence-post').length,
+    gates: document.querySelectorAll('#body-a .fence-gate').length,
+    profile: !!document.querySelector('.fence-profile-box svg .fp-ground'),
+  }));
+  ok(
+    fence.posts >= 4 && fence.gates === 1 && fence.profile,
+    `Fence: two clicks and Enter draw a fence; Add a gate puts a gate in it (${JSON.stringify(fence)})`,
+  );
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();
