@@ -3007,6 +3007,34 @@ const ok = (c, m) => {
     `Fence: two clicks and Enter draw a fence; Add a gate puts a gate in it (${JSON.stringify(fence)})`,
   );
 
+  // a pool from four corners and Enter: its volume shows and it asks for a barrier
+  await wr.click('[data-cmd=addWater]');
+  await wr.waitForSelector('#dlg[open] #f-kind');
+  await wr.selectOption('#f-kind', 'pool');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'water');
+  for (const [x, y] of [
+    [-160, 120],
+    [-60, 120],
+    [-60, 160],
+    [-160, 160],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(80);
+  }
+  await wr.keyboard.press('Enter');
+  await wr.waitForFunction(() => window.__app.view.arch.water.length === 1);
+  const pool = await wr.evaluate(() => ({
+    gallons: window.__app.view.arch.water[0].gallons,
+    drawn: document.querySelectorAll('#body-a .water-pool').length,
+    barrier: window.__app.view.arch.problems.some((t) => /needs a barrier/.test(t)),
+  }));
+  ok(
+    pool.gallons > 0 && pool.drawn === 1 && pool.barrier,
+    `Pool: four corners and Enter draw a pool with its volume, and it asks for a barrier (${JSON.stringify(pool)})`,
+  );
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();
