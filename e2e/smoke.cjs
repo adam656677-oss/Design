@@ -2759,6 +2759,7 @@ const ok = (c, m) => {
       [x, y],
     );
   await wr.click('[data-cmd=addPlayRoute]');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'playRoutes');
   const r0 = await atScr(climb[0].x - 4, climb[0].y + 5),
     r1 = await atScr(climb[0].x + 0.5, climb[0].y + 5);
   await wr.mouse.click(r0.x, r0.y);
@@ -2882,8 +2883,18 @@ const ok = (c, m) => {
   await wr.waitForSelector('#dlg[open] #f-kind');
   await wr.selectOption('#f-kind', 'gas');
   await wr.click('#dlg-ok');
-  const ua = await atScr(-60, -40),
-    ub = await atScr(-20, -40);
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'utilities');
+  // points on screen near the middle of the plan pane (fixed plan coordinates can fall outside the view)
+  const midScr = (dx, dy) =>
+    wr.evaluate(
+      ([dx, dy]) => {
+        const r = document.querySelector('#body-a svg').getBoundingClientRect();
+        return { x: r.left + r.width / 2 + dx, y: r.top + r.height / 2 + dy };
+      },
+      [dx, dy],
+    );
+  const ua = await midScr(-120, 80),
+    ub = await midScr(80, 80);
   await wr.mouse.click(ua.x, ua.y);
   await wr.mouse.click(ub.x, ub.y);
   await wr.waitForFunction(() => window.__app.view.arch.utilities.length === 1);
@@ -2891,7 +2902,26 @@ const ok = (c, m) => {
     len: window.__app.view.arch.utilities[0].length,
     label: document.querySelector('#body-a .util-label')?.textContent,
   }));
-  ok(util.len > 30 && util.label === 'G', `Utility line: two clicks draw a gas line with its letter (${JSON.stringify(util)})`);
+  ok(util.len > 5 && util.label === 'G', `Utility line: two clicks draw a gas line with its letter (${JSON.stringify(util)})`);
+
+  // plants: pick a species, click twice to plant two, Esc to stop
+  await wr.click('[data-cmd=addPlant]');
+  await wr.waitForSelector('#dlg[open] #f-species');
+  await wr.selectOption('#f-species', 'red-maple');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'plants');
+  for (const [x, y] of [
+    [-160, -60],
+    [160, -60],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(100);
+  }
+  await wr.keyboard.press('Escape');
+  await wr.waitForFunction(() => window.__app.view.arch.plants.length === 2);
+  const plants = await wr.evaluate(() => ({ n: document.querySelectorAll('#body-a .plant').length, placing: !!window.__ui.placing }));
+  ok(plants.n === 2 && !plants.placing, `Plants: two clicks plant two red maples with their mature spread; Esc stops (${JSON.stringify(plants)})`);
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();

@@ -30,6 +30,7 @@ export const PLAN_VIEWS = {
       retaining: true,
       furniture: true,
       play: true,
+      plants: true,
       annotations: true,
     },
   },
@@ -63,7 +64,10 @@ export const PLAN_VIEWS = {
   decks: { label: 'Decks', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, decks: true } },
   wallframing: { label: 'Wall framing', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, wallFraming: true } },
   foundation: { label: 'Foundation', show: { dims: true, cabinets: false, openings: false, tops: false, trim: false, foundation: true } },
-  site: { label: 'Site', show: { dims: false, cabinets: false, openings: false, tops: false, trim: false, site: true, retaining: true, play: true } },
+  site: {
+    label: 'Site',
+    show: { dims: false, cabinets: false, openings: false, tops: false, trim: false, site: true, retaining: true, play: true, plants: true },
+  },
   playground: {
     label: 'Playground',
     show: { dims: false, cabinets: false, openings: true, tops: false, trim: false, site: true, play: true, annotations: true },

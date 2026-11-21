@@ -2227,3 +2227,37 @@ svg .util-easement {
   opacity: 0.08;
   pointer-events: none;
 }
+
+/* plants: mature spread dashed, the size now tinted */
+svg .plant-mature {
+  fill: rgba(76, 140, 60, 0.06);
+  stroke: #4c8c3c;
+  stroke-width: 0.8px;
+  stroke-dasharray: 3 3;
+  cursor: pointer;
+}
+svg .plant-now {
+  fill: rgba(76, 140, 60, 0.35);
+  stroke: #2f6b23;
+  stroke-width: 1px;
+  pointer-events: none;
+}
+svg .plant-now.evergreen {
+  fill: rgba(30, 90, 50, 0.45);
+}
+svg .plant-now.perennial {
+  fill: rgba(190, 90, 160, 0.35);
+  stroke: #8e3c78;
+}
+svg .plant-now.grass {
+  fill: rgba(170, 160, 90, 0.4);
+  stroke: #7d7333;
+}
+svg .plant-dot {
+  fill: #2f6b23;
+  pointer-events: none;
+}
+svg .plant.selected .plant-mature {
+  stroke: var(--accent);
+  stroke-width: 2px;
+}

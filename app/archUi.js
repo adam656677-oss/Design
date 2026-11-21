@@ -16,6 +16,7 @@ import { formatBearing } from '../src/site/property.js';
 import { gridPoints, fetchElevations } from '../src/site/usgs.js';
 import { aerialRequest } from '../src/site/aerial.js';
 import { UTILITY_KINDS } from '../src/site/utilities.js';
+import { PLANTS, PLANT_TYPES } from '../src/landscape/plants.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1617,6 +1618,12 @@ export function createArchUi(env) {
             hint: '0: true north is the top of the plan; 90: it points right. Read it from the survey or plat',
           },
           {
+            name: 'zone',
+            label: 'USDA hardiness zone',
+            value: loc?.zone ? String(loc.zone) : '',
+            hint: 'For the plant checks: 1 (coldest) to 13; find it on the USDA Plant Hardiness Zone Map',
+          },
+          {
             name: 'sun',
             label: 'Sun path over the house',
             type: 'select',
@@ -1630,7 +1637,7 @@ export function createArchUi(env) {
         { ok: 'Set' },
       );
       if (!r) return;
-      app.setLocation({ lat: num(r.lat), lon: num(r.lon), north: num(r.north || 0), sunPath: r.sun === 'yes' });
+      app.setLocation({ lat: num(r.lat), lon: num(r.lon), north: num(r.north || 0), sunPath: r.sun === 'yes', zone: r.zone === '' ? null : num(r.zone) });
       ui.look.latitude = num(r.lat);
       ui.planView = 'site';
       render();
@@ -1673,6 +1680,29 @@ export function createArchUi(env) {
       toast(
         `Aerial photo placed under the plan: ${fmt(ext.x1 - ext.x0)} x ${fmt(ext.y1 - ext.y0)}, ${req.feetPerPixel.toFixed(2)} ft per pixel. USGS National Map imagery, public domain; it is locked in place (Room > Photo to change it).`,
       );
+    },
+    // plants: pick a species, then click to plant it, again and again until Esc
+    async addPlant() {
+      const r = await askForm(
+        'Plant',
+        [
+          {
+            name: 'species',
+            label: 'Plant',
+            type: 'select',
+            value: 'red-maple',
+            options: Object.entries(PLANTS).map(([k, p]) => [
+              k,
+              `${PLANT_TYPES[p.type]}: ${p.label} (${p.height}' x ${p.spread}', zones ${p.zoneLo}-${p.zoneHi})`,
+            ]),
+          },
+        ],
+        { ok: 'Then click where each goes' },
+      );
+      if (!r) return;
+      ui.placing = { kind: 'plants', pts: [], species: r.species };
+      toast(`Click to plant ${PLANTS[r.species].label}; keep clicking for more; Esc when done.`);
+      render();
     },
     async addUtility() {
       const r = await askForm(
@@ -1798,6 +1828,16 @@ export function createArchUi(env) {
     }
     const w = body._toWorld(e.clientX, e.clientY),
       app = getApp();
+    if (pl.kind === 'plants') {
+      const pt = snapPoint(w);
+      run2(() => {
+        const id = app.addArch('plants', { species: pl.species, x: pt.x, y: pt.y, levelId: app.activeLevel });
+        sel('plants', id);
+        ui.placing = pl; // keep planting until Esc
+        render();
+      });
+      return;
+    }
     if (pl.kind === 'utilities') {
       pl.pts.push(snapPoint(w));
       if (pl.pts.length < 2) {
@@ -2977,6 +3017,58 @@ export function createArchUi(env) {
       del('lots', l.id),
     ];
   }
+  function plantProps(pp) {
+    const p = pp.plant,
+      s = pp.species,
+      upd = (c) => getApp().updateArch('plants', p.id, c);
+    return [
+      h('h3', {}, p.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(p.name, (v) => upd({ name: v }), 'Name'),
+        ),
+        ...field(
+          'Plant',
+          pick(
+            p.species,
+            Object.entries(PLANTS).map(([k, q]) => [k, `${PLANT_TYPES[q.type]}: ${q.label}`]),
+            (v) => upd({ species: v, name: PLANTS[v].label }),
+            'Plant',
+          ),
+        ),
+        ...field(
+          'Planted at',
+          input(p.planted, (v) => upd({ planted: v }), 'Planted at'),
+        ),
+        ...field(
+          'Spread when planted (ft)',
+          input(String(p.plantedSpread), (v) => upd({ plantedSpread: num(v) }), 'Spread when planted'),
+        ),
+        ...field(
+          'Position x',
+          input(fmt(p.x), (v) => upd({ x: len(v) }), 'Position x'),
+        ),
+        ...field(
+          'Position y',
+          input(fmt(p.y), (v) => upd({ y: len(v) }), 'Position y'),
+        ),
+        ...field(
+          'Price',
+          input(String(p.price || ''), (v) => upd({ price: v === '' ? 0 : num(v) }), 'Price'),
+        ),
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        `${s.botanical}. ${PLANT_TYPES[s.type]}, about ${s.height} ft tall and ${s.spread} ft wide when mature (${s.years} years or so); zones ${s.zoneLo} to ${s.zoneHi}; ${s.sun}; ${s.water} water. Typical values: confirm with a local nursery.`,
+      ),
+      ...messages(pp),
+      del('plants', p.id),
+    ];
+  }
   function utilityProps(up) {
     const u = up.utility,
       upd = (c) => getApp().updateArch('utilities', u.id, c),
@@ -3584,6 +3676,9 @@ export function createArchUi(env) {
     } else if (s.kind === 'lots') {
       const p = arch.lots.find((x) => x.lot.id === s.id);
       if (p) kids = lotProps(p);
+    } else if (s.kind === 'plants') {
+      const p = arch.plants.find((x) => x.plant.id === s.id);
+      if (p) kids = plantProps(p);
     } else if (s.kind === 'utilities') {
       const p = arch.utilities.find((x) => x.utility.id === s.id);
       if (p) kids = utilityProps(p);
@@ -3655,6 +3750,7 @@ export function createArchUi(env) {
     for (const p of arch.surfacing ?? [])
       rows.push(['surfacing', p.surfacing.id, p.surfacing.name, `${p.area} sq ft, ${p.protects ? `protects to ${fmt(p.protects)}` : 'not rated'}`]);
     for (const p of arch.playRoutes ?? []) rows.push(['playRoutes', p.route.id, p.route.name, `${p.route.width} in wide, ${fmt(p.length)} long`]);
+    for (const p of arch.plants ?? []) rows.push(['plants', p.plant.id, p.plant.name, `${p.species.botanical}, ${p.plant.planted}`]);
     for (const p of arch.utilities ?? []) rows.push(['utilities', p.utility.id, p.utility.name, `${UTILITY_KINDS[p.utility.kind].label}, ${fmt(p.length)}`]);
     for (const p of arch.lots ?? []) rows.push(['lots', p.lot.id, p.lot.name, p.polygon ? `${p.area} sq ft, ${p.acres} acres` : 'does not close']);
     for (const p of arch.retainingWalls ?? [])

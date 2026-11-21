@@ -558,6 +558,33 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
     });
   }
 
+  // plants: a trunk and a crown (an eight-sided stack narrowing to the top) at their planted size; low plants are just a mound
+  const ring = (cx, cy, r) => Array.from({ length: 8 }, (_, i) => ({ x: cx + r * Math.cos((i * Math.PI) / 4), y: cy + r * Math.sin((i * Math.PI) / 4) }));
+  for (const pp of arch.plants ?? []) {
+    const p = pp.plant,
+      up = elev(p.levelId) * IN,
+      x = p.x * IN,
+      y = p.y * IN,
+      h = pp.now.height * IN,
+      r = (pp.now.spread / 2) * IN,
+      tall = ['tree', 'evergreen', 'ornamental'].includes(pp.species.type),
+      parts = [];
+    if (tall) parts.push(prism(ring(x, y, Math.max(1.5, r * 0.06)), up, up + h * 0.4));
+    const z0 = tall ? up + h * (pp.species.type === 'evergreen' ? 0.15 : 0.35) : up,
+      layers = 4;
+    for (let k = 0; k < layers; k++) {
+      const f = pp.species.type === 'evergreen' ? 1 - k / layers : Math.sin(((k + 0.5) / layers) * Math.PI);
+      parts.push(prism(ring(x, y, Math.max(1, r * f)), z0 + ((up + h - z0) * k) / layers, z0 + ((up + h - z0) * (k + 1)) / layers));
+    }
+    const green = { evergreen: [0.13, 0.33, 0.2], grass: [0.62, 0.62, 0.38], groundcover: [0.3, 0.5, 0.25] }[pp.species.type] ?? [0.28, 0.5, 0.24];
+    nodes.push({
+      name: `${p.name} (${pp.species.botanical})`,
+      mesh: merge(parts),
+      color: [...green, 1],
+      extras: { kind: 'plant', id: p.id, species: p.species },
+    });
+  }
+
   // retaining walls: a stem that follows the ground on the low side up to the retained ground, on a footing below the frost line
   for (const rp of arch.retainingWalls ?? []) {
     if (!rp.outline || !rp.quantities) continue;
