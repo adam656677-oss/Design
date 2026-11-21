@@ -87,7 +87,11 @@ const ok = (c, m) => {
   await p.click('[data-cmd=wallLength]');
   await p.fill('#f-Length', "15'");
   await p.click('#dlg-ok');
+  // the plan redraws after the resize: wait for the dialog to close and the room to close up before clicking the next wall
+  await p.waitForSelector('#dlg:not([open])', { state: 'attached' });
+  await p.waitForFunction(() => window.__app.view.rooms.length === 1, null, { timeout: 3000 }).catch(() => {});
   ok((await p.evaluate(() => window.__app.view.rooms.length)) === 1, 'resizing a wall keeps one closed room');
+  await p.waitForTimeout(100);
 
   // door
   await p.click('#body-a svg .wall >> nth=2', { force: true });
