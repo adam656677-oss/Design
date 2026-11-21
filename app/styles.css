@@ -2317,3 +2317,26 @@ svg .hard.selected .hard-line {
   text-align: right;
   white-space: nowrap;
 }
+
+/* planting beds and lawns */
+svg .bed polygon {
+  fill: #8a6a4a;
+  fill-opacity: 0.35;
+  stroke: #6b4f33;
+  stroke-width: 1.2;
+}
+svg .bed-lawn polygon {
+  fill: #7fb069;
+  stroke: #4f7a3c;
+}
+svg .bed.cover-stone polygon {
+  fill: #b9b5aa;
+}
+svg .bed-plant {
+  fill: #4f8a3c;
+  fill-opacity: 0.8;
+}
+svg .bed.selected polygon {
+  stroke: var(--accent, #2a7de1);
+  stroke-width: 2;
+}

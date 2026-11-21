@@ -34,6 +34,7 @@ import { sunPath } from '../site/sunPath.js';
 import { normalizeUtility, planUtility, utilityChecks } from '../site/utilities.js';
 import { normalizePlant, planPlant, plantChecks } from '../landscape/plants.js';
 import { normalizeHardscape, planHardscape } from '../landscape/hardscape.js';
+import { normalizeBed, planBed } from '../landscape/beds.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -67,6 +68,7 @@ export const ARCH_KINDS = {
   utilities: { normalize: normalizeUtility, plan: planUtility, label: 'Utility line' },
   plants: { normalize: normalizePlant, plan: (x) => planPlant(x), label: 'Plant' },
   hardscape: { normalize: normalizeHardscape, plan: planHardscape, label: 'Hardscape' },
+  beds: { normalize: normalizeBed, plan: planBed, label: 'Bed or lawn' },
   railings: { normalize: normalizeRailing, plan: (d) => planRailing(d), label: 'Railing' },
   annotations: { normalize: normalizeAnnotation, plan: planAnnotation, label: 'Annotation' },
 };
@@ -203,6 +205,9 @@ export function buildArch(arch, levels = [], project = {}) {
   // hardscape: driveways, walks, patios, stepping stones, edging and curbs with their takeoff (src/landscape/hardscape.js)
   out.hardscape = Object.values(arch.hardscape ?? {}).map((x) => planHardscape(x));
   for (const h of out.hardscape) out.notes.push(...h.notes.map((t) => `Hardscape: ${t}`));
+  // planting beds and lawns: mulch or soil volume, sod or seed, mass planting at a spacing (src/landscape/beds.js)
+  out.beds = Object.values(arch.beds ?? {}).map((x) => planBed(x));
+  for (const b of out.beds) out.notes.push(...b.notes.map((t) => `Planting: ${t}`));
   // the site's location: a true-north arrow and the sun path over the house (src/site/sunPath.js)
   out.location = arch.location ?? null;
   if (out.location) {
@@ -273,6 +278,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.utility ??
         p.plant ??
         p.hardscape ??
+        p.bed ??
         p.annotation
       ).name;
       out.problems.push(...p.problems.map((t) => `${name}: ${t}`));

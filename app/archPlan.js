@@ -63,6 +63,7 @@ export function archExtent(view, show = {}) {
     for (const hp of arch.hardscape ?? []) out.push(...hp.hardscape.points);
   }
   if (show.plants) {
+    for (const bp of arch.beds ?? []) out.push(...bp.bed.points);
     for (const pp of arch.plants ?? []) {
       const r = pp.mature.spread / 2;
       out.push({ x: pp.plant.x - r, y: pp.plant.y - r }, { x: pp.plant.x + r, y: pp.plant.y + r });
@@ -407,6 +408,21 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
           `<g class="hard hard-${esc(h.type)}${sel('hardscape', h.id)}" data-arch="hardscape:${esc(h.id)}"><path class="hard-line" d="${d}"/>${marks}</g>`,
         );
       }
+    }
+  // beds and lawns: tinted outlines with their name and area; mass planting as small dots at each plant
+  if (show.plants)
+    for (const bp of arch.beds ?? []) {
+      const b = bp.bed;
+      if (levelId && b.levelId && b.levelId !== levelId) continue;
+      const P = b.points,
+        c = S({ x: P.reduce((a, q) => a + q.x, 0) / P.length, y: P.reduce((a, q) => a + q.y, 0) / P.length }),
+        dots = (bp.mass ?? []).map((q) => {
+          const m = S(q);
+          return `<circle class="bed-plant" cx="${f1(m.x)}" cy="${f1(m.y)}" r="1.8"/>`;
+        });
+      o.push(
+        `<g class="bed bed-${esc(b.kind)} cover-${esc(b.cover)}${sel('beds', b.id)}" data-arch="beds:${esc(b.id)}"><polygon points="${pts(P, S)}"/>${dots.join('')}<text class="hard-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(b.name)}, ${bp.area} sq ft</text></g>`,
+      );
     }
   // plants: the mature spread dashed, the size now solid, a mark for the kind of plant (a dot for trees, spikes for evergreens)
   if (show.plants)

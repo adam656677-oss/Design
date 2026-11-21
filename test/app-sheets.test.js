@@ -226,3 +226,33 @@ test('hardscape gets a hardscape plan sheet with the takeoff', () => {
   assert.match(page.html, /Hardscape: \$1200\.00/);
   assert.match(page.html, /class="hard hard-pavers/);
 });
+
+test('beds and lawns are listed on the planting plan', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('beds', {
+    kind: 'lawn',
+    price: 0.6,
+    points: [
+      { x: 0, y: 0 },
+      { x: 30, y: 0 },
+      { x: 30, y: 50 },
+      { x: 0, y: 50 },
+    ],
+  });
+  app.addArch('beds', {
+    species: 'creeping-phlox',
+    spacing: 12,
+    points: [
+      { x: 40, y: 0 },
+      { x: 50, y: 0 },
+      { x: 50, y: 6 },
+      { x: 40, y: 6 },
+    ],
+  });
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Planting plan');
+  assert.ok(page);
+  assert.match(page.html, /150 rolls Sod/);
+  assert.match(page.html, /57 each Creeping phlox/);
+  assert.match(page.html, /Beds and lawn: \$900\.00/);
+  assert.match(page.html, /class="bed-plant"/);
+});

@@ -614,6 +614,22 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
     });
   }
 
+  // beds and lawns: a thin layer at the ground in mulch brown or lawn green
+  for (const bp of arch.beds ?? []) {
+    const b = bp.bed,
+      up = elev(b.levelId) * IN;
+    nodes.push({
+      name: `${b.name} (${b.kind === 'lawn' ? 'lawn' : b.cover})`,
+      mesh: prism(
+        b.points.map((q) => ({ x: q.x * IN, y: q.y * IN })),
+        up,
+        up + 0.5,
+      ),
+      color: [...(b.kind === 'lawn' ? [0.36, 0.56, 0.27] : b.cover === 'stone' ? [0.7, 0.68, 0.62] : [0.4, 0.27, 0.17]), 1],
+      extras: { kind: 'bed', id: b.id },
+    });
+  }
+
   // plants: a trunk and a crown (an eight-sided stack narrowing to the top) at their planted size; low plants are just a mound
   const ring = (cx, cy, r) => Array.from({ length: 8 }, (_, i) => ({ x: cx + r * Math.cos((i * Math.PI) / 4), y: cy + r * Math.sin((i * Math.PI) / 4) }));
   for (const pp of arch.plants ?? []) {

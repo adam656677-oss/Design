@@ -18,6 +18,7 @@ import { aerialRequest } from '../src/site/aerial.js';
 import { UTILITY_KINDS } from '../src/site/utilities.js';
 import { PLANTS, PLANT_TYPES } from '../src/landscape/plants.js';
 import { HARDSCAPE_TYPES, HARDSCAPE_MATERIALS, EDGE_MATERIALS } from '../src/landscape/hardscape.js';
+import { BED_KINDS, COVERS, SEEDS } from '../src/landscape/beds.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1705,6 +1706,37 @@ export function createArchUi(env) {
       toast(`Click to plant ${PLANTS[r.species].label}; keep clicking for more; Esc when done.`);
       render();
     },
+    async addBed() {
+      const r = await askForm(
+        'Bed or lawn',
+        [
+          { name: 'kind', label: 'What', type: 'select', value: 'bed', options: Object.entries(BED_KINDS).map(([k, v]) => [k, v.label]) },
+          {
+            name: 'species',
+            label: 'Mass plant (beds)',
+            type: 'select',
+            value: '',
+            options: [
+              ['', 'None'],
+              ...Object.entries(PLANTS)
+                .filter(([, p]) => ['shrub', 'perennial', 'grass', 'groundcover'].includes(p.type))
+                .map(([k, p]) => [k, `${PLANT_TYPES[p.type]}: ${p.label}`]),
+            ],
+          },
+          { name: 'spacing', label: 'Spacing (in)', value: '18' },
+        ],
+        { ok: 'Then click its corners' },
+      );
+      if (!r) return;
+      ui.placing = {
+        kind: 'beds',
+        pts: [],
+        area: true,
+        props: { kind: r.kind, ...(r.kind === 'bed' && r.species ? { species: r.species, spacing: num(r.spacing || 18) } : {}) },
+      };
+      toast(`Click each corner of the ${BED_KINDS[r.kind].label.toLowerCase()}; press Enter or click the first corner to close it. Esc cancels.`);
+      render();
+    },
     async addHardscape() {
       const r = await askForm(
         'Hardscape',
@@ -1849,7 +1881,7 @@ export function createArchUi(env) {
   // Enter while placing hardscape: make it from the points clicked so far
   function finishPlacing() {
     const pl = ui.placing;
-    if (!pl || pl.kind !== 'hardscape') return false;
+    if (!pl || !['hardscape', 'beds'].includes(pl.kind)) return false;
     if (pl.pts.length < (pl.area ? 3 : 2)) {
       toast(pl.area ? 'Click at least three corners' : 'Click at least two points', true);
       return true;
@@ -1857,8 +1889,8 @@ export function createArchUi(env) {
     ui.placing = null;
     const app = getApp();
     run2(() => {
-      const id = app.addArch('hardscape', { ...pl.props, points: pl.pts, levelId: app.activeLevel });
-      sel('hardscape', id);
+      const id = app.addArch(pl.kind, { ...pl.props, points: pl.pts, levelId: app.activeLevel });
+      sel(pl.kind, id);
       render();
     });
     return true;
@@ -1881,7 +1913,7 @@ export function createArchUi(env) {
       });
       return;
     }
-    if (pl.kind === 'hardscape') {
+    if (pl.kind === 'hardscape' || pl.kind === 'beds') {
       const q = snapPoint(w);
       if (pl.area && pl.pts.length >= 3 && Math.hypot(q.x - pl.pts[0].x, q.y - pl.pts[0].y) < 1) return finishPlacing();
       pl.pts.push(q);
@@ -3119,6 +3151,133 @@ export function createArchUi(env) {
       del('plants', p.id),
     ];
   }
+  function bedProps(bp) {
+    const b = bp.bed,
+      upd = (c) => getApp().updateArch('beds', b.id, c),
+      setPt = (i, k, v) => upd({ points: b.points.map((q, j) => (j === i ? { ...q, [k]: len(v) } : q)) }),
+      lawn = b.kind === 'lawn';
+    const f = [
+      ...field(
+        'Name',
+        input(b.name, (v) => upd({ name: v }), 'Name'),
+      ),
+      ...field(
+        'What',
+        pick(
+          b.kind,
+          Object.entries(BED_KINDS).map(([k, v]) => [k, v.label]),
+          (v) => upd({ kind: v, cover: undefined, depth: undefined }),
+          'What',
+        ),
+      ),
+      ...field(
+        'Cover',
+        pick(
+          b.cover,
+          Object.entries(COVERS).map(([k, v]) => [k, v.label]),
+          (v) => upd({ cover: v, depth: undefined }),
+          'Cover',
+        ),
+      ),
+      ...field(
+        'Depth (in)',
+        input(String(b.depth), (v) => upd({ depth: v === '' ? undefined : num(v) }), 'Depth'),
+      ),
+    ];
+    if (lawn)
+      f.push(
+        ...field(
+          'Lawn from',
+          pick(
+            b.lawn,
+            [
+              ['sod', 'Sod'],
+              ['seed', 'Seed'],
+            ],
+            (v) => upd({ lawn: v }),
+            'Lawn from',
+          ),
+        ),
+        ...(b.lawn === 'seed'
+          ? field(
+              'Seed',
+              pick(
+                b.seed,
+                Object.entries(SEEDS).map(([k, v]) => [k, v.label]),
+                (v) => upd({ seed: v }),
+                'Seed',
+              ),
+            )
+          : []),
+        ...field(
+          'Price per sq ft',
+          input(String(b.price || ''), (v) => upd({ price: v === '' ? 0 : num(v) }), 'Price'),
+        ),
+      );
+    else
+      f.push(
+        ...field(
+          'Price per cu yd of cover',
+          input(String(b.price || ''), (v) => upd({ price: v === '' ? 0 : num(v) }), 'Price'),
+        ),
+        ...field(
+          'Mass plant',
+          pick(
+            b.species,
+            [
+              ['', 'None'],
+              ...Object.entries(PLANTS)
+                .filter(([, p]) => ['shrub', 'perennial', 'grass', 'groundcover'].includes(p.type))
+                .map(([k, p]) => [k, p.label]),
+            ],
+            (v) => upd({ species: v }),
+            'Mass plant',
+          ),
+        ),
+        ...(b.species
+          ? [
+              ...field(
+                'Spacing (in)',
+                input(String(b.spacing), (v) => upd({ spacing: num(v) }), 'Spacing'),
+              ),
+              ...field(
+                'Price per plant',
+                input(String(b.plantPrice || ''), (v) => upd({ plantPrice: v === '' ? 0 : num(v) }), 'Price per plant'),
+              ),
+            ]
+          : []),
+      );
+    f.push(
+      ...b.points.flatMap((q, i) => [
+        ...field(
+          `Point ${i + 1} x`,
+          input(fmt(q.x), (v) => setPt(i, 'x', v), `Point ${i + 1} x`),
+        ),
+        ...field(
+          `Point ${i + 1} y`,
+          input(fmt(q.y), (v) => setPt(i, 'y', v), `Point ${i + 1} y`),
+        ),
+      ]),
+    );
+    return [
+      h('h3', {}, b.name),
+      h('div', { class: 'kv' }, ...f),
+      h(
+        'table',
+        { class: 'takeoff' },
+        h('tr', {}, h('td', {}, 'Area'), h('td', { class: 'n' }, `${bp.area} sq ft`)),
+        ...bp.rows.map((r) => h('tr', {}, h('td', {}, r.item), h('td', { class: 'n' }, `${r.qty} ${r.unit}`))),
+        ...(bp.cost ? [h('tr', {}, h('td', {}, 'Cost'), h('td', { class: 'n' }, `$${bp.cost.toFixed(2)}`))] : []),
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        'Depths, sod roll size, seeding rates and spacings are starting values; confirm them with the supplier, the seed label and the nursery.',
+      ),
+      ...messages(bp),
+      del('beds', b.id),
+    ];
+  }
   function hardscapeProps(hp) {
     const x = hp.hardscape,
       upd = (c) => getApp().updateArch('hardscape', x.id, c),
@@ -3835,6 +3994,9 @@ export function createArchUi(env) {
     } else if (s.kind === 'plants') {
       const p = arch.plants.find((x) => x.plant.id === s.id);
       if (p) kids = plantProps(p);
+    } else if (s.kind === 'beds') {
+      const p = arch.beds.find((x) => x.bed.id === s.id);
+      if (p) kids = bedProps(p);
     } else if (s.kind === 'hardscape') {
       const p = arch.hardscape.find((x) => x.hardscape.id === s.id);
       if (p) kids = hardscapeProps(p);
@@ -3911,6 +4073,7 @@ export function createArchUi(env) {
     for (const p of arch.playRoutes ?? []) rows.push(['playRoutes', p.route.id, p.route.name, `${p.route.width} in wide, ${fmt(p.length)} long`]);
     for (const p of arch.plants ?? []) rows.push(['plants', p.plant.id, p.plant.name, `${p.species.botanical}, ${p.plant.planted}`]);
     for (const p of arch.utilities ?? []) rows.push(['utilities', p.utility.id, p.utility.name, `${UTILITY_KINDS[p.utility.kind].label}, ${fmt(p.length)}`]);
+    for (const p of arch.beds ?? []) rows.push(['beds', p.bed.id, p.bed.name, `${p.area} sq ft${p.mass ? `, ${p.mass.length} plants` : ''}`]);
     for (const p of arch.hardscape ?? [])
       rows.push([
         'hardscape',

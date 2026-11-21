@@ -152,7 +152,7 @@ export function buildSheets(
     ...(hasStairs ? arch.stairs.map((p) => `Stairs: ${p.stair.name}`) : []),
     ...(hasSite ? ['Site plan'] : []),
     ...(arch?.lots?.length ? ['Property plan'] : []),
-    ...(arch?.plants?.length ? ['Planting plan'] : []),
+    ...(arch?.plants?.length || arch?.beds?.length ? ['Planting plan'] : []),
     ...(arch?.hardscape?.length ? ['Hardscape plan'] : []),
     ...(arch?.play?.length || arch?.surfacing?.length ? ['Playground plan'] : []),
     ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
@@ -517,8 +517,10 @@ export function buildSheets(
     );
   }
   // planting: the plan with the plants at their mature spread, the plant schedule, the total and the planting notes
-  if (arch?.plants?.length) {
-    const rows = plantSchedule(arch.plants),
+  if (arch?.plants?.length || arch?.beds?.length) {
+    const beds = arch.beds ?? [],
+      bedCost = beds.reduce((a, b) => a + b.cost, 0),
+      rows = plantSchedule(arch.plants ?? []),
       total = rows.reduce((a, r) => a + r.cost, 0),
       notes = [...(arch.problems ?? []).filter((t) => /grows in zones/.test(t)), ...(arch.notes ?? []).filter((t) => /^Planting/.test(t))];
     add(
@@ -538,7 +540,20 @@ export function buildSheets(
           ]),
           { right: [0, 5, 6] },
         ) +
+          (beds.length
+            ? table(
+                ['Bed or lawn', 'Area', 'Materials', 'Cost'],
+                beds.map((b) => [
+                  b.bed.name,
+                  `${b.area} sq ft`,
+                  b.rows.map((r) => `${r.qty} ${r.unit} ${r.item}`).join('; '),
+                  b.cost ? '$' + b.cost.toFixed(2) : '',
+                ]),
+                { right: [1, 3] },
+              )
+            : '') +
           (total ? '<p class="sh-note">Plants: $' + total.toFixed(2) + '</p>' : '') +
+          (bedCost ? '<p class="sh-note">Beds and lawn: $' + bedCost.toFixed(2) + '</p>' : '') +
           (notes.length ? '<ul class="sh-checks">' + notes.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
           '<p class="sh-note">Mature sizes are typical values; confirm with the nursery. Circles show the spread at maturity.</p>',
       ),
