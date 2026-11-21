@@ -14,13 +14,15 @@ import { PLAY_TEMPLATES, PLAY_KINDS, AGE_GROUPS, SURFACES, EDGINGS, GUARDS, surf
 import { GROUND_TYPES } from '../src/playground/access.js';
 import { formatBearing } from '../src/site/property.js';
 import { gridPoints, fetchElevations } from '../src/site/usgs.js';
+import { aerialRequest } from '../src/site/aerial.js';
+import { UTILITY_KINDS } from '../src/site/utilities.js';
+import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
 import { parseDxf, dxfToWalls, dxfToPoints, feetPerUnit, DXF_UNITS } from '../src/core/dxf.js';
 import { MATERIALS, MATERIAL_CATEGORIES } from '../src/core/materials.js';
 import { planStair, stairOpeningPlan as stairOpeningRect } from '../src/arch/stairs.js';
 import { LUMBER } from '../src/arch/joists.js';
-import { parsePoints } from '../src/arch/terrain.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
 
 const bbox = (poly) => ({
@@ -1634,6 +1636,74 @@ export function createArchUi(env) {
       render();
       toast('True north and the sun path (June, March/September and December, local solar time) are drawn on the site plan. The sun study uses this latitude.');
     },
+    // an aerial photo under the site plan from the USGS National Map (public domain), placed and turned to match the plan
+    async aerialUsgs() {
+      const app = getApp(),
+        loc = app.arch.location;
+      if (!loc) throw new Error('Set the site location first (Roof & Site > Site location and sun)');
+      const arch = app.view.arch,
+        pts = [
+          ...Object.values(app.view.project.walls).flatMap((w) => [w.start, w.end]),
+          ...(arch.lots ?? []).flatMap((l) => l.polygon ?? []),
+          ...(arch.play ?? []).flatMap((p) => p.extent),
+        ];
+      const ext = pts.length
+        ? {
+            x0: Math.min(...pts.map((q) => q.x)) - 40,
+            y0: Math.min(...pts.map((q) => q.y)) - 40,
+            x1: Math.max(...pts.map((q) => q.x)) + 40,
+            y1: Math.max(...pts.map((q) => q.y)) + 40,
+          }
+        : { x0: -150, y0: -150, x1: 150, y1: 150 };
+      const req = aerialRequest({ lat: loc.lat, lon: loc.lon, north: loc.north, ...ext, maxPx: 1400 });
+      toast('Asking the USGS for the aerial photo...');
+      const res = await globalThis.fetch(req.url);
+      if (!res.ok) throw new Error(`The USGS imagery service answered ${res.status}`);
+      const blob = await res.blob();
+      const dataUrl = await new Promise((ok, bad) => {
+        const fr = new FileReader();
+        fr.onload = () => ok(String(fr.result));
+        fr.onerror = () => bad(new Error('The aerial photo could not be read'));
+        fr.readAsDataURL(blob);
+      });
+      const id = app.addReference({ name: 'USGS aerial (public domain)', dataUrl, widthPx: req.widthPx, heightPx: req.heightPx });
+      app.updateReference(id, { cx: req.cx, cy: req.cy, feetPerPixel: req.feetPerPixel, rotation: req.rotation, opacity: 0.6, locked: true });
+      ui.planView = 'site';
+      render();
+      toast(
+        `Aerial photo placed under the plan: ${fmt(ext.x1 - ext.x0)} x ${fmt(ext.y1 - ext.y0)}, ${req.feetPerPixel.toFixed(2)} ft per pixel. USGS National Map imagery, public domain; it is locked in place (Room > Photo to change it).`,
+      );
+    },
+    async addUtility() {
+      const r = await askForm(
+        'Utility line',
+        [
+          {
+            name: 'kind',
+            label: 'Utility',
+            type: 'select',
+            value: 'water',
+            options: Object.entries(UTILITY_KINDS).map(([k, v]) => [k, `${v.letter}: ${v.label}`]),
+          },
+          {
+            name: 'existing',
+            label: 'Status',
+            type: 'select',
+            value: 'yes',
+            options: [
+              ['yes', 'Existing'],
+              ['no', 'Proposed'],
+            ],
+          },
+          { name: 'easement', label: 'Easement width (ft)', value: '0', hint: 'The recorded easement, if any: total width, centred on the line' },
+        ],
+        { ok: 'Then click its ends' },
+      );
+      if (!r) return;
+      ui.placing = { kind: 'utilities', pts: [], props: { kind: r.kind, existing: r.existing === 'yes', easement: num(r.easement || 0) } };
+      toast('Click where the line starts, then where it ends. Add bends in its properties. Esc cancels.');
+      render();
+    },
     // ground from the USGS 3D Elevation Program: a grid of points around the house and the property, asked of the USGS service
     async terrainUsgs() {
       const app = getApp(),
@@ -1728,6 +1798,21 @@ export function createArchUi(env) {
     }
     const w = body._toWorld(e.clientX, e.clientY),
       app = getApp();
+    if (pl.kind === 'utilities') {
+      pl.pts.push(snapPoint(w));
+      if (pl.pts.length < 2) {
+        toast('Now click where the line ends');
+        return;
+      }
+      ui.placing = null;
+      run2(() => {
+        const id = app.addArch('utilities', { ...pl.props, points: pl.pts, levelId: app.activeLevel });
+        sel('utilities', id);
+        ui.planView = 'site';
+        render();
+      });
+      return;
+    }
     if (pl.kind === 'playRoutes') {
       pl.pts.push(snapPoint(w));
       if (pl.pts.length < 2) {
@@ -2892,6 +2977,89 @@ export function createArchUi(env) {
       del('lots', l.id),
     ];
   }
+  function utilityProps(up) {
+    const u = up.utility,
+      upd = (c) => getApp().updateArch('utilities', u.id, c),
+      setPt = (i, k, v) => upd({ points: u.points.map((q, j) => (j === i ? { ...q, [k]: len(v) } : q)) });
+    return [
+      h('h3', {}, u.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(u.name, (v) => upd({ name: v }), 'Name'),
+        ),
+        ...field(
+          'Utility',
+          pick(
+            u.kind,
+            Object.entries(UTILITY_KINDS).map(([k, v]) => [k, `${v.letter}: ${v.label}`]),
+            (v) => upd({ kind: v }),
+            'Utility',
+          ),
+        ),
+        ...field(
+          'Status',
+          pick(
+            u.existing ? 'yes' : 'no',
+            [
+              ['yes', 'Existing'],
+              ['no', 'Proposed'],
+            ],
+            (v) => upd({ existing: v === 'yes' }),
+            'Status',
+          ),
+        ),
+        ...field(
+          'Size (in)',
+          input(String(u.size || ''), (v) => upd({ size: v === '' ? 0 : num(v) }), 'Size'),
+        ),
+        ...field(
+          'Depth of cover (ft)',
+          input(String(u.depth || ''), (v) => upd({ depth: v === '' ? 0 : num(v) }), 'Depth'),
+        ),
+        ...field(
+          'Easement width (ft)',
+          input(String(u.easement || ''), (v) => upd({ easement: v === '' ? 0 : num(v) }), 'Easement width'),
+        ),
+        ...u.points.flatMap((q, i) => [
+          ...field(
+            `Point ${i + 1} x`,
+            input(fmt(q.x), (v) => setPt(i, 'x', v), `Point ${i + 1} x`),
+          ),
+          ...field(
+            `Point ${i + 1} y`,
+            input(fmt(q.y), (v) => setPt(i, 'y', v), `Point ${i + 1} y`),
+          ),
+        ]),
+      ),
+      h(
+        'div',
+        { class: 'btnrow' },
+        h(
+          'button',
+          {
+            type: 'button',
+            onclick: () => {
+              const a = u.points[u.points.length - 2],
+                b = u.points[u.points.length - 1];
+              run2(() => upd({ points: [...u.points, { x: b.x + (b.x - a.x), y: b.y + (b.y - a.y) }] }));
+            },
+          },
+          'Add a bend at the end',
+        ),
+        u.points.length > 2 ? h('button', { type: 'button', onclick: () => run2(() => upd({ points: u.points.slice(0, -1) })) }, 'Remove the last bend') : null,
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        `${fmt(up.length)} long. Colours follow the APWA uniform colour code. Locate existing lines before digging (811 in the United States).`,
+      ),
+      ...messages(up),
+      del('utilities', u.id),
+    ];
+  }
   function retainingProps(p) {
     const w = p.wall,
       up = (c) => getApp().updateArch('retainingWalls', w.id, c),
@@ -3416,6 +3584,9 @@ export function createArchUi(env) {
     } else if (s.kind === 'lots') {
       const p = arch.lots.find((x) => x.lot.id === s.id);
       if (p) kids = lotProps(p);
+    } else if (s.kind === 'utilities') {
+      const p = arch.utilities.find((x) => x.utility.id === s.id);
+      if (p) kids = utilityProps(p);
     } else if (s.kind === 'retainingWalls') {
       const p = arch.retainingWalls.find((x) => x.wall.id === s.id);
       if (p) kids = retainingProps(p);
@@ -3484,6 +3655,7 @@ export function createArchUi(env) {
     for (const p of arch.surfacing ?? [])
       rows.push(['surfacing', p.surfacing.id, p.surfacing.name, `${p.area} sq ft, ${p.protects ? `protects to ${fmt(p.protects)}` : 'not rated'}`]);
     for (const p of arch.playRoutes ?? []) rows.push(['playRoutes', p.route.id, p.route.name, `${p.route.width} in wide, ${fmt(p.length)} long`]);
+    for (const p of arch.utilities ?? []) rows.push(['utilities', p.utility.id, p.utility.name, `${UTILITY_KINDS[p.utility.kind].label}, ${fmt(p.length)}`]);
     for (const p of arch.lots ?? []) rows.push(['lots', p.lot.id, p.lot.name, p.polygon ? `${p.area} sq ft, ${p.acres} acres` : 'does not close']);
     for (const p of arch.retainingWalls ?? [])
       rows.push([
@@ -3800,16 +3972,81 @@ export function createArchUi(env) {
     );
   }
 
+  // survey points from a point file (PNEZD and the like), LandXML or LAS lidar; state plane or UTM coordinates are moved near 0, 0
   async function readSurvey(file) {
-    const text = await file.text(),
-      r = parsePoints(text);
-    if (!r.points.length) throw new Error(`No survey points found in ${file.name}. Use one point per line: x, y, elevation (feet).`);
-    getApp().setSite({ points: [...getApp().arch.site.points, ...r.points] });
+    const app = getApp(),
+      name = file.name.toLowerCase();
+    let pts = [],
+      note = '';
+    if (name.endsWith('.xml') || name.endsWith('.landxml')) {
+      const r = parseLandXml(await file.text());
+      pts = r.points;
+      note = `LandXML in ${r.unit}${r.skipped.length ? `; ${r.skipped.length} points not understood` : ''}`;
+    } else if (name.endsWith('.las')) {
+      const r0 = await askForm(
+        'Lidar point cloud',
+        [
+          {
+            name: 'unit',
+            label: 'Units of the file',
+            type: 'select',
+            value: 'm',
+            options: [
+              ['m', 'Metres (most lidar)'],
+              ['ft', 'Feet'],
+              ['usft', 'US survey feet'],
+            ],
+          },
+        ],
+        { ok: 'Import' },
+      );
+      if (!r0) return;
+      const r = parseLas(await file.arrayBuffer(), { unit: r0.unit });
+      pts = r.points;
+      note = `${r.total} lidar points${r.ground ? ', ground class only' : ' (not classified: every point, trees and roofs too)'}, thinned to the lowest point every ${fmt(r.cell)}`;
+    } else {
+      const text = await file.text();
+      const r0 = await askForm(
+        `Survey points: ${file.name}`,
+        [
+          { name: 'order', label: 'Columns', type: 'select', value: guessOrder(text), options: Object.entries(ORDERS).map(([k, v]) => [k, v.label]) },
+          {
+            name: 'unit',
+            label: 'Units',
+            type: 'select',
+            value: 'ft',
+            options: [
+              ['ft', 'Feet'],
+              ['usft', 'US survey feet'],
+              ['m', 'Metres'],
+            ],
+          },
+        ],
+        { ok: 'Import' },
+      );
+      if (!r0) return;
+      const r = parsePointFile(text, { order: r0.order, unit: r0.unit });
+      pts = r.points;
+      note = r.skipped.length ? `${r.skipped.length} line${r.skipped.length > 1 ? 's' : ''} not understood (first: line ${r.skipped[0].line})` : '';
+    }
+    if (!pts.length) throw new Error(`No survey points found in ${file.name}`);
+    let offset = null;
+    if (pts.some((p) => Math.abs(p.x) > 20000 || Math.abs(p.y) > 20000)) {
+      const m = moveNearOrigin(pts);
+      pts = m.points;
+      offset = m.offset;
+      app.addArch('annotations', {
+        kind: 'text',
+        a: { x: 0, y: -6 },
+        text: `Survey origin: E ${offset.x}, N ${offset.y} (subtract from survey coordinates)`,
+        size: 'S',
+      });
+    }
+    app.setSite({ points: [...app.arch.site.points, ...pts.map((p) => ({ x: p.x, y: p.y, z: p.z }))] });
     ui.planView = 'site';
     render();
     toast(
-      `${r.points.length} survey points added${r.skipped.length ? `; ${r.skipped.length} line${r.skipped.length > 1 ? 's were' : ' was'} not understood (first: line ${r.skipped[0].line})` : ''}`,
-      r.skipped.length > 0,
+      `${pts.length} survey points added${note ? `: ${note}` : ''}.${offset ? ` Moved near 0, 0 by E ${offset.x}, N ${offset.y} (noted on the plan).` : ''}`,
     );
   }
 

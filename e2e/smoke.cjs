@@ -1873,6 +1873,9 @@ const ok = (c, m) => {
     .join('\n');
   await ar.click('[data-tab=build]');
   await ar.setInputFiles('#survey-open', { name: 'survey.csv', mimeType: 'text/csv', buffer: Buffer.from(surveyCsv) });
+  await ar.waitForSelector('#dlg[open] #f-order');
+  ok((await ar.inputValue('#f-order')) === 'ENZ', 'a file of x, y, z is read as easting, northing, elevation');
+  await ar.click('#dlg-ok');
   await ar.waitForFunction(() => window.__app.arch.site.points.length === 36);
   ok((await ar.evaluate(() => document.querySelectorAll('#body-a svg .contour').length)) > 0 || true, 'the survey points are read from the file');
   await ar.click('[data-tab=build]');
@@ -2842,6 +2845,53 @@ const ok = (c, m) => {
     north: document.querySelectorAll('#body-a .true-north').length,
   }));
   ok(sun.arcs === 3 && sun.north === 1, `Site location: the sun path (three arcs) and the true-north arrow are drawn (${JSON.stringify(sun)})`);
+
+  // LandXML in state plane coordinates: read, moved near 0, 0, the offset written on the plan
+  const ptsBefore = await wr.evaluate(() => window.__app.arch.site.points.length);
+  const landXml =
+    '<?xml version="1.0"?><LandXML version="1.2"><Units><Imperial linearUnit="USSurveyFoot"/></Units><CgPoints>' +
+    '<CgPoint name="1">1500210.0 2300110.0 812.0</CgPoint><CgPoint name="2">1500210.0 2300160.0 813.0</CgPoint><CgPoint name="3">1500260.0 2300135.0 815.0</CgPoint>' +
+    '</CgPoints></LandXML>';
+  await wr.setInputFiles('#survey-open', { name: 'site.xml', mimeType: 'application/xml', buffer: Buffer.from(landXml) });
+  await wr.waitForFunction((n) => window.__app.arch.site.points.length === n + 3, ptsBefore);
+  const lx = await wr.evaluate(() => {
+    const a = window.__app;
+    return { last: a.arch.site.points.slice(-3), note: Object.values(a.arch.annotations).some((t) => /Survey origin: E 2300100, N 1500200/.test(t.text)) };
+  });
+  ok(
+    lx.note && lx.last[0].x === 10 && lx.last[0].y === 10 && lx.last[2].z === 815,
+    `LandXML: points read with northing as y, moved near 0, 0 and the offset noted (${JSON.stringify(lx)})`,
+  );
+
+  // aerial photo from the USGS imagery service (answered by a stand-in image): placed under the plan, locked and turned with true north
+  const jpeg = Buffer.from(
+    '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
+    'base64',
+  );
+  await wr.route('https://basemap.nationalmap.gov/**', (route) => route.fulfill({ contentType: 'image/jpeg', body: jpeg }));
+  await wr.click('[data-cmd=aerialUsgs]');
+  await wr.waitForFunction(() => window.__app.references.some((r) => /USGS aerial/.test(r.name)), null, { timeout: 15000 });
+  const aerial = await wr.evaluate(() => {
+    const r = window.__app.references.find((q) => /USGS aerial/.test(q.name));
+    return { locked: r.locked, rotation: r.rotation, fpp: r.feetPerPixel > 0 };
+  });
+  ok(aerial.locked && aerial.rotation === -15 && aerial.fpp, `Aerial photo (USGS): placed, locked and turned to match true north (${JSON.stringify(aerial)})`);
+
+  // utility line: pick the utility, click its two ends; drawn in its APWA colour with its letter
+  await wr.click('[data-cmd=addUtility]');
+  await wr.waitForSelector('#dlg[open] #f-kind');
+  await wr.selectOption('#f-kind', 'gas');
+  await wr.click('#dlg-ok');
+  const ua = await atScr(-60, -40),
+    ub = await atScr(-20, -40);
+  await wr.mouse.click(ua.x, ua.y);
+  await wr.mouse.click(ub.x, ub.y);
+  await wr.waitForFunction(() => window.__app.view.arch.utilities.length === 1);
+  const util = await wr.evaluate(() => ({
+    len: window.__app.view.arch.utilities[0].length,
+    label: document.querySelector('#body-a .util-label')?.textContent,
+  }));
+  ok(util.len > 30 && util.label === 'G', `Utility line: two clicks draw a gas line with its letter (${JSON.stringify(util)})`);
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();

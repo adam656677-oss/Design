@@ -1315,6 +1315,7 @@ function renderPane(key) {
       !app.view.arch.surfacing.length &&
       !app.view.arch.playRoutes.length &&
       !app.view.arch.lots.length &&
+      !app.view.arch.utilities.length &&
       !app.arch.site.points.length
     ) {
       const way = (cmd, title, text) =>
@@ -2451,6 +2452,7 @@ function renderStatus() {
     surfacing: 'Surfacing',
     playRoutes: 'Accessible route',
     lots: 'Property',
+    utilities: 'Utility line',
     dormers: 'Dormer',
   };
   $('st-sel').textContent = ui.draw

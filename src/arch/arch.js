@@ -31,6 +31,7 @@ import { normalizeRoute, planRoute, accessibilityChecks } from '../playground/ac
 import { normalizeLot, planLot, setbackChecks } from '../site/property.js';
 import { wallFootprint } from '../core/geometry.js';
 import { sunPath } from '../site/sunPath.js';
+import { normalizeUtility, planUtility, utilityChecks } from '../site/utilities.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -61,6 +62,7 @@ export const ARCH_KINDS = {
   surfacing: { normalize: normalizeSurfacing, plan: planSurfacing, label: 'Surfacing' },
   playRoutes: { normalize: normalizeRoute, plan: planRoute, label: 'Accessible route' },
   lots: { normalize: normalizeLot, plan: planLot, label: 'Property' },
+  utilities: { normalize: normalizeUtility, plan: planUtility, label: 'Utility line' },
   railings: { normalize: normalizeRailing, plan: (d) => planRailing(d), label: 'Railing' },
   annotations: { normalize: normalizeAnnotation, plan: planAnnotation, label: 'Annotation' },
 };
@@ -163,6 +165,27 @@ export function buildArch(arch, levels = [], project = {}) {
     ];
     for (const lp of out.lots) out.problems.push(...setbackChecks(lp, structures).map((t) => `Property: ${t}`));
   }
+  // utility lines and easements: the house (each wall), decks and play equipment must not stand in an easement or over a line
+  out.utilities = Object.values(arch.utilities ?? {}).map((x) => planUtility(x));
+  if (out.utilities.length) {
+    const walls = Object.values(project.walls ?? {}).filter((w) => Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y) > 1e-9);
+    const structures = [
+      ...walls.map((w) => ({ name: 'The house', poly: wallFootprint(w) })),
+      ...out.decks
+        .filter((d) => d.rect)
+        .map((d) => ({
+          name: d.deck.name,
+          poly: [
+            { x: d.rect.x0, y: d.rect.y0 },
+            { x: d.rect.x1, y: d.rect.y0 },
+            { x: d.rect.x1, y: d.rect.y1 },
+            { x: d.rect.x0, y: d.rect.y1 },
+          ],
+        })),
+      ...out.play.map((p) => ({ name: p.piece.name, poly: p.footprint })),
+    ];
+    out.problems.push(...[...new Set(utilityChecks(out.utilities, structures))].map((t) => `Utilities: ${t}`));
+  }
   // the site's location: a true-north arrow and the sun path over the house (src/site/sunPath.js)
   out.location = arch.location ?? null;
   if (out.location) {
@@ -230,6 +253,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.surfacing ??
         p.route ??
         p.lot ??
+        p.utility ??
         p.annotation
       ).name;
       out.problems.push(...p.problems.map((t) => `${name}: ${t}`));

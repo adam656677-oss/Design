@@ -33,9 +33,9 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 2.2 Setback lines and checks: the house, decks and equipment inside the setbacks (M)
 - [x] 2.3 Terrain from USGS 3DEP elevation data for the job's location (M)
 - [x] 2.4 North arrow and sun path tied to the real location and date (S)
-- [ ] 2.5 Survey import: LandXML, point files; lidar point clouds (M)
-- [ ] 2.6 Aerial or satellite image under the site plan (licence terms permitting) (M)
-- [ ] 2.7 Utilities on the site: water, sewer, gas, electric lines and easements (M)
+- [x] 2.5 Survey import: LandXML, point files; lidar point clouds (M)
+- [x] 2.6 Aerial image under the site plan: USGS National Map orthoimagery, public domain (M)
+- [x] 2.7 Utilities on the site: water, sewer, gas, electric lines and easements (M)
 
 ## 3. Landscaping
 - [ ] 3.1 Plant library: trees, shrubs, perennials, grasses, ground covers; plan symbol, mature size, 3D form, hardiness zone, sun, water (L)
