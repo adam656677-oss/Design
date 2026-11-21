@@ -31,7 +31,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 ## 2. Property and terrain
 - [x] 2.1 Property lines from deed bearings and distances (N 45°30'00" E 120.00 ft), closure check, area (M)
 - [x] 2.2 Setback lines and checks: the house, decks and equipment inside the setbacks (M)
-- [ ] 2.3 Terrain from USGS 3DEP elevation data for the job's location (M)
+- [x] 2.3 Terrain from USGS 3DEP elevation data for the job's location (M)
 - [ ] 2.4 North arrow and sun path tied to the real location and date (S)
 - [ ] 2.5 Survey import: LandXML, point files; lidar point clouds (M)
 - [ ] 2.6 Aerial or satellite image under the site plan (licence terms permitting) (M)
