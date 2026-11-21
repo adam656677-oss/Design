@@ -2797,6 +2797,35 @@ const ok = (c, m) => {
     `Property lines: four deed calls make a 40,000 sq ft lot with its bearings drawn (${JSON.stringify(lot)})`,
   );
 
+  // ground from USGS: the requests are answered by a stand-in (a slope rising 1 ft for every 10 ft north), turned into survey points
+  await wr.route('https://epqs.nationalmap.gov/**', (route) => {
+    const y = Number(new URL(route.request().url()).searchParams.get('y'));
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ value: 5000 + (y - 40) * 36400 }) });
+  });
+  await wr.click('[data-cmd=terrainUsgs]');
+  await wr.waitForSelector('#dlg[open] #f-lat');
+  await wr.fill('#f-lat', '40');
+  await wr.fill('#f-lon', '-105');
+  await wr.fill('#f-spacing', '40');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.arch.site.points.length > 10, null, { timeout: 20000 });
+  const usgs = await wr.evaluate(() => {
+    const a = window.__app;
+    const pts = a.arch.site.points,
+      p0 = pts.find((p) => Math.abs(p.y - pts[0].y) < 1e-6 && p !== pts[0]),
+      north = pts.find((p) => Math.abs(p.x - pts[0].x) < 1e-6 && p.y > pts[0].y);
+    return {
+      n: pts.length,
+      loc: a.arch.location,
+      rise: north && Math.round(((north.z - pts[0].z) / (north.y - pts[0].y)) * 100) / 100,
+      flat: p0 && p0.z === pts[0].z,
+    };
+  });
+  ok(
+    usgs.n > 10 && usgs.loc?.lat === 40 && usgs.rise === 0.1 && usgs.flat,
+    `Ground from USGS: the grid of elevations becomes survey points and the site remembers where it is (${JSON.stringify(usgs)})`,
+  );
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

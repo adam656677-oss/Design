@@ -64,6 +64,15 @@ export const ARCH_KINDS = {
   annotations: { normalize: normalizeAnnotation, plan: planAnnotation, label: 'Annotation' },
 };
 
+export function normalizeLocation(raw) {
+  if (!raw || !Number.isFinite(Number(raw.lat)) || !Number.isFinite(Number(raw.lon))) return null;
+  const lat = Number(raw.lat),
+    lon = Number(raw.lon),
+    north = Number.isFinite(Number(raw.north)) ? ((Number(raw.north) % 360) + 360) % 360 : 0;
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return { lat, lon, north };
+}
+
 export function normalizeArch(raw = {}) {
   const out = {
     site: normalizeSite(raw.site ?? {}),
@@ -74,6 +83,8 @@ export function normalizeArch(raw = {}) {
     rooms: normalizeRoomsProps(raw.rooms ?? {}),
     sheet: normalizeSheetSetup(raw.sheet ?? {}),
     // playground products imported from a CSV catalog (src/playground/catalog.js), kept with the project
+    // where the site is: latitude and longitude of the plan's 0, 0, and the direction of true north on the plan (degrees clockwise from plan up)
+    location: normalizeLocation(raw.location),
     playCatalog: Array.isArray(raw.playCatalog) ? raw.playCatalog.filter((p) => p && typeof p.model === 'string').slice(0, 2000) : [],
   };
   for (const [kind, k] of Object.entries(ARCH_KINDS)) {

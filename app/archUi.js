@@ -13,6 +13,7 @@ import { TEMPLATES, FINISHES } from '../src/furniture/furniture.js';
 import { PLAY_TEMPLATES, PLAY_KINDS, AGE_GROUPS, SURFACES, EDGINGS, GUARDS, surfacingAround } from '../src/playground/playground.js';
 import { GROUND_TYPES } from '../src/playground/access.js';
 import { formatBearing } from '../src/site/property.js';
+import { gridPoints, fetchElevations } from '../src/site/usgs.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
 import { parseDxf, dxfToWalls, dxfToPoints, feetPerUnit, DXF_UNITS } from '../src/core/dxf.js';
@@ -1597,6 +1598,66 @@ export function createArchUi(env) {
       app.setSite({ interval: Number(r.interval), pad: chosen ? { polygon: chosen.footprint, elevation: Number(r.elevation) } : null });
       ui.planView = 'site';
       render();
+    },
+    // ground from the USGS 3D Elevation Program: a grid of points around the house and the property, asked of the USGS service
+    async terrainUsgs() {
+      const app = getApp(),
+        loc = app.arch.location,
+        arch = app.view.arch,
+        pts = [
+          ...Object.values(app.view.project.walls).flatMap((w) => [w.start, w.end]),
+          ...(arch.lots ?? []).flatMap((l) => l.polygon ?? []),
+          ...(arch.play ?? []).flatMap((p) => p.extent),
+        ];
+      const ext = pts.length
+        ? {
+            x0: Math.min(...pts.map((q) => q.x)) - 30,
+            y0: Math.min(...pts.map((q) => q.y)) - 30,
+            x1: Math.max(...pts.map((q) => q.x)) + 30,
+            y1: Math.max(...pts.map((q) => q.y)) + 30,
+          }
+        : { x0: -100, y0: -100, x1: 100, y1: 100 };
+      const r = await askForm(
+        'Ground from USGS elevation data',
+        [
+          {
+            name: 'lat',
+            label: 'Latitude of the plan origin',
+            value: loc ? String(loc.lat) : '',
+            hint: 'Decimal degrees, north positive (from a map: right-click a spot in most map apps)',
+          },
+          {
+            name: 'lon',
+            label: 'Longitude of the plan origin',
+            value: loc ? String(loc.lon) : '',
+            hint: 'Decimal degrees, east positive (the United States is negative)',
+          },
+          {
+            name: 'spacing',
+            label: 'Point spacing (ft)',
+            value: '20',
+            hint: `Samples ${Math.round(ext.x1 - ext.x0)} x ${Math.round(ext.y1 - ext.y0)} ft round the house, the property and the playground`,
+          },
+        ],
+        { ok: 'Get the ground' },
+      );
+      if (!r) return;
+      const lat = num(r.lat),
+        lon = num(r.lon);
+      const g = gridPoints({ lat, lon, ...ext, spacing: num(r.spacing), max: 400 });
+      toast(`Asking the USGS for ${g.points.length} elevations...`);
+      const res = await fetchElevations(g.points, {
+        fetch: (url) => globalThis.fetch(url),
+        onProgress: (d, n) => d % 20 === 0 && toast(`USGS elevations: ${d} of ${n}`),
+      });
+      if (res.points.length < 3) throw new Error('The USGS service has no elevation data here (it covers the United States and its territories)');
+      app.setLocation({ lat, lon });
+      app.setSite({ points: res.points });
+      ui.planView = 'site';
+      render();
+      toast(
+        `${res.points.length} ground points from the USGS 3D Elevation Program, ${g.spacing} ft apart${res.missing ? ` (${res.missing} had no data)` : ''}. Set the building pad next for cut and fill.`,
+      );
     },
     clearSite() {
       getApp().setSite({ points: [], pad: null });

@@ -259,6 +259,7 @@ export const TABS = [
         items: [
           { id: 'addLot', label: 'Property lines', icon: 'lot' },
           { id: 'importSurvey', label: 'Import survey', icon: 'survey' },
+          { id: 'terrainUsgs', label: 'Ground from USGS', icon: 'survey' },
           { id: 'sitePad', label: 'Building pad', icon: 'site', when: 'hasSurvey' },
           { id: 'addRetainingWall', label: 'Add retaining wall', icon: 'wallsite', when: 'hasWalls' },
           { id: 'clearSite', label: 'Clear survey', icon: 'trash', when: 'hasSurvey' },
