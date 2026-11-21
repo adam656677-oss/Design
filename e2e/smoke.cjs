@@ -2779,6 +2779,24 @@ const ok = (c, m) => {
     `Playground catalog CSV: the product is offered first and placed with its own size (${firstOption}, ${JSON.stringify(placed && [placed.w, placed.kind])})`,
   );
 
+  // property lines: the dialog takes deed calls one per line; the lot, its setback line and the bearings are drawn
+  await wr.click('[data-cmd=addLot]');
+  await wr.waitForSelector('#dlg[open] #f-calls');
+  await wr.fill('#f-calls', 'N 0 E, 200, 25\nN 90 E, 200, 10\nS 0 E, 200, 25\nS 90 W, 200, 10');
+  await wr.fill('#f-x', '-80');
+  await wr.fill('#f-y', '-80');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.view.arch.lots.length === 1);
+  const lot = await wr.evaluate(() => ({
+    area: window.__app.view.arch.lots[0].area,
+    line: document.querySelectorAll('#body-a .lot-line').length,
+    calls: document.querySelectorAll('#body-a .lot-call').length,
+  }));
+  ok(
+    lot.area === 40000 && lot.line === 1 && lot.calls === 4,
+    `Property lines: four deed calls make a 40,000 sq ft lot with its bearings drawn (${JSON.stringify(lot)})`,
+  );
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

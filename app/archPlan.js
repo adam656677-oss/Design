@@ -57,6 +57,7 @@ export function archExtent(view, show = {}) {
   if (show.roofs) for (const r of arch.roofs) out.push(...(r.outline ?? []));
   if (show.framing) for (const f of arch.floors) if (f.rect) out.push({ x: f.rect.x0, y: f.rect.y0 }, { x: f.rect.x1, y: f.rect.y1 });
   if (show.site) {
+    for (const lp of arch.lots ?? []) out.push(...(lp.polygon ?? lp.points));
     out.push(...arch.site.terrain.points.map((p) => ({ x: p.x, y: p.y })));
     if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon);
   }
@@ -323,6 +324,24 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       }
   }
 
+  // property lines: the boundary heavy and dashed with its bearing and distance on each line, the setback line lighter inside it
+  if (show.site)
+    for (const lp of arch.lots ?? []) {
+      const id = lp.lot.id;
+      if (lp.polygon) o.push(`<polygon class="lot-line${sel('lots', id)}" data-arch="lots:${esc(id)}" points="${pts(lp.polygon, S)}"/>`);
+      else o.push(`<polyline class="lot-line open${sel('lots', id)}" data-arch="lots:${esc(id)}" points="${pts(lp.points, S)}"/>`);
+      if (lp.setbackLine) o.push(`<polygon class="setback-line" points="${pts(lp.setbackLine, S)}"/>`);
+      for (const leg of lp.legs) {
+        const a = S(leg.from),
+          b = S(leg.to),
+          m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        let ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+        if (ang > 90 || ang < -90) ang += 180;
+        o.push(
+          `<text class="lot-call" x="${f1(m.x)}" y="${f1(m.y - 4)}" text-anchor="middle" transform="rotate(${f1(ang)} ${f1(m.x)} ${f1(m.y)})">${esc(leg.bearing)} ${esc(formatLength(leg.distance, units))}</text>`,
+        );
+      }
+    }
   if (show.site) {
     const site = arch.site,
       t = site.terrain;

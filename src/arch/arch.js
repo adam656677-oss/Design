@@ -28,6 +28,8 @@ import { normalizeFurniture, planFurniture } from '../furniture/furniture.js';
 import { furnitureClearances } from '../furniture/clearance.js';
 import { normalizePlay, planPlay, normalizeSurfacing, planSurfacing, playgroundChecks } from '../playground/playground.js';
 import { normalizeRoute, planRoute, accessibilityChecks } from '../playground/access.js';
+import { normalizeLot, planLot, setbackChecks } from '../site/property.js';
+import { wallFootprint } from '../core/geometry.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -57,6 +59,7 @@ export const ARCH_KINDS = {
   play: { normalize: normalizePlay, plan: planPlay, label: 'Play equipment' },
   surfacing: { normalize: normalizeSurfacing, plan: planSurfacing, label: 'Surfacing' },
   playRoutes: { normalize: normalizeRoute, plan: planRoute, label: 'Accessible route' },
+  lots: { normalize: normalizeLot, plan: planLot, label: 'Property' },
   railings: { normalize: normalizeRailing, plan: (d) => planRailing(d), label: 'Railing' },
   annotations: { normalize: normalizeAnnotation, plan: planAnnotation, label: 'Annotation' },
 };
@@ -127,6 +130,27 @@ export function buildArch(arch, levels = [], project = {}) {
   }
   out.playRoutes = Object.values(arch.playRoutes ?? {}).map((x) => planRoute(x));
   // accessibility of the play area (ADA 2010 Standards 240 and 1008, src/playground/access.js)
+  // property lines and setbacks: the house (every wall), each deck and each piece of play equipment must stand inside the setback line
+  out.lots = Object.values(arch.lots ?? {}).map((x) => planLot(x));
+  if (out.lots.length) {
+    const walls = Object.values(project.walls ?? {}).filter((w) => Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y) > 1e-9);
+    const structures = [
+      { name: 'The house', points: walls.flatMap((w) => wallFootprint(w)) },
+      ...out.decks
+        .filter((d) => d.rect)
+        .map((d) => ({
+          name: d.deck.name,
+          points: [
+            { x: d.rect.x0, y: d.rect.y0 },
+            { x: d.rect.x1, y: d.rect.y0 },
+            { x: d.rect.x1, y: d.rect.y1 },
+            { x: d.rect.x0, y: d.rect.y1 },
+          ],
+        })),
+      ...out.play.map((p) => ({ name: p.piece.name, points: p.footprint })),
+    ];
+    for (const lp of out.lots) out.problems.push(...setbackChecks(lp, structures).map((t) => `Property: ${t}`));
+  }
   out.playAccess = accessibilityChecks({ play: out.play, surfacing: out.surfacing, routes: out.playRoutes.map((r) => r.route) });
   out.problems.push(...out.playAccess.problems.map((t) => `Playground access: ${t}`));
   out.notes.push(...out.playAccess.notes);
@@ -179,6 +203,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.railing ??
         p.surfacing ??
         p.route ??
+        p.lot ??
         p.annotation
       ).name;
       out.problems.push(...p.problems.map((t) => `${name}: ${t}`));

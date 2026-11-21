@@ -29,8 +29,8 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 1.9 Top-view drawings traced in (DXF) and 3D models (GLB/OBJ import) for equipment (L)
 
 ## 2. Property and terrain
-- [ ] 2.1 Property lines from deed bearings and distances (N 45°30'00" E 120.00 ft), closure check, area (M)
-- [ ] 2.2 Setback lines and checks: the house, decks and equipment inside the setbacks (M)
+- [x] 2.1 Property lines from deed bearings and distances (N 45°30'00" E 120.00 ft), closure check, area (M)
+- [x] 2.2 Setback lines and checks: the house, decks and equipment inside the setbacks (M)
 - [ ] 2.3 Terrain from USGS 3DEP elevation data for the job's location (M)
 - [ ] 2.4 North arrow and sun path tied to the real location and date (S)
 - [ ] 2.5 Survey import: LandXML, point files; lidar point clouds (M)
