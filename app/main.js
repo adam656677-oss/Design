@@ -1,7 +1,7 @@
 // UI wiring: ribbon, catalog panel, work area panes, properties and lists. All design logic lives in store.js and src/.
 import { createApp } from './store.js';
 import { planView, PLAN_VIEWS, cabinetPolygon } from './planView.js';
-import { wallLength } from '../src/core/geometry.js';
+import { wallLength, wallFootprint } from '../src/core/geometry.js';
 import { previewSegment, pointAlong, closesLoop, segmentsFromPoints, overlaySvg } from './wallTool.js';
 import { snapMove, chooseTarget } from './dragMove.js';
 import { crossRunObstacles } from '../src/cabinets/crossrun.js';
@@ -27,6 +27,8 @@ import { createArchUi } from './archUi.js';
 import { createShopUi } from './shopUi.js';
 import { TEMPLATES, CATEGORIES } from '../src/furniture/furniture.js';
 import { kitchenRuns, planKitchen, appliancePlacement } from '../src/cabinets/kitchenLayout.js';
+import { wallNeighbourDistances, moveForDistance } from '../src/core/wallDims.js';
+import { overlapDepth } from '../src/furniture/clearance.js';
 import { exteriorElevation, buildingSection, defaultSections, FACES } from '../src/arch/houseViews.js';
 import { houseSvg } from './houseSvg.js';
 import { buildArchNodes } from '../src/arch/archMesh.js';
@@ -584,9 +586,18 @@ const commands = {
     app.redo();
   },
   delete() {
+    if (ui.multi) {
+      const { walls, furniture } = ui.multi;
+      for (const id of furniture) app.removeArch('furniture', id);
+      if (walls.length) app.removeWalls(walls);
+      ui.multi = null;
+      ui.selection = null;
+      return;
+    }
     const s = ui.selection;
     if (!s) return;
-    if (s.type === 'item') app.remove(s.runId, s.itemId);
+    if (s.type === 'wall') app.removeWalls([s.id]);
+    else if (s.type === 'item') app.remove(s.runId, s.itemId);
     else if (s.type === 'opening') app.removeOpening(s.id);
     else if (s.type === 'arch' && s.kind !== 'site') app.removeArch(s.kind, s.id);
     ui.selection = null;
@@ -894,7 +905,7 @@ function flags() {
     canRedo: app.canRedo,
     hasWalls: Object.keys(v.project.walls).length > 0,
     hasItems: v.schedule.totalQty > 0,
-    canDelete: s?.type === 'item' || s?.type === 'opening' || (s?.type === 'arch' && s.kind !== 'site'),
+    canDelete: !!ui.multi || s?.type === 'item' || s?.type === 'opening' || s?.type === 'wall' || (s?.type === 'arch' && s.kind !== 'site'),
     hasRooms: v.rooms.length > 0,
     hasRoof: v.arch.roofs.length > 0,
     materialTarget: s?.type === 'wall' || (s?.type === 'arch' && (s.kind === 'roofs' || s.kind === 'stairs')),
@@ -1062,7 +1073,85 @@ function drawWallHandles(svg, p, w) {
     el('line', { class: 'wall-preview', x1: a.x, y1: a.y, x2: b.x, y2: b.y, visibility: 'hidden' }),
     el('text', { class: 'wall-preview-label', visibility: 'hidden' }),
   );
+  // distances to the walls beside it, face to face; click one to type a new distance (Chief Architect's temporary dimensions)
+  wallNeighbourDistances(app.view.project.walls, w.id).forEach((dd, i) => {
+    if (dd.face < 1e-3) return;
+    const pa = p.toScreen(dd.a),
+      pb = p.toScreen(dd.b),
+      tx = (pa.x + pb.x) / 2,
+      ty = (pa.y + pb.y) / 2;
+    g.append(el('line', { class: 'tempdim', x1: pa.x, y1: pa.y, x2: pb.x, y2: pb.y }));
+    for (const q of [pa, pb]) g.append(el('circle', { class: 'tempdim-end', cx: q.x, cy: q.y, r: 2.5 }));
+    const lab = el('g', { class: 'tempdim-label', 'data-tempdim': String(i) });
+    const txt = fmt(dd.face);
+    lab.append(
+      el('rect', { x: tx - 4 - txt.length * 3.3, y: ty - 9, width: 8 + txt.length * 6.6, height: 17, rx: 3 }),
+      el('text', { x: tx, y: ty + 4, 'text-anchor': 'middle' }, txt),
+      el('title', {}, 'Distance to the wall beside it (face to face). Click to type a new distance'),
+    );
+    g.append(lab);
+  });
   svg.append(g);
+}
+// type the distance from the selected wall to the wall beside it; the wall moves (the walls joined to it follow)
+async function editWallDistance(i) {
+  const w = app.view.project.walls[ui.selection?.type === 'wall' ? ui.selection.id : ''],
+    dd = w && wallNeighbourDistances(app.view.project.walls, w.id)[i];
+  if (!dd) return;
+  const r = await askForm(
+    'Distance to the wall beside it',
+    [
+      {
+        name: 'dist',
+        label: 'Face to face',
+        value: formatLength(dd.face, ui.units),
+        hint: `Now ${fmt(dd.face)} (${fmt(dd.centre)} centre to centre). The selected wall moves; the wall beside it stays.`,
+      },
+    ],
+    { ok: 'Move' },
+  );
+  if (!r) return;
+  const want = parseLength(r.dist);
+  if (!(want >= 0)) throw new Error('Type a distance of zero or more');
+  app.moveWall(w.id, moveForDistance(dd.side, dd.face, want), { along: 'left' });
+  ui.selection = { type: 'wall', id: w.id };
+  render();
+}
+// ---- several things selected at once (Shift + click, Shift + drag a box): walls and furniture pieces
+function toggleMulti(kind, id) {
+  const mm = ui.multi ?? { walls: [], furniture: [] };
+  const s = ui.selection;
+  if (!ui.multi && s?.type === 'wall') mm.walls.push(s.id);
+  if (!ui.multi && s?.type === 'arch' && s.kind === 'furniture') mm.furniture.push(s.id);
+  mm[kind] = mm[kind].includes(id) ? mm[kind].filter((x) => x !== id) : [...mm[kind], id];
+  ui.selection = null;
+  ui.multi = mm.walls.length + mm.furniture.length ? mm : null;
+  render();
+}
+function highlightMulti(svg) {
+  if (!ui.multi || !svg) return;
+  for (const id of ui.multi.walls) svg.querySelector(`[data-wall="${CSS.escape(id)}"]`)?.classList.add('selected');
+  for (const id of ui.multi.furniture) svg.querySelector(`[data-arch="furniture:${CSS.escape(id)}"]`)?.classList.add('selected');
+}
+// everything drawn on this level that the box (plan feet) touches
+function selectInBox(body, p0, p1) {
+  const box = [
+      { x: Math.min(p0.x, p1.x), y: Math.min(p0.y, p1.y) },
+      { x: Math.max(p0.x, p1.x), y: Math.min(p0.y, p1.y) },
+      { x: Math.max(p0.x, p1.x), y: Math.max(p0.y, p1.y) },
+      { x: Math.min(p0.x, p1.x), y: Math.max(p0.y, p1.y) },
+    ],
+    svg = body.querySelector('svg');
+  const walls = Object.values(app.view.project.walls)
+    .filter((w) => svg.querySelector(`[data-wall="${CSS.escape(w.id)}"]`) && overlapDepth(wallFootprint(w), box) > 0)
+    .map((w) => w.id);
+  const furniture = app.view.arch.furniture
+    .filter((f) => svg.querySelector(`[data-arch="furniture:${CSS.escape(f.piece.id)}"]`) && overlapDepth(f.footprint, box) > 0)
+    .map((f) => f.piece.id);
+  ui.selection = null;
+  ui.multi = walls.length + furniture.length ? { walls, furniture } : null;
+  render();
+  if (ui.multi) toast(`${walls.length} wall(s) and ${furniture.length} furniture piece(s) selected. Shift + click adds or removes one.`);
 }
 // where a drag of a wall handle would put the wall (feet): the moved wall's two ends, and what to show
 function wallHandleDrag(d, pt, free) {
@@ -1174,6 +1263,7 @@ function renderPane(key) {
     const svg = body.querySelector('svg');
     // a selected wall gets Chief Architect-style edit handles: one in the middle to slide it, one at each end to change its length and angle
     if (!ui.draw && !ui.calib && ui.selection?.type === 'wall') drawWallHandles(svg, p, app.view.project.walls[ui.selection.id]);
+    highlightMulti(svg);
     // a new, empty project gets a few clear ways to begin instead of a blank sheet
     if (
       !ui.draw &&
@@ -1605,6 +1695,50 @@ function renderProps() {
   box.replaceChildren();
   const s = ui.selection,
     v = app.view;
+  if (ui.multi) {
+    // several walls and furniture pieces: what can be changed for all of them at once
+    const { walls, furniture } = ui.multi,
+      ws = walls.map((id) => v.project.walls[id]).filter(Boolean),
+      types = new Set(ws.map((w) => w.type ?? '')),
+      heights = new Set(ws.map((w) => w.height));
+    box.append(
+      h('h3', {}, `${ws.length} wall(s), ${furniture.length} furniture piece(s) selected`),
+      ...(ws.length
+        ? [
+            h(
+              'div',
+              { class: 'kv' },
+              ...field(
+                'Wall type',
+                h(
+                  'select',
+                  {
+                    'aria-label': 'Wall type for the selected walls',
+                    onchange: (e) => e.target.value !== '*' && run2(() => app.setWallType(walls, e.target.value || null)),
+                  },
+                  ...(types.size > 1 ? [h('option', { value: '*', selected: true }, 'Mixed')] : []),
+                  h('option', { value: '', selected: types.size === 1 && types.has('') }, 'Plain wall (no layers)'),
+                  ...app.wallTypeList.map((t) => h('option', { value: t.id, selected: types.size === 1 && types.has(t.id) }, t.label)),
+                ),
+              ),
+              ...field(
+                'Height',
+                h('input', {
+                  type: 'text',
+                  'aria-label': 'Height for the selected walls',
+                  value: heights.size === 1 ? formatLength([...heights][0], ui.units) : '',
+                  placeholder: heights.size > 1 ? 'Mixed' : '',
+                  onchange: (e) => e.target.value.trim() && run2(() => app.setWallHeight(walls, parseLength(e.target.value))),
+                }),
+              ),
+            ),
+          ]
+        : []),
+      h('p', { class: 'muted' }, 'Shift + click adds or takes out one; Esc clears. Delete removes them all.'),
+      h('div', { class: 'btnrow' }, h('button', { class: 'ghost', type: 'button', onclick: () => run('delete') }, 'Delete selected')),
+    );
+    return;
+  }
   if (s?.type === 'item') {
     const f = itemOf(s),
       it = f?.item,
@@ -2243,15 +2377,17 @@ function renderStatus() {
       : 'Drawing walls: click a start point'
     : ui.pickWall
       ? `Click the wall for the ${ui.pickWall.kind} (Esc cancels)`
-      : !s
-        ? 'Nothing selected'
-        : s.type === 'item'
-          ? `Cabinet ${itemOf(s)?.item?.code ?? itemOf(s)?.item?.sku ?? ''}`
-          : s.type === 'wall'
-            ? 'Wall'
-            : s.type === 'arch'
-              ? (ARCH_NAMES[s.kind] ?? s.kind.replace(/s$/, ''))
-              : 'Opening';
+      : ui.multi
+        ? `${ui.multi.walls.length} wall(s), ${ui.multi.furniture.length} furniture piece(s) selected`
+        : !s
+          ? 'Nothing selected'
+          : s.type === 'item'
+            ? `Cabinet ${itemOf(s)?.item?.code ?? itemOf(s)?.item?.sku ?? ''}`
+            : s.type === 'wall'
+              ? 'Wall'
+              : s.type === 'arch'
+                ? (ARCH_NAMES[s.kind] ?? s.kind.replace(/s$/, ''))
+                : 'Opening';
   const lv = app.levels.length > 1 ? app.levels.find((l) => l.id === app.activeLevel) : null;
   $('st-units').textContent = `${lv ? `Level: ${lv.name} \u00b7 ` : ''}${ui.units === 'imperial' ? 'Feet and inches' : 'Metric display'}`;
   $('st-total').textContent =
@@ -2291,6 +2427,7 @@ function render() {
 }
 function select(sel) {
   ui.selection = sel;
+  ui.multi = null;
   if (sel?.type === 'item') ui.elevationRun = sel.runId;
   render();
 }
@@ -2427,8 +2564,22 @@ function bind() {
         cmdOpening(kind, at).catch((err) => toast(err.message, true));
         return;
       }
+      const td = e.target.closest('[data-tempdim]');
+      if (td) {
+        editWallDistance(Number(td.dataset.tempdim)).catch((err) => toast(err.message, true));
+        return;
+      }
       const handle = e.target.closest('[data-handle]');
       if (handle && handle.dataset.handle !== 'move') return;
+      // Shift + click adds a wall or furniture piece to the selection, or takes it out
+      if (e.shiftKey) {
+        const wEl = e.target.closest('[data-wall]'),
+          fEl = e.target.closest('[data-arch^="furniture:"]');
+        if (wEl || fEl) {
+          toggleMulti(wEl ? 'walls' : 'furniture', wEl ? wEl.dataset.wall : fEl.dataset.arch.slice('furniture:'.length));
+          return;
+        }
+      }
       const hit = e.target.closest('[data-item]'),
         // a plain click on a selected wall's Move handle counts as a click on the wall (so a double-click there opens it too)
         wall = handle ? { dataset: { wall: ui.selection?.type === 'wall' ? ui.selection.id : '' } } : e.target.closest('[data-wall]'),
@@ -2543,6 +2694,42 @@ function bind() {
     };
     body.addEventListener('pointerup', endPan);
     body.addEventListener('pointercancel', endPan);
+    // ---- selection box (Shift + drag on empty floor)
+    let boxSel = null;
+    const startBox = (e) => {
+      const svg = body.querySelector('svg'),
+        r = svg.getBoundingClientRect();
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('class', 'select-box');
+      svg.append(rect);
+      boxSel = { p0: body._toWorld(e.clientX, e.clientY), sx: e.clientX - r.left, sy: e.clientY - r.top, r, rect, pointerId: e.pointerId, moved: false };
+      body.setPointerCapture?.(e.pointerId);
+    };
+    body.addEventListener('pointermove', (e) => {
+      if (!boxSel) return;
+      const x = e.clientX - boxSel.r.left,
+        y = e.clientY - boxSel.r.top;
+      if (!boxSel.moved && Math.hypot(x - boxSel.sx, y - boxSel.sy) < 4) return;
+      boxSel.moved = true;
+      Object.entries({ x: Math.min(x, boxSel.sx), y: Math.min(y, boxSel.sy), width: Math.abs(x - boxSel.sx), height: Math.abs(y - boxSel.sy) }).forEach(
+        ([k, v]) => boxSel.rect.setAttribute(k, String(v)),
+      );
+    });
+    const endBox = (e) => {
+      if (!boxSel) return;
+      const b = boxSel;
+      boxSel = null;
+      body.releasePointerCapture?.(b.pointerId);
+      b.rect.remove();
+      if (!b.moved || e.type === 'pointercancel') return;
+      body._suppressClick = true;
+      setTimeout(() => {
+        body._suppressClick = false;
+      }, 0);
+      selectInBox(body, b.p0, body._toWorld(e.clientX, e.clientY));
+    };
+    body.addEventListener('pointerup', endBox);
+    body.addEventListener('pointercancel', endBox);
     // stop the browser's own middle-click auto-scroll, which would swallow the next click
     body.addEventListener('mousedown', (e) => {
       if (e.button === 1 && ui.panes[key] === 'plan') e.preventDefault();
@@ -2617,7 +2804,11 @@ function bind() {
       const hit = e.target.closest('[data-item]');
       if (!hit) {
         // empty floor: drag to pan (a plain click still clears the selection)
-        if (!e.target.closest('[data-wall], [data-arch], [data-opening], [data-photo], [data-handle], .levelchip, input, button, select')) startPan(e);
+        if (!e.target.closest('[data-wall], [data-arch], [data-opening], [data-photo], [data-handle], [data-tempdim], .levelchip, input, button, select')) {
+          // Shift + drag on empty floor draws a selection box; a plain drag moves the view
+          if (e.shiftKey) startBox(e);
+          else startPan(e);
+        }
         return;
       }
       const run0 = runById(hit.dataset.run),

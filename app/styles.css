@@ -2013,3 +2013,37 @@ svg .wall-preview-label {
   font-size: 12px;
   padding-left: 14px;
 }
+
+/* distances from a selected wall to the walls beside it (click one to type a new distance) */
+svg .tempdim {
+  stroke: #c05621;
+  stroke-width: 1px;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+svg .tempdim-end {
+  fill: #c05621;
+  pointer-events: none;
+}
+svg .tempdim-label {
+  cursor: pointer;
+}
+svg .tempdim-label rect {
+  fill: #fff;
+  stroke: #c05621;
+}
+svg .tempdim-label text {
+  font-size: 11px;
+  font-weight: 600;
+  fill: #c05621;
+}
+svg .tempdim-label:hover rect {
+  fill: #fff4ec;
+}
+/* Shift + drag selection box */
+svg .select-box {
+  fill: color-mix(in srgb, var(--accent, #0a7a5a) 12%, transparent);
+  stroke: var(--accent, #0a7a5a);
+  stroke-dasharray: 5 3;
+  pointer-events: none;
+}
