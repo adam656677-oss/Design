@@ -2541,7 +2541,7 @@ export function createArchUi(env) {
           'Name',
           input(a.name, (v) => up({ name: v }), 'Name'),
         ),
-        ...(a.kind !== 'north'
+        ...(a.kind !== 'north' && a.kind !== 'measure'
           ? field(
               a.kind === 'dimension' ? 'Text (empty: the length)' : 'Text',
               input(a.text, (v) => up({ text: v.replace(/\\n/g, '\n') }), 'Text'),
@@ -2582,6 +2582,15 @@ export function createArchUi(env) {
           ),
         ),
       ),
+      ...(a.kind === 'measure'
+        ? [
+            h(
+              'p',
+              { class: 'muted' },
+              `Kept on a ${a.target?.type === 'opening' ? 'door or window' : (a.target?.type ?? 'item')}: ${(p.dims ?? []).map((d) => `${d.role} ${fmt(d.length)}`).join(', ') || 'nothing to show'}. They follow the item and go when it is deleted.`,
+            ),
+          ]
+        : []),
       ...(a.kind === 'dimension'
         ? [h('p', { class: 'muted' }, `${fmt(p.length)} between the points. A dimension reads the distance unless you type other text.`)]
         : []),
@@ -2851,7 +2860,11 @@ export function createArchUi(env) {
         'annotations',
         p.annotation.id,
         p.annotation.name,
-        p.annotation.kind === 'dimension' ? fmt(p.length) : (p.annotation.text || 'north arrow').slice(0, 30),
+        p.annotation.kind === 'dimension'
+          ? fmt(p.length)
+          : p.annotation.kind === 'measure'
+            ? `on a ${p.annotation.target?.type === 'opening' ? 'door or window' : (p.annotation.target?.type ?? 'item')}`
+            : (p.annotation.text || 'north arrow').slice(0, 30),
       ]);
     for (const p of arch.railings ?? [])
       rows.push([

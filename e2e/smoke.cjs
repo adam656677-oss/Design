@@ -2697,6 +2697,23 @@ const ok = (c, m) => {
   );
   await wr.click('#sheets-close');
 
+  // kept measurements: M on a selected wall keeps its length and distances on the plan after the selection moves on, and they print
+  const keptWall = await wr.evaluate(() => Object.values(window.__app.view.project.walls)[0].id);
+  await wr.evaluate((id) => window.__select({ type: 'wall', id }), keptWall);
+  await wr.keyboard.press('m');
+  await wr.evaluate(() => window.__select(null));
+  await wr.waitForTimeout(150);
+  const keptPlan = await wr.locator('#body-a .annot.measure .dim-text').count();
+  await wr.click('[data-tab=present]');
+  await wr.click('[data-cmd=sheets]');
+  await wr.waitForSelector('#sheets:not([hidden]) .sheet');
+  const keptSheet = await wr.locator('#sheets svg .annot.measure .dim-text').count();
+  await wr.click('#sheets-close');
+  ok(
+    keptPlan >= 1 && keptSheet >= 1 && (await wr.evaluate(() => window.__app.measuredItems().length)) === 1,
+    `M keeps a wall's measurements on the plan after deselecting, and they print on the sheets (${keptPlan} on the plan, ${keptSheet} on the sheet)`,
+  );
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

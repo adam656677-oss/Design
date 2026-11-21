@@ -60,6 +60,12 @@ const dropOrphanDormers = (d) => {
   for (const kind of ['dormers', 'chimneys', 'skylights'])
     for (const [id, x] of Object.entries(d.arch[kind] ?? {})) if (!d.arch.roofs[x.roofId]) delete d.arch[kind][id];
 };
+// kept measurements stay on an item: when the wall, door, window or furniture piece goes, they go
+const dropOrphanMeasures = (d) => {
+  const has = { wall: (id) => d.project.walls[id], opening: (id) => d.project.openings[id], furniture: (id) => d.arch.furniture?.[id] };
+  for (const [id, an] of Object.entries(d.arch.annotations ?? {}))
+    if (an.kind === 'measure' && !has[an.target?.type]?.(an.target.id)) delete d.arch.annotations[id];
+};
 const levelHeight = (d, id) => d.project.levels.find((l) => l.id === id)?.height ?? WALL_HEIGHT;
 const sameLevelWalls = (d, w) => Object.values(d.project.walls).filter((n) => (n.level ?? d.project.levels[0].id) === (w.level ?? d.project.levels[0].id));
 const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < EPS;
@@ -198,7 +204,7 @@ function carryAnnotations(d, before) {
   }
   if (!moves.length) return;
   for (const an of Object.values(d.arch?.annotations ?? {}))
-    for (const k of ['a', 'b']) {
+    for (const k of an.kind === 'measure' ? [] : ['a', 'b']) {
       const q = an[k];
       if (!q) continue;
       let best = null;
@@ -528,6 +534,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
           delete d.placements[id];
           for (const op of Object.values(d.project.openings)) if (op.wallId === id) delete d.project.openings[op.id];
         }
+        dropOrphanMeasures(d);
       });
     },
 
@@ -652,6 +659,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       commit('Delete opening', (d) => {
         if (!d.project.openings[id]) throw new Error(`No opening ${id}`);
         delete d.project.openings[id];
+        dropOrphanMeasures(d);
       });
     },
 
@@ -909,7 +917,39 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         if (!d.arch[kind]?.[id]) throw new Error(`No ${kind.slice(0, -1)} ${id}`);
         delete d.arch[kind][id];
         dropOrphanDormers(d);
+        dropOrphanMeasures(d);
       });
+    },
+    // Keep measurements on items (walls, doors and windows, furniture): they stay drawn after the selection moves on and follow the item.
+    // targets: [{type:'wall'|'opening'|'furniture', id}]. An item that already has them is left alone. Returns the ids of the new ones.
+    keepMeasurements(targets) {
+      const list = [].concat(targets).filter((t) => t && ['wall', 'opening', 'furniture'].includes(t.type));
+      const made = [];
+      commit(list.length > 1 ? `Keep measurements on ${list.length} items` : 'Keep measurements', (d) => {
+        const has = { wall: (id) => d.project.walls[id], opening: (id) => d.project.openings[id], furniture: (id) => d.arch.furniture?.[id] };
+        for (const t of list) {
+          if (!has[t.type](t.id)) throw new Error(`No ${t.type} ${t.id}`);
+          if (Object.values(d.arch.annotations).some((a) => a.kind === 'measure' && a.target?.type === t.type && a.target.id === t.id)) continue;
+          const id = newId('annotation');
+          d.arch.annotations[id] = ARCH_KINDS.annotations.normalize({ id, kind: 'measure', target: { type: t.type, id: t.id }, levelId: levelIn(d) });
+          made.push(id);
+        }
+      });
+      return made;
+    },
+    // Remove the kept measurements from items (all of them when no targets are given)
+    clearMeasurements(targets) {
+      const list = targets === undefined ? null : [].concat(targets);
+      commit('Remove kept measurements', (d) => {
+        for (const [id, a] of Object.entries(d.arch.annotations ?? {}))
+          if (a.kind === 'measure' && (!list || list.some((t) => t.type === a.target?.type && t.id === a.target.id))) delete d.arch.annotations[id];
+      });
+    },
+    // the items that have kept measurements, as [{type,id}]
+    measuredItems() {
+      return Object.values(doc.arch?.annotations ?? {})
+        .filter((a) => a.kind === 'measure' && a.target)
+        .map((a) => ({ ...a.target }));
     },
     // The site: survey points, contour interval, building pad. Partial changes are merged.
     setSite(change) {

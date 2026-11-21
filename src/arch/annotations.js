@@ -4,12 +4,13 @@
 const num = (v, d, lo, hi) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.min(hi, Math.max(lo, Number(v))) : d);
 const pt = (p, d = { x: 0, y: 0 }) => (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)) ? { x: Number(p.x), y: Number(p.y) } : d);
 
-export const ANNOTATION_KINDS = ['dimension', 'text', 'leader', 'north'];
+export const ANNOTATION_KINDS = ['dimension', 'text', 'leader', 'north', 'measure'];
+const TARGETS = ['wall', 'furniture', 'opening'];
 export function normalizeAnnotation(raw = {}) {
   const kind = ANNOTATION_KINDS.includes(raw.kind) ? raw.kind : 'text';
   return {
     id: String(raw.id ?? ''),
-    name: String(raw.name ?? { dimension: 'Dimension', text: 'Note', leader: 'Leader', north: 'North arrow' }[kind]).slice(0, 60),
+    name: String(raw.name ?? { dimension: 'Dimension', text: 'Note', leader: 'Leader', north: 'North arrow', measure: 'Kept measurements' }[kind]).slice(0, 60),
     levelId: String(raw.levelId ?? ''),
     kind,
     a: pt(raw.a),
@@ -18,6 +19,8 @@ export function normalizeAnnotation(raw = {}) {
     text: String(raw.text ?? '').slice(0, 400),
     size: ['S', 'M', 'L'].includes(raw.size) ? raw.size : 'M',
     angle: num(raw.angle, 0, -360, 360),
+    // measure: the item the measurements stay on (worked out again from the project each time, see src/core/measure.js)
+    target: kind === 'measure' && raw.target && TARGETS.includes(raw.target.type) ? { type: raw.target.type, id: String(raw.target.id ?? '') } : null,
   };
 }
 export function planAnnotation(input) {
@@ -27,6 +30,7 @@ export function planAnnotation(input) {
   const length = Math.hypot(a.b.x - a.a.x, a.b.y - a.a.y);
   if (a.kind === 'dimension' && length < 0.01) problems.push('The dimension has the same point at both ends');
   if ((a.kind === 'text' || a.kind === 'leader') && !a.text.trim()) problems.push('The note has no text');
+  if (a.kind === 'measure' && !a.target) problems.push('The kept measurements are not tied to an item');
   return { annotation: a, ok: problems.length === 0, problems, notes, length: Math.round(length * 1000) / 1000 };
 }
 // the geometry of a dimension string in plan feet: the two points, the line offset to the side, and the extension lines
