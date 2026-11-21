@@ -40,7 +40,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 ## 3. Landscaping
 - [x] 3.1 Plant library: trees, shrubs, perennials, grasses, ground covers; plan symbol, mature size, 3D form, hardiness zone, sun, water (L)
 - [x] 3.2 Plant schedule: counts by species, size, spacing and cost (M)
-- [ ] 3.3 Hardscape: driveways, walks, patios, pavers, stepping stones, edging, curbs; area and volume takeoff (M)
+- [x] 3.3 Hardscape: driveways, walks, patios, pavers, stepping stones, edging, curbs; area and volume takeoff (M)
 - [ ] 3.4 Beds with mulch or soil volume, lawn areas, mass planting at a spacing (M)
 - [ ] 3.5 Fences and gates that follow the ground; landscape walls (M)
 - [ ] 3.6 Ponds, pools, spas, fountains (M)

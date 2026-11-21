@@ -198,3 +198,31 @@ test('plants get a planting plan sheet with the schedule', () => {
   assert.match(page.html, /Plants: \$60\.00/);
   assert.match(page.html, /class="plant-mature/);
 });
+
+test('hardscape gets a hardscape plan sheet with the takeoff', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('hardscape', {
+    type: 'patio',
+    material: 'pavers',
+    price: 12,
+    points: [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+      { x: 0, y: 10 },
+    ],
+  });
+  app.addArch('hardscape', {
+    type: 'stones',
+    points: [
+      { x: 0, y: 12 },
+      { x: 10, y: 12 },
+    ],
+  });
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Hardscape plan');
+  assert.ok(page);
+  assert.match(page.html, /Concrete pavers 4 x 8 in/);
+  assert.match(page.html, /5 stones/);
+  assert.match(page.html, /Hardscape: \$1200\.00/);
+  assert.match(page.html, /class="hard hard-pavers/);
+});
