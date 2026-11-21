@@ -14,13 +14,13 @@ import { PLAY_TEMPLATES, PLAY_KINDS, AGE_GROUPS, SURFACES, EDGINGS, GUARDS, surf
 import { GROUND_TYPES } from '../src/playground/access.js';
 import { formatBearing } from '../src/site/property.js';
 import { gridPoints, fetchElevations } from '../src/site/usgs.js';
+import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
 import { parseDxf, dxfToWalls, dxfToPoints, feetPerUnit, DXF_UNITS } from '../src/core/dxf.js';
 import { MATERIALS, MATERIAL_CATEGORIES } from '../src/core/materials.js';
 import { planStair, stairOpeningPlan as stairOpeningRect } from '../src/arch/stairs.js';
 import { LUMBER } from '../src/arch/joists.js';
-import { parsePoints } from '../src/arch/terrain.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
 
 const bbox = (poly) => ({
@@ -3800,16 +3800,81 @@ export function createArchUi(env) {
     );
   }
 
+  // survey points from a point file (PNEZD and the like), LandXML or LAS lidar; state plane or UTM coordinates are moved near 0, 0
   async function readSurvey(file) {
-    const text = await file.text(),
-      r = parsePoints(text);
-    if (!r.points.length) throw new Error(`No survey points found in ${file.name}. Use one point per line: x, y, elevation (feet).`);
-    getApp().setSite({ points: [...getApp().arch.site.points, ...r.points] });
+    const app = getApp(),
+      name = file.name.toLowerCase();
+    let pts = [],
+      note = '';
+    if (name.endsWith('.xml') || name.endsWith('.landxml')) {
+      const r = parseLandXml(await file.text());
+      pts = r.points;
+      note = `LandXML in ${r.unit}${r.skipped.length ? `; ${r.skipped.length} points not understood` : ''}`;
+    } else if (name.endsWith('.las')) {
+      const r0 = await askForm(
+        'Lidar point cloud',
+        [
+          {
+            name: 'unit',
+            label: 'Units of the file',
+            type: 'select',
+            value: 'm',
+            options: [
+              ['m', 'Metres (most lidar)'],
+              ['ft', 'Feet'],
+              ['usft', 'US survey feet'],
+            ],
+          },
+        ],
+        { ok: 'Import' },
+      );
+      if (!r0) return;
+      const r = parseLas(await file.arrayBuffer(), { unit: r0.unit });
+      pts = r.points;
+      note = `${r.total} lidar points${r.ground ? ', ground class only' : ' (not classified: every point, trees and roofs too)'}, thinned to the lowest point every ${fmt(r.cell)}`;
+    } else {
+      const text = await file.text();
+      const r0 = await askForm(
+        `Survey points: ${file.name}`,
+        [
+          { name: 'order', label: 'Columns', type: 'select', value: guessOrder(text), options: Object.entries(ORDERS).map(([k, v]) => [k, v.label]) },
+          {
+            name: 'unit',
+            label: 'Units',
+            type: 'select',
+            value: 'ft',
+            options: [
+              ['ft', 'Feet'],
+              ['usft', 'US survey feet'],
+              ['m', 'Metres'],
+            ],
+          },
+        ],
+        { ok: 'Import' },
+      );
+      if (!r0) return;
+      const r = parsePointFile(text, { order: r0.order, unit: r0.unit });
+      pts = r.points;
+      note = r.skipped.length ? `${r.skipped.length} line${r.skipped.length > 1 ? 's' : ''} not understood (first: line ${r.skipped[0].line})` : '';
+    }
+    if (!pts.length) throw new Error(`No survey points found in ${file.name}`);
+    let offset = null;
+    if (pts.some((p) => Math.abs(p.x) > 20000 || Math.abs(p.y) > 20000)) {
+      const m = moveNearOrigin(pts);
+      pts = m.points;
+      offset = m.offset;
+      app.addArch('annotations', {
+        kind: 'text',
+        a: { x: 0, y: -6 },
+        text: `Survey origin: E ${offset.x}, N ${offset.y} (subtract from survey coordinates)`,
+        size: 'S',
+      });
+    }
+    app.setSite({ points: [...app.arch.site.points, ...pts.map((p) => ({ x: p.x, y: p.y, z: p.z }))] });
     ui.planView = 'site';
     render();
     toast(
-      `${r.points.length} survey points added${r.skipped.length ? `; ${r.skipped.length} line${r.skipped.length > 1 ? 's were' : ' was'} not understood (first: line ${r.skipped[0].line})` : ''}`,
-      r.skipped.length > 0,
+      `${pts.length} survey points added${note ? `: ${note}` : ''}.${offset ? ` Moved near 0, 0 by E ${offset.x}, N ${offset.y} (noted on the plan).` : ''}`,
     );
   }
 
