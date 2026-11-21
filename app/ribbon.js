@@ -274,6 +274,13 @@ export const TABS = [
           { id: 'addNorthArrow', label: 'North arrow', icon: 'north', when: 'hasWalls' },
         ],
       },
+      {
+        label: 'Measure',
+        items: [
+          { id: 'keepMeasure', label: 'Keep measurements (M)', icon: 'dim', when: 'canMeasure' },
+          { id: 'clearMeasures', label: 'Remove kept measurements', icon: 'dim', when: 'hasMeasures' },
+        ],
+      },
       { label: 'Sections', items: [{ id: 'addSection', label: 'Add section', icon: 'section', when: 'hasWalls' }] },
       { label: 'Sheets', items: [{ id: 'sheetSetup', label: 'Sheet setup (paper, scale)', icon: 'sheet' }] },
     ],

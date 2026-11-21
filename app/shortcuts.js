@@ -27,6 +27,7 @@ export const SHORTCUTS = [
   { group: 'Plan', keys: 'Drag a cabinet', what: 'Move it along its wall or onto another wall; it snaps to neighbours and corners' },
   { group: 'Plan', keys: 'Drag a door or window', what: 'Slide it along its wall in 3 in steps' },
   { group: 'Plan', keys: 'Drag a furniture piece', what: 'Move it anywhere in 3 in steps' },
+  { group: 'Plan', keys: 'M', what: 'Keep the measurements on the selected wall, door, window or furniture piece (they follow it); M again takes them off' },
   { group: 'Plan', keys: 'R or Shift+R', what: 'Turn the selected furniture piece a quarter turn, about its middle' },
   { group: 'Plan', keys: 'Door or Window, then click a wall', what: 'Add it centred where you clicked; Esc cancels' },
   { group: 'Plan', keys: 'Right-click', what: 'Menu for what is under the pointer' },

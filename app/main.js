@@ -602,6 +602,24 @@ const commands = {
     else if (s.type === 'arch' && s.kind !== 'site') app.removeArch(s.kind, s.id);
     ui.selection = null;
   },
+  // Keep measurements on the selected items (M); when they all have them already, take them off
+  keepMeasure() {
+    const list = measureTargets();
+    if (!list.length) return toast('Select a wall, door, window or furniture piece first.', true);
+    if (list.every(isMeasured)) {
+      app.clearMeasurements(list);
+      toast(list.length > 1 ? `Kept measurements removed from ${list.length} items.` : 'Kept measurements removed.');
+    } else {
+      app.keepMeasurements(list);
+      toast('The measurements stay on the plan and follow the item when it moves. M again, or right-click, takes them off.');
+    }
+  },
+  clearMeasures() {
+    const n = app.measuredItems().length;
+    if (!n) return;
+    app.clearMeasurements();
+    toast(`Kept measurements removed from ${n} item${n === 1 ? '' : 's'}.`);
+  },
   newRoom: cmdNewRoom,
   wallLength: cmdWallLength,
   moveWall: cmdMoveWall,
@@ -911,6 +929,8 @@ function flags() {
     materialTarget: s?.type === 'wall' || (s?.type === 'arch' && (s.kind === 'roofs' || s.kind === 'stairs')),
     hasSurvey: app.arch.site.points.length > 0,
     wallSelected: s?.type === 'wall',
+    canMeasure: measureTargets().length > 0,
+    hasMeasures: app.measuredItems().length > 0,
     runSelected: !!runForSelection(),
     canAdd: !!ui.product && v.runs.length > 0,
     lookOn: ui.look.on,
@@ -2254,6 +2274,19 @@ function renderTimeline() {
   cur?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 }
 
+// Kept measurements: the item a selection or menu hit stands for, and the items selected now (one, or all of a Shift-selection)
+function measureTargetOf(s) {
+  if (s?.type === 'wall' || s?.type === 'opening') return { type: s.type, id: s.id };
+  if (s?.type === 'arch' && s.kind === 'furniture') return { type: 'furniture', id: s.id };
+  return null;
+}
+function measureTargets() {
+  if (ui.multi) return [...ui.multi.walls.map((id) => ({ type: 'wall', id })), ...ui.multi.furniture.map((id) => ({ type: 'furniture', id }))];
+  const t = measureTargetOf(ui.selection);
+  return t ? [t] : [];
+}
+const isMeasured = (t) => app.measuredItems().some((m) => m.type === t.type && m.id === t.id);
+
 // Right-click menu on the plan: what you can do with whatever is under the pointer.
 function showContextMenu(e, hit) {
   const m = $('ctx'),
@@ -2275,7 +2308,26 @@ function showContextMenu(e, hit) {
       ),
     );
   const head = (t) => items.push(h('div', { class: 'ctx-head' }, t));
-  if (hit?.type === 'item') {
+  // keep the measurements on this item, or take them off
+  const measureItem = () => {
+    const t = measureTargetOf(hit);
+    if (!t) return;
+    const on = isMeasured(t);
+    add(on ? 'Remove kept measurements' : 'Keep measurements', () => run2(() => (on ? app.clearMeasurements(t) : app.keepMeasurements(t))));
+  };
+  if (hit?.type === 'arch' && hit.kind === 'furniture') {
+    head(app.arch.furniture?.[hit.id]?.name ?? 'Furniture');
+    add('Properties', () => select(hit));
+    measureItem();
+    add(
+      'Delete',
+      () => {
+        select(hit);
+        run('delete');
+      },
+      'danger',
+    );
+  } else if (hit?.type === 'item') {
     const it = itemOf(hit)?.item;
     head(it?.code ?? it?.sku ?? 'Cabinet');
     add('Properties', () => select(hit));
@@ -2294,6 +2346,7 @@ function showContextMenu(e, hit) {
   } else if (hit?.type === 'opening') {
     head('Opening');
     add('Properties', () => select(hit));
+    measureItem();
     add(
       'Delete',
       () => {
@@ -2308,6 +2361,7 @@ function showContextMenu(e, hit) {
       select(hit);
       run('wallSpec');
     });
+    measureItem();
     // the wall types straight from the menu
     const cur = app.view.project.walls[hit.id]?.type ?? null;
     for (const t of [{ id: null, label: 'Plain wall' }, ...app.wallTypeList])
@@ -2624,16 +2678,19 @@ function bind() {
       }
       const it = e.target.closest('[data-item]'),
         op = e.target.closest('[data-opening]'),
-        w = e.target.closest('[data-wall]');
+        w = e.target.closest('[data-wall]'),
+        fu = e.target.closest('[data-arch^="furniture:"]');
       showContextMenu(
         e,
         it
           ? { type: 'item', runId: it.dataset.run, itemId: it.dataset.item }
-          : op
-            ? { type: 'opening', id: op.dataset.opening }
-            : w
-              ? { type: 'wall', id: w.dataset.wall }
-              : null,
+          : fu
+            ? { type: 'arch', kind: 'furniture', id: fu.dataset.arch.slice('furniture:'.length) }
+            : op
+              ? { type: 'opening', id: op.dataset.opening }
+              : w
+                ? { type: 'wall', id: w.dataset.wall }
+                : null,
       );
     });
     body.addEventListener(
@@ -3231,6 +3288,9 @@ function bind() {
           }),
         );
       }
+    } else if (!typing && !mod && (e.key === 'm' || e.key === 'M') && measureTargets().length) {
+      e.preventDefault();
+      run('keepMeasure');
     } else if (!typing && (e.key === 'Delete' || e.key === 'Backspace') && flags().canDelete) {
       e.preventDefault();
       run('delete');

@@ -17,6 +17,7 @@ import { normalizeFoundation, buildFoundation } from './foundation.js';
 import { normalizeSizeTables, resolveSizeTables, sizeTableProblems } from './sizeTables.js';
 import { normalizeSheetSetup } from './annotations.js';
 import { normalizeAnnotation, planAnnotation } from './annotations.js';
+import { measureDims } from '../core/measure.js';
 import { normalizeRoomsProps, roomChecks } from './roomProps.js';
 import { openingType } from '../core/openingLibrary.js';
 import { normalizeRailing, planRailing } from './railings.js';
@@ -114,7 +115,14 @@ export function buildArch(arch, levels = [], project = {}) {
     const cl = furnitureClearances({ furniture: out.furniture, walls: project.walls ?? {}, openings: project.openings ?? {}, levels, openingType });
     out.problems.push(...cl.problems.map((t) => `Furniture: ${t}`), ...cl.notes.map((t) => `Furniture: ${t}`));
   }
-  out.annotations = Object.values(arch.annotations ?? {}).map((x) => planAnnotation(x));
+  // kept measurements are worked out again from the item they belong to; when the item is gone they say so
+  out.annotations = Object.values(arch.annotations ?? {}).map((x) => {
+    const ap = planAnnotation(x);
+    if (ap.annotation.kind !== 'measure' || !ap.annotation.target) return ap;
+    const m = measureDims(ap.annotation.target, { walls: project.walls ?? {}, openings: project.openings ?? {}, furniture: out.furniture, levels });
+    if (!m.ok) ap.problems.push('The item these measurements were kept on is gone: delete them');
+    return { ...ap, ok: ap.problems.length === 0, dims: m.dims, levelId: m.levelId };
+  });
   const stairMap = new Map(out.stairs.map((p) => [p.stair.id, p]));
   out.railings = Object.values(arch.railings ?? {}).map((x) => planRailing(x, { stairs: stairMap }));
   for (const sp of out.stairs)

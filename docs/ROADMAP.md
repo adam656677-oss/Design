@@ -16,8 +16,9 @@ Effort: S about a day or two, M about a week, L several weeks. What the app alre
 Everything below is the full list; items move into the order above as they are picked.
 
 ## 1. Wall and plan editing
-- [ ] Distances from a selected wall to the walls beside it; click one and type a distance to move the wall exactly (M)
-- [ ] Box select (Shift + drag) and Shift + click; change wall type or height, or delete, for all of them at once (M)
+- [x] Distances from a selected wall to the walls beside it; click one and type a distance to move the wall exactly (M)
+- [x] Box select (Shift + drag) and Shift + click; change wall type or height, or delete, for all of them at once (M)
+- [x] Kept measurements: measurements that stay on a selected wall, door, window or furniture piece and follow it (S)
 - [ ] Copy and paste, mirror, repeated copies at even spacing (M)
 - [ ] Automatic outside and inside dimension strings (M)
 - [ ] Curved walls and arc-shaped rooms (L)

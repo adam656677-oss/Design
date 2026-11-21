@@ -41,7 +41,10 @@ export function archExtent(view, show = {}) {
       out.push(a.a);
       if (a.kind === 'north') out.push({ x: a.a.x + 2.5, y: a.a.y + 2.5 }, { x: a.a.x - 2.5, y: a.a.y - 2.5 });
       if (a.kind === 'text') out.push({ x: a.a.x + Math.min(12, a.text.length * 0.5), y: a.a.y });
-      if (a.kind === 'dimension') {
+      if (a.kind === 'measure') {
+        out.pop();
+        for (const dd of ap.dims ?? []) out.push(...dimensionGeometry(dd).line);
+      } else if (a.kind === 'dimension') {
         const g = dimensionGeometry(a);
         out.push(...g.line);
       } else if (a.kind === 'leader') out.push(a.b);
@@ -65,28 +68,37 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
   if (show.annotations)
     for (const ap of arch.annotations ?? []) {
       const a = ap.annotation;
-      if (levelId && a.levelId && a.levelId !== levelId) continue;
+      const onLevel = a.kind === 'measure' ? ap.levelId : a.levelId;
+      if (levelId && onLevel && onLevel !== levelId) continue;
       const id = a.id,
         fs = { S: 10, M: 12, L: 16 }[a.size],
         cls = `annot${sel('annotations', id)}`,
         tx = (s) => esc(s);
-      if (a.kind === 'dimension') {
-        const g = dimensionGeometry(a),
+      // one dimension string: the line, extension lines, ticks and the reading
+      const dimSvg = (dd, label) => {
+        const g = dimensionGeometry(dd),
           p1 = S(g.line[0]),
           p2 = S(g.line[1]),
           m = S(g.mid),
-          label = a.text.trim() || formatLength(ap.length, units),
           ang = -g.angle,
           flip = ang > 90 || ang < -90 ? ang + 180 : ang;
-        o.push(
-          `<g class="${cls}" data-arch="annotations:${esc(id)}"><line class="dim-line" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`,
+        return [
+          `<line class="dim-line" x1="${f1(p1.x)}" y1="${f1(p1.y)}" x2="${f1(p2.x)}" y2="${f1(p2.y)}"/>`,
           ...g.ext.map(([u, v]) => {
             const e1 = S(u),
               e2 = S(v);
             return `<line class="dim-ext" x1="${f1(e1.x)}" y1="${f1(e1.y)}" x2="${f1(e2.x)}" y2="${f1(e2.y)}"/>`;
           }),
           ...[p1, p2].map((q) => `<circle class="dim-tick" cx="${f1(q.x)}" cy="${f1(q.y)}" r="2.4"/>`),
-          `<text class="dim-text" x="${f1(m.x)}" y="${f1(m.y - 3)}" text-anchor="middle" font-size="${fs}" transform="rotate(${f1(flip)} ${f1(m.x)} ${f1(m.y)})">${tx(label)}</text></g>`,
+          `<text class="dim-text" x="${f1(m.x)}" y="${f1(m.y - 3)}" text-anchor="middle" font-size="${fs}" transform="rotate(${f1(flip)} ${f1(m.x)} ${f1(m.y)})">${tx(label)}</text>`,
+        ].join('');
+      };
+      if (a.kind === 'dimension') {
+        o.push(`<g class="${cls}" data-arch="annotations:${esc(id)}">${dimSvg(a, a.text.trim() || formatLength(ap.length, units))}</g>`);
+      } else if (a.kind === 'measure') {
+        if (!ap.dims?.length) continue;
+        o.push(
+          `<g class="${cls} measure" data-arch="annotations:${esc(id)}">${ap.dims.map((dd) => dimSvg({ a: dd.a, b: dd.b, offset: dd.offset }, formatLength(dd.length, units))).join('')}</g>`,
         );
       } else if (a.kind === 'text') {
         const c = S(a.a);
