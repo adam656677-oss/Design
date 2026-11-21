@@ -81,3 +81,23 @@ test('wall height for one or several walls; an opening that would poke out of th
   assert.throws(() => app.setWallHeight(south.id, 6), /fit/);
   assert.throws(() => app.setWallHeight(south.id, 0.1), /between/);
 });
+
+test('deleting walls takes their doors, windows and cabinets with them, as one undo step', () => {
+  const { app, south, walls } = room();
+  app.addOpening(south.id, 'door', 4, 3, 6.67, 0);
+  const run = app.view.runs.find((r) => r.wallId === south.id);
+  app.place(run.id, 'B-STD', { width: 24, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } }, 120);
+  const other = walls().find((w) => w.id !== south.id).id;
+  const n = walls().length;
+  app.removeWalls([south.id, other]);
+  assert.equal(walls().length, n - 2);
+  assert.equal(Object.keys(app.view.project.openings).length, 0);
+  assert.equal(
+    app.view.runs.reduce((a, r) => a + r.items.length, 0),
+    0,
+  );
+  app.undo();
+  assert.equal(walls().length, n);
+  assert.equal(Object.keys(app.view.project.openings).length, 1);
+  assert.throws(() => app.removeWalls(['nope']), /No wall/);
+});

@@ -1645,6 +1645,70 @@ const ok = (c, m) => {
     );
     for (let i = 0; i < 4; i++) await ar.evaluate(() => window.__app.undo());
     await ar.click('#pane-a button:has-text("Fit")');
+    // ---- distances beside a selected wall: click one and type a new distance
+    await ar.evaluate((id) => window.__select({ type: 'wall', id }), sid);
+    await ar.waitForTimeout(100);
+    ok((await ar.locator('#body-a .tempdim-label').count()) >= 1, 'a selected wall shows its distance to the wall beside it');
+    const before = await ar.evaluate((id) => {
+      const ws = window.__app.view.project.walls,
+        w = ws[id];
+      return { y: w.start.y, t: w.thickness };
+    }, sid);
+    await ar.click('#body-a .tempdim-label >> nth=0');
+    await ar.waitForSelector('#dlg[open] #f-dist');
+    await ar.fill('#f-dist', "9'");
+    await ar.click('#dlg-ok');
+    await ar.waitForTimeout(150);
+    const gap = await ar.evaluate((id) => {
+      const ws = Object.values(window.__app.view.project.walls),
+        w = window.__app.view.project.walls[id],
+        opp = ws.filter((o) => o.id !== id && Math.abs(o.start.y - o.end.y) < 1e-9 && o.start.y > w.start.y).sort((a, b) => a.start.y - b.start.y)[0];
+      return opp.start.y - w.start.y - (opp.thickness + w.thickness) / 2;
+    }, sid);
+    ok(Math.abs(gap - 9) < 0.01, `typing 9' as the distance moves the wall so the gap is 9 ft: ${gap}`);
+    await ar.evaluate(() => window.__app.undo());
+    // ---- Shift + drag a box round the room: every wall selected; change their type together; delete them together
+    await ar.evaluate(() => window.__select(null));
+    const ws = await ar.evaluate(() =>
+      Object.values(window.__app.view.project.walls)
+        .filter((w) => document.querySelector(`#body-a [data-wall="${w.id}"]`))
+        .map((w) => w.id),
+    );
+    const xs = await ar.evaluate(() => {
+      const ws = Object.values(window.__app.view.project.walls);
+      return {
+        x0: Math.min(...ws.map((w) => Math.min(w.start.x, w.end.x))),
+        x1: Math.max(...ws.map((w) => Math.max(w.start.x, w.end.x))),
+        y0: Math.min(...ws.map((w) => Math.min(w.start.y, w.end.y))),
+        y1: Math.max(...ws.map((w) => Math.max(w.start.y, w.end.y))),
+      };
+    });
+    const b0 = await scr(xs.x0 - 1, xs.y1 + 1),
+      b1 = await scr(xs.x1 + 1, xs.y0 - 1);
+    await ar.keyboard.down('Shift');
+    await ar.mouse.move(b0.x, b0.y);
+    await ar.mouse.down();
+    await ar.mouse.move((b0.x + b1.x) / 2, (b0.y + b1.y) / 2, { steps: 4 });
+    await ar.mouse.move(b1.x, b1.y, { steps: 4 });
+    await ar.mouse.up();
+    await ar.keyboard.up('Shift');
+    await ar.waitForTimeout(150);
+    ok((await ar.evaluate(() => window.__ui.multi?.walls.length ?? 0)) === ws.length, `Shift + drag selects every wall the box touches: ${ws.length}`);
+    await ar.selectOption('#props select[aria-label="Wall type for the selected walls"]', 'ext-2x6-siding');
+    ok(
+      await ar.evaluate((ids) => ids.every((id) => window.__app.view.project.walls[id].type === 'ext-2x6-siding'), ws),
+      'one wall type change applies to every selected wall',
+    );
+    await ar.keyboard.press('Delete');
+    ok(await ar.evaluate((ids) => ids.every((id) => !window.__app.view.project.walls[id]), ws), 'Delete removes all the selected walls');
+    await ar.evaluate(() => {
+      window.__app.undo();
+      window.__app.undo();
+    });
+    ok(
+      await ar.evaluate((ids) => ids.every((id) => window.__app.view.project.walls[id] && !window.__app.view.project.walls[id].type), ws),
+      'and Undo brings them back as they were',
+    );
   }
   // the Home tab holds the everyday tools; Door works without first selecting a wall (click the wall next)
   await ar.click('[data-tab=home]');

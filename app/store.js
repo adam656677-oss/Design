@@ -517,6 +517,20 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       return created;
     },
 
+    // Delete walls (one or several, as one step): their doors, windows and the cabinets placed along them go with them.
+    removeWalls(ids) {
+      const list = [].concat(ids);
+      if (!list.length) return;
+      commit(list.length > 1 ? `Delete ${list.length} walls` : 'Delete wall', (d) => {
+        for (const id of list) {
+          if (!d.project.walls[id]) throw new Error(`No wall ${id}`);
+          delete d.project.walls[id];
+          delete d.placements[id];
+          for (const op of Object.values(d.project.openings)) if (op.wallId === id) delete d.project.openings[op.id];
+        }
+      });
+    },
+
     // Wall height (feet), for one wall or several
     setWallHeight(ids, height) {
       if (!(height > 0.5 && height < 60)) throw new Error('Wall height must be between 6 in and 60 ft');
