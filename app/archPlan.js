@@ -58,6 +58,11 @@ export function archExtent(view, show = {}) {
   if (show.framing) for (const f of arch.floors) if (f.rect) out.push({ x: f.rect.x0, y: f.rect.y0 }, { x: f.rect.x1, y: f.rect.y1 });
   if (show.site) {
     for (const lp of arch.lots ?? []) out.push(...(lp.polygon ?? lp.points));
+    if (arch.sunPath) {
+      const { center: c, radius: r } = arch.sunPath;
+      out.push({ x: c.x - r, y: c.y - r }, { x: c.x + r, y: c.y + r });
+    }
+    if (arch.northArrow) out.push({ x: arch.northArrow.at.x + 4, y: arch.northArrow.at.y + 6 });
     out.push(...arch.site.terrain.points.map((p) => ({ x: p.x, y: p.y })));
     if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon);
   }
@@ -324,6 +329,38 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       }
   }
 
+  // the sun path over the house: a ring for the horizon, an arc for each of the solstices and equinoxes, and the hours along the summer arc;
+  // a true-north arrow beside the house
+  if (show.site && arch.sunPath) {
+    const sp = arch.sunPath,
+      c = S(sp.center),
+      edge = S({ x: sp.center.x + sp.radius, y: sp.center.y }),
+      R = Math.abs(edge.x - c.x),
+      at = (q) => ({ x: c.x + q.x * R, y: c.y - q.y * R });
+    o.push(`<circle class="sun-ring" cx="${f1(c.x)}" cy="${f1(c.y)}" r="${f1(R)}"/>`);
+    sp.days.forEach((d, i) => {
+      if (d.points.length < 2) return;
+      const P = d.points.map(at);
+      o.push(`<polyline class="sun-arc sun-arc-${i}" points="${P.map((q) => `${f1(q.x)},${f1(q.y)}`).join(' ')}"/>`);
+      const tip = P[Math.floor(P.length / 2)];
+      o.push(`<text class="sun-label" x="${f1(tip.x)}" y="${f1(tip.y - 4)}" text-anchor="middle">${esc(d.label)}</text>`);
+      if (i === 0)
+        for (const q of d.points.filter((p) => Number.isInteger(p.hour) && p.hour % 2 === 0)) {
+          const s = at(q);
+          o.push(
+            `<circle class="sun-hour" cx="${f1(s.x)}" cy="${f1(s.y)}" r="2"/><text class="sun-label" x="${f1(s.x + 4)}" y="${f1(s.y + 3)}">${q.hour}</text>`,
+          );
+        }
+    });
+  }
+  if (show.site && arch.northArrow) {
+    const n = arch.northArrow,
+      c = S(n.at),
+      ang = (Math.atan2(n.dir.x, n.dir.y) * 180) / Math.PI;
+    o.push(
+      `<g class="true-north" transform="rotate(${f1(ang)} ${f1(c.x)} ${f1(c.y)})"><polygon points="${f1(c.x)},${f1(c.y - 22)} ${f1(c.x - 7)},${f1(c.y + 8)} ${f1(c.x)},${f1(c.y + 2)} ${f1(c.x + 7)},${f1(c.y + 8)}"/><text x="${f1(c.x)}" y="${f1(c.y - 26)}" text-anchor="middle">N</text></g>`,
+    );
+  }
   // property lines: the boundary heavy and dashed with its bearing and distance on each line, the setback line lighter inside it
   if (show.site)
     for (const lp of arch.lots ?? []) {

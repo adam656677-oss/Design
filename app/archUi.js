@@ -1599,6 +1599,41 @@ export function createArchUi(env) {
       ui.planView = 'site';
       render();
     },
+    // where the site is: latitude and longitude, true north on the plan, and the sun path drawn over the house
+    async siteLocation() {
+      const app = getApp(),
+        loc = app.arch.location;
+      const r = await askForm(
+        'Site location',
+        [
+          { name: 'lat', label: 'Latitude', value: loc ? String(loc.lat) : '', hint: 'Decimal degrees, north positive' },
+          { name: 'lon', label: 'Longitude', value: loc ? String(loc.lon) : '', hint: 'Decimal degrees, east positive (the United States is negative)' },
+          {
+            name: 'north',
+            label: 'True north on the plan (degrees)',
+            value: String(loc?.north ?? 0),
+            hint: '0: true north is the top of the plan; 90: it points right. Read it from the survey or plat',
+          },
+          {
+            name: 'sun',
+            label: 'Sun path over the house',
+            type: 'select',
+            value: loc?.sunPath === false ? 'no' : 'yes',
+            options: [
+              ['yes', 'Show it on the site plan'],
+              ['no', 'Hide it'],
+            ],
+          },
+        ],
+        { ok: 'Set' },
+      );
+      if (!r) return;
+      app.setLocation({ lat: num(r.lat), lon: num(r.lon), north: num(r.north || 0), sunPath: r.sun === 'yes' });
+      ui.look.latitude = num(r.lat);
+      ui.planView = 'site';
+      render();
+      toast('True north and the sun path (June, March/September and December, local solar time) are drawn on the site plan. The sun study uses this latitude.');
+    },
     // ground from the USGS 3D Elevation Program: a grid of points around the house and the property, asked of the USGS service
     async terrainUsgs() {
       const app = getApp(),

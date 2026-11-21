@@ -30,6 +30,7 @@ import { normalizePlay, planPlay, normalizeSurfacing, planSurfacing, playgroundC
 import { normalizeRoute, planRoute, accessibilityChecks } from '../playground/access.js';
 import { normalizeLot, planLot, setbackChecks } from '../site/property.js';
 import { wallFootprint } from '../core/geometry.js';
+import { sunPath } from '../site/sunPath.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -70,7 +71,7 @@ export function normalizeLocation(raw) {
     lon = Number(raw.lon),
     north = Number.isFinite(Number(raw.north)) ? ((Number(raw.north) % 360) + 360) % 360 : 0;
   if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
-  return { lat, lon, north };
+  return { lat, lon, north, sunPath: raw.sunPath !== false };
 }
 
 export function normalizeArch(raw = {}) {
@@ -161,6 +162,20 @@ export function buildArch(arch, levels = [], project = {}) {
       ...out.play.map((p) => ({ name: p.piece.name, points: p.footprint })),
     ];
     for (const lp of out.lots) out.problems.push(...setbackChecks(lp, structures).map((t) => `Property: ${t}`));
+  }
+  // the site's location: a true-north arrow and the sun path over the house (src/site/sunPath.js)
+  out.location = arch.location ?? null;
+  if (out.location) {
+    const ws = Object.values(project.walls ?? {}),
+      pts = ws.length ? ws.flatMap((w) => [w.start, w.end]) : out.lots.flatMap((l) => l.polygon ?? []);
+    const x0 = pts.length ? Math.min(...pts.map((q) => q.x)) : 0,
+      x1 = pts.length ? Math.max(...pts.map((q) => q.x)) : 0,
+      y0 = pts.length ? Math.min(...pts.map((q) => q.y)) : 0,
+      y1 = pts.length ? Math.max(...pts.map((q) => q.y)) : 0;
+    out.sunPath = out.location.sunPath
+      ? { ...sunPath(out.location), center: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, radius: Math.max(20, Math.hypot(x1 - x0, y1 - y0) / 2 + 10) }
+      : null;
+    out.northArrow = { at: { x: x1 + 12, y: y1 + 8 }, dir: sunPath({ lat: out.location.lat, north: out.location.north }).north };
   }
   out.playAccess = accessibilityChecks({ play: out.play, surfacing: out.surfacing, routes: out.playRoutes.map((r) => r.route) });
   out.problems.push(...out.playAccess.problems.map((t) => `Playground access: ${t}`));
