@@ -160,6 +160,8 @@ export function planView(
     hint = true,
     marks = [],
     levelId = null,
+    pan = null,
+    frame = null,
   } = {},
 ) {
   if (fit) {
@@ -193,19 +195,23 @@ export function planView(
       { x: -2, y: -2 },
       { x: 26, y: 18 },
     ]; // nothing drawn yet: a blank 28 x 20 ft sheet so there is something to draw on
-  const minX = Math.min(...feet.map((p) => p.x)),
-    maxX = Math.max(...feet.map((p) => p.x));
-  const minY = Math.min(...feet.map((p) => p.y)),
-    maxY = Math.max(...feet.map((p) => p.y));
+  // frame: the extent (feet) to fit, kept fixed once the user has zoomed or panned so the view does not jump when the drawing grows
+  const minX = frame ? frame.minX : Math.min(...feet.map((p) => p.x)),
+    maxX = frame ? frame.maxX : Math.max(...feet.map((p) => p.x));
+  const minY = frame ? frame.minY : Math.min(...feet.map((p) => p.y)),
+    maxY = frame ? frame.maxY : Math.max(...feet.map((p) => p.y));
   const m = fit ? Math.min(margin, 48) : margin;
   if (fit) scale = Math.max(4, Math.min(90, Math.min((fit.width - 2 * m) / Math.max(maxX - minX, 1), (fit.height - 2 * m) / Math.max(maxY - minY, 1))));
   scale *= zoom;
   const spanX = (maxX - minX) * scale,
     spanY = (maxY - minY) * scale;
-  const width = Math.max(minWidth, spanX + 2 * m),
-    height = Math.max(minHeight, spanY + 2 * m);
-  const mx = (width - spanX) / 2,
-    my = (height - spanY) / 2; // keep the plan centred when the pane is larger than the plan
+  // pan (screen px) turns the sheet into a window of the pane's own size that the plan moves under (the interactive plan); without it the
+  // sheet grows to hold the whole plan (exports and printing)
+  const viewport = !!(pan && fit);
+  const width = viewport ? fit.width : Math.max(minWidth, spanX + 2 * m),
+    height = viewport ? fit.height : Math.max(minHeight, spanY + 2 * m);
+  const mx = (width - spanX) / 2 + (viewport ? pan.x : 0),
+    my = (height - spanY) / 2 + (viewport ? pan.y : 0); // keep the plan centred when the pane is larger than the plan
   const toScreen = (p) => ({ x: mx + (p.x - minX) * scale, y: my + (maxY - p.y) * scale });
   const toWorld = (sx, sy) => ({ x: minX + (sx - mx) / scale, y: maxY - (sy - my) / scale });
   const S = (poly) => pts(poly.map(toScreen));
@@ -417,5 +423,5 @@ export function planView(
       `<text class="empty" x="${(width / 2).toFixed(1)}" y="${(height / 2).toFixed(1)}" text-anchor="middle">No walls yet. Use Room &gt; Draw walls, or New room.</text>`,
     );
   o.push('</svg>');
-  return { svg: o.join(''), width, height, toWorld, toScreen, levelId: lv?.id ?? null };
+  return { svg: o.join(''), width, height, toWorld, toScreen, scale, frame: { minX, maxX, minY, maxY }, levelId: lv?.id ?? null };
 }
