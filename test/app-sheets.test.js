@@ -161,3 +161,27 @@ test('stairs, framing, roof and site each get a sheet when the project has them,
 });
 test('a project without them has none of those sheets', () =>
   assert.ok(!titles(buildSheets(built().view, { catalog: mixed })).some((n) => /Framing|Roof|Stairs|Site/.test(n))));
+
+test('a playground gets its own sheet: plan with use zones, equipment schedule, surfacing takeoff and checks', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('play', { template: 'climber', model: 'CL-1', x: 0, y: 0, price: 5000 });
+  app.addArch('surfacing', {
+    material: 'sand',
+    depth: 9,
+    points: [
+      { x: -6, y: -6 },
+      { x: 16, y: -6 },
+      { x: 16, y: 16 },
+      { x: -6, y: 16 },
+    ],
+  });
+  const pages = buildSheets(app.view, { catalog: mixed });
+  const page = pages.find((p) => p.title === 'Playground plan');
+  assert.ok(page, 'the sheet exists');
+  assert.match(page.html, /class="play-zone/);
+  assert.match(page.html, /CL-1/);
+  assert.match(page.html, /484 sq ft/);
+  assert.match(page.html, /protects to 4 ft but the fall height is 6 ft/);
+  assert.ok(pages.find((p) => p.title === 'Cover').html.includes('Playground plan'), 'the cover lists it');
+  assert.ok(!titles(buildSheets(createApp({ catalog: mixed }).view, { catalog: mixed })).includes('Playground plan'));
+});

@@ -158,6 +158,7 @@ test('plan views filter what is drawn: All, No dimensions, Cabinets, Architectur
     'wallframing',
     'foundation',
     'site',
+    'playground',
   ]);
   const app = furnished();
   const draw = (k) => planView(app.view, { show: PLAN_VIEWS[k].show }).svg;

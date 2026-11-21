@@ -10,6 +10,8 @@ import { openingGuardPoints } from '../src/arch/railings.js';
 import { exteriorOutline } from '../src/arch/autoRoof.js';
 import { allWallTypes, typeThicknessIn } from '../src/arch/wallTypes.js';
 import { TEMPLATES, FINISHES } from '../src/furniture/furniture.js';
+import { PLAY_TEMPLATES, PLAY_KINDS, AGE_GROUPS, SURFACES, surfacingAround } from '../src/playground/playground.js';
+import { GROUND_TYPES } from '../src/playground/access.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
 import { parseDxf, dxfToWalls, dxfToPoints, feetPerUnit, DXF_UNITS } from '../src/core/dxf.js';
 import { MATERIALS, MATERIAL_CATEGORIES } from '../src/core/materials.js';
@@ -1172,6 +1174,81 @@ export function createArchUi(env) {
       render();
       toast('Added. Move it with its Position boxes; edit its parts in the properties panel. Heights and spans are rough woodworking rules, not engineering.');
     },
+    // ---- playground ----
+    async addPlay() {
+      const app = getApp(),
+        r = await askForm(
+          'Add play equipment',
+          [
+            {
+              name: 'template',
+              label: 'Equipment',
+              type: 'select',
+              value: app.playCatalog.length ? `cat:${app.playCatalog[0].model}` : 'structure512',
+              options: [
+                ...app.playCatalog.map((p) => [`cat:${p.model}`, `${p.maker ? `${p.maker} ` : ''}${p.model}: ${p.name}`]),
+                ...Object.entries(PLAY_TEMPLATES).map(([k, v]) => [k, `Generic: ${v.label}`]),
+              ],
+            },
+            { name: 'model', label: 'Model number (optional)', value: '', hint: "The maker's model number, to find it on the schedule" },
+          ],
+          { ok: 'Add' },
+        );
+      if (!r) return;
+      const product = String(r.template).startsWith('cat:') ? app.playCatalog.find((p) => `cat:${p.model}` === r.template) : null,
+        // a catalog product starts from the generic piece of its kind, then takes the product's own sizes
+        tKey = product ? (Object.keys(PLAY_TEMPLATES).find((k) => PLAY_TEMPLATES[k].kind === product.kind) ?? 'structure512') : r.template,
+        T = product ? { label: product.name } : PLAY_TEMPLATES[tKey],
+        arch = app.view.arch,
+        // beside what is already there: to the right of the last piece's zone, or at the origin
+        ext = (arch.play ?? []).flatMap((p) => p.extent),
+        x = ext.length ? Math.ceil(Math.max(...ext.map((q) => q.x))) + 6 : 0,
+        y = ext.length ? Math.round(Math.min(...(arch.play ?? []).flatMap((p) => p.footprint).map((q) => q.y))) : 0;
+      const id = app.addArch(
+        'play',
+        product ? { ...product, template: tKey, model: r.model || product.model, x, y } : { template: tKey, model: r.model, x, y },
+      );
+      sel('play', id);
+      ui.planView = 'playground';
+      render();
+      toast(`${T.label} added with its use zone. Drag it into place (R turns it). Then Surfacing covers the zones.`);
+    },
+    async addSurfacing() {
+      const app = getApp(),
+        play = app.view.arch.play ?? [];
+      const r = await askForm(
+        'Protective surfacing',
+        [
+          { name: 'material', label: 'Material', type: 'select', value: 'woodChips', options: Object.entries(SURFACES).map(([k, v]) => [k, v.label]) },
+          { name: 'depth', label: 'Depth (in)', value: '9', hint: 'Loose fill: the compressed depth (the handbook table lists 9 in; 6 in for rubber)' },
+          {
+            name: 'rated',
+            label: 'Rated critical height (ft)',
+            value: '',
+            hint: 'Poured rubber, tiles, engineered wood fibre, turf: the height the maker rates it for (ASTM F1292)',
+          },
+        ],
+        { ok: 'Add' },
+      );
+      if (!r) return;
+      const points = surfacingAround(play) ?? [
+        { x: 0, y: 0 },
+        { x: 20, y: 0 },
+        { x: 20, y: 20 },
+        { x: 0, y: 20 },
+      ];
+      const label = SURFACES[r.material].label.split(' (')[0];
+      const id = app.addArch('surfacing', { material: r.material, depth: num(r.depth || 0), rated: r.rated ? num(r.rated) : 0, points, name: label });
+      sel('surfacing', id);
+      ui.planView = 'playground';
+      render();
+      toast(play.length ? 'Surfacing covers every use zone. Edit its corners in the properties.' : 'Surfacing added. Edit its corners in the properties.');
+    },
+    addPlayRoute() {
+      ui.placing = { kind: 'playRoutes', pts: [] };
+      toast('Click where the accessible route starts, then where it ends. Add corners in its properties. Esc cancels.');
+      render();
+    },
     // ---- retaining walls ----
     async addRetainingWall() {
       const app = getApp(),
@@ -1522,6 +1599,21 @@ export function createArchUi(env) {
     }
     const w = body._toWorld(e.clientX, e.clientY),
       app = getApp();
+    if (pl.kind === 'playRoutes') {
+      pl.pts.push(snapPoint(w));
+      if (pl.pts.length < 2) {
+        toast('Now click where the route ends');
+        return;
+      }
+      ui.placing = null;
+      run2(() => {
+        const id = app.addArch('playRoutes', { points: pl.pts, width: 60, levelId: app.activeLevel });
+        sel('playRoutes', id);
+        ui.planView = 'playground';
+        render();
+      });
+      return;
+    }
     if (pl.kind === 'annotations') {
       const pt = snapPoint(w);
       pl.pts.push(pt);
@@ -2310,6 +2402,246 @@ export function createArchUi(env) {
       del('decks', d.id),
     ];
   }
+  function playProps(pp) {
+    const p = pp.piece,
+      up = (c) => getApp().updateArch('play', p.id, c);
+    const zoneText = (z) =>
+      z.kind === 'stationary'
+        ? '6 ft all round'
+        : z.kind === 'slideExit'
+          ? `slide exit ${fmt(z.length)} long`
+          : z.kind === 'swingPath'
+            ? `${fmt(z.length)} in front and behind (twice the pivot height)`
+            : `${fmt(z.length)} all round the tire`;
+    return [
+      h('h3', {}, p.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(p.name, (v) => up({ name: v }), 'Name'),
+        ),
+        ...field(
+          'Kind',
+          pick(
+            p.kind,
+            Object.entries(PLAY_KINDS).map(([k, v]) => [k, v.label]),
+            (v) => up({ kind: v }),
+            'Kind',
+          ),
+        ),
+        ...field(
+          'Maker',
+          input(p.maker, (v) => up({ maker: v }), 'Maker'),
+        ),
+        ...field(
+          'Model number',
+          input(p.model, (v) => up({ model: v }), 'Model number'),
+        ),
+        ...field(
+          'Age group',
+          pick(p.age, Object.entries(AGE_GROUPS), (v) => up({ age: v }), 'Age group'),
+        ),
+        ...field(
+          'Width',
+          input(fmt(p.w), (v) => up({ w: len(v) }), 'Width'),
+        ),
+        ...field(
+          'Depth',
+          input(fmt(p.d), (v) => up({ d: len(v) }), 'Depth'),
+        ),
+        ...field(
+          'Overall height',
+          input(fmt(p.height), (v) => up({ height: len(v) }), 'Overall height'),
+        ),
+        ...field(
+          p.kind === 'swing' || p.kind === 'tireSwing'
+            ? 'Pivot height (fall height)'
+            : p.kind === 'slide'
+              ? 'Platform height (fall height)'
+              : 'Highest play surface (fall height)',
+          input(fmt(p.deck), (v) => up({ deck: len(v) }), 'Fall height'),
+        ),
+        ...(p.kind === 'tireSwing'
+          ? field(
+              'Chain length',
+              input(fmt(p.chain), (v) => up({ chain: len(v) }), 'Chain length'),
+            )
+          : []),
+        ...field(
+          'Position x',
+          input(fmt(p.x), (v) => up({ x: len(v) }), 'Position x'),
+        ),
+        ...field(
+          'Position y',
+          input(fmt(p.y), (v) => up({ y: len(v) }), 'Position y'),
+        ),
+        ...field(
+          'Turn (degrees)',
+          input(String(p.rotation), (v) => up({ rotation: num(v) }), 'Turn'),
+        ),
+        ...field(
+          'Price',
+          input(String(p.price || ''), (v) => up({ price: v === '' ? 0 : num(v) }), 'Price'),
+        ),
+        ...field(
+          'Ground-level component',
+          pick(p.groundType, [['', 'No (or elevated only)'], ...Object.entries(GROUND_TYPES)], (v) => up({ groundType: v }), 'Ground-level component'),
+        ),
+        ...field(
+          'Elevated play components',
+          input(String(p.elevated), (v) => up({ elevated: num(v) }), 'Elevated play components'),
+        ),
+        ...(p.elevated
+          ? [
+              ...field(
+                'Reached by ramp',
+                input(String(p.elevatedRamp), (v) => up({ elevatedRamp: num(v) }), 'Reached by ramp'),
+              ),
+              ...field(
+                'Reached by transfer system',
+                input(String(p.elevatedTransfer), (v) => up({ elevatedTransfer: num(v) }), 'Reached by transfer system'),
+              ),
+            ]
+          : []),
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        `Use zone: ${pp.zones.map(zoneText).join('; ')}. From the CPSC Public Playground Safety Handbook. Sizes are generic starting values: type the product's own.`,
+      ),
+      ...messages(pp),
+      del('play', p.id),
+    ];
+  }
+  function surfacingProps(sp) {
+    const s = sp.surfacing,
+      up = (c) => getApp().updateArch('surfacing', s.id, c),
+      setPt = (i, k, v) => up({ points: s.points.map((q, j) => (j === i ? { ...q, [k]: len(v) } : q)) });
+    const facts = [
+      `${sp.area} sq ft.`,
+      sp.protects ? `Protects to ${fmt(sp.protects)}: ${sp.why}.` : `Not rated: ${sp.why}.`,
+      sp.cubicYards ? `About ${sp.cubicYards} cu yd to order (installed a quarter deeper than the compressed depth; confirm with the supplier).` : '',
+      sp.cost ? `Cost $${sp.cost.toFixed(2)}.` : '',
+    ];
+    return [
+      h('h3', {}, s.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(s.name, (v) => up({ name: v }), 'Name'),
+        ),
+        ...field(
+          'Material',
+          pick(
+            s.material,
+            Object.entries(SURFACES).map(([k, v]) => [k, v.label]),
+            (v) => up({ material: v }),
+            'Material',
+          ),
+        ),
+        ...field(
+          'Depth (in)',
+          input(String(s.depth), (v) => up({ depth: num(v) }), 'Depth'),
+        ),
+        ...(SURFACES[s.material].loose
+          ? []
+          : field(
+              'Rated critical height (ft)',
+              input(String(s.rated || ''), (v) => up({ rated: v === '' ? 0 : num(v) }), 'Rated height'),
+            )),
+        ...field(
+          'Price per sq ft',
+          input(String(s.pricePerSqFt || ''), (v) => up({ pricePerSqFt: v === '' ? 0 : num(v) }), 'Price per sq ft'),
+        ),
+        ...field(
+          'Accessible surface (ASTM F1951)',
+          pick(
+            s.f1951 ? 'yes' : 'no',
+            [
+              ['yes', 'Yes, certified'],
+              ['no', 'No'],
+            ],
+            (v) => up({ f1951: v === 'yes' }),
+            'Accessible surface',
+          ),
+        ),
+        ...s.points.flatMap((q, i) => [
+          ...field(
+            `Corner ${i + 1} x`,
+            input(fmt(q.x), (v) => setPt(i, 'x', v), `Corner ${i + 1} x`),
+          ),
+          ...field(
+            `Corner ${i + 1} y`,
+            input(fmt(q.y), (v) => setPt(i, 'y', v), `Corner ${i + 1} y`),
+          ),
+        ]),
+      ),
+      h('p', { class: 'muted' }, facts.filter(Boolean).join(' ')),
+      ...messages(sp),
+      del('surfacing', s.id),
+    ];
+  }
+  function routeProps(rp) {
+    const r = rp.route,
+      up = (c) => getApp().updateArch('playRoutes', r.id, c),
+      setPt = (i, k, v) => up({ points: r.points.map((q, j) => (j === i ? { ...q, [k]: len(v) } : q)) });
+    const acc = getApp().view.arch.playAccess?.facts ?? {};
+    return [
+      h('h3', {}, r.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(r.name, (v) => up({ name: v }), 'Name'),
+        ),
+        ...field(
+          'Clear width (in)',
+          input(String(r.width), (v) => up({ width: num(v) }), 'Clear width'),
+        ),
+        ...r.points.flatMap((q, i) => [
+          ...field(
+            `Point ${i + 1} x`,
+            input(fmt(q.x), (v) => setPt(i, 'x', v), `Point ${i + 1} x`),
+          ),
+          ...field(
+            `Point ${i + 1} y`,
+            input(fmt(q.y), (v) => setPt(i, 'y', v), `Point ${i + 1} y`),
+          ),
+        ]),
+      ),
+      h(
+        'div',
+        { class: 'btnrow' },
+        h(
+          'button',
+          {
+            type: 'button',
+            onclick: () => {
+              const a = r.points[r.points.length - 2],
+                b = r.points[r.points.length - 1];
+              run2(() => up({ points: [...r.points, { x: b.x + (b.x - a.x), y: b.y + (b.y - a.y) }] }));
+            },
+          },
+          'Add a corner at the end',
+        ),
+        r.points.length > 2
+          ? h('button', { type: 'button', onclick: () => run2(() => up({ points: r.points.slice(0, -1) })) }, 'Remove the last corner')
+          : null,
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        `${fmt(rp.length)} long. On the routes: ${acc.groundOnRoute ?? 0} of ${acc.ground ?? 0} ground-level components (${acc.typesOnRoute ?? 0} of ${acc.types ?? 0} types); ${(acc.ramp ?? 0) + (acc.transfer ?? 0)} of ${acc.elevated ?? 0} elevated components reached by ramp or transfer. ADA 2010 Standards 240 and 1008.`,
+      ),
+      ...messages(rp),
+      del('playRoutes', r.id),
+    ];
+  }
   function retainingProps(p) {
     const w = p.wall,
       up = (c) => getApp().updateArch('retainingWalls', w.id, c),
@@ -2822,6 +3154,15 @@ export function createArchUi(env) {
     } else if (s.kind === 'furniture') {
       const p = arch.furniture.find((x) => x.piece.id === s.id);
       if (p) kids = furnitureProps(p);
+    } else if (s.kind === 'play') {
+      const p = arch.play.find((x) => x.piece.id === s.id);
+      if (p) kids = playProps(p);
+    } else if (s.kind === 'surfacing') {
+      const p = arch.surfacing.find((x) => x.surfacing.id === s.id);
+      if (p) kids = surfacingProps(p);
+    } else if (s.kind === 'playRoutes') {
+      const p = arch.playRoutes.find((x) => x.route.id === s.id);
+      if (p) kids = routeProps(p);
     } else if (s.kind === 'retainingWalls') {
       const p = arch.retainingWalls.find((x) => x.wall.id === s.id);
       if (p) kids = retainingProps(p);
@@ -2880,6 +3221,16 @@ export function createArchUi(env) {
         p.piece.name,
         `${fmt(inchesToFeet(p.bounds.w))} x ${fmt(inchesToFeet(p.bounds.d))} x ${fmt(inchesToFeet(p.bounds.h))}, ${p.bom.parts} parts`,
       ]);
+    for (const p of arch.play ?? [])
+      rows.push([
+        'play',
+        p.piece.id,
+        p.piece.name,
+        `${fmt(p.piece.w)} x ${fmt(p.piece.d)}, fall height ${fmt(p.fallHeight)}, ages ${p.piece.age}${p.piece.model ? `, ${p.piece.model}` : ''}`,
+      ]);
+    for (const p of arch.surfacing ?? [])
+      rows.push(['surfacing', p.surfacing.id, p.surfacing.name, `${p.area} sq ft, ${p.protects ? `protects to ${fmt(p.protects)}` : 'not rated'}`]);
+    for (const p of arch.playRoutes ?? []) rows.push(['playRoutes', p.route.id, p.route.name, `${p.route.width} in wide, ${fmt(p.length)} long`]);
     for (const p of arch.retainingWalls ?? [])
       rows.push([
         'retainingWalls',

@@ -1,4 +1,5 @@
 // UI wiring: ribbon, catalog panel, work area panes, properties and lists. All design logic lives in store.js and src/.
+import { parsePlayCatalog, PLAY_CATALOG_TEMPLATE } from '../src/playground/catalog.js';
 import { createApp } from './store.js';
 import { planView, PLAN_VIEWS, cabinetPolygon } from './planView.js';
 import { wallLength, wallFootprint } from '../src/core/geometry.js';
@@ -625,6 +626,13 @@ const commands = {
   moveWall: cmdMoveWall,
   drawWalls() {
     toggleDraw();
+  },
+  importPlayCatalog() {
+    $('play-catalog-open').click();
+  },
+  playCatalogTemplate() {
+    download(fileName('playground-catalog-template.csv'), PLAY_CATALOG_TEMPLATE, 'text/csv');
+    toast("Template saved: one product per row, sizes in feet. Fill it in from the maker's spec sheets, then Playground catalog (CSV).");
   },
   importOpeningCatalog() {
     $('opening-catalog-open').click();
@@ -1292,6 +1300,10 @@ function renderPane(key) {
       !app.view.references.length &&
       !app.view.arch.stairs.length &&
       !app.view.arch.roofs.length &&
+      !app.view.arch.furniture.length &&
+      !app.view.arch.play.length &&
+      !app.view.arch.surfacing.length &&
+      !app.view.arch.playRoutes.length &&
       !app.arch.site.points.length
     ) {
       const way = (cmd, title, text) =>
@@ -1306,6 +1318,7 @@ function renderPane(key) {
           way('drawWalls', 'Draw walls', 'Click the corners, or type each wall length. Closed loops become rooms.'),
           way('addPhoto', 'Trace a picture', 'Add a photo or a floor-plan picture, set its scale from one known length, then Room > Trace walls.'),
           way('addFurniture', 'A furniture piece', 'Pick a table, bed, sofa or bookcase from the library and change its size and parts.'),
+          way('addPlay', 'A playground', 'Place play equipment with its use zones, then surfacing; the checks follow the CPSC playground handbook.'),
           way('open', 'Open a saved project', 'Continue from a project file.'),
           h('div', { class: 'start-recent', id: 'start-recent' }),
         ),
@@ -2423,6 +2436,9 @@ function renderStatus() {
     decks: 'Deck',
     railings: 'Railing',
     annotations: 'Annotation',
+    play: 'Play equipment',
+    surfacing: 'Surfacing',
+    playRoutes: 'Accessible route',
     dormers: 'Dormer',
   };
   $('st-sel').textContent = ui.draw
@@ -2814,13 +2830,14 @@ function bind() {
         e.preventDefault();
         return;
       }
-      const fHit = e.target.closest('[data-arch^="furniture:"]');
+      const fHit = e.target.closest('[data-arch^="furniture:"], [data-arch^="play:"]');
       if (fHit) {
-        // a furniture piece: drag it anywhere on the plan in 3 in steps
-        const id = fHit.dataset.arch.slice('furniture:'.length),
-          f = app.view.arch.furniture.find((x) => x.piece.id === id);
+        // a furniture piece or play equipment: drag it anywhere on the plan in 3 in steps
+        const [fkind, id] = fHit.dataset.arch.split(':'),
+          f = app.view.arch[fkind].find((x) => x.piece.id === id);
         if (!f) return;
         fdrag = {
+          kind: fkind,
           id,
           el: fHit,
           p0: body._toWorld(e.clientX, e.clientY),
@@ -3001,8 +3018,8 @@ function bind() {
         }, 0);
         body.releasePointerCapture?.(d.pointerId);
         if (e.type === 'pointercancel' || !d.to || (d.to.x === d.x0 && d.to.y === d.y0)) return render();
-        ui.selection = { type: 'arch', kind: 'furniture', id: d.id };
-        run2(() => app.updateArch('furniture', d.id, d.to));
+        ui.selection = { type: 'arch', kind: d.kind, id: d.id };
+        run2(() => app.updateArch(d.kind, d.id, d.to));
         return render();
       }
       if (odrag) {
@@ -3123,6 +3140,25 @@ function bind() {
           )
         : null;
       showInfo(`Could not import ${f.name}`, h('div', {}, h('p', {}, err.message), list));
+    }
+  });
+  $('play-catalog-open').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const r = parsePlayCatalog(await f.text());
+      if (!r.products.length) throw new Error(`No usable rows in ${f.name}${r.problems.length ? `: ${r.problems[0]}` : ''}`);
+      app.importPlayCatalog(r.products);
+      render();
+      if (r.problems.length)
+        showInfo(
+          `Imported ${r.products.length} products; ${r.problems.length} rows skipped`,
+          h('ul', {}, ...r.problems.slice(0, 20).map((t) => h('li', {}, t))),
+        );
+      else toast(`Imported ${r.products.length} playground products from ${f.name}. Play equipment lists them first.`);
+    } catch (err) {
+      toast(err.message, true);
     }
   });
   $('opening-catalog-open').addEventListener('change', async (e) => {
@@ -3263,16 +3299,23 @@ function bind() {
     } else if (!typing && !mod && e.key === '?') {
       e.preventDefault();
       run('shortcuts');
-    } else if (!typing && !mod && (e.key === 'r' || e.key === 'R') && ui.selection?.type === 'arch' && ui.selection.kind === 'furniture') {
-      // turn the selected furniture piece a quarter turn (Shift+R the other way) about the middle of its footprint, so it stays where it is
+    } else if (
+      !typing &&
+      !mod &&
+      (e.key === 'r' || e.key === 'R') &&
+      ui.selection?.type === 'arch' &&
+      (ui.selection.kind === 'furniture' || ui.selection.kind === 'play')
+    ) {
+      // turn the selected furniture piece or play equipment a quarter turn (Shift+R the other way) about the middle of its footprint, so it stays where it is
       e.preventDefault();
-      const f = app.view.arch.furniture.find((x) => x.piece.id === ui.selection.id);
+      const kind = ui.selection.kind,
+        f = app.view.arch[kind].find((x) => x.piece.id === ui.selection.id);
       if (f) {
         const pc = f.piece,
           step = e.shiftKey ? -90 : 90,
           rot = (pc.rotation + step + 360) % 360,
-          w = inchesToFeet(f.bounds.w),
-          d = inchesToFeet(f.bounds.d),
+          w = kind === 'play' ? pc.w : inchesToFeet(f.bounds.w),
+          d = kind === 'play' ? pc.d : inchesToFeet(f.bounds.d),
           ctr = (r) => {
             const c = Math.cos((r * Math.PI) / 180),
               s2 = Math.sin((r * Math.PI) / 180);
@@ -3281,7 +3324,7 @@ function bind() {
           a0 = ctr(pc.rotation),
           a1 = ctr(rot);
         run2(() =>
-          app.updateArch('furniture', pc.id, {
+          app.updateArch(kind, pc.id, {
             rotation: rot,
             x: Math.round((pc.x + a0.x - a1.x) * 1000) / 1000,
             y: Math.round((pc.y + a0.y - a1.y) * 1000) / 1000,

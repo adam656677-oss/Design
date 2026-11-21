@@ -149,6 +149,7 @@ export function buildSheets(
     ...(hasRoof ? ['Roof plan'] : []),
     ...(hasStairs ? arch.stairs.map((p) => `Stairs: ${p.stair.name}`) : []),
     ...(hasSite ? ['Site plan'] : []),
+    ...(arch?.play?.length || arch?.surfacing?.length ? ['Playground plan'] : []),
     ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
     ...(sf || tr ? ['Countertops and trim'] : []),
@@ -447,6 +448,45 @@ export function buildSheets(
               ])}<p class="sh-note">Without compaction, swell or footing excavation. Drainage rule checked: 5% fall in 10 ft away from the foundation.</p></div>`
             : '<div></div>'
         }</div>`,
+      ),
+    );
+  }
+  // playground: the plan with use zones and surfacing, the equipment schedule, the surfacing takeoff and the checks
+  if (arch?.play?.length || arch?.surfacing?.length) {
+    const play = arch.play ?? [],
+      surf = arch.surfacing ?? [],
+      checks = (arch.problems ?? []).filter((t) => /^Playground/.test(t)),
+      money2 = (v) => (v ? `$${Number(v).toFixed(2)}` : '');
+    const equip = play.map((p, i) => [
+      `P${i + 1}`,
+      p.piece.model || '',
+      p.piece.name,
+      `${formatLength(p.piece.w, units)} x ${formatLength(p.piece.d, units)}`,
+      formatLength(p.fallHeight, units),
+      p.piece.age,
+      money2(p.piece.price),
+    ]);
+    const surfRows = surf.map((s) => [
+      s.surfacing.name,
+      `${s.surfacing.depth} in`,
+      `${s.area} sq ft`,
+      s.cubicYards ? `${s.cubicYards} cu yd` : '',
+      s.protects ? formatLength(s.protects, units) : 'not rated',
+      money2(s.cost),
+    ]);
+    const total = play.reduce((a, p) => a + (p.piece.price || 0), 0) + surf.reduce((a, s) => a + (s.cost || 0), 0);
+    const checkHtml = checks.length
+      ? `<ul class="sh-checks">${checks.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`
+      : '<p class="sh-note">No playground problems found.</p>';
+    add(
+      'Playground plan',
+      archPlan(
+        PLAN_VIEWS.playground.show,
+        table(['Mark', 'Model', 'Equipment', 'Size', 'Fall height', 'Ages', 'Price'], equip, { right: [4, 6] }) +
+          (surfRows.length ? table(['Surfacing', 'Depth', 'Area', 'To order', 'Protects to', 'Cost'], surfRows, { right: [2, 3, 4, 5] }) : '') +
+          (total ? `<p class="sh-note">Equipment and surfacing: $${total.toFixed(2)}</p>` : '') +
+          checkHtml +
+          '<p class="sh-note">Use zones and surfacing from the CPSC Public Playground Safety Handbook; access from the 2010 ADA Standards. These checks help a design; have a certified playground safety inspector check the built playground.</p>',
       ),
     );
   }

@@ -34,6 +34,11 @@ export function archExtent(view, show = {}) {
   if (show.decks) for (const dp of arch.decks ?? []) if (dp.rect) out.push({ x: dp.rect.x0, y: dp.rect.y0 }, { x: dp.rect.x1, y: dp.rect.y1 });
   if (show.retaining) for (const rp of arch.retainingWalls ?? []) if (rp.outline) out.push(...rp.footing);
   if (show.furniture) for (const fp of arch.furniture ?? []) out.push(...fp.footprint);
+  if (show.play) {
+    for (const pp of arch.play ?? []) out.push(...pp.extent);
+    for (const sp of arch.surfacing ?? []) out.push(...sp.surfacing.points);
+    for (const rp of arch.playRoutes ?? []) out.push(...rp.route.points);
+  }
   if (show.stairs) for (const rp of arch.railings ?? []) for (const r of rp.runs) out.push(r.a, r.b);
   if (show.annotations)
     for (const ap of arch.annotations ?? []) {
@@ -155,6 +160,46 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
         `<text class="framing-label" x="${f1(mid.x)}" y="${f1(mid.y)}" text-anchor="middle">${esc(fp.piece.name)} ${esc(formatLength(inchesToFeet(fp.bounds.w), units))} x ${esc(formatLength(inchesToFeet(fp.bounds.d), units))}</text>`,
       );
     }
+  // playground: surfacing areas tinted with their material and depth; each piece's use zones dashed (the zones nothing may overlap in orange),
+  // the footprint solid with its name and fall height. A piece's drawing is one group, so dragging it moves its zones too.
+  if (show.play) {
+    for (const sp of arch.surfacing ?? []) {
+      const s = sp.surfacing;
+      if (levelId && s.levelId && s.levelId !== levelId) continue;
+      const P = s.points,
+        c = S({ x: P.reduce((a, q) => a + q.x, 0) / P.length, y: P.reduce((a, q) => a + q.y, 0) / P.length });
+      o.push(
+        `<polygon class="play-surf surf-${esc(s.material)}${sel('surfacing', s.id)}" data-arch="surfacing:${esc(s.id)}" points="${pts(P, S)}"/>`,
+        `<text class="play-surf-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(s.name)}: ${esc(sp.protects ? `protects to ${formatLength(sp.protects, units)}` : 'not rated')}</text>`,
+      );
+    }
+    // accessible routes: a wide translucent band as wide as the route, with its name and width
+    for (const rp of arch.playRoutes ?? []) {
+      const r = rp.route;
+      if (levelId && r.levelId && r.levelId !== levelId) continue;
+      const P = r.points.map(S),
+        wpx = Math.max(3, inchesToFeet(r.width) * scale),
+        d = P.map((q, i) => `${i ? 'L' : 'M'}${f1(q.x)} ${f1(q.y)}`).join(' '),
+        m = P[Math.floor(P.length / 2) - (P.length % 2 ? 0 : 1)];
+      o.push(
+        `<g class="play-route${sel('playRoutes', r.id)}" data-arch="playRoutes:${esc(r.id)}"><path class="play-route-band" d="${d}" stroke-width="${f1(wpx)}"/><path class="play-route-line" d="${d}"/><text class="play-sub" x="${f1(m.x + 6)}" y="${f1(m.y - 6)}">${esc(r.name)}, ${r.width} in</text></g>`,
+      );
+    }
+    for (const pp of arch.play ?? []) {
+      const p = pp.piece;
+      if (levelId && p.levelId && p.levelId !== levelId) continue;
+      const F = pp.footprint,
+        mid = S({ x: (F[0].x + F[2].x) / 2, y: (F[0].y + F[2].y) / 2 });
+      o.push(
+        `<g class="play${sel('play', p.id)}" data-arch="play:${esc(p.id)}">`,
+        ...pp.zones.map((z) => `<polygon class="play-zone${z.noOverlap ? ' no-overlap' : ''}" points="${pts(z.poly, S)}"/>`),
+        `<polygon class="play-foot" points="${pts(F, S)}"/>`,
+        `<text class="framing-label" x="${f1(mid.x)}" y="${f1(mid.y)}" text-anchor="middle">${esc(p.name)}</text>`,
+        `<text class="play-sub" x="${f1(mid.x)}" y="${f1(mid.y + 12)}" text-anchor="middle">fall height ${esc(formatLength(pp.fallHeight, units))}, ages ${esc(p.age)}</text>`,
+        `</g>`,
+      );
+    }
+  }
   // retaining walls: the footing faintly, the stem solid, ticks on the side that is held back, and a label with the height
   if (show.retaining)
     for (const rp of arch.retainingWalls ?? []) {

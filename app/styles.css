@@ -2056,3 +2056,69 @@ svg .select-box {
   stroke-dasharray: 5 3;
   pointer-events: none;
 }
+
+/* playground: use zones dashed (the zones nothing may share in orange), footprints solid, surfacing tinted */
+svg .play-zone {
+  fill: rgba(46, 125, 50, 0.06);
+  stroke: #2e7d32;
+  stroke-width: 1px;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+svg .play-zone.no-overlap {
+  fill: rgba(230, 120, 20, 0.1);
+  stroke: #d9730d;
+}
+svg .play-foot {
+  fill: rgba(46, 125, 50, 0.35);
+  stroke: #1b5e20;
+  stroke-width: 1.5px;
+  cursor: move;
+}
+svg .play.selected .play-foot {
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+}
+svg .play-sub,
+svg .play-surf-label {
+  font-size: 10px;
+  fill: #3b4652;
+  pointer-events: none;
+}
+svg .play-surf {
+  fill: rgba(150, 105, 60, 0.16);
+  stroke: #8d6e4a;
+  stroke-width: 1px;
+  cursor: pointer;
+}
+svg .play-surf.surf-sand {
+  fill: rgba(220, 196, 140, 0.3);
+}
+svg .play-surf.surf-pouredRubber,
+svg .play-surf.surf-rubberTiles,
+svg .play-surf.surf-turf {
+  fill: rgba(40, 110, 160, 0.14);
+}
+svg .play-surf.selected {
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+
+svg .play-route-band {
+  fill: none;
+  stroke: rgba(29, 95, 168, 0.22);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  cursor: pointer;
+}
+svg .play-route-line {
+  fill: none;
+  stroke: #1d5fa8;
+  stroke-width: 1.5px;
+  stroke-dasharray: 8 4;
+  pointer-events: none;
+}
+svg .play-route.selected .play-route-line {
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+}

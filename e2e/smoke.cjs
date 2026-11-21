@@ -1531,7 +1531,7 @@ const ok = (c, m) => {
   await ar.reload();
   await ar.waitForFunction(() => window.__app);
   ok(
-    (await ar.locator('.start-card .start-way').count()) === 5 && /Trace a picture/.test(await ar.textContent('.start-card')),
+    (await ar.locator('.start-card .start-way').count()) === 6 && /Trace a picture/.test(await ar.textContent('.start-card')),
     'a new project offers four ways to start, including tracing a picture',
   );
   await ar.click('.start-way >> nth=0');
@@ -2712,6 +2712,71 @@ const ok = (c, m) => {
   ok(
     keptPlan >= 1 && keptSheet >= 1 && (await wr.evaluate(() => window.__app.measuredItems().length)) === 1,
     `M keeps a wall's measurements on the plan after deselecting, and they print on the sheets (${keptPlan} on the plan, ${keptSheet} on the sheet)`,
+  );
+
+  // playground: equipment from the ribbon with its use zone, surfacing over the zones, the handbook checks
+  const playBefore = await wr.evaluate(() => window.__app.view.arch.play.length);
+  await wr.click('[data-cmd=addPlay]');
+  await wr.waitForSelector('#dlg[open] #f-template');
+  await wr.selectOption('#f-template', 'climber');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction((n) => window.__app.view.arch.play.length > n, playBefore);
+  await wr.waitForTimeout(150);
+  const playZones = await wr.locator('#body-a .play-zone').count();
+  const bare = await wr.evaluate(() => window.__app.view.arch.problems.some((t) => /no protective surfacing/.test(t)));
+  await wr.click('[data-cmd=addSurfacing]');
+  await wr.waitForSelector('#dlg[open] #f-material');
+  await wr.selectOption('#f-material', 'sand');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.view.arch.surfacing.length > 0);
+  await wr.waitForTimeout(150);
+  const tooThin = await wr.evaluate(() => window.__app.view.arch.problems.some((t) => /protects to 4 ft but the fall height is 6 ft/.test(t)));
+  await wr.selectOption('[aria-label="Material"]', 'woodChips');
+  await wr.waitForFunction(() => window.__app.view.arch.surfacing[0]?.surfacing.material === 'woodChips');
+  const fine = await wr.evaluate(() => !window.__app.view.arch.problems.some((t) => /^Playground:/.test(t)));
+  ok(
+    playZones >= 1 && bare && tooThin && fine,
+    `Playground: a climber gets its 6 ft use zone; without surfacing, and on 9 in of sand (4 ft), it is flagged; on 9 in of wood chips (10 ft) it passes (${playZones}, ${bare}, ${tooThin}, ${fine})`,
+  );
+
+  // accessible route: two clicks draw it; the climber it reaches counts as a ground-level component on the route (ADA 240)
+  const climb = await wr.evaluate(() => window.__app.view.arch.play.find((p) => p.piece.template === 'climber').footprint);
+  const atScr = (x, y) =>
+    wr.evaluate(
+      ([x, y]) => {
+        const b = document.getElementById('body-a'),
+          r = b.querySelector('svg').getBoundingClientRect(),
+          s = b._plan.toScreen({ x, y });
+        return { x: r.left + s.x, y: r.top + s.y };
+      },
+      [x, y],
+    );
+  await wr.click('[data-cmd=addPlayRoute]');
+  const r0 = await atScr(climb[0].x - 4, climb[0].y + 5),
+    r1 = await atScr(climb[0].x + 0.5, climb[0].y + 5);
+  await wr.mouse.click(r0.x, r0.y);
+  await wr.mouse.click(r1.x, r1.y);
+  await wr.waitForTimeout(150);
+  const access = await wr.evaluate(() => ({ routes: window.__app.view.arch.playRoutes.length, facts: window.__app.view.arch.playAccess.facts }));
+  ok(
+    access.routes === 1 && access.facts.groundOnRoute === 1 && (await wr.locator('#body-a .play-route').count()) === 1,
+    `Accessible route: two clicks draw it, and the climber it reaches is a ground-level component on the route (${JSON.stringify(access)})`,
+  );
+
+  // playground catalog: a CSV imports products; Play equipment offers them first and places one with its own sizes
+  const playCsv =
+    'model,name,maker,kind,width,depth,height,fall_height,age,elevated,ground_type\nT-9,Test spinner,Test maker,spinner,5,5,2.5,2,2-12,0,spinning\n';
+  await wr.setInputFiles('#play-catalog-open', { name: 'play.csv', mimeType: 'text/csv', buffer: Buffer.from(playCsv) });
+  await wr.waitForFunction(() => window.__app.playCatalog.length === 1);
+  await wr.click('[data-cmd=addPlay]');
+  await wr.waitForSelector('#dlg[open] #f-template');
+  const firstOption = await wr.inputValue('#f-template');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.view.arch.play.some((p) => p.piece.model === 'T-9'));
+  const placed = await wr.evaluate(() => window.__app.view.arch.play.find((p) => p.piece.model === 'T-9')?.piece);
+  ok(
+    firstOption === 'cat:T-9' && placed && placed.w === 5 && placed.kind === 'spinner' && placed.maker === 'Test maker',
+    `Playground catalog CSV: the product is offered first and placed with its own size (${firstOption}, ${JSON.stringify(placed && [placed.w, placed.kind])})`,
   );
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
