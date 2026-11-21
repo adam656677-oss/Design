@@ -20,7 +20,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 1.1 Play equipment objects: structures, freestanding pieces (slides, swings, climbers, spinners), fitness pieces; footprint, height, platform height, age group (2-5, 5-12); plan symbol, 3D block, properties (M)
 - [x] 1.2 Use zones drawn from the CPSC Public Playground Safety Handbook (6 ft around stationary equipment, slide exit zones, swing front and rear zones of twice the pivot height, tire swings) (M)
 - [x] 1.3 Safety checks: use zones that overlap where the handbook does not allow it (6 ft and 9 ft spacing), anything in a slide exit or swing zone, overlapping equipment (M)
-- [ ] 1.3b Heights for each age group (needs the ASTM F1487 numbers confirmed from the standard itself) (S)
+- [x] 1.3b Heights for each age group from the CPSC handbook: guardrails and barriers by platform height (Table 4), overhead ladders (5.3.2.4) (S)
 - [x] 1.4 Surfacing areas: engineered wood fibre, wood mulch, sand, pea gravel, shredded rubber, poured rubber, tiles, turf; depth, area, volume and the fall height each depth protects (handbook table) (M)
 - [x] 1.5 Accessibility: accessible route, ground-level and elevated play component counts, accessible surfacing (ADA 2010 Standards section 240, ASTM F1951) (M)
 - [x] 1.6 Catalog import (CSV): model number, name, footprint, use zone, fall height, age group, price; GameTime data only with their written permission (M)

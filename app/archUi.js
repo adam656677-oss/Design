@@ -10,7 +10,7 @@ import { openingGuardPoints } from '../src/arch/railings.js';
 import { exteriorOutline } from '../src/arch/autoRoof.js';
 import { allWallTypes, typeThicknessIn } from '../src/arch/wallTypes.js';
 import { TEMPLATES, FINISHES } from '../src/furniture/furniture.js';
-import { PLAY_TEMPLATES, PLAY_KINDS, AGE_GROUPS, SURFACES, EDGINGS, surfacingAround } from '../src/playground/playground.js';
+import { PLAY_TEMPLATES, PLAY_KINDS, AGE_GROUPS, SURFACES, EDGINGS, GUARDS, surfacingAround } from '../src/playground/playground.js';
 import { GROUND_TYPES } from '../src/playground/access.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -2468,6 +2468,12 @@ export function createArchUi(env) {
           ? field(
               'Chain length',
               input(fmt(p.chain), (v) => up({ chain: len(v) }), 'Chain length'),
+            )
+          : []),
+        ...(p.kind === 'structure' || p.kind === 'slide'
+          ? field(
+              'Fall protection on the platform',
+              pick(p.guard, Object.entries(GUARDS), (v) => up({ guard: v }), 'Fall protection'),
             )
           : []),
         ...field(
