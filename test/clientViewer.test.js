@@ -1,7 +1,6 @@
 // The client viewer: one HTML file with the model in metres (y up) and the viewer scripts carried inside it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { viewerModel, clientViewerHtml } from '../src/export/clientViewer.js';
 
 const tri = { name: 'Wall </script> 1', mesh: { positions: [0, 0, 0, 100, 0, 0, 0, 100, 50], indices: [0, 1, 2] }, color: [1, 0, 0, 1] };
@@ -22,10 +21,8 @@ test('the HTML carries the scripts and the model, and a name cannot break out of
   assert.throws(() => clientViewerHtml({ nodes: [], threeSrc: '', orbitSrc: '' }), /nothing to show/);
 });
 
-test('the real Three.js build needs nothing else (it imports no other file)', () => {
-  const src = readFileSync(new URL('../node_modules/three/build/three.module.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(src.slice(0, 5000), /^import .* from /m);
-});
+// that the real Three.js build works when carried inside the file is checked by the browser test (e2e/smoke.cjs: the saved file is
+// opened on its own and draws the model); the unit tests run without npm install, so they do not read node_modules
 
 test('the job-site version adds the sheets and the comments in tabs', () => {
   const html = clientViewerHtml({
