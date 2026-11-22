@@ -20,6 +20,7 @@ import { writeSafe, readSafe } from '../src/core/safeSave.js';
 import { planSvg, planToDxf } from './planExport.js';
 import { exportIfc } from '../src/export/ifc.js';
 import { buildTakeoff, takeoffCsv } from '../src/arch/takeoff.js';
+import { lumberCsv } from '../src/arch/lumberList.js';
 import { sunPosition } from '../src/core/sun.js';
 import { SHORTCUTS, sanitizeLayout, pickLayout } from './shortcuts.js';
 import { addUserCatalog, listUserCatalogs, readUserCatalog, removeUserCatalog } from './userCatalogs.js';
@@ -546,6 +547,12 @@ const commands = {
     if (!t.rows.length) throw new Error('Nothing to count yet: add walls, a roof, a foundation or framing');
     download(fileName('takeoff.csv'), takeoffCsv(t), 'text/csv');
     toast(`Material takeoff: ${t.rows.length} lines in ${t.sections.length} sections, quantities only`);
+  },
+  lumberCsv() {
+    const L = app.view.arch?.lumber;
+    if (!L) throw new Error('Nothing is framed yet: turn on wall framing, or add joists, a deck or a roof with rafters');
+    download(fileName('lumber.csv'), lumberCsv(L), 'text/csv');
+    toast(`Lumber list: ${L.totals.boards} boards, ${L.totals.boardFeet} board ft, ${L.totals.savedPct} % less than a board for each cut`);
   },
   planSvg() {
     download(fileName('plan.svg'), planSvg(app.view, { units: ui.units }), 'image/svg+xml');

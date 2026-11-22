@@ -31,6 +31,7 @@ import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.j
 import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
 import { normalizeLocation, normalizeArch, buildArch, ARCH_KINDS } from '../src/arch/arch.js';
 import { normalizeIrrigation } from '../src/landscape/irrigation.js';
+import { normalizeLumberSettings } from '../src/arch/lumberList.js';
 import { normalizeSite } from '../src/arch/terrain.js';
 import { normalizeMaterials, materialById } from '../src/core/materials.js';
 import { normalizeWallFraming } from '../src/arch/wallFraming.js';
@@ -964,6 +965,12 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     setIrrigation(change) {
       commit('Irrigation system', (d) => {
         d.arch.irrigation = change === null ? null : normalizeIrrigation({ ...(d.arch.irrigation ?? {}), ...change });
+      });
+    },
+    // how the lumber list packs cuts: stock lengths, kerf, longest usual board, precut studs; partial changes merge
+    setLumber(change) {
+      commit('Lumber list settings', (d) => {
+        d.arch.lumber = normalizeLumberSettings({ ...(d.arch.lumber ?? {}), ...change });
       });
     },
     // draw the plants as they will be this many years after planting (0: as planted)
