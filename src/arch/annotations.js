@@ -81,7 +81,13 @@ export const SCALES = {
 };
 export function normalizeSheetSetup(raw = {}) {
   // walls: 'layers' draws each wall type's layers hatched by material; 'poche' fills the cut walls solid, as many plan sets do
-  return { paper: PAPERS[raw.paper] ? raw.paper : 'letter', scale: SCALES[raw.scale] ? raw.scale : 'fit', walls: raw.walls === 'poche' ? 'poche' : 'layers' };
+  // planView: which plan view or saved layer set ('set:<id>') the floor plan sheets use
+  return {
+    paper: PAPERS[raw.paper] ? raw.paper : 'letter',
+    scale: SCALES[raw.scale] ? raw.scale : 'fit',
+    walls: raw.walls === 'poche' ? 'poche' : 'layers',
+    planView: /^(set:)?[\w-]{1,44}$/.test(String(raw.planView ?? '')) ? String(raw.planView) : 'all',
+  };
 }
 // the drawing area inside the margins and the title block, in inches (letter: 10 x 6.55)
 export const bodyInches = (paper) => ({ w: PAPERS[paper].w - 1, h: PAPERS[paper].h - 1.95 });
@@ -123,4 +129,43 @@ export function cloudPath(p, q, r = 8) {
     for (let k = 1; k <= n; k++) d += ` A${f(rr)} ${f(rr)} 0 0 1 ${f(a.x + ((b.x - a.x) * k) / n)} ${f(a.y + ((b.y - a.y) * k) / n)}`;
   }
   return d + ' Z';
+}
+
+// the layers a plan view can show or hide, and saved layer sets: a name and which layers are on
+export const LAYER_KEYS = {
+  dims: 'Dimensions',
+  cabinets: 'Cabinets',
+  openings: 'Doors and windows',
+  tops: 'Countertops',
+  trim: 'Trim',
+  stairs: 'Stairs and railings',
+  roofs: 'Roofs',
+  framing: 'Floor framing',
+  wallFraming: 'Wall framing',
+  foundation: 'Foundation',
+  site: 'Site and landscape',
+  sections: 'Section marks',
+  decks: 'Decks',
+  retaining: 'Retaining walls',
+  furniture: 'Furniture',
+  play: 'Playground',
+  plants: 'Plants',
+  annotations: 'Annotations',
+  electric: 'Electrical',
+  plumbing: 'Plumbing',
+  hvac: 'HVAC',
+  loads: 'Load path',
+  ceilings: 'Ceilings',
+  finishes: 'Finishes',
+};
+export function normalizeLayerSets(raw) {
+  const out = {};
+  for (const [id, v] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+    if (!/^[\w-]{1,40}$/.test(id) || !v || typeof v !== 'object') continue;
+    out[id] = {
+      name: String(v.name ?? 'Layer set').slice(0, 60),
+      show: Object.fromEntries(Object.keys(LAYER_KEYS).map((k) => [k, v.show?.[k] === true])),
+    };
+  }
+  return out;
 }

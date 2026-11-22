@@ -7,7 +7,7 @@ import { FENCE_STYLES, fenceProfileSvg } from '../src/landscape/fences.js';
 import { HEAD_TYPES, PIPE_SIZES, PIPE_MATERIALS } from '../src/landscape/irrigation.js';
 import { LIGHT_TYPES, WIRE } from '../src/landscape/lighting.js';
 import { STRUCTURE_TYPES } from '../src/landscape/structures.js';
-import { planView, PLAN_VIEWS } from './planView.js';
+import { planView, PLAN_VIEWS, resolveView } from './planView.js';
 import { stackLevels } from '../src/arch/levels.js';
 import { materialById } from '../src/core/materials.js';
 import { buildTakeoff } from '../src/arch/takeoff.js';
@@ -109,7 +109,7 @@ export function buildSheets(
   const planFor = (levelId) => {
     const base = {
       units,
-      show: { ...PLAN_VIEWS.all.show, photo: false },
+      show: { ...resolveView(setup.planView ?? 'all', view.arch), photo: false },
       grid: false,
       hint: false,
       minWidth: 100,

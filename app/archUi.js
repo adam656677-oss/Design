@@ -41,6 +41,8 @@ import { MATERIALS, MATERIAL_CATEGORIES } from '../src/core/materials.js';
 import { planStair, stairOpeningPlan as stairOpeningRect } from '../src/arch/stairs.js';
 import { LUMBER } from '../src/arch/joists.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
+import { LAYER_KEYS } from '../src/arch/annotations.js';
+import { PLAN_VIEWS, resolveView } from './planView.js';
 
 const bbox = (poly) => ({
   x0: Math.min(...poly.map((p) => p.x)),
@@ -950,6 +952,45 @@ export function createArchUi(env) {
       render();
       toast('Click the first point on the plan (it snaps to a wall corner), then the second. Esc cancels.');
     },
+    async layerSets() {
+      const app = getApp(),
+        cur = resolveView(ui.planView, app.view.arch),
+        sets = Object.entries(app.view.arch.layerSets ?? {});
+      const r = await askForm(
+        'Layer set',
+        [
+          { name: 'name', label: 'Name', value: '', hint: 'Saved with the project; it shows in the plan view menu as "Set: name"' },
+          ...Object.entries(LAYER_KEYS).map(([k, label]) => ({
+            name: `l_${k}`,
+            label,
+            type: 'select',
+            value: cur[k] ? 'on' : 'off',
+            options: [
+              ['on', 'Show'],
+              ['off', 'Hide'],
+            ],
+          })),
+          ...(sets.length
+            ? [{ name: 'remove', label: 'Or delete a saved set', type: 'select', value: '', options: [['', 'None'], ...sets.map(([id, v]) => [id, v.name])] }]
+            : []),
+        ],
+        { ok: 'Save' },
+      );
+      if (!r) return;
+      if (r.remove) {
+        run2(() => app.removeLayerSet(r.remove));
+        if (ui.planView === `set:${r.remove}`) ui.planView = 'all';
+        toast('Layer set deleted.');
+        return render();
+      }
+      let id = null;
+      run2(() => {
+        id = app.saveLayerSet(r.name, Object.fromEntries(Object.keys(LAYER_KEYS).map((k) => [k, r[`l_${k}`] === 'on'])));
+      });
+      if (id) ui.planView = `set:${id}`;
+      toast(`Layer set "${r.name}" saved and shown. Pick it in the plan's Show menu, or for the floor plan sheets in Sheet setup.`);
+      render();
+    },
     async addRevision() {
       const app = getApp();
       const r = await askForm(
@@ -1068,6 +1109,16 @@ export function createArchUi(env) {
             hint: 'A plan that does not fit the sheet at this scale is drawn to fit, and the sheet says so',
           },
           {
+            name: 'planView',
+            label: 'Floor plan sheets show',
+            type: 'select',
+            value: cur.planView ?? 'all',
+            options: [
+              ...Object.entries(PLAN_VIEWS).map(([k, v]) => [k, v.label]),
+              ...Object.entries(app.view.arch.layerSets ?? {}).map(([id, v]) => [`set:${id}`, `Set: ${v.name}`]),
+            ],
+          },
+          {
             name: 'walls',
             label: 'Walls on the plans',
             type: 'select',
@@ -1081,7 +1132,7 @@ export function createArchUi(env) {
         { ok: 'Apply' },
       );
       if (!r) return;
-      app.setSheetSetup({ paper: r.paper, scale: r.scale, walls: r.walls });
+      app.setSheetSetup({ paper: r.paper, scale: r.scale, walls: r.walls, planView: r.planView });
       toast(`Sheets are ${PAPERS[r.paper].label}, floor plans at ${SCALES[r.scale].label}. Open Presentation > Sheets to see them.`);
       render();
     },

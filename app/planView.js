@@ -15,6 +15,10 @@ import { doorLeaves } from '../src/cabinets/swing.js';
 
 const ARC_STEPS = 12; // segments in a drawn door swing
 // What each plan tab shows. Tab names are this project's own.
+// what a plan view id shows: one of the views below, or a saved layer set ('set:<id>'); anything else shows everything
+export const resolveView = (id, arch) =>
+  PLAN_VIEWS[id]?.show ?? (String(id).startsWith('set:') ? arch?.layerSets?.[String(id).slice(4)]?.show : null) ?? PLAN_VIEWS.all.show;
+export const viewLabel = (id, arch) => PLAN_VIEWS[id]?.label ?? arch?.layerSets?.[String(id).slice(4)]?.name ?? 'All';
 export const PLAN_VIEWS = {
   all: {
     label: 'All',
