@@ -20,7 +20,7 @@ import { cutListRows } from '../src/cabinets/shopCutList.js';
 import { formatLength } from '../src/core/units.js';
 import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 import { inchesToFeet } from '../src/core/scale.js';
-import { stairSectionSvg } from './archPlan.js';
+import { stairSectionSvg, electricSymbol } from './archPlan.js';
 
 export const PAGE = { width: 11, height: 8.5 }; // inches
 const PX = 96; // CSS pixels per inch
@@ -33,6 +33,13 @@ const table = (head, rows, { right = [] } = {}) =>
     .map((r) => `<tr>${r.map((c, i) => `<td${right.includes(i) ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`)
     .join('')}</tbody></table>`;
 const r1 = (x) => Math.round(x * 10) / 10;
+// one electrical sheet for each level with devices (devices with no level go on the lowest), titled by level when there are several
+function electricalLevels(arch, stack) {
+  const ids = new Set((arch?.electric ?? []).map((e) => e.device.levelId || stack[0]?.id || ''));
+  const lvs = stack.filter((l) => ids.has(l.id));
+  if (!lvs.length) return [{ id: null, title: 'Electrical plan' }];
+  return lvs.map((l) => ({ id: l.id, title: lvs.length > 1 ? `Electrical plan: ${l.name}` : 'Electrical plan' }));
+}
 const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
 const hasHouse0 = (view) =>
@@ -161,6 +168,7 @@ export function buildSheets(
     ...(arch?.fences?.length ? ['Fences and walls'] : []),
     ...(arch?.water?.length ? ['Pools and water features'] : []),
     ...(arch?.irrigation ? ['Irrigation plan'] : []),
+    ...(arch?.electrical ? electricalLevels(arch, stack).map((x) => x.title) : []),
     ...(arch?.lighting ? ['Lighting plan'] : []),
     ...(arch?.structures?.length ? ['Outdoor structures'] : []),
     ...(arch?.grading ? ['Grading plan'] : []),
@@ -670,6 +678,46 @@ export function buildSheets(
           `<p class="sh-note">${L.watts} W of fixtures; about ${L.kwhYear} kWh a year on the transformers' timers.</p>` +
           (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
           '<p class="sh-note">Voltage drop is worked with all of a circuit\'s load at its last light. Wire resistances, cable limits, the 10.5 V minimum, the 80 % rule and fixture watts are starting values: check with the fixture and transformer makers.</p>',
+      ),
+    );
+  }
+  // electrical: a plan for each level with devices, the legend with counts, the circuits, the outlets by room and the checks
+  if (arch?.electrical) {
+    const E = arch.electrical,
+      msgs = [...(arch.problems ?? []), ...(arch.notes ?? [])].filter((x) => /^Electrical/.test(x)),
+      legend =
+        '<table class="sh-table sh-legend"><thead><tr><th>Symbol</th><th>What</th><th class="n">Qty</th></tr></thead><tbody>' +
+        E.legend
+          .map(
+            (r) =>
+              `<tr><td><svg width="34" height="26" viewBox="-17 -11 34 26">${electricSymbol(r.type, 0, 0)}</svg></td><td>${esc(r.label)}</td><td class="n">${r.count}</td></tr>`,
+          )
+          .join('') +
+        '</tbody></table>';
+    electricalLevels(arch, stack).forEach((lv, i) =>
+      add(
+        lv.title,
+        archPlan(
+          PLAN_VIEWS.electrical.show,
+          i
+            ? legend
+            : legend +
+                table(
+                  ['Circuit', 'Outlets', 'Lights and fans', 'Switches', 'Watts', 'GFCI'],
+                  E.circuits.map((c) => [String(c.circuit), String(c.outlets), String(c.lights), String(c.switches), `${c.watts} W`, c.gfci ? 'yes' : '']),
+                  { right: [1, 2, 3, 4] },
+                ) +
+                (E.rooms.length
+                  ? table(
+                      ['Room', 'Outlets', 'Needed', 'Lights'],
+                      E.rooms.map((r) => [r.name, String(r.outlets), String(r.need), String(r.lights)]),
+                      { right: [1, 2, 3] },
+                    )
+                  : '') +
+                (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+                '<p class="sh-note">Dashed curves join each switch to what it works. The checks follow the commonly adopted NEC and IRC rules (outlets so no point on a wall is more than 6 ft from one, GFCI in wet rooms and outdoors, a switched light in each room, smoke alarms in bedrooms and on each level, carbon monoxide alarms with an attached garage) as starting values: confirm with the edition your local authority has adopted and an electrician.</p>',
+          lv.id,
+        ),
       ),
     );
   }

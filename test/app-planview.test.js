@@ -151,6 +151,7 @@ test('plan views filter what is drawn: All, No dimensions, Cabinets, Architectur
     'countertops',
     'trim',
     'architecture',
+    'electrical',
     'framing',
     'roof',
     'furniture',

@@ -1323,6 +1323,7 @@ function renderPane(key) {
       !app.view.arch.water.length &&
       !app.view.arch.sprinklers.length &&
       !app.view.arch.lights.length &&
+      !app.view.arch.electric.length &&
       !app.view.arch.structures.length &&
       !app.view.arch.spots.length &&
       !app.view.arch.swales.length &&
@@ -2473,6 +2474,7 @@ function renderStatus() {
     water: 'Water feature',
     sprinklers: 'Sprinkler',
     lights: 'Landscape light',
+    electric: 'Electrical',
     structures: 'Outdoor structure',
     spots: 'Spot elevation',
     swales: 'Swale or berm',

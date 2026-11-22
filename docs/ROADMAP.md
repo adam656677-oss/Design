@@ -56,7 +56,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 4.4 Earthwork report by area: cut, fill, topsoil strip (S)
 
 ## 5. Building systems
-- [ ] 5.1 Electrical plans: outlets, switches, lights, fans, switch-to-light wiring, legend (M)
+- [x] 5.1 Electrical plans: outlets, switches, lights, fans, switch-to-light wiring, legend (M)
 - [ ] 5.2 Lumber list by length with waste optimisation (M)
 - [ ] 5.3 Cost reports with labour and markup from supplier prices (M)
 - [ ] 5.4 Plumbing layouts: fixtures, supply and drain runs (L)

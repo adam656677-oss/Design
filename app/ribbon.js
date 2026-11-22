@@ -234,6 +234,7 @@ export const TABS = [
         ],
       },
       { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'footing', when: 'hasRooms' }] },
+      { label: 'Electrical', items: [{ id: 'addElectric', label: 'Electrical', icon: 'sun' }] },
     ],
   },
   {
