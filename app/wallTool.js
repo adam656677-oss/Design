@@ -12,17 +12,18 @@ const onStep = (a, b, tolDeg = 0.5) => {
   const r = angleDeg(a, b) / STEP_DEG;
   return Math.abs(r - Math.round(r)) * STEP_DEG <= tolDeg;
 };
-const roundTo = (v, step) => Math.round(v / step) * step;
+const roundTo = (v, step) => (step ? Math.round(v / step) * step : v);
 
 // What the next point would be for the pointer at `pointer`.
 // Ortho (default) locks the direction to the nearest 45 degrees and rounds the length to 1 in, unless an existing wall end
 // or midpoint is under the pointer and lies on a 45 degree line from the anchor (so loops can close exactly).
-export function previewSegment(project, anchor, pointer, { ortho = true, tolerance = 0.5, grid = INCH } = {}) {
+// ends: false and grid: 0 turn off snapping to wall ends and to the 1 in grid (the status-bar snap switches).
+export function previewSegment(project, anchor, pointer, { ortho = true, tolerance = 0.5, grid = INCH, ends = true } = {}) {
   if (!anchor) {
-    const s = snapPoint(pointer, project, { tolerance, grid });
+    const s = snapPoint(pointer, project, { tolerance, grid, ends });
     return { start: null, end: s.point, snap: s.type, length: 0, angleDeg: 0 };
   }
-  const s = snapPoint(pointer, project, { tolerance, grid });
+  const s = snapPoint(pointer, project, { tolerance, grid, ends });
   if ((s.type === 'endpoint' || s.type === 'midpoint') && dist(anchor, s.point) > EPS && (!ortho || onStep(anchor, s.point)))
     return { start: anchor, end: s.point, snap: s.type, length: dist(anchor, s.point), angleDeg: angleDeg(anchor, s.point) };
   if (!ortho) {

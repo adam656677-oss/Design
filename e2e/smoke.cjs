@@ -3426,6 +3426,18 @@ const ok = (c, m) => {
     ok(n >= 4, `Auto dimensions: ${n} dimension strings made for the level`);
   }
 
+  // snap switches: the status bar's Grid button turns grid snapping off and is remembered
+  await wr.click('#status [data-snap=grid]');
+  {
+    const sn = await wr.evaluate(() => ({
+      grid: window.__ui.snaps.grid,
+      pressed: document.querySelector('#status [data-snap=grid]').getAttribute('aria-pressed'),
+      saved: JSON.parse(localStorage.getItem('designapp.snaps') ?? '{}').grid,
+    }));
+    ok(sn.grid === false && sn.pressed === 'false' && sn.saved === false, `Snap switches: Grid turns off and is remembered (${JSON.stringify(sn)})`);
+  }
+  await wr.click('#status [data-snap=grid]');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

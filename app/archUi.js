@@ -2478,9 +2478,11 @@ export function createArchUi(env) {
 
   // click-to-place: the next plan click moves the thing to that point
   // a click on the plan while placing: a stair (move it), or an annotation (a dimension takes two clicks, a leader two, a note and a north arrow one); points snap to a wall's corner when one is close
+  // the corner of a wall within 0.6 ft, else the nearest quarter foot; the status-bar snap switches turn either off
   const snapPoint = (w) => {
     let best = null,
       bd = 0.6;
+    if (ui.snaps?.ends === false) bd = -1;
     for (const wl of Object.values(getApp().view.project.walls))
       for (const q of [wl.start, wl.end]) {
         const d = Math.hypot(q.x - w.x, q.y - w.y);
@@ -2489,7 +2491,8 @@ export function createArchUi(env) {
           best = q;
         }
       }
-    return best ? { x: best.x, y: best.y } : { x: Math.round(w.x * 4) / 4, y: Math.round(w.y * 4) / 4 };
+    if (best) return { x: best.x, y: best.y };
+    return ui.snaps?.grid === false ? { x: w.x, y: w.y } : { x: Math.round(w.x * 4) / 4, y: Math.round(w.y * 4) / 4 };
   };
   // Enter while placing hardscape: make it from the points clicked so far
   function finishPlacing() {

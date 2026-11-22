@@ -143,3 +143,14 @@ test('cabinets can be placed on a drawn room and survive undo/redo', () => {
   app.redo();
   assert.equal(app.view.schedule.totalQty, 1);
 });
+
+test('snap switches: with wall ends off a nearby corner is not taken; with the grid off the point is left as it is', async () => {
+  const { snapPoint } = await import('../src/core/snap.js');
+  const project = { walls: { w: { start: { x: 0, y: 0 }, end: { x: 10, y: 0 } } } };
+  assert.equal(snapPoint({ x: 0.2, y: 0.1 }, project).type, 'endpoint');
+  assert.equal(snapPoint({ x: 0.2, y: 0.1 }, project, { ends: false }).type, 'grid');
+  assert.deepEqual(snapPoint({ x: 3.0301, y: 4.97 }, project, { ends: false, grid: 0 }), { point: { x: 3.0301, y: 4.97 }, type: 'free' });
+  // free angle and no grid: the pointer itself
+  const p = previewSegment({ walls: {} }, { x: 0, y: 0 }, { x: 7.013, y: 2.9 }, { ortho: false, grid: 0 });
+  assert.deepEqual(p.end, { x: 7.013, y: 2.9 });
+});
