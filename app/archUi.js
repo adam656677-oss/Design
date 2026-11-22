@@ -1891,6 +1891,50 @@ export function createArchUi(env) {
             : `Plants shown ${r.years} year${r.years === '1' ? '' : 's'} after planting`,
       );
     },
+    async lumberSettings() {
+      const app = getApp(),
+        s = app.arch.lumber ?? {},
+        L = app.view.arch?.lumber;
+      const r = await askForm(
+        'Lumber list',
+        [
+          { name: 'stock', label: 'Stock lengths the yard sells (ft, commas between)', value: (s.stock ?? []).join(', ') },
+          { name: 'kerf', label: 'Saw kerf (in)', value: String(s.kerfIn ?? 0.125) },
+          { name: 'longest', label: 'Longest usual board (ft): new boards start at this length', value: String(s.longest ?? 16) },
+          {
+            name: 'precut',
+            label: 'Studs',
+            type: 'select',
+            value: s.precut === false ? 'no' : 'yes',
+            options: [
+              ['yes', 'Buy precut studs where they match'],
+              ['no', 'Cut studs from stock'],
+            ],
+          },
+        ],
+        { ok: 'Save' },
+      );
+      if (!r) return;
+      run2(() =>
+        app.setLumber({
+          stock: r.stock
+            .split(/[,\s]+/)
+            .filter(Boolean)
+            .map(Number),
+          kerfIn: num(r.kerf),
+          longest: num(r.longest),
+          precut: r.precut === 'yes',
+        }),
+      );
+      const N = app.view.arch?.lumber;
+      toast(
+        N
+          ? `Lumber list: ${N.totals.boards} boards, ${N.totals.boardFeet} board ft, ${N.totals.savedPct} % less than a board for each cut. See the Lumber list sheet or File, Lumber list (CSV).`
+          : L === null
+            ? 'Saved. Nothing is framed yet: turn on wall framing, or add joists, a deck or a roof with rafters.'
+            : 'Saved.',
+      );
+    },
     async addElectric() {
       const r = await askForm(
         'Electrical',

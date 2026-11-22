@@ -33,6 +33,8 @@ const table = (head, rows, { right = [] } = {}) =>
     .map((r) => `<tr>${r.map((c, i) => `<td${right.includes(i) ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`)
     .join('')}</tbody></table>`;
 const r1 = (x) => Math.round(x * 10) / 10;
+// inches to two places for the cut plan (8 in, 70.13 in)
+const fmtIn = (v) => `${Math.round(v * 100) / 100}`;
 // one electrical sheet for each level with devices (devices with no level go on the lowest), titled by level when there are several
 function electricalLevels(arch, stack) {
   const ids = new Set((arch?.electric ?? []).map((e) => e.device.levelId || stack[0]?.id || ''));
@@ -145,6 +147,14 @@ export function buildSheets(
     secList = arch?.sections?.length ? arch.sections.map((p) => p.section) : defaultSections(view),
     secPages = chunks(secList, 2);
   const takeoff = hasHouse0(view) ? buildTakeoff(view) : { sections: [], rows: [] };
+  // the lumber list: the summary by size and length, then the cut plan (each board and what is cut from it) over as many pages as it takes
+  const lumber = arch?.lumber ?? null,
+    lumberCuts = lumber
+      ? lumber.groups.flatMap((g) =>
+          g.boards.map((b, i) => [g.size, String(i + 1), `${b.stock} ft`, b.cuts.map((c) => fmtIn(c)).join(' + '), fmtIn(b.wasteIn)]),
+        )
+      : [],
+    lumberPages = lumber ? chunks(lumberCuts, 34) : [];
   const hasRoomProps = (view.rooms ?? []).some((r) => r.props),
     roomRows = hasRoomProps ? roomSchedule(view.rooms, view.project.levels) : [];
   const sheetNames = [
@@ -154,6 +164,7 @@ export function buildSheets(
     ...(hasHouse && secList.length ? secPages.map((_, i) => `Building sections${secPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
     ...(hasRoomProps ? ['Room schedule'] : []),
     ...(takeoff.rows.length ? ['Material takeoff'] : []),
+    ...(lumber ? ['Lumber list', ...lumberPages.map((_, i) => `Cut plan${lumberPages.length > 1 ? ` ${i + 1}` : ''}`)] : []),
     ...(hasOpenings ? ['Door and window schedule'] : []),
     ...(hasFoundation ? ['Foundation plan'] : []),
     ...(hasWallFraming ? (multi ? stack.map((l) => `Wall framing: ${l.name}`) : ['Wall framing']) : []),
@@ -259,6 +270,33 @@ export function buildSheets(
           { right: [1] },
         )}<p class="sh-note">Quantities only, with the waste the engines state: no prices. Areas are net of openings.</p>`,
       );
+  if (lumber) {
+    const T = lumber.totals,
+      st = lumber.settings;
+    add(
+      'Lumber list',
+      table(
+        ['Size', 'Length', 'Qty', 'Board ft'],
+        lumber.groups.flatMap((g) => g.rows.map((r) => [g.size, r.label, String(r.count), String(r.boardFeet)])),
+        { right: [2, 3] },
+      ) +
+        table(
+          ['Size', 'Cuts', 'Boards bought (ft)', 'Offcuts', 'A board for each cut (ft)'],
+          lumber.groups.map((g) => [g.size, String(g.cuts), String(g.feet), `${g.wastePct} %`, String(g.naiveFeet)]),
+          { right: [1, 2, 3, 4] },
+        ) +
+        `<p class="sh-note">${T.cuts} cuts from ${lumber.sources.join(', ').toLowerCase()}: ${T.boards} boards, ${T.boardFeet} board ft, ${T.savedPct} % less than buying a board for each cut (${T.naiveBoardFeet} board ft).</p>` +
+        (lumber.notes.length ? '<ul class="sh-checks">' + lumber.notes.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+        `<p class="sh-note">Cuts are packed longest first onto the board with the least room left that holds them; a new board starts at ${st.longest} ft and each is bought at the shortest stock length (${st.stock.join(', ')} ft) that holds its cuts, with ${fmtIn(st.kerfIn)} for each saw cut. ${st.precut ? 'Studs that match a precut length are bought precut. ' : ''}Trusses, sheathing and blocking the engines do not lay out are not in this list. Stock lengths, kerf and the longest usual board are starting values: set them to your lumber yard's with Build, Lumber list.</p>`,
+    );
+    lumberPages.forEach((rows, i) =>
+      add(
+        `Cut plan${lumberPages.length > 1 ? ` ${i + 1}` : ''}`,
+        table(['Size', 'Board', 'Stock', 'Cuts (in)', 'Offcut (in)'], rows, { right: [1, 4] }) +
+          '<p class="sh-note">Cut each board in the order shown; the offcut is what is left after the saw cuts.</p>',
+      ),
+    );
+  }
   if (hasOpenings)
     add(
       'Door and window schedule',

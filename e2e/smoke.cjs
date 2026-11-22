@@ -3273,6 +3273,19 @@ const ok = (c, m) => {
     `Electrical: a light and a switch are placed and the switch leg is drawn once the switch works the light (${JSON.stringify(elec)})`,
   );
 
+  // lumber list: with the walls framed, Build, Lumber list saves the settings and the list repacks with no saw kerf
+  await wr.evaluate(() => window.__app.setWallFraming({ on: true }));
+  await wr.click('[data-cmd=lumberSettings]');
+  await wr.waitForSelector('#dlg[open] #f-kerf');
+  await wr.fill('#f-kerf', '0');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.arch.lumber?.kerfIn === 0);
+  const lum = await wr.evaluate(() => {
+    const L = window.__app.view.arch.lumber;
+    return { boards: L?.totals.boards, saved: L?.totals.savedPct, walls: L?.sources.includes('Walls') };
+  });
+  ok(lum.boards > 0 && lum.saved >= 0 && lum.walls, `Lumber list: the framed walls are packed onto stock boards (${JSON.stringify(lum)})`);
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

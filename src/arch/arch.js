@@ -40,6 +40,7 @@ import { normalizeWater, planWater, barrierChecks } from '../landscape/water.js'
 import { normalizeHead, planHead, normalizeIrrPipe, planIrrPipe, normalizeIrrigation, irrigationZones } from '../landscape/irrigation.js';
 import { normalizeLight, planLight, lightingSystem } from '../landscape/lighting.js';
 import { normalizeElectric, planElectric, electricalSystem } from './electrical.js';
+import { normalizeLumberSettings, lumberList } from './lumberList.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
 import { normalizeSwale, planSwale, normalizeDrain, planDrain, normalizeDrainRun, planDrainRun, drainageReport } from '../site/drainage.js';
@@ -119,6 +120,8 @@ export function normalizeArch(raw = {}) {
     irrigation: normalizeIrrigation(raw.irrigation),
     // the age the plants are drawn at, in years after planting (0: as planted); see sizeAt in src/landscape/plants.js
     growthYears: Number.isFinite(Number(raw.growthYears)) ? Math.min(100, Math.max(0, Math.round(Number(raw.growthYears)))) : 0,
+    // how the lumber list packs cuts onto boards: stock lengths, saw kerf, the longest usual board, precut studs (src/arch/lumberList.js)
+    lumber: normalizeLumberSettings(raw.lumber),
     playCatalog: Array.isArray(raw.playCatalog) ? raw.playCatalog.filter((p) => p && typeof p.model === 'string').slice(0, 2000) : [],
   };
   for (const [kind, k] of Object.entries(ARCH_KINDS)) {
@@ -463,6 +466,9 @@ export function buildArch(arch, levels = [], project = {}) {
         })
       : null;
   if (out.wallFraming) out.problems.push(...out.wallFraming.problems);
+  // the lumber list by length: every framing cut packed onto stock boards (src/arch/lumberList.js)
+  out.lumber = lumberList(out, arch.lumber);
+  if (out.lumber) out.notes.push(...out.lumber.notes.map((t) => `Lumber: ${t}`));
   out.problems.push(...out.tables.problems.map((x) => `Size tables: ${x}`));
   const groundWalls = walls.filter((w) => !ground || (w.level ?? ground) === ground),
     groundRooms = (project.rooms ?? []).filter((r) => !ground || (r.levelId ?? ground) === ground);

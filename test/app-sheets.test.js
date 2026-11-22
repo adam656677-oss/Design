@@ -536,3 +536,24 @@ test('the electrical plan sheet has the legend, the circuits and the checks', ()
   assert.match(page.html, /class="elec-leg"/);
   assert.match(page.html, /work in pairs/);
 });
+
+test('the lumber list packs the wall framing onto stock boards with a cut plan', () => {
+  const app = createApp({ catalog: mixed });
+  app.newRoom(14, 10);
+  app.setWallFraming({ on: true });
+  const L = app.view.arch.lumber;
+  assert.ok(L);
+  assert.deepEqual(L.sources, ['Walls']);
+  // packing never buys more than a board for each cut
+  assert.ok(L.totals.boardFeet <= L.totals.naiveBoardFeet);
+  // the precut studs are bought precut
+  assert.ok(L.groups.some((g) => g.rows.some((r) => /^precut/.test(r.label))));
+  const pages = buildSheets(app.view, { catalog: mixed });
+  const page = pages.find((p) => p.title === 'Lumber list');
+  assert.ok(page);
+  assert.match(page.html, /less than buying a board for each cut/);
+  assert.ok(pages.some((p) => /^Cut plan/.test(p.title)));
+  // the settings change the list: without precut studs, none are listed precut
+  app.setLumber({ precut: false });
+  assert.ok(!app.view.arch.lumber.groups.some((g) => g.rows.some((r) => /^precut/.test(r.label))));
+});
