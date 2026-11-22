@@ -27,6 +27,7 @@ import { STRUCTURE_TYPES, KITCHEN_ITEMS } from '../src/landscape/structures.js';
 import { normalizeGrading } from '../src/site/grading.js';
 import { DRAIN_KINDS } from '../src/site/drainage.js';
 import { normalizeEarthwork } from '../src/site/earthwork.js';
+import { DEVICE_TYPES, snapToWallFace } from '../src/arch/electrical.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1890,6 +1891,24 @@ export function createArchUi(env) {
             : `Plants shown ${r.years} year${r.years === '1' ? '' : 's'} after planting`,
       );
     },
+    async addElectric() {
+      const r = await askForm(
+        'Electrical',
+        [
+          { name: 'type', label: 'What', type: 'select', value: 'outlet', options: Object.entries(DEVICE_TYPES).map(([k, v]) => [k, v.label]) },
+          { name: 'circuit', label: 'Circuit', value: '1' },
+        ],
+        { ok: 'Then click where each goes' },
+      );
+      if (!r) return;
+      // show the devices: switch to the electrical plan view unless the current view already shows them
+      if (!['all', 'architecture', 'electrical'].includes(ui.planView)) ui.planView = 'electrical';
+      ui.placing = { kind: 'electric', pts: [], props: { type: r.type, circuit: num(r.circuit || 1) } };
+      toast(
+        `Click to place ${DEVICE_TYPES[r.type].label.toLowerCase()}s; outlets and switches snap to the nearest wall face; Esc when done. Select a switch to pick the lights it works.`,
+      );
+      render();
+    },
     async addLight() {
       const r = await askForm(
         'Landscape lights',
@@ -2241,6 +2260,18 @@ export function createArchUi(env) {
       run2(() => {
         const id = app.addArch('structures', { ...pl.props, x: q.x, y: q.y, levelId: app.activeLevel });
         sel('structures', id);
+        render();
+      });
+      return;
+    }
+    if (pl.kind === 'electric') {
+      const T = DEVICE_TYPES[pl.props.type],
+        onWall = T.group === 'outlet' || T.group === 'switch' || pl.props.type === 'wallLight' || pl.props.type === 'exterior',
+        q = onWall ? snapToWallFace(w, Object.values(app.view.project.walls ?? {}), { levelId: app.activeLevel }) : snapPoint(w);
+      run2(() => {
+        const id = app.addArch('electric', { ...pl.props, x: q.x, y: q.y, levelId: app.activeLevel });
+        sel('electric', id);
+        ui.placing = pl; // keep placing until Esc
         render();
       });
       return;
@@ -3714,6 +3745,88 @@ export function createArchUi(env) {
       del('structures', s.id),
     ];
   }
+  function electricProps(ep) {
+    const d = ep.device,
+      T = DEVICE_TYPES[d.type],
+      upd = (c) => getApp().updateArch('electric', d.id, c),
+      targets = (getApp().view.arch.electric ?? []).filter(
+        (x) =>
+          x.device.id !== d.id &&
+          (DEVICE_TYPES[x.device.type].group === 'light' || DEVICE_TYPES[x.device.type].group === 'outlet') &&
+          (!d.levelId || !x.device.levelId || x.device.levelId === d.levelId),
+      );
+    const f = [
+      ...field(
+        'Name',
+        input(d.name, (v) => upd({ name: v }), 'Name'),
+      ),
+      ...field(
+        'What',
+        pick(
+          d.type,
+          Object.entries(DEVICE_TYPES).map(([k, v]) => [k, v.label]),
+          (v) => upd({ type: v, name: DEVICE_TYPES[v].label, height: undefined, watts: undefined }),
+          'What',
+        ),
+      ),
+      ...field(
+        'Circuit',
+        input(String(d.circuit), (v) => upd({ circuit: num(v) }), 'Circuit'),
+      ),
+      ...field(
+        'Height above the floor (in, 0 on the ceiling)',
+        input(String(d.height), (v) => upd({ height: num(v) }), 'Height'),
+      ),
+      ...(T.group === 'light'
+        ? field(
+            'Watts',
+            input(String(d.watts), (v) => upd({ watts: num(v) }), 'Watts'),
+          )
+        : []),
+      ...field(
+        'Position x',
+        input(fmt(d.x), (v) => upd({ x: len(v) }), 'Position x'),
+      ),
+      ...field(
+        'Position y',
+        input(fmt(d.y), (v) => upd({ y: len(v) }), 'Position y'),
+      ),
+    ];
+    const works =
+      T.group === 'switch'
+        ? [
+            h('h4', {}, 'Works'),
+            ...(targets.length
+              ? targets.map((x) =>
+                  h(
+                    'label',
+                    { class: 'check' },
+                    h('input', {
+                      type: 'checkbox',
+                      checked: d.controls.includes(x.device.id),
+                      'aria-label': `Works ${x.device.id}`,
+                      onchange: (e) =>
+                        run2(() => upd({ controls: e.target.checked ? [...d.controls, x.device.id] : d.controls.filter((i) => i !== x.device.id) })),
+                    }),
+                    ` ${x.device.name} at ${fmt(x.device.x)}, ${fmt(x.device.y)}`,
+                  ),
+                )
+              : [h('p', { class: 'muted' }, 'Place the lights first, then pick them here.')]),
+          ]
+        : [];
+    return [
+      h('h3', {}, d.name),
+      h('div', { class: 'kv' }, ...f),
+      ...works,
+      h(
+        'p',
+        { class: 'muted' },
+        'Mounting heights and the code checks are the commonly adopted NEC and IRC rules as starting values: confirm with the local code and an electrician.',
+      ),
+      ...messages(ep),
+      del('electric', d.id),
+    ];
+  }
   function lightProps(lp) {
     const l = lp.light,
       upd = (c) => getApp().updateArch('lights', l.id, c),
@@ -4998,6 +5111,9 @@ export function createArchUi(env) {
     } else if (s.kind === 'structures') {
       const p = arch.structures.find((x) => x.structure.id === s.id);
       if (p) kids = structureProps(p);
+    } else if (s.kind === 'electric') {
+      const p = arch.electric.find((x) => x.device.id === s.id);
+      if (p) kids = electricProps(p);
     } else if (s.kind === 'lights') {
       const p = arch.lights.find((x) => x.light.id === s.id);
       if (p) kids = lightProps(p);

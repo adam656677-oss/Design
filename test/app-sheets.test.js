@@ -521,3 +521,18 @@ test('the earthwork report lists cut, fill and topsoil by area', () => {
   assert.match(page.html, /Back yard/);
   assert.match(page.html, /truck load/);
 });
+
+test('the electrical plan sheet has the legend, the circuits and the checks', () => {
+  const app = createApp({ catalog: mixed });
+  const l = app.addArch('electric', { type: 'light', x: 5, y: 5, circuit: 2 });
+  app.addArch('electric', { type: 'switch', x: 1, y: 1, circuit: 2, controls: [l] });
+  app.addArch('electric', { type: 'switch3', x: 2, y: 1, circuit: 2, controls: [l] });
+  const E = app.view.arch.electrical;
+  assert.equal(E.legs.length, 2);
+  assert.match(app.view.arch.problems.join(' '), /Electrical: .*work in pairs/);
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Electrical plan');
+  assert.ok(page);
+  assert.match(page.html, /Ceiling light/);
+  assert.match(page.html, /class="elec-leg"/);
+  assert.match(page.html, /work in pairs/);
+});

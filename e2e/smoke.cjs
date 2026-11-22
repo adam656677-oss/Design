@@ -3243,6 +3243,36 @@ const ok = (c, m) => {
     `Earthwork: a graded area gets its own row in the earthwork report (${JSON.stringify(earth)})`,
   );
 
+  // electrical: a ceiling light and a switch placed by clicking; ticking the light in the switch's panel draws the switch leg
+  await wr.click('[data-tab=build]');
+  for (const [type, dx, dy] of [
+    ['light', 0, 0],
+    ['switch', 60, 40],
+  ]) {
+    await wr.click('[data-cmd=addElectric]');
+    await wr.waitForSelector('#dlg[open] #f-type');
+    await wr.selectOption('#f-type', type);
+    await wr.click('#dlg-ok');
+    await wr.waitForFunction((t) => window.__ui.placing?.kind === 'electric' && window.__ui.placing.props.type === t, type);
+    const q = await midScr(dx, dy);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(100);
+    await wr.keyboard.press('Escape');
+  }
+  await wr.waitForFunction(() => window.__app.view.arch.electric.length === 2);
+  await wr.waitForSelector('input[aria-label^="Works "]');
+  await wr.click('input[aria-label^="Works "]');
+  await wr.waitForFunction(() => window.__app.view.arch.electrical?.legs.length === 1);
+  const elec = await wr.evaluate(() => ({
+    legs: document.querySelectorAll('#body-a .elec-leg').length,
+    devices: document.querySelectorAll('#body-a .elec').length,
+    legend: window.__app.view.arch.electrical.legend.map((r) => r.type).join(','),
+  }));
+  ok(
+    elec.legs === 1 && elec.devices === 2 && elec.legend === 'switch,light',
+    `Electrical: a light and a switch are placed and the switch leg is drawn once the switch works the light (${JSON.stringify(elec)})`,
+  );
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

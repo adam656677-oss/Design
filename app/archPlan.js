@@ -7,6 +7,7 @@ import { UTILITY_KINDS } from '../src/site/utilities.js';
 import { formatLength } from '../src/core/units.js';
 import { inchesToFeet, feetToInches } from '../src/core/scale.js';
 import { dimensionGeometry } from '../src/arch/annotations.js';
+import { DEVICE_TYPES } from '../src/arch/electrical.js';
 import { STUD_SIZES } from '../src/arch/wallFraming.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -89,6 +90,9 @@ export function archExtent(view, show = {}) {
     for (const d of arch.drains ?? []) out.push({ x: d.drain.x, y: d.drain.y });
     for (const r of arch.drainRuns ?? []) out.push(...r.run.points);
     for (const e of arch.earthAreas ?? []) out.push(...e.area.points);
+  }
+  if (show.electric) {
+    for (const e of arch.electric ?? []) out.push({ x: e.device.x, y: e.device.y });
     if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon);
   }
   return out;
@@ -474,6 +478,23 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       );
     }
   // landscape lighting: each circuit's cable dashed from its transformer, fixtures as a ring with their letter, the transformer as a square
+  // electrical: each switch's leg as a dashed curve to what it works, then the devices by their symbols
+  if (show.electric && arch.electric?.length) {
+    for (const g of arch.electrical?.legs ?? []) {
+      if (levelId && g.levelId && g.levelId !== levelId) continue;
+      const a = S(g.a),
+        b = S(g.b),
+        mx = (a.x + b.x) / 2,
+        my = (a.y + b.y) / 2;
+      o.push(`<path class="elec-leg" d="M${f1(a.x)} ${f1(a.y)} Q${f1(mx - (b.y - a.y) * 0.25)} ${f1(my + (b.x - a.x) * 0.25)} ${f1(b.x)} ${f1(b.y)}"/>`);
+    }
+    for (const ep of arch.electric) {
+      const d = ep.device;
+      if (levelId && d.levelId && d.levelId !== levelId) continue;
+      const c = S({ x: d.x, y: d.y });
+      o.push(`<g class="elec elec-${esc(d.type)}${sel('electric', d.id)}" data-arch="electric:${esc(d.id)}">${electricSymbol(d.type, c.x, c.y)}</g>`);
+    }
+  }
   if (show.site && arch.lighting) {
     for (const T of arch.lighting.transformers)
       for (const c of T.circuits) {
@@ -939,6 +960,32 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
 }
 
 // A side view of a stair, the flights laid end to end: the steps, the floors, the rise and the run. Inches in, SVG out.
+// the plan symbol of an electrical device at (x, y) in drawing units: outlets as a circle with two lines (three for 240 V) and GFI or WP
+// beside, ceiling lights as a circle with a cross, recessed lights as a ring and dot, fans as a circle with blades, the rest as letters
+export function electricSymbol(type, x, y) {
+  const T = DEVICE_TYPES[type] ?? DEVICE_TYPES.outlet,
+    X = f1(x),
+    Y = f1(y),
+    line = (x1, y1, x2, y2) => `<line class="elec-line" x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}"/>`,
+    text = (t, dy = 3, cls = 'elec-text') => `<text class="${cls}" x="${X}" y="${f1(y + dy)}" text-anchor="middle">${t}</text>`;
+  if (T.symbol === 'outlet' || T.symbol === 'outlet240')
+    return (
+      `<circle class="elec-dev" cx="${X}" cy="${Y}" r="5"/>` +
+      line(x - 8, y - 2, x + 8, y - 2) +
+      line(x - 8, y + 2, x + 8, y + 2) +
+      (T.symbol === 'outlet240' ? line(x, y - 8, x, y + 8) : '') +
+      (type === 'gfci' ? text('GFI', 14, 'elec-sub') : type === 'wpOutlet' ? text('WP', 14, 'elec-sub') : '')
+    );
+  if (T.symbol === 'light') return `<circle class="elec-dev" cx="${X}" cy="${Y}" r="7"/>` + line(x - 5, y - 5, x + 5, y + 5) + line(x - 5, y + 5, x + 5, y - 5);
+  if (T.symbol === 'recessed') return `<circle class="elec-dev" cx="${X}" cy="${Y}" r="5"/><circle class="elec-dot" cx="${X}" cy="${Y}" r="1.6"/>`;
+  if (T.symbol === 'fan')
+    return `<circle class="elec-dev" cx="${X}" cy="${Y}" r="8"/>` + line(x, y, x, y - 8) + line(x, y, x - 7, y + 4) + line(x, y, x + 7, y + 4);
+  if (T.symbol === 'wall')
+    return `<circle class="elec-dev" cx="${X}" cy="${Y}" r="5"/>` + line(x - 7, y + 6, x + 7, y + 6) + (type === 'exterior' ? text('WP', 16, 'elec-sub') : '');
+  if (T.group === 'switch') return text(esc(T.symbol), 3, 'elec-switch');
+  return `<circle class="elec-dev elec-${T.group}" cx="${X}" cy="${Y}" r="7"/>` + text(esc(T.symbol), 2.5);
+}
+
 export function stairSectionSvg(p, { width = 520, height = 230 } = {}) {
   const R = p.riserHeight,
     T = p.treadDepth,

@@ -39,6 +39,7 @@ import { normalizeFence, planFence } from '../landscape/fences.js';
 import { normalizeWater, planWater, barrierChecks } from '../landscape/water.js';
 import { normalizeHead, planHead, normalizeIrrPipe, planIrrPipe, normalizeIrrigation, irrigationZones } from '../landscape/irrigation.js';
 import { normalizeLight, planLight, lightingSystem } from '../landscape/lighting.js';
+import { normalizeElectric, planElectric, electricalSystem } from './electrical.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
 import { normalizeSwale, planSwale, normalizeDrain, planDrain, normalizeDrainRun, planDrainRun, drainageReport } from '../site/drainage.js';
@@ -82,6 +83,7 @@ export const ARCH_KINDS = {
   sprinklers: { normalize: normalizeHead, plan: planHead, label: 'Sprinkler' },
   irrPipes: { normalize: normalizeIrrPipe, plan: planIrrPipe, label: 'Irrigation pipe' },
   lights: { normalize: normalizeLight, plan: planLight, label: 'Landscape light' },
+  electric: { normalize: normalizeElectric, plan: planElectric, label: 'Electrical' },
   structures: { normalize: normalizeStructure, plan: planStructure, label: 'Outdoor structure' },
   spots: { normalize: normalizeSpot, plan: planSpot, label: 'Spot elevation' },
   swales: { normalize: normalizeSwale, plan: planSwale, label: 'Swale or berm' },
@@ -354,6 +356,13 @@ export function buildArch(arch, levels = [], project = {}) {
     out.problems.push(...out.lighting.problems.map((t) => `Lighting: ${t}`));
     out.notes.push(...out.lighting.notes.map((t) => `Lighting: ${t}`));
   }
+  // electrical: outlets, switches, lights, fans and alarms, the switch legs and the room checks (src/arch/electrical.js)
+  out.electric = Object.values(arch.electric ?? {}).map((x) => planElectric(x));
+  out.electrical = out.electric.length ? electricalSystem(out.electric, { rooms: project.rooms ?? [], levels }) : null;
+  if (out.electrical) {
+    out.problems.push(...out.electrical.problems.map((t) => `Electrical: ${t}`));
+    out.notes.push(...out.electrical.notes.map((t) => `Electrical: ${t}`));
+  }
   out.location = arch.location ?? null;
   if (out.location) {
     const ws = Object.values(project.walls ?? {}),
@@ -428,6 +437,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.water ??
         p.head ??
         p.light ??
+        p.device ??
         p.structure ??
         p.spot ??
         p.swale ??

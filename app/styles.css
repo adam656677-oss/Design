@@ -2664,3 +2664,45 @@ svg .earth-area.selected polygon {
   stroke: var(--accent, #2a7de1);
   stroke-width: 2;
 }
+
+/* electrical plan */
+svg .elec-dev {
+  fill: #fff;
+  stroke: #333;
+  stroke-width: 1.1;
+}
+svg .elec-alarm {
+  fill: #fdecea;
+  stroke: #b03a2e;
+}
+svg .elec-dot {
+  fill: #333;
+}
+svg .elec-line {
+  stroke: #333;
+  stroke-width: 1.1;
+}
+svg .elec-text,
+svg .elec-sub {
+  font-size: 6px;
+  font-weight: 700;
+  fill: #333;
+}
+svg .elec-switch {
+  font-size: 9px;
+  font-weight: 700;
+  fill: #1a4f8b;
+}
+svg .elec-leg {
+  fill: none;
+  stroke: #1a4f8b;
+  stroke-width: 0.9;
+  stroke-dasharray: 4 3;
+}
+svg .elec.selected .elec-dev {
+  stroke: var(--accent, #2a7de1);
+  stroke-width: 2;
+}
+svg .elec.selected .elec-switch {
+  fill: var(--accent, #2a7de1);
+}
