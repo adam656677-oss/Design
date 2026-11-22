@@ -1123,6 +1123,7 @@ const commands = {
       frames = walkFrames(pick.walk, { fps: 30 }).map((f) => ({ pos: { ...f.pos, z: f.pos.z + base }, look: { ...f.look, z: f.look.z + base } }));
     toast(`Recording "${pick.walk.name}": ${Math.round(pick.seconds)} seconds. Leave the window open until it is saved.`);
     const blob = await vp.recordWalk(frames, { fps: 30 });
+    if (!blob.size) throw new Error('The video came out empty: this window could not record the 3D view. Try again with the 3D view showing.');
     download(fileName('walkthrough.webm'), blob, 'video/webm');
     toast(`Saved the walkthrough video (${Math.round(blob.size / 1024)} KB, WebM).`);
     return blob.size;

@@ -310,7 +310,9 @@ export function createViewport(container) {
     async recordWalk(frames, { fps = 30, onProgress = () => {} } = {}) {
       if (!frames.length) throw new Error('The walkthrough has no frames');
       if (typeof MediaRecorder === 'undefined' || !renderer.domElement.captureStream) throw new Error('This window cannot record video');
-      const stream = renderer.domElement.captureStream(fps),
+      // frames are handed to the recorder one by one (captureStream(0) + requestFrame), so a slow renderer still records every frame
+      const stream = renderer.domElement.captureStream(0),
+        track = stream.getVideoTracks()[0],
         type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) ?? '',
         rec = new MediaRecorder(stream, type ? { mimeType: type } : {}),
         chunks = [],
@@ -325,9 +327,11 @@ export function createViewport(container) {
           camera.position.copy(toThree(frames[i].pos));
           camera.lookAt(toThree(frames[i].look));
           renderer.render(scene, camera);
+          track.requestFrame?.();
           onProgress((i + 1) / frames.length);
           await new Promise((r) => setTimeout(r, 1000 / fps));
         }
+        await new Promise((r) => setTimeout(r, 300)); // let the last frames reach the recorder
       } finally {
         rec.stop();
         await done;
