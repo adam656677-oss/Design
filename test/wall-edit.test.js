@@ -101,3 +101,17 @@ test('deleting walls takes their doors, windows and cabinets with them, as one u
   assert.equal(Object.keys(app.view.project.openings).length, 1);
   assert.throws(() => app.removeWalls(['nope']), /No wall/);
 });
+
+test('with keep square off, stretching a wall only drags the joined corner: the square wall leans instead of sliding', () => {
+  const { app, south, get, walls } = room();
+  app.moveWallEnd(south.id, 'end', { x: 24, y: 0 }, { keepSquare: false });
+  assert.ok(near(get(south.id).end, { x: 24, y: 0 }));
+  const east = walls().find((w) => w.id !== south.id && (near(w.start, { x: 24, y: 0 }) || near(w.end, { x: 24, y: 0 })));
+  assert.ok(east, 'the east wall still meets the corner');
+  assert.ok(Math.abs(east.start.x - east.end.x) > 1, 'its far end stayed put, so it leans');
+  assert.ok(
+    walls().some((w) => near(w.start, { x: 20, y: 14 }) || near(w.end, { x: 20, y: 14 })),
+    'the north wall is not stretched',
+  );
+  assert.equal(app.view.rooms.length, 1, 'the room stays closed');
+});

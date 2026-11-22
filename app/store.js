@@ -458,7 +458,9 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // Drag one end of a wall to a new point (feet): its length and angle change, and every wall on the same level that met it at that corner
     // moves its end with it, so the room stays closed (what dragging a wall's end handle does). Refused when a wall would vanish or an opening
     // would no longer fit.
-    moveWallEnd(id, which, to) {
+    // keepSquare (the default): stretching a wall along its line slides the walls square to it, so a rectangle stays one; false: the
+    // joined walls' ends just follow the point (the status bar's Square switch)
+    moveWallEnd(id, which, to, { keepSquare = true } = {}) {
       commit('Move wall end', (d) => {
         const w = d.project.walls[id];
         if (!w) throw new Error(`No wall ${id}`);
@@ -482,7 +484,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
             perpendicular = ol > EPS && Math.abs((dir.x * (o.end.x - o.start.x)) / ol + (dir.y * (o.end.y - o.start.y)) / ol) < 1e-6;
           // stretching a wall along its own line: a wall square to it at that corner slides along (with the wall at its far end), so a
           // rectangle stays a rectangle; any other drag swings the joined wall's end to the new point
-          if (inLine && perpendicular) {
+          if (keepSquare && inLine && perpendicular) {
             const farKey = atStart ? 'end' : 'start',
               oldFar = { ...o[farKey] };
             o.start = { x: o.start.x + delta.x, y: o.start.y + delta.y };

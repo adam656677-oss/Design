@@ -104,7 +104,7 @@ async function saveToHost(existing) {
 const SNAPS_KEY = 'designapp.snaps';
 const ui = {
   // snap switches in the status bar: whole-inch grid, 45 degree angles, wall ends and midpoints (remembered in this browser)
-  snaps: { grid: true, angle: true, ends: true },
+  snaps: { grid: true, angle: true, ends: true, square: true },
   explode: 0,
   look: { on: false, azimuth: 225, elevation: 45, latitude: 40, month: 6, day: 21, hour: 15 },
   face: 'south',
@@ -1023,7 +1023,8 @@ function setupSnaps() {
     ['grid', 'Grid', 'Snap lengths to whole inches'],
     ['angle', '45°', 'Snap wall directions to 45 degree steps (Shift frees it for one wall)'],
     ['ends', 'Ends', 'Snap to wall ends and midpoints'],
-  ]) {
+    ['square', 'Square', 'Keep rooms square when stretching a wall: the walls square to it slide along (off: they just follow the end)'],
+  ].reverse()) {
     const b = h('button', { type: 'button', class: 'snap-toggle', 'data-snap': k, title, 'aria-pressed': String(ui.snaps[k]) }, label);
     b.addEventListener('click', () => {
       ui.snaps[k] = !ui.snaps[k];
@@ -3206,7 +3207,7 @@ function bind() {
         if (d.mode === 'move') {
           if (Math.abs(d.r.dist) < 1e-9) return render();
           run2(() => app.moveWall(d.wall.id, d.r.dist, { along: 'left' }));
-        } else run2(() => app.moveWallEnd(d.wall.id, d.mode, d.r.to));
+        } else run2(() => app.moveWallEnd(d.wall.id, d.mode, d.r.to, { keepSquare: ui.snaps.square !== false }));
         ui.selection = { type: 'wall', id: d.wall.id };
         return render();
       }
