@@ -88,6 +88,7 @@ export function archExtent(view, show = {}) {
     for (const sw of arch.swales ?? []) out.push(...sw.swale.points);
     for (const d of arch.drains ?? []) out.push({ x: d.drain.x, y: d.drain.y });
     for (const r of arch.drainRuns ?? []) out.push(...r.run.points);
+    for (const e of arch.earthAreas ?? []) out.push(...e.area.points);
     if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon);
   }
   return out;
@@ -670,6 +671,14 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
           `<g class="spot${sel('spots', r.spot.id)}" data-arch="spots:${esc(r.spot.id)}"><path class="spot-mark" d="M${f1(q.x - 4)},${f1(q.y)}h8M${f1(q.x)},${f1(q.y - 4)}v8"/><circle class="spot-ring" cx="${f1(q.x)}" cy="${f1(q.y)}" r="5"/><text class="spot-label" x="${f1(q.x + 7)}" y="${f1(q.y - 3)}">${esc(r.proposed.toFixed(2))}</text>${r.existing === null ? '' : `<text class="spot-existing" x="${f1(q.x + 7)}" y="${f1(q.y + 8)}">(${esc(r.existing.toFixed(2))})</text>`}</g>`,
         );
       }
+    }
+    // graded areas for the earthwork report: a dashed outline with the name
+    for (const ep of arch.earthAreas ?? []) {
+      const e = ep.area,
+        c = S({ x: e.points.reduce((a, q) => a + q.x, 0) / e.points.length, y: e.points.reduce((a, q) => a + q.y, 0) / e.points.length });
+      o.push(
+        `<g class="earth-area${sel('earthAreas', e.id)}" data-arch="earthAreas:${esc(e.id)}"><polygon points="${pts(e.points, S)}"/><text class="hard-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(e.name)}</text></g>`,
+      );
     }
     // drainage: swales as a dashed flow line with arrows the way they fall, berms as a hatched band, drain pipes with their size and slope, drains as squares
     const DR = arch.drainage;

@@ -270,6 +270,7 @@ export const TABS = [
           { id: 'addSwale', label: 'Swale or berm', icon: 'route' },
           { id: 'addDrain', label: 'Drain', icon: 'lot' },
           { id: 'addDrainRun', label: 'Drain pipe', icon: 'route' },
+          { id: 'addEarthArea', label: 'Graded area', icon: 'lot' },
           { id: 'aerialUsgs', label: 'Aerial photo (USGS)', icon: 'aerial' },
           { id: 'sitePad', label: 'Building pad', icon: 'site', when: 'hasSurvey' },
           { id: 'addRetainingWall', label: 'Add retaining wall', icon: 'wallsite', when: 'hasWalls' },

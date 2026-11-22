@@ -165,6 +165,7 @@ export function buildSheets(
     ...(arch?.structures?.length ? ['Outdoor structures'] : []),
     ...(arch?.grading ? ['Grading plan'] : []),
     ...(arch?.drainage ? ['Drainage plan'] : []),
+    ...(arch?.earthwork ? ['Earthwork report'] : []),
     ...(arch?.play?.length || arch?.surfacing?.length ? ['Playground plan'] : []),
     ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
@@ -495,6 +496,23 @@ export function buildSheets(
     );
   }
   // hardscape: the site plan with the paving, then the combined takeoff and each piece's own quantities
+  // earthwork: cut, fill and topsoil by area, the balance and the trucks
+  if (arch?.earthwork) {
+    const E = arch.earthwork,
+      T = E.totals,
+      st = E.settings;
+    add(
+      'Earthwork report',
+      table(
+        ['Area', 'Area (sq ft)', 'Cut (cu yd)', 'Fill (cu yd)', 'Topsoil (cu yd)'],
+        E.rows.map((r) => [r.name, String(r.area), String(r.cutYards), String(r.fillYards), r.topsoilYards ? String(r.topsoilYards) : '']),
+        { right: [1, 2, 3, 4] },
+      ) +
+        `<p class="sh-note">Whole site: cut ${T.cutYards} cu yd, fill ${T.fillYards} cu yd (taking ${T.fillBankYards} cu yd of bank soil at ${st.compaction} compaction). ${T.balance >= 0 ? `About ${T.balance} cu yd to haul away` : `About ${-T.balance} cu yd to bring in`}: ${T.trucks} truck load${T.trucks === 1 ? '' : 's'} of ${st.truck} cu yd${T.balance >= 0 ? ` with the cut swelling ${Math.round((st.swell - 1) * 100)} %` : ''}. Topsoil stripped from the worked areas: ${T.topsoilYards} cu yd (${T.topsoilTrucks} loads) to stockpile and spread back.</p>` +
+        (E.notes.length ? '<ul class="sh-checks">' + E.notes.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+        `<p class="sh-note">The areas above overlap the whole site, so only the whole-site row is totalled. Cut and fill in the worked areas are measured after ${st.stripIn} in of topsoil comes off. The topsoil depth, swell, compaction and truck size are starting values: confirm with the soils report and the excavator.</p>`,
+    );
+  }
   // drainage: the plan with swales, drains and pipes, the pipe table, the runoff before and after, and the checks
   if (arch?.drainage) {
     const D = arch.drainage,

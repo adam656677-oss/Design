@@ -3217,6 +3217,32 @@ const ok = (c, m) => {
   }));
   ok(drn.swales === 1 && drn.runs === 1 && drn.report && drn.runoff === 4, `Drainage: a swale and a drain pipe are drawn and checked (${JSON.stringify(drn)})`);
 
+  // earthwork: a graded area drawn with three corners and Enter gets its own row in the earthwork report
+  await wr.click('[data-cmd=addEarthArea]');
+  await wr.waitForSelector('#dlg[open] #f-name');
+  await wr.fill('#f-name', 'Side yard');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'earthAreas');
+  for (const [x, y] of [
+    [40, 100],
+    [120, 100],
+    [120, 160],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(80);
+  }
+  await wr.keyboard.press('Enter');
+  await wr.waitForFunction(() => window.__app.view.arch.earthAreas.length === 1);
+  const earth = await wr.evaluate(() => ({
+    rows: (window.__app.view.arch.earthwork?.rows ?? []).map((r) => r.name),
+    drawn: document.querySelectorAll('#body-a .earth-area').length,
+  }));
+  ok(
+    earth.drawn === 1 && earth.rows.includes('Side yard') && earth.rows.at(-1) === 'Whole graded site',
+    `Earthwork: a graded area gets its own row in the earthwork report (${JSON.stringify(earth)})`,
+  );
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();
