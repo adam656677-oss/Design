@@ -53,7 +53,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 4.1 Proposed contours and spot elevations, existing vs proposed, slope arrows, drainage direction (L)
 - [x] 4.2 Paths and driveways that follow the ground, with slope checks (driveway grade, ADA ramp limits) (M)
 - [x] 4.3 Swales, berms, catch basins, downspout runs, a basic runoff check (L)
-- [ ] 4.4 Earthwork report by area: cut, fill, topsoil strip (S)
+- [x] 4.4 Earthwork report by area: cut, fill, topsoil strip (S)
 
 ## 5. Building systems
 - [ ] 5.1 Electrical plans: outlets, switches, lights, fans, switch-to-light wiring, legend (M)

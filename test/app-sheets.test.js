@@ -481,3 +481,43 @@ test('drainage: a swale shapes the proposed ground and a drainage plan lists the
   assert.match(page.html, /rational method/);
   assert.match(page.html, /class="swale swale-swale/);
 });
+
+test('the earthwork report lists cut, fill and topsoil by area', () => {
+  const app = createApp({ catalog: mixed });
+  const pts = [];
+  for (let x = 0; x <= 100; x += 20) for (let y = 0; y <= 100; y += 20) pts.push({ x, y, z: 100 + 0.02 * x });
+  app.setSite({
+    points: pts,
+    pad: {
+      polygon: [
+        { x: 40, y: 40 },
+        { x: 60, y: 40 },
+        { x: 60, y: 60 },
+        { x: 40, y: 60 },
+      ],
+      elevation: 101,
+    },
+    grading: { on: true },
+  });
+  app.addArch('earthAreas', {
+    name: 'Back yard',
+    points: [
+      { x: 70, y: 10 },
+      { x: 95, y: 10 },
+      { x: 95, y: 30 },
+      { x: 70, y: 30 },
+    ],
+  });
+  const E = app.view.arch.earthwork;
+  assert.ok(E);
+  assert.deepEqual(
+    E.rows.map((r) => r.name),
+    ['Building pad', 'Back yard', 'Whole graded site'],
+  );
+  // the pad is 400 sq ft: 6 in of topsoil is 7.41 cu yd
+  assert.equal(E.rows[0].topsoilYards, 7.41);
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Earthwork report');
+  assert.ok(page);
+  assert.match(page.html, /Back yard/);
+  assert.match(page.html, /truck load/);
+});
