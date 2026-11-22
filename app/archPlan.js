@@ -96,6 +96,7 @@ export function archExtent(view, show = {}) {
   if (show.electric) {
     for (const e of arch.electric ?? []) out.push({ x: e.device.x, y: e.device.y });
   }
+  if (show.loads) for (const p of arch.loads ?? []) out.push({ x: p.post.x, y: p.post.y });
   if (show.hvac) {
     for (const u of arch.hvac ?? []) out.push({ x: u.unit.x, y: u.unit.y });
     for (const d of arch.ducts ?? []) out.push(...d.duct.points);
@@ -488,6 +489,36 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       );
     }
   // landscape lighting: each circuit's cable dashed from its transformer, fixtures as a ring with their letter, the transformer as a square
+  // load path: bearing walls on this level in a heavy band, the lengths with nothing under them dashed in red, posts as filled squares
+  if (show.loads && arch.loadPath) {
+    const LP = arch.loadPath,
+      lvId = levelId ?? stack[0]?.id ?? null,
+      ids = new Set(lvId ? (LP.bearing[lvId] ?? []) : Object.values(LP.bearing).flat());
+    for (const w of Object.values(view.project.walls ?? {})) {
+      if (!ids.has(w.id)) continue;
+      const a = S(w.start),
+        b = S(w.end);
+      o.push(`<line class="lp-bearing" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`);
+    }
+    for (const g of LP.gaps) {
+      if (lvId && g.levelId !== lvId) continue;
+      const a = S(g.a),
+        b = S(g.b);
+      o.push(
+        `<line class="lp-gap" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/><text class="lp-label" x="${f1((a.x + b.x) / 2)}" y="${f1((a.y + b.y) / 2 - 6)}" text-anchor="middle">beam? ${g.length} ft</text>`,
+      );
+    }
+    for (const pp of arch.loads ?? []) {
+      const p = pp.post;
+      if (lvId && p.levelId && p.levelId !== lvId) continue;
+      const c = S({ x: p.x, y: p.y }),
+        row = LP.rows.find((r) => r.id === p.id),
+        bad = row?.on === 'nothing';
+      o.push(
+        `<g class="lp-post${bad ? ' lp-bad' : ''}${sel('loads', p.id)}" data-arch="loads:${esc(p.id)}"><rect x="${f1(c.x - 5)}" y="${f1(c.y - 5)}" width="10" height="10"/><text class="lp-label" x="${f1(c.x)}" y="${f1(c.y - 8)}" text-anchor="middle">${esc(p.name)}</text></g>`,
+      );
+    }
+  }
   // HVAC: ducts drawn at their width (supply blue, return grey) with the size, then registers, grilles and equipment by their symbols
   if (show.hvac && (arch.hvac?.length || arch.ducts?.length)) {
     const k = Math.abs(S({ x: 1, y: 0 }).x - S({ x: 0, y: 0 }).x);

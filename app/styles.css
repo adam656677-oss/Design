@@ -2802,3 +2802,32 @@ svg .hvac.selected .hvac-eq {
   stroke: var(--accent, #2a7de1);
   stroke-width: 2;
 }
+
+/* load path */
+svg .lp-bearing {
+  stroke: #b03a2e;
+  stroke-opacity: 0.35;
+  stroke-width: 8;
+  stroke-linecap: square;
+}
+svg .lp-gap {
+  stroke: #d0021b;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+}
+svg .lp-label {
+  font-size: 7px;
+  font-weight: 700;
+  fill: #b03a2e;
+}
+svg .lp-post rect {
+  fill: #5a3a1a;
+  stroke: #2b1a08;
+}
+svg .lp-post.lp-bad rect {
+  fill: #d0021b;
+}
+svg .lp-post.selected rect {
+  stroke: var(--accent, #2a7de1);
+  stroke-width: 2;
+}

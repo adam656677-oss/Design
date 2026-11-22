@@ -235,6 +235,14 @@ export const TABS = [
         ],
       },
       { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'footing', when: 'hasRooms' }] },
+      {
+        label: 'Load path',
+        items: [
+          { id: 'loadPath', label: 'Trace loads', icon: 'footing', when: 'hasWalls' },
+          { id: 'markBearing', label: 'Bearing walls', icon: 'layers', when: 'hasWalls' },
+          { id: 'addPost', label: 'Posts', icon: 'stud', when: 'hasWalls' },
+        ],
+      },
       { label: 'Electrical', items: [{ id: 'addElectric', label: 'Electrical', icon: 'sun' }] },
       {
         label: 'Plumbing',
@@ -405,6 +413,7 @@ export const TABS = [
           { id: 'sheetSetup', label: 'Sheet setup (paper, scale)', icon: 'ruler' },
           { id: 'takeoffCsv', label: 'Material takeoff (CSV)', icon: 'csv', when: 'hasWalls' },
           { id: 'lumberCsv', label: 'Lumber list (CSV)', icon: 'csv', when: 'hasWalls' },
+          { id: 'codeCheck', label: 'Code check', icon: 'ruler', when: 'hasRooms' },
           { id: 'costSettings', label: 'Cost report', icon: 'quote', when: 'hasWalls' },
           { id: 'priceBookCsv', label: 'Price book (CSV)', icon: 'csv', when: 'hasWalls' },
           { id: 'importPriceBook', label: 'Import price book', icon: 'csv', when: 'hasWalls' },

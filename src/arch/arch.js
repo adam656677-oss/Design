@@ -44,6 +44,8 @@ import { normalizeLumberSettings, lumberList } from './lumberList.js';
 import { normalizeCosts } from './costReport.js';
 import { normalizeFixture, planFixture, normalizePlumbRun, planPlumbRun, plumbingSystem } from './plumbing.js';
 import { normalizeHvac, planHvac, normalizeDuct, planDuct, hvacSystem } from './hvac.js';
+import { normalizePost, planPost, traceLoads } from './loadPath.js';
+import { exitDoorCheck, hallCheck, smokeVicinityCheck, codeReport, splitRoomChecks } from './codeChecks.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
 import { normalizeSwale, planSwale, normalizeDrain, planDrain, normalizeDrainRun, planDrainRun, drainageReport } from '../site/drainage.js';
@@ -92,6 +94,7 @@ export const ARCH_KINDS = {
   plumbRuns: { normalize: normalizePlumbRun, plan: planPlumbRun, label: 'Plumbing run' },
   hvac: { normalize: normalizeHvac, plan: planHvac, label: 'HVAC' },
   ducts: { normalize: normalizeDuct, plan: planDuct, label: 'Duct' },
+  loads: { normalize: normalizePost, plan: planPost, label: 'Post' },
   structures: { normalize: normalizeStructure, plan: planStructure, label: 'Outdoor structure' },
   spots: { normalize: normalizeSpot, plan: planSpot, label: 'Spot elevation' },
   swales: { normalize: normalizeSwale, plan: planSwale, label: 'Swale or berm' },
@@ -131,6 +134,9 @@ export function normalizeArch(raw = {}) {
     lumber: normalizeLumberSettings(raw.lumber),
     // the price book and rates for the cost report: unit prices and labour hours by price key, labour rate, tax, contingency, markup (src/arch/costReport.js)
     costs: normalizeCosts(raw.costs),
+    // load tracing: on or off, and the inside walls marked bearing (src/arch/loadPath.js)
+    loadPath: raw.loadPath === true,
+    bearing: Object.fromEntries(Object.entries(raw.bearing && typeof raw.bearing === 'object' ? raw.bearing : {}).filter(([, v]) => v === true)),
     playCatalog: Array.isArray(raw.playCatalog) ? raw.playCatalog.filter((p) => p && typeof p.model === 'string').slice(0, 2000) : [],
   };
   for (const [kind, k] of Object.entries(ARCH_KINDS)) {
@@ -387,6 +393,8 @@ export function buildArch(arch, levels = [], project = {}) {
   // HVAC: equipment, registers, returns and ducts, with room airflow targets, duct velocities and equipment size (src/arch/hvac.js)
   out.hvac = Object.values(arch.hvac ?? {}).map((x) => planHvac(x));
   out.ducts = Object.values(arch.ducts ?? {}).map((x) => planDuct(x));
+  // posts and point loads; traced to the foundation once the foundation is worked out, below
+  out.loads = Object.values(arch.loads ?? {}).map((x) => planPost(x));
   out.mechanical = out.hvac.length || out.ducts.length ? hvacSystem(out.hvac, out.ducts, { rooms: project.rooms ?? [], levels }) : null;
   if (out.mechanical) {
     out.problems.push(...out.mechanical.problems.map((t) => `HVAC: ${t}`));
@@ -471,6 +479,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.line ??
         p.unit ??
         p.duct ??
+        p.post ??
         p.structure ??
         p.spot ??
         p.swale ??
@@ -507,6 +516,23 @@ export function buildArch(arch, levels = [], project = {}) {
   out.foundation = arch.foundation?.on
     ? buildFoundation(groundWalls, groundRooms, basement ? { ...arch.foundation, type: 'basement' } : arch.foundation, { level: groundLevel, grade })
     : null;
+  // load tracing: bearing walls and posts followed down to the foundation, when it is on or there are posts or walls marked bearing (src/arch/loadPath.js)
+  out.loadPath =
+    arch.loadPath || out.loads.length || Object.keys(arch.bearing ?? {}).length
+      ? traceLoads({
+          walls,
+          openings: Object.values(project.openings ?? {}),
+          rooms: project.rooms ?? [],
+          stack,
+          bearing: arch.bearing ?? {},
+          posts: out.loads,
+          foundation: out.foundation,
+        })
+      : null;
+  if (out.loadPath) {
+    out.problems.push(...out.loadPath.problems.map((t) => `Load path: ${t}`));
+    out.notes.push(...out.loadPath.notes.map((t) => `Load path: ${t}`));
+  }
   // with a survey and a pad: a door or window whose sill is below the ground outside needs a well or an areaway
   if (grade)
     for (const o of Object.values(project.openings ?? {})) {
@@ -529,7 +555,38 @@ export function buildArch(arch, levels = [], project = {}) {
             : `A window on ${lv.name} is ${Math.round((g - lv.elevation - o.sill) * 12)} in below the ground outside: it needs a window well (and a well big enough to escape through if it serves a bedroom)`,
         );
     }
-  out.problems.push(...roomChecks(project.rooms ?? [], { levels, walls: project.walls ?? {}, openings: project.openings ?? {}, openingType }));
+  const roomMsgs = roomChecks(project.rooms ?? [], { levels, walls: project.walls ?? {}, openings: project.openings ?? {}, openingType });
+  out.problems.push(...roomMsgs);
+  // the code report: every code check sorted under its rule, with the exit door, hallway and smoke alarm checks added (src/arch/codeChecks.js)
+  if ((project.rooms ?? []).length) {
+    const rooms = project.rooms,
+      used = rooms.filter((r) => r.props && r.props.use !== 'other'),
+      split = splitRoomChecks(roomMsgs),
+      // the exit door is checked once the rooms have uses, so a cabinet-only room is not asked for one
+      exit = used.length ? exitDoorCheck(walls, Object.values(project.openings ?? {}), rooms, openingType) : { checked: 0, problems: [] },
+      halls = hallCheck(rooms),
+      devices = (out.electric ?? []).map((e) => e.device),
+      vicinity = smokeVicinityCheck(rooms, devices),
+      elec = out.electrical?.problems ?? [],
+      bedrooms = used.filter((r) => r.props.use === 'bedroom').length;
+    out.problems.push(...[...exit.problems, ...halls.problems, ...vicinity.problems].map((t) => `Code: ${t}`));
+    out.codeCheck = codeReport({
+      egress: { checked: bedrooms, problems: split.egress },
+      exit,
+      halls,
+      rooms: { checked: used.length, problems: split.rooms },
+      stairs: { checked: out.stairs.length, problems: out.stairs.flatMap((p) => p.problems.map((t) => `${p.stair.name}: ${t}`)) },
+      guards: {
+        checked: out.railings.length + out.decks.length,
+        problems: [
+          ...out.railings.flatMap((p) => p.problems.map((t) => `${p.railing.name}: ${t}`)),
+          ...out.decks.flatMap((p) => p.problems.filter((t) => /guard|railing|baluster/i.test(t)).map((t) => `${p.deck.name}: ${t}`)),
+        ],
+      },
+      smoke: { checked: out.electrical ? Math.max(1, bedrooms) : 0, problems: [...elec.filter((t) => /smoke alarm/i.test(t)), ...vicinity.problems] },
+      co: { checked: out.electrical ? 1 : 0, problems: elec.filter((t) => /carbon monoxide/i.test(t)) },
+    });
+  } else out.codeCheck = null;
   if (arch.foundation?.on && !basement && arch.foundation.type === 'basement')
     out.problems.push('Foundation: the type is Basement but no level is a basement: add one with Build > Add level, or choose another type');
   if (out.foundation) out.problems.push(...out.foundation.problems.map((t) => `Foundation: ${t}`));

@@ -632,3 +632,41 @@ test('the HVAC plan sheet has the schedule, the ducts with their velocity and th
   assert.match(page.html, /1146 fpm/);
   assert.match(page.html, /not a Manual J/);
 });
+
+test('the load path traces the upper walls onto the walls below and finds a post with nothing under it', () => {
+  const app = createApp({ catalog: mixed });
+  app.newRoom(20, 12);
+  app.addLevel({ name: 'Upper', copyWalls: true });
+  app.setLoadPath(true);
+  const LP = app.view.arch.loadPath;
+  assert.ok(LP);
+  assert.equal(LP.gaps.length, 0);
+  const upper = app.levels.find((l) => l.name === 'Upper');
+  app.addArch('loads', { name: 'Post 1', x: 10, y: 6, levelId: upper.id });
+  assert.match(app.view.arch.problems.join(' | '), /Load path: Post 1 on Upper has nothing under it/);
+  const pages = buildSheets(app.view, { catalog: mixed });
+  const page = pages.find((p) => /^Load path/.test(p.title));
+  assert.ok(page);
+  assert.match(page.html, /class="lp-bearing"/);
+  assert.match(page.html, /Sits on/);
+  // turning tracing off: the post keeps the trace on
+  app.setLoadPath(false);
+  assert.ok(app.view.arch.loadPath, 'posts keep the trace on');
+});
+
+test('the code check sheet lists every rule, the exit door and hallway checks, and what to fix', () => {
+  const app = createApp({ catalog: mixed });
+  app.newRoom(20, 12);
+  const room = app.view.rooms[0];
+  app.setRoomProps(room.key, { use: 'living', name: 'Living' });
+  const C = app.view.arch.codeCheck;
+  assert.ok(C);
+  const exit = C.rules.find((r) => r.id === 'exit');
+  assert.equal(exit.status, 'issues');
+  assert.match(app.view.arch.problems.join(' '), /Code: There is no outside door/);
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Code check');
+  assert.ok(page);
+  assert.match(page.html, /IRC R311.2/);
+  assert.match(page.html, /1 to fix/);
+  assert.match(page.html, /nothing to check/);
+});
