@@ -3122,7 +3122,10 @@ const ok = (c, m) => {
     rafters: document.querySelectorAll('#body-a .st-pergola .st-rafter').length,
     placing: !!window.__ui.placing,
   }));
-  ok(pergola.posts === 4 && pergola.rafters > 5 && !pergola.placing, `Structures: one click places a pergola with its posts and rafters (${JSON.stringify(pergola)})`);
+  ok(
+    pergola.posts === 4 && pergola.rafters > 5 && !pergola.placing,
+    `Structures: one click places a pergola with its posts and rafters (${JSON.stringify(pergola)})`,
+  );
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
