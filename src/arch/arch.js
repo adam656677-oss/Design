@@ -41,6 +41,7 @@ import { normalizeHead, planHead, normalizeIrrPipe, planIrrPipe, normalizeIrriga
 import { normalizeLight, planLight, lightingSystem } from '../landscape/lighting.js';
 import { normalizeElectric, planElectric, electricalSystem } from './electrical.js';
 import { normalizeLumberSettings, lumberList } from './lumberList.js';
+import { normalizeCosts } from './costReport.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
 import { normalizeSwale, planSwale, normalizeDrain, planDrain, normalizeDrainRun, planDrainRun, drainageReport } from '../site/drainage.js';
@@ -122,6 +123,8 @@ export function normalizeArch(raw = {}) {
     growthYears: Number.isFinite(Number(raw.growthYears)) ? Math.min(100, Math.max(0, Math.round(Number(raw.growthYears)))) : 0,
     // how the lumber list packs cuts onto boards: stock lengths, saw kerf, the longest usual board, precut studs (src/arch/lumberList.js)
     lumber: normalizeLumberSettings(raw.lumber),
+    // the price book and rates for the cost report: unit prices and labour hours by price key, labour rate, tax, contingency, markup (src/arch/costReport.js)
+    costs: normalizeCosts(raw.costs),
     playCatalog: Array.isArray(raw.playCatalog) ? raw.playCatalog.filter((p) => p && typeof p.model === 'string').slice(0, 2000) : [],
   };
   for (const [kind, k] of Object.entries(ARCH_KINDS)) {
@@ -142,6 +145,7 @@ export function buildArch(arch, levels = [], project = {}) {
   });
   out.stairs = stairItems.map((s) => ARCH_KINDS.stairs.plan(s));
   out.wallTypes = arch.wallTypes ?? {};
+  out.costs = arch.costs ?? normalizeCosts();
   out.sheet = arch.sheet;
   const tables = resolveSizeTables(arch.tables ?? {});
   out.tables = { ...tables, settings: normalizeSizeTables(arch.tables ?? {}), problems: sizeTableProblems(arch.tables ?? {}) };

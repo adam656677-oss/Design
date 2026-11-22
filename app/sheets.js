@@ -11,6 +11,7 @@ import { planView, PLAN_VIEWS } from './planView.js';
 import { stackLevels } from '../src/arch/levels.js';
 import { materialById } from '../src/core/materials.js';
 import { buildTakeoff } from '../src/arch/takeoff.js';
+import { projectCosts } from '../src/arch/costReport.js';
 import { PAPERS, SCALES, bodyInches } from '../src/arch/annotations.js';
 import { roomSchedule } from '../src/arch/roomProps.js';
 import { exteriorElevation, buildingSection, defaultSections, FACES } from '../src/arch/houseViews.js';
@@ -155,6 +156,15 @@ export function buildSheets(
         )
       : [],
     lumberPages = lumber ? chunks(lumberCuts, 34) : [];
+  // the cost report, once anything has a price: the lines by section with their material and labour, then the totals
+  const costs = hasHouse0(view) ? projectCosts(view) : null,
+    costed = costs && costs.report.priced ? costs.report : null,
+    costPages = costed
+      ? chunks(
+          costed.sections.flatMap((s) => [{ head: s }, ...s.rows]),
+          32,
+        )
+      : [];
   const hasRoomProps = (view.rooms ?? []).some((r) => r.props),
     roomRows = hasRoomProps ? roomSchedule(view.rooms, view.project.levels) : [];
   const sheetNames = [
@@ -164,6 +174,7 @@ export function buildSheets(
     ...(hasHouse && secList.length ? secPages.map((_, i) => `Building sections${secPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
     ...(hasRoomProps ? ['Room schedule'] : []),
     ...(takeoff.rows.length ? ['Material takeoff'] : []),
+    ...costPages.map((_, i) => `Cost report${costPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(lumber ? ['Lumber list', ...lumberPages.map((_, i) => `Cut plan${lumberPages.length > 1 ? ` ${i + 1}` : ''}`)] : []),
     ...(hasOpenings ? ['Door and window schedule'] : []),
     ...(hasFoundation ? ['Foundation plan'] : []),
@@ -270,6 +281,51 @@ export function buildSheets(
           { right: [1] },
         )}<p class="sh-note">Quantities only, with the waste the engines state: no prices. Areas are net of openings.</p>`,
       );
+  if (costed) {
+    const C = costed.settings.currency,
+      m = (v) => (v === null || v === undefined ? '' : money(Math.round(v * 100), C)),
+      T = costed.totals,
+      st = costed.settings;
+    costPages.forEach((rows, i) =>
+      add(
+        `Cost report${costPages.length > 1 ? ` ${i + 1}` : ''}`,
+        table(
+          ['Item', 'Qty', 'Unit', 'Unit price', 'Material', 'Hours', 'Labour'],
+          rows.map((r) =>
+            r.head
+              ? [r.head.title, '', '', '', m(r.head.material), r.head.hours ? String(r.head.hours) : '', m(r.head.labour)]
+              : [
+                  r.item,
+                  String(r.qty),
+                  r.unit,
+                  r.unitPrice === null ? 'no price' : m(r.unitPrice),
+                  m(r.material),
+                  r.hours === null ? '' : String(r.hours),
+                  m(r.labour),
+                ],
+          ),
+          { right: [1, 3, 4, 5, 6] },
+        ) +
+          (i === costPages.length - 1
+            ? table(
+                ['', 'Amount'],
+                [
+                  ['Materials', m(T.material)],
+                  [`Sales tax on materials (${st.taxPct} %)`, m(T.tax)],
+                  [`Labour (${T.hours} hours at ${m(st.labourRate)})`, m(T.labour)],
+                  ['Cost', m(T.cost)],
+                  [`Contingency (${st.contingencyPct} %)`, m(T.contingency)],
+                  [`Markup (${st.markupPct} %)`, m(T.markup)],
+                  ['Total', m(T.total)],
+                ],
+                { right: [1] },
+              ) +
+              (costed.notes.length ? '<ul class="sh-checks">' + costed.notes.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+              '<p class="sh-note">Prices, labour hours and rates are the ones entered in the price book and File, Cost report: none are built in. Lines with no price are left out of the totals. Quantities are from the material takeoff; with framing on, lumber is the packed lumber list.</p>'
+            : ''),
+      ),
+    );
+  }
   if (lumber) {
     const T = lumber.totals,
       st = lumber.settings;
