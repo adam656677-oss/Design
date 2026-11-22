@@ -275,6 +275,7 @@ export const TABS = [
         label: 'Landscape',
         items: [
           { id: 'addPlant', label: 'Plants', icon: 'tree' },
+          { id: 'growthYears', label: 'Plants at year…', icon: 'tree' },
           { id: 'addBed', label: 'Beds and lawn', icon: 'lot' },
           { id: 'addFence', label: 'Fences and walls', icon: 'route' },
           { id: 'addWater', label: 'Pools and ponds', icon: 'surface' },

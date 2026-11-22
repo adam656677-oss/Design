@@ -1,3 +1,4 @@
+import { createApp } from '../app/store.js';
 // Plant library, growth over time, hardiness zones, crowding.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -55,4 +56,18 @@ test('the schedule groups by species and planted size, with counts, closest spac
       ['Boxwood', '3 gal', 3, 3, 90],
     ],
   );
+});
+
+test('the project draws plants at a number of years after planting', () => {
+  const app = createApp({ catalog: { items: [] } });
+  app.addArch('plants', { species: 'red-maple', x: 0, y: 0 });
+  const planted = app.view.arch.plants[0].now.spread;
+  app.setGrowthYears(15);
+  assert.equal(app.view.arch.growthYears, 15);
+  const at15 = app.view.arch.plants[0].now.spread;
+  assert.ok(at15 > planted && at15 < 35, `${planted} -> ${at15}`);
+  app.setGrowthYears(100);
+  assert.equal(app.view.arch.plants[0].now.spread, 35);
+  app.setGrowthYears(-4);
+  assert.equal(app.view.arch.growthYears, 0);
 });

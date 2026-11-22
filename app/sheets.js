@@ -706,7 +706,11 @@ export function buildSheets(
           (total ? '<p class="sh-note">Plants: $' + total.toFixed(2) + '</p>' : '') +
           (bedCost ? '<p class="sh-note">Beds and lawn: $' + bedCost.toFixed(2) + '</p>' : '') +
           (notes.length ? '<ul class="sh-checks">' + notes.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
-          '<p class="sh-note">Mature sizes are typical values; confirm with the nursery. Circles show the spread at maturity.</p>',
+          '<p class="sh-note">' +
+          (arch.growthYears
+            ? `Plants are drawn ${arch.growthYears >= 100 ? 'at full size' : `${arch.growthYears} year${arch.growthYears === 1 ? '' : 's'} after planting`} (solid); `
+            : 'Plants are drawn as planted (solid); ') +
+          'dashed circles show the spread at maturity. Growth is a straight-line estimate from the planted size to the mature size over the typical years to maturity, and mature sizes are typical values: confirm with the nursery.</p>',
       ),
     );
   }
