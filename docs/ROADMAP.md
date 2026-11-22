@@ -67,8 +67,8 @@ marked as a starting value the user must confirm, not presented as a code check.
 
 ## 6. Wall and plan editing
 - [x] 6.1 Copy and paste, mirror, repeated copies at even spacing (M)
-- [ ] 6.2 Automatic outside and inside dimension strings (M)
-- [ ] 6.3 Snap toggles in the status bar: grid, angle, object ends (S)
+- [x] 6.2 Automatic outside and inside dimension strings (M)
+- [x] 6.3 Snap toggles in the status bar: grid, angle, object ends (S)
 - [ ] 6.4 Edit behaviour choice: keep square, or move the end freely (S)
 - [ ] 6.5 Align, distribute and rotate tools for any object (M)
 - [ ] 6.6 Wall hatching and poché by wall type in plan (S)

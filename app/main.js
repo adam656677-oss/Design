@@ -101,7 +101,10 @@ async function saveToHost(existing) {
     toast(`Saved ${saved.name}`);
   }
 }
+const SNAPS_KEY = 'designapp.snaps';
 const ui = {
+  // snap switches in the status bar: whole-inch grid, 45 degree angles, wall ends and midpoints (remembered in this browser)
+  snaps: { grid: true, angle: true, ends: true },
   explode: 0,
   look: { on: false, azimuth: 225, elevation: 45, latitude: 40, month: 6, day: 21, hour: 15 },
   face: 'south',
@@ -1010,10 +1013,31 @@ const chainProject = () => {
   });
   return { walls };
 };
+// the drawing options from the status-bar snap switches; Shift (ortho false) still frees the angle
+const snapOpts = (ortho = true) => ({ ortho: ortho && ui.snaps.angle, ends: ui.snaps.ends, ...(ui.snaps.grid ? {} : { grid: 0 }) });
+function setupSnaps() {
+  safe(() => Object.assign(ui.snaps, JSON.parse(localStorage.getItem(SNAPS_KEY) ?? '{}')));
+  const spacer = document.querySelector('#status .spacer');
+  if (!spacer || document.querySelector('#status [data-snap]')) return;
+  for (const [k, label, title] of [
+    ['grid', 'Grid', 'Snap lengths to whole inches'],
+    ['angle', '45°', 'Snap wall directions to 45 degree steps (Shift frees it for one wall)'],
+    ['ends', 'Ends', 'Snap to wall ends and midpoints'],
+  ]) {
+    const b = h('button', { type: 'button', class: 'snap-toggle', 'data-snap': k, title, 'aria-pressed': String(ui.snaps[k]) }, label);
+    b.addEventListener('click', () => {
+      ui.snaps[k] = !ui.snaps[k];
+      safe(() => localStorage.setItem(SNAPS_KEY, JSON.stringify(ui.snaps)));
+      b.setAttribute('aria-pressed', String(ui.snaps[k]));
+      toast(`${title}: ${ui.snaps[k] ? 'on' : 'off'}`);
+    });
+    spacer.after(b);
+  }
+}
 function refreshPreview(ortho = true) {
   const d = ui.draw;
   if (!d?.pointer) return;
-  d.preview = previewSegment(chainProject(), d.points.at(-1) ?? null, d.pointer, { ortho });
+  d.preview = previewSegment(chainProject(), d.points.at(-1) ?? null, d.pointer, snapOpts(ortho));
 }
 function updateOverlay(body) {
   const g = body.querySelector('svg .overlay');
@@ -1337,7 +1361,7 @@ function wallHandleDrag(d, pt, free) {
     near0 = (q) => Math.hypot(q.x - moving.x, q.y - moving.y) < 1e-6;
   // snap like drawing: 45 degree steps from the other end and whole inches (Shift: any angle), and to the ends of walls not at this corner
   const others = Object.fromEntries(Object.entries(app.view.project.walls).filter(([id, o]) => id !== w.id && !near0(o.start) && !near0(o.end)));
-  const pv = previewSegment({ walls: others }, other, pt, { ortho: !free });
+  const pv = previewSegment({ walls: others }, other, pt, snapOpts(!free));
   const to = pv.end;
   return {
     to,
@@ -2636,6 +2660,7 @@ function renderStatus() {
                 ? (ARCH_NAMES[s.kind] ?? s.kind.replace(/s$/, ''))
                 : 'Opening';
   const lv = app.levels.length > 1 ? app.levels.find((l) => l.id === app.activeLevel) : null;
+  for (const b of document.querySelectorAll('#status [data-snap]')) b.setAttribute('aria-pressed', String(!!ui.snaps[b.dataset.snap]));
   $('st-units').textContent = `${lv ? `Level: ${lv.name} \u00b7 ` : ''}${ui.units === 'imperial' ? 'Feet and inches' : 'Metric display'}`;
   $('st-total').textContent =
     v.schedule.totalQty && (catalog.priced !== false || surfaceLines().some((l) => l.priced))
@@ -3422,6 +3447,7 @@ function bind() {
   window.addEventListener('blur', () => {
     spaceDown = false;
   });
+  setupSnaps();
   document.addEventListener('keydown', (e) => {
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName),
       mod = e.ctrlKey || e.metaKey;

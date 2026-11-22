@@ -54,6 +54,7 @@ import { normalizeReference, placeReference, calibrateReference, REFERENCE_LIMIT
 import { formatLength } from '../src/core/units.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
 import { groupCentre, transformItem, itemPoints } from '../src/core/transform.js';
+import { autoDimensions, AUTO_NAME } from '../src/arch/autoDims.js';
 
 export const DOCUMENT_FORMAT = 'designapp-document';
 export const DOCUMENT_VERSION = 1;
@@ -573,6 +574,26 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       return made;
     },
 
+    // Dimension strings for the active level, worked out from its walls, doors, windows and rooms (src/arch/autoDims.js); running it
+    // again replaces the ones it made before and leaves the ones drawn by hand. Returns how many it made.
+    autoDimension(opts = {}) {
+      let made = 0;
+      commit('Automatic dimensions', (d) => {
+        const lv = levelIn(d),
+          ground = d.project.levels[0].id,
+          walls = Object.values(d.project.walls).filter((w) => (w.level ?? ground) === lv),
+          ids = new Set(walls.map((w) => w.id)),
+          rooms = (view.rooms ?? []).filter((r) => (r.levelId ?? ground) === lv);
+        for (const [id, a] of Object.entries(d.arch.annotations ?? {})) if (a.name === AUTO_NAME && (a.levelId || ground) === lv) delete d.arch.annotations[id];
+        const dims = autoDimensions({ walls, openings: Object.values(d.project.openings).filter((o) => ids.has(o.wallId)), rooms, levelId: lv }, opts);
+        for (const a of dims) {
+          const id = newId('annotation');
+          d.arch.annotations[id] = ARCH_KINDS.annotations.normalize({ ...a, id });
+        }
+        made = dims.length;
+      });
+      return made;
+    },
     // Delete walls (one or several, as one step): their doors, windows and the cabinets placed along them go with them.
     removeWalls(ids) {
       const list = [].concat(ids);
