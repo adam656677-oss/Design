@@ -118,6 +118,7 @@ export function archExtent(view, show = {}) {
         else out.push({ x: sp.section.at, y: Math.min(...ys) - 5 }, { x: sp.section.at, y: Math.max(...ys) + 5 });
     }
   }
+  if (show.annotations) for (const wp of arch.walks ?? []) out.push(...wp.walk.points);
   // detail circles: the whole circle
   if (show.annotations)
     for (const ap of arch.annotations ?? []) {
@@ -220,6 +221,21 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
           `<g class="${cls}" data-arch="annotations:${esc(id)}" transform="rotate(${-a.angle} ${f1(c.x)} ${f1(c.y)})"><circle class="north-ring" cx="${f1(c.x)}" cy="${f1(c.y)}" r="${r}"/><polygon class="north-arrow" points="${f1(c.x)},${f1(c.y - r - 6)} ${f1(c.x - r * 0.35)},${f1(c.y + r * 0.5)} ${f1(c.x)},${f1(c.y + r * 0.2)} ${f1(c.x + r * 0.35)},${f1(c.y + r * 0.5)}"/><text class="north-n" x="${f1(c.x)}" y="${f1(c.y - r - 10)}" text-anchor="middle" font-size="${fs + 2}">N</text></g>`,
         );
       }
+    }
+  // walkthrough paths: dashed, an eye at the start, an arrow at the end, the name and the time it takes
+  if (show.annotations)
+    for (const wp of arch.walks ?? []) {
+      const w = wp.walk;
+      if (levelId && w.levelId && w.levelId !== levelId) continue;
+      const P = w.points.map(S),
+        a = P.at(-2),
+        b = P.at(-1),
+        ang = Math.atan2(b.y - a.y, b.x - a.x),
+        h1 = { x: b.x - Math.cos(ang - 0.45) * 10, y: b.y - Math.sin(ang - 0.45) * 10 },
+        h2 = { x: b.x - Math.cos(ang + 0.45) * 10, y: b.y - Math.sin(ang + 0.45) * 10 };
+      o.push(
+        `<g class="walk${sel('walks', w.id)}" data-arch="walks:${esc(w.id)}"><polyline class="walk-path" points="${P.map((q) => `${f1(q.x)},${f1(q.y)}`).join(' ')}"/><polygon class="walk-head" points="${f1(b.x)},${f1(b.y)} ${f1(h1.x)},${f1(h1.y)} ${f1(h2.x)},${f1(h2.y)}"/><circle class="walk-eye" cx="${f1(P[0].x)}" cy="${f1(P[0].y)}" r="5"/><text class="walk-label" x="${f1(P[0].x + 8)}" y="${f1(P[0].y - 6)}">${esc(w.name)} (${Math.round(wp.seconds)} s)</text></g>`,
+      );
     }
   // railings: the rail as a heavy line, a dot at every post
   if (show.stairs)

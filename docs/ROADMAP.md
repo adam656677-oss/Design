@@ -86,7 +86,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 8.2 Saved layer sets and per-sheet view settings (M)
 - [x] 8.3 Section and detail callouts that link to their sheets (M)
 - [x] 8.4 Construction details library (footings, wall sections, roof edges) (M)
-- [ ] 8.5 Ray-traced rendering, walkthrough video, 360 panoramas (L)
+- [x] 8.5 Ray-traced rendering, walkthrough video, 360 panoramas (L) (walkthrough video and 360 panoramas done; ray tracing is not built in: export GLB to Twinmotion for that)
 
 ## 9. Clients, teams and delivery
 - [ ] 9.1 Project templates: house, kitchen remodel, backyard, playground (S)

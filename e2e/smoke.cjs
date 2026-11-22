@@ -3586,6 +3586,58 @@ const ok = (c, m) => {
   }
   await wr.click('#sheets-close');
 
+  // 360 panorama: click where to stand; a 2:1 PNG is saved
+  await wr.click('[data-tab=view]');
+  await wr.click('[data-cmd=panorama360]');
+  {
+    const q = await midScr(0, 0);
+    const [dl] = await Promise.all([wr.waitForEvent('download', { timeout: 30000 }), wr.mouse.click(q.x, q.y)]);
+    const buf = require('node:fs').readFileSync(await dl.path());
+    // the PNG header holds the width and height
+    const w = buf.readUInt32BE(16),
+      hgt = buf.readUInt32BE(20);
+    ok(
+      /360\.png$/.test(dl.suggestedFilename()) && w === 4096 && hgt === 2048,
+      `360 panorama: a 4096 x 2048 PNG is saved (${dl.suggestedFilename()} ${w} x ${hgt})`,
+    );
+  }
+  // walkthrough: draw a short path, record it, a WebM video is saved
+  await wr.keyboard.press('Escape');
+  await wr.click('[data-tab=view]');
+  await wr.click('[data-cmd=addWalk]');
+  await wr.waitForSelector('#dlg[open] #f-speed');
+  await wr.fill('#f-speed', '12');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'walks');
+  for (const [x, y] of [
+    [-70, -30],
+    [70, -30],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(250);
+  }
+  await wr.keyboard.press('Enter');
+  await wr
+    .waitForFunction(() => Object.keys(window.__app.arch.walks ?? {}).length === 1, null, { timeout: 5000 })
+    .catch(async () => {
+      const st = await wr.evaluate(() => ({
+        toast: document.querySelector('#toast')?.textContent,
+        placing: window.__ui.placing,
+        panes: window.__ui.panes,
+        active: window.__ui.active,
+        layout: window.__ui.layout,
+      }));
+      throw new Error('the walkthrough path was not made: ' + JSON.stringify(st));
+    });
+  ok((await wr.evaluate(() => document.querySelectorAll('#body-a .walk-path').length)) === 1, 'Walkthrough: the path is drawn on the plan');
+  await wr.click('[data-tab=view]');
+  {
+    const [dl] = await Promise.all([wr.waitForEvent('download', { timeout: 60000 }), wr.click('[data-cmd=recordWalk]')]);
+    const size = require('node:fs').statSync(await dl.path()).size;
+    ok(/walkthrough\.webm$/.test(dl.suggestedFilename()) && size > 1000, `Walkthrough: recorded as a WebM video (${dl.suggestedFilename()}, ${size} bytes)`);
+  }
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

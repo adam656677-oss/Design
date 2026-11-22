@@ -2993,3 +2993,22 @@ svg .detail-text {
   font-weight: 700;
   fill: #222;
 }
+
+/* walkthrough paths */
+svg .walk-path {
+  fill: none;
+  stroke: #7c3aed;
+  stroke-width: 2;
+  stroke-dasharray: 8 4;
+}
+svg .walk-head,
+svg .walk-eye {
+  fill: #7c3aed;
+}
+svg .walk-label {
+  font-size: 10px;
+  fill: #5b21b6;
+}
+svg .walk.selected .walk-path {
+  stroke-width: 3.5;
+}

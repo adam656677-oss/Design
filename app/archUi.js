@@ -64,7 +64,7 @@ const num0 = (v) => {
 const r2 = (x) => Math.round(x * 100) / 100;
 
 export function createArchUi(env) {
-  const { getApp, ui, h, askForm, toast, parseLength, formatLength, render, select, field, run2, units } = env;
+  const { getApp, ui, h, askForm, toast, parseLength, formatLength, render, select, field, run2, units, onPano = () => {} } = env;
   const fmt = (feet) => formatLength(feet, units());
   const rooms = () => getApp().view.rooms;
   const levelName = (id) => getApp().levels.find((l) => l.id === id)?.name ?? '';
@@ -2006,6 +2006,30 @@ export function createArchUi(env) {
       render();
       if (!app.view.arch.site.terrain.ok) toast('Add survey points first (Site, Import survey or USGS terrain): grading works on the surveyed ground', true);
     },
+    // a walkthrough path: clicked on the plan, walked at eye height in the 3D view and saved as a video (Record walkthrough)
+    async addWalk() {
+      const r = await askForm(
+        'Walkthrough path',
+        [
+          { name: 'name', label: 'Name', value: 'Walkthrough' },
+          { name: 'eye', label: 'Eye height', value: '5\'-3"' },
+          { name: 'speed', label: 'Pace (feet per second)', value: '3', hint: '3 is an easy stroll; the video plays in real time' },
+        ],
+        { ok: 'Then click the path' },
+      );
+      if (!r) return;
+      ui.panes[ui.active] = 'plan';
+      ui.placing = { kind: 'walks', pts: [], props: { name: r.name || 'Walkthrough', eye: parseLength(r.eye, units()), speed: Number(r.speed) } };
+      toast('Click the points the walk goes through; press Enter to finish. Esc cancels.');
+      render();
+    },
+    // a 360 panorama: click where to stand on the plan
+    panorama360() {
+      ui.panes[ui.active] = 'plan';
+      ui.placing = { kind: 'pano', pts: [] };
+      toast('Click where to stand for the 360 panorama (eye height 5 ft 3 in on this level). Esc cancels.');
+      render();
+    },
     async addSoffit() {
       const r = await askForm(
         'Soffit',
@@ -2716,7 +2740,10 @@ export function createArchUi(env) {
   // Enter while placing hardscape: make it from the points clicked so far
   function finishPlacing() {
     const pl = ui.placing;
-    if (!pl || !['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits'].includes(pl.kind))
+    if (
+      !pl ||
+      !['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits', 'walks'].includes(pl.kind)
+    )
       return false;
     if (pl.pts.length < (pl.area ? 3 : 2)) {
       toast(pl.area ? 'Click at least three corners' : 'Click at least two points', true);
@@ -2739,6 +2766,11 @@ export function createArchUi(env) {
     }
     const w = body._toWorld(e.clientX, e.clientY),
       app = getApp();
+    if (pl.kind === 'pano') {
+      ui.placing = null;
+      onPano(snapPoint(w));
+      return;
+    }
     if (pl.kind === 'plants') {
       const pt = snapPoint(w);
       run2(() => {
@@ -2881,7 +2913,7 @@ export function createArchUi(env) {
       });
       return;
     }
-    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits'].includes(pl.kind)) {
+    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits', 'walks'].includes(pl.kind)) {
       const q = snapPoint(w);
       if (pl.area && pl.pts.length >= 3 && Math.hypot(q.x - pl.pts[0].x, q.y - pl.pts[0].y) < 1) return finishPlacing();
       pl.pts.push(q);
@@ -5982,6 +6014,33 @@ export function createArchUi(env) {
     } else if (s.kind === 'loads') {
       const p = arch.loads.find((x) => x.post.id === s.id);
       if (p) kids = postProps(p);
+    } else if (s.kind === 'walks') {
+      const p = arch.walks.find((x) => x.walk.id === s.id);
+      if (p) {
+        const upd = (c) => getApp().updateArch('walks', p.walk.id, c);
+        kids = [
+          h('h3', {}, p.walk.name),
+          h(
+            'div',
+            { class: 'kv' },
+            ...field(
+              'Name',
+              input(p.walk.name, (v) => upd({ name: v }), 'Name'),
+            ),
+            ...field(
+              'Eye height',
+              input(fmt(p.walk.eye), (v) => upd({ eye: len(v) }), 'Eye height'),
+            ),
+            ...field(
+              'Pace (ft per second)',
+              input(String(p.walk.speed), (v) => upd({ speed: Number(v) }), 'Pace'),
+            ),
+          ),
+          h('p', {}, `${fmt(p.length)} long, ${p.seconds} seconds at this pace. View > Record walkthrough saves it as a video.`),
+          ...messages(p),
+          del('walks', p.walk.id),
+        ];
+      }
     } else if (s.kind === 'soffits') {
       const p = arch.soffits.find((x) => x.soffit.id === s.id);
       if (p) {

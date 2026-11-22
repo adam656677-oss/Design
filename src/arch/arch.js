@@ -48,6 +48,7 @@ import { normalizePost, planPost, traceLoads } from './loadPath.js';
 import { exitDoorCheck, hallCheck, smokeVicinityCheck, codeReport, splitRoomChecks } from './codeChecks.js';
 import { normalizeEnergy, energyEnvelope } from './energy.js';
 import { normalizeSoffit, planSoffit, ceilingPlan } from './ceilings.js';
+import { normalizeWalk, planWalk } from '../core/walkthrough.js';
 import { finishSchedule } from './finishes.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
@@ -99,6 +100,7 @@ export const ARCH_KINDS = {
   ducts: { normalize: normalizeDuct, plan: planDuct, label: 'Duct' },
   loads: { normalize: normalizePost, plan: planPost, label: 'Post' },
   soffits: { normalize: normalizeSoffit, plan: planSoffit, label: 'Soffit' },
+  walks: { normalize: normalizeWalk, plan: planWalk, label: 'Walkthrough' },
   structures: { normalize: normalizeStructure, plan: planStructure, label: 'Outdoor structure' },
   spots: { normalize: normalizeSpot, plan: planSpot, label: 'Spot elevation' },
   swales: { normalize: normalizeSwale, plan: planSwale, label: 'Swale or berm' },
@@ -408,6 +410,8 @@ export function buildArch(arch, levels = [], project = {}) {
   // posts and point loads; traced to the foundation once the foundation is worked out, below
   out.loads = Object.values(arch.loads ?? {}).map((x) => planPost(x));
   out.soffits = Object.values(arch.soffits ?? {}).map((x) => planSoffit(x));
+  // walkthrough paths, recorded as video from the 3D view (src/core/walkthrough.js)
+  out.walks = Object.values(arch.walks ?? {}).map((x) => planWalk(x));
   out.mechanical = out.hvac.length || out.ducts.length ? hvacSystem(out.hvac, out.ducts, { rooms: project.rooms ?? [], levels }) : null;
   if (out.mechanical) {
     out.problems.push(...out.mechanical.problems.map((t) => `HVAC: ${t}`));
@@ -494,6 +498,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.duct ??
         p.post ??
         p.soffit ??
+        p.walk ??
         p.structure ??
         p.spot ??
         p.swale ??
