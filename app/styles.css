@@ -2883,3 +2883,41 @@ svg .hatch-dot {
 svg .wall.poche {
   fill: #222;
 }
+
+/* ceiling plan */
+svg .clg-room {
+  fill: none;
+  stroke: #555;
+  stroke-width: 0.8;
+}
+svg .clg-tray {
+  fill: none;
+  stroke: #2b5d8a;
+  stroke-width: 1.2;
+  stroke-dasharray: 6 3;
+}
+svg .clg-beam {
+  stroke: #8a6a3a;
+  stroke-width: 3;
+  stroke-opacity: 0.6;
+}
+svg .clg-ridge {
+  stroke: #8a3a3a;
+  stroke-width: 1.2;
+  stroke-dasharray: 10 3 2 3;
+}
+svg .clg-label {
+  font-size: 9px;
+  fill: #333;
+}
+svg .clg-soffit polygon {
+  fill: #c8c8c8;
+  fill-opacity: 0.45;
+  stroke: #555;
+  stroke-width: 1;
+  stroke-dasharray: 4 2;
+}
+svg .clg-soffit.selected polygon {
+  stroke: var(--accent, #2a7de1);
+  stroke-width: 2;
+}

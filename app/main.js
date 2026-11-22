@@ -2698,6 +2698,7 @@ function renderStatus() {
     hvac: 'HVAC',
     ducts: 'Duct',
     loads: 'Post',
+    soffits: 'Soffit',
     structures: 'Outdoor structure',
     spots: 'Spot elevation',
     swales: 'Swale or berm',
@@ -3542,7 +3543,7 @@ function bind() {
       render();
       toast('Cancelled.');
     } else if (
-      ['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts'].includes(ui.placing?.kind) &&
+      ['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits'].includes(ui.placing?.kind) &&
       e.key === 'Enter'
     ) {
       e.preventDefault();

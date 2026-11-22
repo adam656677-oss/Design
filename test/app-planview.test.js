@@ -155,6 +155,7 @@ test('plan views filter what is drawn: All, No dimensions, Cabinets, Architectur
     'plumbing',
     'hvac',
     'loads',
+    'ceiling',
     'framing',
     'roof',
     'furniture',
