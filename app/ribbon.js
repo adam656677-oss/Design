@@ -414,6 +414,8 @@ export const TABS = [
           { id: 'takeoffCsv', label: 'Material takeoff (CSV)', icon: 'csv', when: 'hasWalls' },
           { id: 'lumberCsv', label: 'Lumber list (CSV)', icon: 'csv', when: 'hasWalls' },
           { id: 'codeCheck', label: 'Code check', icon: 'ruler', when: 'hasRooms' },
+          { id: 'energySettings', label: 'Energy code', icon: 'sun', when: 'hasWalls' },
+          { id: 'energyCsv', label: 'Energy envelope (CSV)', icon: 'csv', when: 'hasWalls' },
           { id: 'costSettings', label: 'Cost report', icon: 'quote', when: 'hasWalls' },
           { id: 'priceBookCsv', label: 'Price book (CSV)', icon: 'csv', when: 'hasWalls' },
           { id: 'importPriceBook', label: 'Import price book', icon: 'csv', when: 'hasWalls' },

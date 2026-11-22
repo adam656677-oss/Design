@@ -63,7 +63,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 5.5 HVAC layouts: ducts, registers, equipment (L)
 - [x] 5.6 Beam, header and point-load tracing to the foundation (L)
 - [x] 5.7 Code checks: egress windows, stair geometry, guard heights, smoke and CO alarm placement (M)
-- [ ] 5.8 Energy code: export to REScheck (M)
+- [x] 5.8 Energy code: export to REScheck (M)
 
 ## 6. Wall and plan editing
 - [ ] 6.1 Copy and paste, mirror, repeated copies at even spacing (M)

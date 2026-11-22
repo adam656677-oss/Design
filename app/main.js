@@ -22,6 +22,7 @@ import { exportIfc } from '../src/export/ifc.js';
 import { buildTakeoff, takeoffCsv } from '../src/arch/takeoff.js';
 import { lumberCsv } from '../src/arch/lumberList.js';
 import { projectCosts, priceBookCsv } from '../src/arch/costReport.js';
+import { energyCsv } from '../src/arch/energy.js';
 import { sunPosition } from '../src/core/sun.js';
 import { SHORTCUTS, sanitizeLayout, pickLayout } from './shortcuts.js';
 import { addUserCatalog, listUserCatalogs, readUserCatalog, removeUserCatalog } from './userCatalogs.js';
@@ -554,6 +555,12 @@ const commands = {
     if (!L) throw new Error('Nothing is framed yet: turn on wall framing, or add joists, a deck or a roof with rafters');
     download(fileName('lumber.csv'), lumberCsv(L), 'text/csv');
     toast(`Lumber list: ${L.totals.boards} boards, ${L.totals.boardFeet} board ft, ${L.totals.savedPct} % less than a board for each cut`);
+  },
+  energyCsv() {
+    const E = app.view.arch?.energy;
+    if (!E) throw new Error('Draw the outside walls first');
+    download(fileName('energy-envelope.csv'), energyCsv(E), 'text/csv');
+    toast('Energy envelope: the areas and U-factors to type into REScheck (this is not a REScheck file)');
   },
   priceBookCsv() {
     const P = projectCosts(app.view);

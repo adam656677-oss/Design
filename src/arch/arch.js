@@ -46,6 +46,7 @@ import { normalizeFixture, planFixture, normalizePlumbRun, planPlumbRun, plumbin
 import { normalizeHvac, planHvac, normalizeDuct, planDuct, hvacSystem } from './hvac.js';
 import { normalizePost, planPost, traceLoads } from './loadPath.js';
 import { exitDoorCheck, hallCheck, smokeVicinityCheck, codeReport, splitRoomChecks } from './codeChecks.js';
+import { normalizeEnergy, energyEnvelope } from './energy.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
 import { normalizeSwale, planSwale, normalizeDrain, planDrain, normalizeDrainRun, planDrainRun, drainageReport } from '../site/drainage.js';
@@ -136,6 +137,8 @@ export function normalizeArch(raw = {}) {
     costs: normalizeCosts(raw.costs),
     // load tracing: on or off, and the inside walls marked bearing (src/arch/loadPath.js)
     loadPath: raw.loadPath === true,
+    // the energy code: climate zone and your U-factors for the REScheck list (src/arch/energy.js)
+    energy: normalizeEnergy(raw.energy),
     bearing: Object.fromEntries(Object.entries(raw.bearing && typeof raw.bearing === 'object' ? raw.bearing : {}).filter(([, v]) => v === true)),
     playCatalog: Array.isArray(raw.playCatalog) ? raw.playCatalog.filter((p) => p && typeof p.model === 'string').slice(0, 2000) : [],
   };
@@ -533,6 +536,22 @@ export function buildArch(arch, levels = [], project = {}) {
     out.problems.push(...out.loadPath.problems.map((t) => `Load path: ${t}`));
     out.notes.push(...out.loadPath.notes.map((t) => `Load path: ${t}`));
   }
+  // the energy envelope for REScheck: areas by part and side, your U-factors and the UA check (src/arch/energy.js)
+  out.energy = walls.length
+    ? energyEnvelope(
+        {
+          walls,
+          openings: Object.values(project.openings ?? {}),
+          rooms: project.rooms ?? [],
+          stack,
+          skylights: out.skylights,
+          foundation: out.foundation,
+          north: arch.location?.north ?? 0,
+          openingType,
+        },
+        arch.energy,
+      )
+    : null;
   // with a survey and a pad: a door or window whose sill is below the ground outside needs a well or an areaway
   if (grade)
     for (const o of Object.values(project.openings ?? {})) {
