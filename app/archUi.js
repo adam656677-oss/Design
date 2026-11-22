@@ -32,6 +32,7 @@ import { projectCosts, parsePriceBook } from '../src/arch/costReport.js';
 import { FIXTURES, RUN_KINDS, PIPE_SIZES as PLUMB_SIZES, sizeLabel } from '../src/arch/plumbing.js';
 import { HVAC_TYPES, DUCT_KINDS, ROUND_SIZES } from '../src/arch/hvac.js';
 import { bulgeThrough } from '../src/core/arcWalls.js';
+import { PATTERNS, BASE_PROFILES, CROWN_PROFILES, normalizeFinish } from '../src/arch/finishes.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1047,6 +1048,77 @@ export function createArchUi(env) {
       render();
     },
     // ---- rooms ----
+    async roomFinishes() {
+      const app = getApp(),
+        rooms = app.view.rooms;
+      if (!rooms.length) throw new Error('Draw walls that close into a room first (Room > New room)');
+      const rows = roomSchedule(rooms, app.levels);
+      const pick1 = await askForm(
+        'Room finishes',
+        [
+          {
+            name: 'room',
+            label: 'Which room',
+            type: 'select',
+            value: '0',
+            options: rows.map((r, i) => [String(i), `${r.name} (${r.level}, ${r.area} sq ft)`]),
+          },
+        ],
+        { ok: 'Next' },
+      );
+      if (!pick1) return;
+      const room = rooms[Number(pick1.room)],
+        f = normalizeFinish(room.props?.finish ?? {});
+      const r = await askForm(
+        `Finishes: ${rows[Number(pick1.room)].name}`,
+        [
+          {
+            name: 'pattern',
+            label: 'Floor tile',
+            type: 'select',
+            value: f.pattern ?? '',
+            options: [['', 'Not tiled'], ...Object.entries(PATTERNS).map(([k, v]) => [k, v.label])],
+          },
+          { name: 'tileW', label: 'Tile width (in)', value: String(f.tileW) },
+          { name: 'tileL', label: 'Tile length (in)', value: String(f.tileL) },
+          { name: 'grout', label: 'Grout joint (in)', value: String(f.grout) },
+          { name: 'tilesPerBox', label: 'Tiles in a box (0 if not known)', value: String(f.tilesPerBox) },
+          { name: 'wallColor', label: 'Wall paint colour (#rrggbb, blank for none)', value: f.wallColor ?? '' },
+          { name: 'ceilingColor', label: 'Ceiling paint colour (#rrggbb, blank for none)', value: f.ceilingColor ?? '' },
+          { name: 'coats', label: 'Coats', value: String(f.coats) },
+          { name: 'base', label: 'Baseboard', type: 'select', value: f.base, options: Object.entries(BASE_PROFILES) },
+          { name: 'baseHeight', label: 'Baseboard height (in)', value: String(f.baseHeight) },
+          { name: 'crown', label: 'Crown', type: 'select', value: f.crown, options: Object.entries(CROWN_PROFILES) },
+        ],
+        { ok: 'Apply' },
+      );
+      if (!r) return;
+      run2(() =>
+        app.setRoomProps(room.key, {
+          finish: {
+            pattern: r.pattern || null,
+            tileW: num(r.tileW),
+            tileL: num(r.tileL),
+            grout: num(r.grout),
+            tilesPerBox: num(r.tilesPerBox),
+            wallColor: r.wallColor.trim() || null,
+            ceilingColor: r.ceilingColor.trim() || null,
+            coats: num(r.coats),
+            base: r.base,
+            baseHeight: num(r.baseHeight),
+            crown: r.crown,
+          },
+        }),
+      );
+      ui.planView = 'finishes';
+      const row = getApp().view.arch.finishes?.rows.find((x) => x.name === (room.props?.name || x.name));
+      toast(
+        row?.tiles
+          ? `${row.tiles.full} full and ${row.tiles.cut} cut tiles: order ${row.tiles.tiles}${row.tiles.boxes ? ` (${row.tiles.boxes} boxes)` : ''}. See the Finish schedule sheet.`
+          : 'Saved. See the Finish schedule sheet.',
+      );
+      render();
+    },
     async roomProperties() {
       const app = getApp(),
         rooms = app.view.rooms;

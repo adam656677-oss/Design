@@ -70,6 +70,7 @@ export const PLAN_VIEWS = {
   hvac: { label: 'HVAC', show: { dims: false, openings: true, stairs: true, hvac: true } },
   loads: { label: 'Load path', show: { dims: false, openings: true, stairs: true, loads: true } },
   ceiling: { label: 'Ceiling plan', show: { dims: false, openings: false, ceilings: true } },
+  finishes: { label: 'Finishes', show: { dims: false, openings: true, finishes: true } },
   framing: { label: 'Framing', show: { dims: true, cabinets: false, openings: true, tops: false, trim: false, stairs: true, framing: true } },
   roof: { label: 'Roof', show: { dims: true, cabinets: false, openings: false, tops: false, trim: false, roofs: true } },
   furniture: { label: 'Furniture', show: { dims: false, cabinets: true, openings: true, tops: false, trim: false, furniture: true } },

@@ -521,6 +521,26 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
     }
   }
   // HVAC: ducts drawn at their width (supply blue, return grey) with the size, then registers, grilles and equipment by their symbols
+  // finishes: each room's tile layout clipped to the room, tinted with its wall colour, and its finish label
+  if (show.finishes && arch.finishes) {
+    arch.finishes.rows.forEach((f, i) => {
+      if (levelId && f.levelId && f.levelId !== levelId) return;
+      const pid = `fin-${i}-${(levelId ?? 'all').replace(/[^\w-]/g, '')}`,
+        xs = f.outline.map((q) => q.x),
+        ys = f.outline.map((q) => q.y),
+        m = S({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 });
+      const lines = (f.tiles?.lines ?? [])
+        .map(([a0, b0]) => {
+          const a = S(a0),
+            b = S(b0);
+          return `<line class="fin-grout" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`;
+        })
+        .join('');
+      o.push(
+        `<g class="fin"><clipPath id="${pid}"><polygon points="${pts(f.outline, S)}"/></clipPath><polygon class="fin-room" points="${pts(f.outline, S)}"${f.wallColor ? ` style="stroke:${f.wallColor}"` : ''}/><g clip-path="url(#${pid})">${lines}</g><text class="fin-label" x="${f1(m.x)}" y="${f1(m.y + 14)}" text-anchor="middle">${esc(f.tile || 'No tile')}</text></g>`,
+      );
+    });
+  }
   // the ceiling plan: each room's ceiling outline and label, a tray's raised middle, coffer beams (clipped to the room), a vault's ridge,
   // soffits with their underside height, and the lights and fans on the ceiling
   if (show.ceilings && (arch.ceilings || arch.soffits?.length)) {

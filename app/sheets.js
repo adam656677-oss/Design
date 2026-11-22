@@ -231,6 +231,7 @@ export function buildSheets(
     ...(arch?.mechanical ? hvacLevels(arch, stack).map((x) => x.title) : []),
     ...(arch?.loadPath ? loadLevels(stack).map((x) => x.title) : []),
     ...(arch?.ceilings ? ceilingLevels(arch, stack).map((x) => x.title) : []),
+    ...(arch?.finishes?.rows.length ? ['Finish schedule'] : []),
     ...(arch?.codeCheck && arch.codeCheck.rules.some((r) => r.status !== 'not checked') ? ['Code check'] : []),
     ...(arch?.energy?.settings.zone ? ['Energy envelope'] : []),
     ...(arch?.lighting ? ['Lighting plan'] : []),
@@ -910,6 +911,40 @@ export function buildSheets(
           )
           .join('') +
         '<p class="sh-note">Rooms are checked once they have a use set. The sections and values are the commonly adopted IRC ones as starting values: confirm with the edition your local authority has adopted. This is a design aid, not a plan review.</p>',
+    );
+  }
+  // finish schedule: the plan with each room's tile layout, then floor tiles, paint and trim by room, and the paint and trim to buy
+  if (arch?.finishes?.rows.length) {
+    const F = arch.finishes,
+      sw = (c) => (c ? `<span class="sh-swatch" style="background:${c}"></span> ${esc(c)}` : '');
+    add(
+      'Finish schedule',
+      archPlan(
+        PLAN_VIEWS.finishes.show,
+        '<table class="sh-table"><thead><tr><th>Room</th><th>Floor tile</th><th class="n">Tiles</th><th>Walls</th><th class="n">Gal</th><th>Ceiling</th><th class="n">Gal</th><th class="n">Base (ft)</th><th class="n">Crown (ft)</th></tr></thead><tbody>' +
+          F.rows
+            .map(
+              (r) =>
+                `<tr><td>${esc(r.name)}</td><td>${esc(r.tile)}</td><td class="n">${r.tiles ? `${r.tiles.tiles}${r.tiles.boxes ? ` (${r.tiles.boxes} boxes)` : ''}` : ''}</td><td>${sw(r.wallColor)}</td><td class="n">${r.wallGallons || ''}</td><td>${sw(r.ceilingColor)}</td><td class="n">${r.ceilingGallons || ''}</td><td class="n">${r.baseFeet || ''}</td><td class="n">${r.crownFeet || ''}</td></tr>`,
+            )
+            .join('') +
+          '</tbody></table>' +
+          (F.paint.length
+            ? table(
+                ['Paint', 'Gallons', 'Buy'],
+                F.paint.map((p) => [p.color, String(p.gallons), `${p.buy} gal`]),
+                { right: [1, 2] },
+              )
+            : '') +
+          (F.trim.length
+            ? table(
+                ['Trim', 'Feet'],
+                F.trim.map((t) => [t.item, String(t.feet)]),
+                { right: [1] },
+              )
+            : '') +
+          '<p class="sh-note">Tiles are laid from the middle of each room; the count is full and cut tiles plus waste (10 % straight and running bond, 15 % diagonal, 20 % herringbone). Paint is the wall area less doors and windows, at 350 sq ft a gallon for each coat. Baseboard stops at doors. The waste, coverage and coats are starting values: confirm with the tile setter and the paint maker.</p>',
+      ),
     );
   }
   // ceiling plan: a reflected ceiling plan for each level with special ceilings or soffits, and the ceiling schedule
