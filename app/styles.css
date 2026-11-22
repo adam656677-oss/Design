@@ -2706,3 +2706,48 @@ svg .elec.selected .elec-dev {
 svg .elec.selected .elec-switch {
   fill: var(--accent, #2a7de1);
 }
+
+/* plumbing plan */
+svg .plumb-line {
+  fill: none;
+  stroke-width: 1.6;
+}
+svg .plumb-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 10;
+}
+svg .plumb-cold .plumb-line {
+  stroke: #1f6fd1;
+}
+svg .plumb-hot .plumb-line {
+  stroke: #c0392b;
+  stroke-dasharray: 7 3;
+}
+svg .plumb-drain .plumb-line {
+  stroke: #2e7d32;
+  stroke-width: 2.6;
+}
+svg .plumb-vent .plumb-line {
+  stroke: #777;
+  stroke-dasharray: 8 3 2 3;
+}
+svg .plumb-size {
+  font-size: 7px;
+  fill: #444;
+}
+svg .plumb-outline {
+  fill: #eef6ff;
+  stroke: #2b5d8a;
+  stroke-width: 1.1;
+}
+svg .plumb-letter {
+  font-size: 7px;
+  font-weight: 700;
+  fill: #2b5d8a;
+}
+svg .plumb-run.selected .plumb-line,
+svg .plumb-fix.selected .plumb-outline {
+  stroke: var(--accent, #2a7de1);
+  stroke-width: 2.6;
+}

@@ -42,6 +42,7 @@ import { normalizeLight, planLight, lightingSystem } from '../landscape/lighting
 import { normalizeElectric, planElectric, electricalSystem } from './electrical.js';
 import { normalizeLumberSettings, lumberList } from './lumberList.js';
 import { normalizeCosts } from './costReport.js';
+import { normalizeFixture, planFixture, normalizePlumbRun, planPlumbRun, plumbingSystem } from './plumbing.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
 import { normalizeSwale, planSwale, normalizeDrain, planDrain, normalizeDrainRun, planDrainRun, drainageReport } from '../site/drainage.js';
@@ -86,6 +87,8 @@ export const ARCH_KINDS = {
   irrPipes: { normalize: normalizeIrrPipe, plan: planIrrPipe, label: 'Irrigation pipe' },
   lights: { normalize: normalizeLight, plan: planLight, label: 'Landscape light' },
   electric: { normalize: normalizeElectric, plan: planElectric, label: 'Electrical' },
+  fixtures: { normalize: normalizeFixture, plan: planFixture, label: 'Plumbing fixture' },
+  plumbRuns: { normalize: normalizePlumbRun, plan: planPlumbRun, label: 'Plumbing run' },
   structures: { normalize: normalizeStructure, plan: planStructure, label: 'Outdoor structure' },
   spots: { normalize: normalizeSpot, plan: planSpot, label: 'Spot elevation' },
   swales: { normalize: normalizeSwale, plan: planSwale, label: 'Swale or berm' },
@@ -370,6 +373,14 @@ export function buildArch(arch, levels = [], project = {}) {
     out.problems.push(...out.electrical.problems.map((t) => `Electrical: ${t}`));
     out.notes.push(...out.electrical.notes.map((t) => `Electrical: ${t}`));
   }
+  // plumbing: fixtures, supply, drain and vent runs, with DFU and WSFU sizing, slopes and vent distances (src/arch/plumbing.js)
+  out.fixtures = Object.values(arch.fixtures ?? {}).map((x) => planFixture(x));
+  out.plumbRuns = Object.values(arch.plumbRuns ?? {}).map((x) => planPlumbRun(x));
+  out.plumbing = out.fixtures.length || out.plumbRuns.length ? plumbingSystem(out.fixtures, out.plumbRuns) : null;
+  if (out.plumbing) {
+    out.problems.push(...out.plumbing.problems.map((t) => `Plumbing: ${t}`));
+    out.notes.push(...out.plumbing.notes.map((t) => `Plumbing: ${t}`));
+  }
   out.location = arch.location ?? null;
   if (out.location) {
     const ws = Object.values(project.walls ?? {}),
@@ -445,6 +456,8 @@ export function buildArch(arch, levels = [], project = {}) {
         p.head ??
         p.light ??
         p.device ??
+        p.fixture ??
+        p.line ??
         p.structure ??
         p.spot ??
         p.swale ??

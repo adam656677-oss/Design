@@ -22,6 +22,7 @@ import { formatLength } from '../src/core/units.js';
 import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 import { inchesToFeet } from '../src/core/scale.js';
 import { stairSectionSvg, electricSymbol } from './archPlan.js';
+import { sizeLabel as PIPE_LABEL } from '../src/arch/plumbing.js';
 
 export const PAGE = { width: 11, height: 8.5 }; // inches
 const PX = 96; // CSS pixels per inch
@@ -36,6 +37,15 @@ const table = (head, rows, { right = [] } = {}) =>
 const r1 = (x) => Math.round(x * 10) / 10;
 // inches to two places for the cut plan (8 in, 70.13 in)
 const fmtIn = (v) => `${Math.round(v * 100) / 100}`;
+// one plumbing sheet for each level with fixtures or runs, like the electrical sheets
+function plumbingLevels(arch, stack) {
+  const ids = new Set(
+    [...(arch?.fixtures ?? []).map((f) => f.fixture.levelId), ...(arch?.plumbRuns ?? []).map((r) => r.line.levelId)].map((id) => id || stack[0]?.id || ''),
+  );
+  const lvs = stack.filter((l) => ids.has(l.id));
+  if (!lvs.length) return [{ id: null, title: 'Plumbing plan' }];
+  return lvs.map((l) => ({ id: l.id, title: lvs.length > 1 ? `Plumbing plan: ${l.name}` : 'Plumbing plan' }));
+}
 // one electrical sheet for each level with devices (devices with no level go on the lowest), titled by level when there are several
 function electricalLevels(arch, stack) {
   const ids = new Set((arch?.electric ?? []).map((e) => e.device.levelId || stack[0]?.id || ''));
@@ -191,6 +201,7 @@ export function buildSheets(
     ...(arch?.water?.length ? ['Pools and water features'] : []),
     ...(arch?.irrigation ? ['Irrigation plan'] : []),
     ...(arch?.electrical ? electricalLevels(arch, stack).map((x) => x.title) : []),
+    ...(arch?.plumbing ? plumbingLevels(arch, stack).map((x) => x.title) : []),
     ...(arch?.lighting ? ['Lighting plan'] : []),
     ...(arch?.structures?.length ? ['Outdoor structures'] : []),
     ...(arch?.grading ? ['Grading plan'] : []),
@@ -810,6 +821,47 @@ export function buildSheets(
                   : '') +
                 (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
                 '<p class="sh-note">Dashed curves join each switch to what it works. The checks follow the commonly adopted NEC and IRC rules (outlets so no point on a wall is more than 6 ft from one, GFCI in wet rooms and outdoors, a switched light in each room, smoke alarms in bedrooms and on each level, carbon monoxide alarms with an attached garage) as starting values: confirm with the edition your local authority has adopted and an electrician.</p>',
+          lv.id,
+        ),
+      ),
+    );
+  }
+  // plumbing: a plan for each level with fixtures or runs, the fixture schedule, the runs with their loads, the pipe takeoff and the checks
+  if (arch?.plumbing) {
+    const P = arch.plumbing,
+      msgs = [...(arch.problems ?? []), ...(arch.notes ?? [])].filter((x) => /^Plumbing/.test(x));
+    plumbingLevels(arch, stack).forEach((lv, i) =>
+      add(
+        lv.title,
+        archPlan(
+          PLAN_VIEWS.plumbing.show,
+          i
+            ? ''
+            : table(
+                ['Mark', 'Fixture', 'Qty', 'DFU each', 'WSFU each', 'Trap'],
+                P.schedule.map((r) => [r.letter, r.label, String(r.count), String(r.dfu), String(r.wsfu), r.trap ? `${PIPE_LABEL(r.trap)} in` : '']),
+                { right: [2, 3, 4] },
+              ) +
+                table(
+                  ['Run', 'Size', 'Length', 'Fixtures', 'Load', 'Fall'],
+                  P.runs.map((r) => [
+                    r.name,
+                    `${PIPE_LABEL(r.size)} in`,
+                    `${r.length} ft`,
+                    String(r.fixtures),
+                    r.kind === 'drain' ? `${r.dfu} DFU` : r.kind === 'vent' ? '' : `${r.wsfu} WSFU`,
+                    r.kind === 'drain' ? `${r.drop} in` : '',
+                  ]),
+                  { right: [2, 3, 5] },
+                ) +
+                table(
+                  ['Pipe', 'Size', 'Material', 'Length'],
+                  P.takeoff.map((t) => [t.kind, `${PIPE_LABEL(t.size)} in`, t.material, `${t.feet} ft`]),
+                  { right: [3] },
+                ) +
+                `<p class="sh-note">${P.totals.fixtures} fixtures: ${P.totals.dfu} DFU, ${P.totals.wsfu} WSFU.</p>` +
+                (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+                '<p class="sh-note">A run serves the fixtures within 3 ft of it. Fixture units, trap sizes, the drain and supply tables, slopes and vent distances are the commonly adopted IPC values as starting values: confirm with the code your local authority has adopted (IPC or UPC) and a plumber. Supply sizing is a rough check, not a pressure-loss design.</p>',
           lv.id,
         ),
       ),

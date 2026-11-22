@@ -1338,6 +1338,8 @@ function renderPane(key) {
       !app.view.arch.sprinklers.length &&
       !app.view.arch.lights.length &&
       !app.view.arch.electric.length &&
+      !app.view.arch.fixtures.length &&
+      !app.view.arch.plumbRuns.length &&
       !app.view.arch.structures.length &&
       !app.view.arch.spots.length &&
       !app.view.arch.swales.length &&
@@ -2489,6 +2491,8 @@ function renderStatus() {
     sprinklers: 'Sprinkler',
     lights: 'Landscape light',
     electric: 'Electrical',
+    fixtures: 'Plumbing fixture',
+    plumbRuns: 'Plumbing run',
     structures: 'Outdoor structure',
     spots: 'Spot elevation',
     swales: 'Swale or berm',
@@ -3324,7 +3328,10 @@ function bind() {
       ui.pickWall = null;
       render();
       toast('Cancelled.');
-    } else if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas'].includes(ui.placing?.kind) && e.key === 'Enter') {
+    } else if (
+      ['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns'].includes(ui.placing?.kind) &&
+      e.key === 'Enter'
+    ) {
       e.preventDefault();
       archUi.finishPlacing();
     } else if (ui.placing && e.key === 'Escape') {

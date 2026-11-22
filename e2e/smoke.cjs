@@ -3306,6 +3306,41 @@ const ok = (c, m) => {
   });
   ok(cost.priced === 1 && cost.labour && cost.markup, `Cost report: a priced line with labour and markup (${JSON.stringify(cost)})`);
 
+  // plumbing: a toilet placed by clicking and a drain run drawn past it with two clicks and Enter carry its DFU
+  await wr.click('[data-tab=build]');
+  await wr.click('[data-cmd=addFixture]');
+  await wr.waitForSelector('#dlg[open] #f-type');
+  await wr.selectOption('#f-type', 'toilet');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'fixtures');
+  {
+    const q = await midScr(0, -60);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(100);
+    await wr.keyboard.press('Escape');
+  }
+  await wr.waitForFunction(() => window.__app.view.arch.fixtures.length === 1);
+  await wr.click('[data-cmd=addPlumbRun]');
+  await wr.waitForSelector('#dlg[open] #f-kind');
+  await wr.selectOption('#f-kind', 'drain');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'plumbRuns');
+  for (const [x, y] of [
+    [-40, -60],
+    [40, -60],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(80);
+  }
+  await wr.keyboard.press('Enter');
+  await wr.waitForFunction(() => window.__app.view.arch.plumbRuns.length === 1);
+  const plumb = await wr.evaluate(() => ({
+    dfu: window.__app.view.arch.plumbing.runs[0].dfu,
+    drawn: document.querySelectorAll('#body-a .plumb-run').length + document.querySelectorAll('#body-a .plumb-fix').length,
+  }));
+  ok(plumb.dfu === 3 && plumb.drawn === 2, `Plumbing: a drain run drawn past a toilet carries its 3 DFU (${JSON.stringify(plumb)})`);
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

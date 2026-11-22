@@ -29,6 +29,7 @@ import { DRAIN_KINDS } from '../src/site/drainage.js';
 import { normalizeEarthwork } from '../src/site/earthwork.js';
 import { DEVICE_TYPES, snapToWallFace } from '../src/arch/electrical.js';
 import { projectCosts, parsePriceBook } from '../src/arch/costReport.js';
+import { FIXTURES, RUN_KINDS, PIPE_SIZES as PLUMB_SIZES, sizeLabel } from '../src/arch/plumbing.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1971,6 +1972,39 @@ export function createArchUi(env) {
             : 'Saved.',
       );
     },
+    async addFixture() {
+      const r = await askForm(
+        'Plumbing fixtures',
+        [{ name: 'type', label: 'What', type: 'select', value: 'toilet', options: Object.entries(FIXTURES).map(([k, v]) => [k, v.label]) }],
+        { ok: 'Then click where each goes' },
+      );
+      if (!r) return;
+      if (!['all', 'architecture', 'plumbing'].includes(ui.planView)) ui.planView = 'plumbing';
+      ui.placing = { kind: 'fixtures', pts: [], props: { type: r.type } };
+      toast(`Click to place ${FIXTURES[r.type].label.toLowerCase()}s; Esc when done. Then draw the drain, vent and supply runs past them.`);
+      render();
+    },
+    async addPlumbRun() {
+      const r = await askForm(
+        'Plumbing run',
+        [
+          { name: 'kind', label: 'What', type: 'select', value: 'drain', options: Object.entries(RUN_KINDS).map(([k, v]) => [k, v.label]) },
+          {
+            name: 'size',
+            label: 'Pipe size',
+            type: 'select',
+            value: '',
+            options: [['', 'The usual for it'], ...PLUMB_SIZES.map((s) => [String(s), `${sizeLabel(s)} in`])],
+          },
+        ],
+        { ok: 'Then click along it' },
+      );
+      if (!r) return;
+      if (!['all', 'architecture', 'plumbing'].includes(ui.planView)) ui.planView = 'plumbing';
+      ui.placing = { kind: 'plumbRuns', pts: [], area: false, props: { kind: r.kind, ...(r.size ? { size: num(r.size) } : {}) } };
+      toast('Click along the run, passing within 3 ft of the fixtures it serves; press Enter at the last point. Esc cancels.');
+      render();
+    },
     async addElectric() {
       const r = await askForm(
         'Electrical',
@@ -2290,7 +2324,7 @@ export function createArchUi(env) {
   // Enter while placing hardscape: make it from the points clicked so far
   function finishPlacing() {
     const pl = ui.placing;
-    if (!pl || !['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas'].includes(pl.kind)) return false;
+    if (!pl || !['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns'].includes(pl.kind)) return false;
     if (pl.pts.length < (pl.area ? 3 : 2)) {
       toast(pl.area ? 'Click at least three corners' : 'Click at least two points', true);
       return true;
@@ -2344,6 +2378,16 @@ export function createArchUi(env) {
       });
       return;
     }
+    if (pl.kind === 'fixtures') {
+      const q = snapPoint(w);
+      run2(() => {
+        const id = app.addArch('fixtures', { ...pl.props, x: q.x, y: q.y, levelId: app.activeLevel });
+        sel('fixtures', id);
+        ui.placing = pl; // keep placing until Esc
+        render();
+      });
+      return;
+    }
     if (pl.kind === 'electric') {
       const T = DEVICE_TYPES[pl.props.type],
         onWall = T.group === 'outlet' || T.group === 'switch' || pl.props.type === 'wallLight' || pl.props.type === 'exterior',
@@ -2387,7 +2431,7 @@ export function createArchUi(env) {
       });
       return;
     }
-    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas'].includes(pl.kind)) {
+    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns'].includes(pl.kind)) {
       const q = snapPoint(w);
       if (pl.area && pl.pts.length >= 3 && Math.hypot(q.x - pl.pts[0].x, q.y - pl.pts[0].y) < 1) return finishPlacing();
       pl.pts.push(q);
@@ -3825,6 +3869,105 @@ export function createArchUi(env) {
       del('structures', s.id),
     ];
   }
+  function fixtureProps(fp) {
+    const f = fp.fixture,
+      T = FIXTURES[f.type],
+      upd = (c) => getApp().updateArch('fixtures', f.id, c);
+    return [
+      h('h3', {}, f.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(f.name, (v) => upd({ name: v }), 'Name'),
+        ),
+        ...field(
+          'What',
+          pick(
+            f.type,
+            Object.entries(FIXTURES).map(([k, v]) => [k, v.label]),
+            (v) => upd({ type: v, name: FIXTURES[v].label }),
+            'What',
+          ),
+        ),
+        ...field(
+          'Turn (degrees)',
+          input(String(f.rotation), (v) => upd({ rotation: num(v) }), 'Turn'),
+        ),
+        ...field(
+          'Position x',
+          input(fmt(f.x), (v) => upd({ x: len(v) }), 'Position x'),
+        ),
+        ...field(
+          'Position y',
+          input(fmt(f.y), (v) => upd({ y: len(v) }), 'Position y'),
+        ),
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        `${T.dfu} DFU, ${T.wsfu} WSFU${T.trap ? `, ${sizeLabel(T.trap)} in trap` : ''}: the commonly adopted IPC values as starting values; confirm with the local code and a plumber.`,
+      ),
+      ...messages(fp),
+      del('fixtures', f.id),
+    ];
+  }
+  function plumbRunProps(rp) {
+    const L = rp.line,
+      upd = (c) => getApp().updateArch('plumbRuns', L.id, c),
+      row = getApp().view.arch.plumbing?.runs.find((x) => x.id === L.id);
+    return [
+      h('h3', {}, L.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(L.name, (v) => upd({ name: v }), 'Name'),
+        ),
+        ...field(
+          'What',
+          pick(
+            L.kind,
+            Object.entries(RUN_KINDS).map(([k, v]) => [k, v.label]),
+            (v) => upd({ kind: v, name: RUN_KINDS[v].label, size: undefined, slope: undefined, material: undefined }),
+            'What',
+          ),
+        ),
+        ...field(
+          'Size',
+          pick(
+            String(L.size),
+            PLUMB_SIZES.map((s) => [String(s), `${sizeLabel(s)} in`]),
+            (v) => upd({ size: num(v) }),
+            'Size',
+          ),
+        ),
+        ...(L.kind === 'drain'
+          ? field(
+              'Slope (in per ft)',
+              input(String(L.slope), (v) => upd({ slope: num(v) }), 'Slope'),
+            )
+          : []),
+        ...field(
+          'Material',
+          input(L.material, (v) => upd({ material: v }), 'Material'),
+        ),
+      ),
+      ...(row
+        ? [
+            h(
+              'p',
+              {},
+              `${rp.length} ft, ${row.fixtures} fixture${row.fixtures === 1 ? '' : 's'} within 3 ft${L.kind === 'drain' ? `: ${row.dfu} DFU, falls ${row.drop} in` : L.kind === 'vent' ? '' : `: about ${row.wsfu} WSFU`}.`,
+            ),
+          ]
+        : []),
+      ...messages(rp),
+      del('plumbRuns', L.id),
+    ];
+  }
   function electricProps(ep) {
     const d = ep.device,
       T = DEVICE_TYPES[d.type],
@@ -5191,6 +5334,12 @@ export function createArchUi(env) {
     } else if (s.kind === 'structures') {
       const p = arch.structures.find((x) => x.structure.id === s.id);
       if (p) kids = structureProps(p);
+    } else if (s.kind === 'fixtures') {
+      const p = arch.fixtures.find((x) => x.fixture.id === s.id);
+      if (p) kids = fixtureProps(p);
+    } else if (s.kind === 'plumbRuns') {
+      const p = arch.plumbRuns.find((x) => x.line.id === s.id);
+      if (p) kids = plumbRunProps(p);
     } else if (s.kind === 'electric') {
       const p = arch.electric.find((x) => x.device.id === s.id);
       if (p) kids = electricProps(p);
