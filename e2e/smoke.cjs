@@ -3398,6 +3398,23 @@ const ok = (c, m) => {
   });
   ok(en.rows > 0 && en.wallU === 0.045 && en.codeU === 0.045, `Energy: the envelope takes the zone and U-factors (${JSON.stringify(en)})`);
 
+  // copy and paste: a selected wall, Ctrl+C then Ctrl+V, makes a second wall 2 ft over
+  {
+    const before = await wr.evaluate(() => Object.keys(window.__app.view.project.walls).length);
+    await wr.evaluate(() => {
+      window.__ui.multi = null;
+      window.__ui.selection = { type: 'wall', id: Object.keys(window.__app.view.project.walls)[0] };
+    });
+    await wr.click('#body-a');
+    await wr.evaluate(() => {
+      window.__ui.selection = { type: 'wall', id: Object.keys(window.__app.view.project.walls)[0] };
+    });
+    await wr.keyboard.press('Control+c');
+    await wr.keyboard.press('Control+v');
+    await wr.waitForFunction((n) => Object.keys(window.__app.view.project.walls).length === n + 1, before);
+    ok(true, 'Copy and paste: Ctrl+C and Ctrl+V copy the selected wall');
+  }
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();
