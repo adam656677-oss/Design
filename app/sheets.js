@@ -164,6 +164,7 @@ export function buildSheets(
     ...(arch?.lighting ? ['Lighting plan'] : []),
     ...(arch?.structures?.length ? ['Outdoor structures'] : []),
     ...(arch?.grading ? ['Grading plan'] : []),
+    ...(arch?.drainage ? ['Drainage plan'] : []),
     ...(arch?.play?.length || arch?.surfacing?.length ? ['Playground plan'] : []),
     ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
@@ -494,6 +495,55 @@ export function buildSheets(
     );
   }
   // hardscape: the site plan with the paving, then the combined takeoff and each piece's own quantities
+  // drainage: the plan with swales, drains and pipes, the pipe table, the runoff before and after, and the checks
+  if (arch?.drainage) {
+    const D = arch.drainage,
+      R = D.runoff,
+      msgs = [...(arch.problems ?? []), ...(arch.notes ?? [])].filter((x) => /^Drainage/.test(x));
+    add(
+      'Drainage plan',
+      archPlan(
+        PLAN_VIEWS.site.show,
+        (D.runs.length
+          ? table(
+              ['Pipe', 'Size', 'Length', 'Inverts', 'Slope', 'Capacity full', 'Runoff in'],
+              D.runs.map((r) => [
+                r.run.name,
+                `${r.run.size} in`,
+                `${r.length} ft`,
+                r.startInvert === null ? '' : `${r.startInvert} to ${r.endInvert}`,
+                r.slope === null ? '' : `${r.slope} %`,
+                r.capacity === null ? '' : `${r.capacity} cfs`,
+                `${r.flow} cfs`,
+              ]),
+              { right: [1, 2, 4, 5, 6] },
+            )
+          : '') +
+          (D.swales.length
+            ? table(
+                ['Swale or berm', 'Fall', 'Slope'],
+                D.swales.map((r) => [r.swale.name, r.fall === null ? '' : `${r.fall} ft`, r.slope === null ? '' : `${r.slope} %`]),
+                { right: [1, 2] },
+              )
+            : '') +
+          table(
+            ['Surface', 'Area', 'Runoff coefficient'],
+            [
+              ['Roofs', `${Math.round(R.areas.roof)} sq ft`, '0.95'],
+              ['Paving', `${Math.round(R.areas.paving)} sq ft`, '0.9'],
+              ['Gravel', `${Math.round(R.areas.gravel)} sq ft`, '0.6'],
+              ['Lawn', `${Math.round(R.areas.lawn)} sq ft`, '0.25'],
+              ['Planting beds', `${Math.round(R.areas.beds)} sq ft`, '0.3'],
+              ['The rest of the site', `${Math.round(R.areas.rest)} sq ft`, '0.25'],
+            ],
+            { right: [1, 2] },
+          ) +
+          `<p class="sh-note">At ${R.intensity} in per hour: about ${R.before} cfs before the work and ${R.after} cfs after (rational method, Q = C i A)${R.increase > 0 ? `; one hour of the increase is about ${R.extraCuFt} cu ft` : ''}.</p>` +
+          (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+          '<p class="sh-note">A check of the idea, not a drainage design: pipe slope, cover, Manning n, runoff coefficients and the rainfall are starting values. Confirm with the local code, the local storm data and a civil engineer.</p>',
+      ),
+    );
+  }
   // grading: the site plan with existing (dashed) and proposed contours, slope arrows and spots, the spot table, the earthwork and the checks
   if (arch?.grading) {
     const G = arch.grading,

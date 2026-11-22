@@ -1,5 +1,6 @@
 // Plan drawing of stairs, roofs, floor framing and the site (contours, survey points, building pad). Pure: takes the derived view and a feet-to-screen function, returns SVG text
 // and the plan points the drawing covers, so planView can include them in its extent. Classes are styled in styles.css.
+import { DRAIN_KINDS } from '../src/site/drainage.js';
 import { LIGHT_TYPES } from '../src/landscape/lighting.js';
 import { PIPE_SIZES, throwOutline } from '../src/landscape/irrigation.js';
 import { UTILITY_KINDS } from '../src/site/utilities.js';
@@ -84,6 +85,9 @@ export function archExtent(view, show = {}) {
     if (arch.northArrow) out.push({ x: arch.northArrow.at.x + 4, y: arch.northArrow.at.y + 6 });
     out.push(...arch.site.terrain.points.map((p) => ({ x: p.x, y: p.y })));
     for (const sp of arch.spots ?? []) out.push({ x: sp.spot.x, y: sp.spot.y });
+    for (const sw of arch.swales ?? []) out.push(...sw.swale.points);
+    for (const d of arch.drains ?? []) out.push({ x: d.drain.x, y: d.drain.y });
+    for (const r of arch.drainRuns ?? []) out.push(...r.run.points);
     if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon);
   }
   return out;
@@ -666,6 +670,53 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
           `<g class="spot${sel('spots', r.spot.id)}" data-arch="spots:${esc(r.spot.id)}"><path class="spot-mark" d="M${f1(q.x - 4)},${f1(q.y)}h8M${f1(q.x)},${f1(q.y - 4)}v8"/><circle class="spot-ring" cx="${f1(q.x)}" cy="${f1(q.y)}" r="5"/><text class="spot-label" x="${f1(q.x + 7)}" y="${f1(q.y - 3)}">${esc(r.proposed.toFixed(2))}</text>${r.existing === null ? '' : `<text class="spot-existing" x="${f1(q.x + 7)}" y="${f1(q.y + 8)}">(${esc(r.existing.toFixed(2))})</text>`}</g>`,
         );
       }
+    }
+    // drainage: swales as a dashed flow line with arrows the way they fall, berms as a hatched band, drain pipes with their size and slope, drains as squares
+    const DR = arch.drainage;
+    const flowArrows = (P, toEnd) => {
+      const bits = [];
+      for (let i = 0; i + 1 < P.length; i++) {
+        const a = S(toEnd ? P[i] : P[i + 1]),
+          b = S(toEnd ? P[i + 1] : P[i]),
+          m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+          L = Math.hypot(b.x - a.x, b.y - a.y) || 1,
+          ux = (b.x - a.x) / L,
+          uy = (b.y - a.y) / L;
+        bits.push(
+          `<polygon class="flow-arrow" points="${f1(m.x + ux * 5)},${f1(m.y + uy * 5)} ${f1(m.x - ux * 3 - uy * 4)},${f1(m.y - uy * 3 + ux * 4)} ${f1(m.x - ux * 3 + uy * 4)},${f1(m.y - uy * 3 - ux * 4)}"/>`,
+        );
+      }
+      return bits.join('');
+    };
+    for (const sw of arch.swales ?? []) {
+      const s = sw.swale,
+        row = DR?.swales.find((r) => r.swale.id === s.id),
+        d = s.points
+          .map(S)
+          .map((q, i) => `${i ? 'L' : 'M'}${f1(q.x)} ${f1(q.y)}`)
+          .join(' ');
+      o.push(
+        `<g class="swale swale-${esc(s.kind)}${sel('swales', s.id)}" data-arch="swales:${esc(s.id)}"><path class="swale-band" d="${d}"/><path class="swale-line" d="${d}"/>${s.kind === 'swale' && row?.toEnd !== undefined ? flowArrows(s.points, row.toEnd) : ''}</g>`,
+      );
+    }
+    for (const rp of arch.drainRuns ?? []) {
+      const r = rp.run,
+        row = DR?.runs.find((x) => x.run.id === r.id),
+        P = r.points.map(S),
+        d = P.map((q, i) => `${i ? 'L' : 'M'}${f1(q.x)} ${f1(q.y)}`).join(' '),
+        m = P[Math.floor((P.length - 1) / 2)],
+        n = P[Math.floor((P.length - 1) / 2) + 1] ?? m;
+      o.push(
+        `<g class="drain-run${row?.slope !== null && row?.slope < 1 ? ' bad' : ''}${sel('drainRuns', r.id)}" data-arch="drainRuns:${esc(r.id)}"><path d="${d}"/>${flowArrows(r.points, true)}<text class="drain-label" x="${f1((m.x + n.x) / 2)}" y="${f1((m.y + n.y) / 2 - 5)}" text-anchor="middle">${esc(r.size)} in${row?.slope !== null && row?.slope !== undefined ? ` @ ${esc(row.slope)} %` : ''}</text></g>`,
+      );
+    }
+    for (const dp of arch.drains ?? []) {
+      const d = dp.drain,
+        q = S(d),
+        row = DR?.drains.find((x) => x.drain.id === d.id);
+      o.push(
+        `<g class="drain drain-${esc(d.kind)}${sel('drains', d.id)}" data-arch="drains:${esc(d.id)}"><rect x="${f1(q.x - 5)}" y="${f1(q.y - 5)}" width="10" height="10"/><text class="drain-label" x="${f1(q.x + 8)}" y="${f1(q.y - 2)}">${esc(DRAIN_KINDS[d.kind].letter)}${row?.rim !== null && row?.rim !== undefined ? ` rim ${esc(row.rim.toFixed(2))}` : ''}</text>${row?.invert !== null && row?.invert !== undefined ? `<text class="drain-label" x="${f1(q.x + 8)}" y="${f1(q.y + 8)}">inv ${esc(row.invert.toFixed(2))}</text>` : ''}</g>`,
+      );
     }
     const pad = t.site.pad;
     if (pad) {

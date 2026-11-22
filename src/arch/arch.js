@@ -40,7 +40,8 @@ import { normalizeWater, planWater, barrierChecks } from '../landscape/water.js'
 import { normalizeHead, planHead, normalizeIrrPipe, planIrrPipe, normalizeIrrigation, irrigationZones } from '../landscape/irrigation.js';
 import { normalizeLight, planLight, lightingSystem } from '../landscape/lighting.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
-import { normalizeSpot, planSpot, planGrading } from '../site/grading.js';
+import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
+import { normalizeSwale, planSwale, normalizeDrain, planDrain, normalizeDrainRun, planDrainRun, drainageReport } from '../site/drainage.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -82,6 +83,9 @@ export const ARCH_KINDS = {
   lights: { normalize: normalizeLight, plan: planLight, label: 'Landscape light' },
   structures: { normalize: normalizeStructure, plan: planStructure, label: 'Outdoor structure' },
   spots: { normalize: normalizeSpot, plan: planSpot, label: 'Spot elevation' },
+  swales: { normalize: normalizeSwale, plan: planSwale, label: 'Swale or berm' },
+  drains: { normalize: normalizeDrain, plan: planDrain, label: 'Drain' },
+  drainRuns: { normalize: normalizeDrainRun, plan: planDrainRun, label: 'Drain pipe' },
   railings: { normalize: normalizeRailing, plan: (d) => planRailing(d), label: 'Railing' },
   annotations: { normalize: normalizeAnnotation, plan: planAnnotation, label: 'Annotation' },
 };
@@ -147,12 +151,16 @@ export function buildArch(arch, levels = [], project = {}) {
   out.site = buildSite(arch.site);
   // proposed grading: the pad, a graded ring round it and spot elevations make a proposed ground beside the existing one (src/site/grading.js)
   out.spots = Object.values(arch.spots ?? {}).map((x) => planSpot(x));
+  out.swales = Object.values(arch.swales ?? {}).map((x) => planSwale(x));
+  out.drains = Object.values(arch.drains ?? {}).map((x) => planDrain(x));
+  out.drainRuns = Object.values(arch.drainRuns ?? {}).map((x) => planDrainRun(x));
   out.grading =
-    (arch.site?.grading?.on || out.spots.length) && out.site.terrain.ok
+    (arch.site?.grading?.on || out.spots.length || out.swales.length) && out.site.terrain.ok
       ? planGrading(
           normalizeSite(arch.site),
           out.spots.map((s) => s.spot),
           out.site.terrain,
+          out.swales.map((s) => s.swale),
         )
       : null;
   if (out.grading) {
@@ -275,6 +283,30 @@ export function buildArch(arch, levels = [], project = {}) {
     }
   // planting beds and lawns: mulch or soil volume, sod or seed, mass planting at a spacing (src/landscape/beds.js)
   out.beds = Object.values(arch.beds ?? {}).map((x) => planBed(x));
+  // drainage: swales fall, pipes fall and carry their runoff, and the runoff from the site before and after the work (src/site/drainage.js)
+  if (out.swales.length || out.drains.length || out.drainRuns.length || out.grading) {
+    const polyArea = (P) => Math.abs(P.reduce((a, p, i) => a + p.x * P[(i + 1) % P.length].y - P[(i + 1) % P.length].x * p.y, 0)) / 2;
+    const hardArea = (mats) => out.hardscape.filter((h) => h.form === 'area' && mats.includes(h.hardscape.material)).reduce((a, h) => a + h.area, 0);
+    const tb = out.site.terrain?.bounds;
+    const areas = {
+      roof: out.roofs.reduce((a, r) => a + (r.outline?.length >= 3 ? polyArea(r.outline) : 0), 0),
+      paving: hardArea(['concrete', 'asphalt', 'pavers', 'brick', 'flagstone']),
+      gravel: hardArea(['gravel', 'dg']),
+      lawn: out.beds.filter((b) => b.bed.kind === 'lawn').reduce((a, b) => a + b.area, 0),
+      beds: out.beds.filter((b) => b.bed.kind === 'bed').reduce((a, b) => a + b.area, 0),
+      site: out.lots.find((l) => l.area)?.area ?? (tb ? (tb.x1 - tb.x0) * (tb.y1 - tb.y0) : 0),
+    };
+    out.drainage = drainageReport({
+      swales: out.swales,
+      drains: out.drains,
+      runs: out.drainRuns,
+      groundAt: finishAbs,
+      areas,
+      intensity: normalizeGrading(arch.site?.grading).rain,
+    });
+    out.problems.push(...out.drainage.problems.map((t) => `Drainage: ${t}`));
+    out.notes.push(...out.drainage.notes.map((t) => `Drainage: ${t}`));
+  } else out.drainage = null;
   for (const b of out.beds) out.notes.push(...b.notes.map((t) => `Planting: ${t}`));
   // the site's location: a true-north arrow and the sun path over the house (src/site/sunPath.js)
   // irrigation: heads and pipes by zone, checked for flow, velocity, pressure and coverage, with a weekly water budget (src/landscape/irrigation.js)
@@ -368,6 +400,9 @@ export function buildArch(arch, levels = [], project = {}) {
         p.light ??
         p.structure ??
         p.spot ??
+        p.swale ??
+        p.drain ??
+        p.run ??
         p.pipe ??
         p.annotation
       ).name;

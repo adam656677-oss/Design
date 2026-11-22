@@ -1325,6 +1325,9 @@ function renderPane(key) {
       !app.view.arch.lights.length &&
       !app.view.arch.structures.length &&
       !app.view.arch.spots.length &&
+      !app.view.arch.swales.length &&
+      !app.view.arch.drains.length &&
+      !app.view.arch.drainRuns.length &&
       !app.arch.site.points.length
     ) {
       const way = (cmd, title, text) =>
@@ -2471,6 +2474,9 @@ function renderStatus() {
     lights: 'Landscape light',
     structures: 'Outdoor structure',
     spots: 'Spot elevation',
+    swales: 'Swale or berm',
+    drains: 'Drain',
+    drainRuns: 'Drain pipe',
     irrPipes: 'Irrigation pipe',
     dormers: 'Dormer',
   };
@@ -3300,7 +3306,7 @@ function bind() {
       ui.pickWall = null;
       render();
       toast('Cancelled.');
-    } else if (['hardscape', 'beds', 'fences', 'water', 'irrPipes'].includes(ui.placing?.kind) && e.key === 'Enter') {
+    } else if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns'].includes(ui.placing?.kind) && e.key === 'Enter') {
       e.preventDefault();
       archUi.finishPlacing();
     } else if (ui.placing && e.key === 'Escape') {
