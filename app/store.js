@@ -983,6 +983,21 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         d.arch.costs = normalizeCosts({ ...cur, ...change, prices });
       });
     },
+    // load tracing on or off
+    setLoadPath(on) {
+      commit(on ? 'Trace loads' : 'Stop tracing loads', (d) => {
+        d.arch.loadPath = !!on;
+      });
+    },
+    // mark an inside wall bearing, or not
+    toggleBearing(wallId) {
+      commit('Bearing wall', (d) => {
+        const b = { ...(d.arch.bearing ?? {}) };
+        if (b[wallId]) delete b[wallId];
+        else b[wallId] = true;
+        d.arch.bearing = b;
+      });
+    },
     // draw the plants as they will be this many years after planting (0: as planted)
     setGrowthYears(years) {
       commit('Plant growth', (d) => {

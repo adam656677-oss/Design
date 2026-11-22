@@ -44,6 +44,7 @@ import { normalizeLumberSettings, lumberList } from './lumberList.js';
 import { normalizeCosts } from './costReport.js';
 import { normalizeFixture, planFixture, normalizePlumbRun, planPlumbRun, plumbingSystem } from './plumbing.js';
 import { normalizeHvac, planHvac, normalizeDuct, planDuct, hvacSystem } from './hvac.js';
+import { normalizePost, planPost, traceLoads } from './loadPath.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
 import { normalizeSwale, planSwale, normalizeDrain, planDrain, normalizeDrainRun, planDrainRun, drainageReport } from '../site/drainage.js';
@@ -92,6 +93,7 @@ export const ARCH_KINDS = {
   plumbRuns: { normalize: normalizePlumbRun, plan: planPlumbRun, label: 'Plumbing run' },
   hvac: { normalize: normalizeHvac, plan: planHvac, label: 'HVAC' },
   ducts: { normalize: normalizeDuct, plan: planDuct, label: 'Duct' },
+  loads: { normalize: normalizePost, plan: planPost, label: 'Post' },
   structures: { normalize: normalizeStructure, plan: planStructure, label: 'Outdoor structure' },
   spots: { normalize: normalizeSpot, plan: planSpot, label: 'Spot elevation' },
   swales: { normalize: normalizeSwale, plan: planSwale, label: 'Swale or berm' },
@@ -131,6 +133,9 @@ export function normalizeArch(raw = {}) {
     lumber: normalizeLumberSettings(raw.lumber),
     // the price book and rates for the cost report: unit prices and labour hours by price key, labour rate, tax, contingency, markup (src/arch/costReport.js)
     costs: normalizeCosts(raw.costs),
+    // load tracing: on or off, and the inside walls marked bearing (src/arch/loadPath.js)
+    loadPath: raw.loadPath === true,
+    bearing: Object.fromEntries(Object.entries(raw.bearing && typeof raw.bearing === 'object' ? raw.bearing : {}).filter(([, v]) => v === true)),
     playCatalog: Array.isArray(raw.playCatalog) ? raw.playCatalog.filter((p) => p && typeof p.model === 'string').slice(0, 2000) : [],
   };
   for (const [kind, k] of Object.entries(ARCH_KINDS)) {
@@ -387,6 +392,8 @@ export function buildArch(arch, levels = [], project = {}) {
   // HVAC: equipment, registers, returns and ducts, with room airflow targets, duct velocities and equipment size (src/arch/hvac.js)
   out.hvac = Object.values(arch.hvac ?? {}).map((x) => planHvac(x));
   out.ducts = Object.values(arch.ducts ?? {}).map((x) => planDuct(x));
+  // posts and point loads; traced to the foundation once the foundation is worked out, below
+  out.loads = Object.values(arch.loads ?? {}).map((x) => planPost(x));
   out.mechanical = out.hvac.length || out.ducts.length ? hvacSystem(out.hvac, out.ducts, { rooms: project.rooms ?? [], levels }) : null;
   if (out.mechanical) {
     out.problems.push(...out.mechanical.problems.map((t) => `HVAC: ${t}`));
@@ -471,6 +478,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.line ??
         p.unit ??
         p.duct ??
+        p.post ??
         p.structure ??
         p.spot ??
         p.swale ??
@@ -507,6 +515,23 @@ export function buildArch(arch, levels = [], project = {}) {
   out.foundation = arch.foundation?.on
     ? buildFoundation(groundWalls, groundRooms, basement ? { ...arch.foundation, type: 'basement' } : arch.foundation, { level: groundLevel, grade })
     : null;
+  // load tracing: bearing walls and posts followed down to the foundation, when it is on or there are posts or walls marked bearing (src/arch/loadPath.js)
+  out.loadPath =
+    arch.loadPath || out.loads.length || Object.keys(arch.bearing ?? {}).length
+      ? traceLoads({
+          walls,
+          openings: Object.values(project.openings ?? {}),
+          rooms: project.rooms ?? [],
+          stack,
+          bearing: arch.bearing ?? {},
+          posts: out.loads,
+          foundation: out.foundation,
+        })
+      : null;
+  if (out.loadPath) {
+    out.problems.push(...out.loadPath.problems.map((t) => `Load path: ${t}`));
+    out.notes.push(...out.loadPath.notes.map((t) => `Load path: ${t}`));
+  }
   // with a survey and a pad: a door or window whose sill is below the ground outside needs a well or an areaway
   if (grade)
     for (const o of Object.values(project.openings ?? {})) {

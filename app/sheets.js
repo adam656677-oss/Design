@@ -44,6 +44,8 @@ function levelsWith(ids, stack, title) {
   if (!lvs.length) return [{ id: null, title }];
   return lvs.map((l) => ({ id: l.id, title: lvs.length > 1 ? `${title}: ${l.name}` : title }));
 }
+const loadLevels = (stack) =>
+  stack.length > 1 ? stack.map((l) => ({ id: l.id, title: `Load path: ${l.name}` })) : [{ id: stack[0]?.id ?? null, title: 'Load path' }];
 const hvacLevels = (arch, stack) =>
   levelsWith([...(arch?.hvac ?? []).map((u) => u.unit.levelId), ...(arch?.ducts ?? []).map((d) => d.duct.levelId)], stack, 'HVAC plan');
 // one plumbing sheet for each level with fixtures or runs, like the electrical sheets
@@ -212,6 +214,7 @@ export function buildSheets(
     ...(arch?.electrical ? electricalLevels(arch, stack).map((x) => x.title) : []),
     ...(arch?.plumbing ? plumbingLevels(arch, stack).map((x) => x.title) : []),
     ...(arch?.mechanical ? hvacLevels(arch, stack).map((x) => x.title) : []),
+    ...(arch?.loadPath ? loadLevels(stack).map((x) => x.title) : []),
     ...(arch?.lighting ? ['Lighting plan'] : []),
     ...(arch?.structures?.length ? ['Outdoor structures'] : []),
     ...(arch?.grading ? ['Grading plan'] : []),
@@ -831,6 +834,29 @@ export function buildSheets(
                   : '') +
                 (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
                 '<p class="sh-note">Dashed curves join each switch to what it works. The checks follow the commonly adopted NEC and IRC rules (outlets so no point on a wall is more than 6 ft from one, GFCI in wet rooms and outdoors, a switched light in each room, smoke alarms in bedrooms and on each level, carbon monoxide alarms with an attached garage) as starting values: confirm with the edition your local authority has adopted and an electrician.</p>',
+          lv.id,
+        ),
+      ),
+    );
+  }
+  // load path: a plan for each level with the bearing walls, the gaps and the posts; then what each sits on and the checks
+  if (arch?.loadPath) {
+    const LP = arch.loadPath,
+      msgs = [...(arch.problems ?? []), ...(arch.notes ?? [])].filter((x) => /^Load path/.test(x)),
+      nameOf = (id) => stack.find((l) => l.id === id)?.name ?? '';
+    loadLevels(stack).forEach((lv, i) =>
+      add(
+        lv.title,
+        archPlan(
+          PLAN_VIEWS.loads.show,
+          i
+            ? ''
+            : table(
+                ['Carries load', 'Level', 'Sits on'],
+                LP.rows.map((r) => [r.kind === 'post' ? r.name : r.name.replace(/ on .*$/, ''), nameOf(r.levelId), r.on]),
+              ) +
+                (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+                '<p class="sh-note">Heavy bands are bearing walls: the outside walls, the walls marked bearing and the walls that carry one from above. Red dashes are lengths with nothing under them. This shows where loads go; it does not size the beams, headers, posts or footings: have them sized by the span tables or an engineer.</p>',
           lv.id,
         ),
       ),

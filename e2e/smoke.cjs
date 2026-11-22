@@ -3375,6 +3375,15 @@ const ok = (c, m) => {
   }));
   ok(air.cfm === 120 && air.drawn === 2, `HVAC: a duct drawn past a supply register carries its airflow (${JSON.stringify(air)})`);
 
+  // load path: Build, Trace loads shows the load path view with the bearing walls drawn
+  await wr.click('[data-cmd=loadPath]');
+  await wr.waitForFunction(() => window.__app.arch.loadPath === true && window.__ui.planView === 'loads');
+  const lp = await wr.evaluate(() => ({
+    rows: window.__app.view.arch.loadPath?.rows.length,
+    bands: document.querySelectorAll('#body-a .lp-bearing').length,
+  }));
+  ok(lp.rows > 0 && lp.bands > 0, `Load path: tracing draws the bearing walls (${JSON.stringify(lp)})`);
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

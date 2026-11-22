@@ -61,7 +61,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 5.3 Cost reports with labour and markup from supplier prices (M)
 - [x] 5.4 Plumbing layouts: fixtures, supply and drain runs (L)
 - [x] 5.5 HVAC layouts: ducts, registers, equipment (L)
-- [ ] 5.6 Beam, header and point-load tracing to the foundation (L)
+- [x] 5.6 Beam, header and point-load tracing to the foundation (L)
 - [ ] 5.7 Code checks: egress windows, stair geometry, guard heights, smoke and CO alarm placement (M)
 - [ ] 5.8 Energy code: export to REScheck (M)
 

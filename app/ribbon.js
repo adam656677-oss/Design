@@ -235,6 +235,14 @@ export const TABS = [
         ],
       },
       { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'footing', when: 'hasRooms' }] },
+      {
+        label: 'Load path',
+        items: [
+          { id: 'loadPath', label: 'Trace loads', icon: 'footing', when: 'hasWalls' },
+          { id: 'markBearing', label: 'Bearing walls', icon: 'layers', when: 'hasWalls' },
+          { id: 'addPost', label: 'Posts', icon: 'stud', when: 'hasWalls' },
+        ],
+      },
       { label: 'Electrical', items: [{ id: 'addElectric', label: 'Electrical', icon: 'sun' }] },
       {
         label: 'Plumbing',

@@ -1973,6 +1973,43 @@ export function createArchUi(env) {
             : 'Saved.',
       );
     },
+    loadPath() {
+      const app = getApp(),
+        on = !app.arch.loadPath;
+      run2(() => app.setLoadPath(on));
+      if (on) ui.planView = 'loads';
+      const LP = app.view.arch.loadPath;
+      toast(
+        on && LP
+          ? `Load path: ${LP.gaps.length} length${LP.gaps.length === 1 ? '' : 's'} with nothing under ${LP.gaps.length === 1 ? 'it' : 'them'}, ${LP.headers.length} header${LP.headers.length === 1 ? '' : 's'} carrying load. Outside walls bear; mark inside bearing walls with Bearing walls.`
+          : on
+            ? 'Load path on: draw walls on more than one level to trace'
+            : 'Load path off',
+      );
+      render();
+    },
+    markBearing() {
+      if (!Object.keys(getApp().view.project.walls).length) throw new Error('Draw walls first (Room > New room)');
+      ui.planView = 'loads';
+      ui.placing = { kind: 'bearing', pts: [] };
+      toast('Click inside walls to mark them bearing (click again to unmark); outside walls always bear. Esc when done.');
+      render();
+    },
+    async addPost() {
+      const r = await askForm(
+        'Posts and point loads',
+        [
+          { name: 'size', label: 'Post size', value: '4x4' },
+          { name: 'load', label: 'Load (lb, blank if not known)', value: '' },
+        ],
+        { ok: 'Then click where each goes' },
+      );
+      if (!r) return;
+      ui.planView = 'loads';
+      ui.placing = { kind: 'loads', pts: [], props: { size: r.size || '4x4', ...(r.load ? { load: num(r.load) } : {}) } };
+      toast('Click to place posts; Esc when done. Each is traced down to what is under it on the level below.');
+      render();
+    },
     async addHvac() {
       const r = await askForm(
         'HVAC',
@@ -2421,6 +2458,38 @@ export function createArchUi(env) {
       run2(() => {
         const id = app.addArch('structures', { ...pl.props, x: q.x, y: q.y, levelId: app.activeLevel });
         sel('structures', id);
+        render();
+      });
+      return;
+    }
+    if (pl.kind === 'bearing') {
+      let best = null,
+        bd = 1;
+      for (const wl of Object.values(app.view.project.walls)) {
+        if (app.activeLevel && wl.level && wl.level !== app.activeLevel) continue;
+        const dx = wl.end.x - wl.start.x,
+          dy = wl.end.y - wl.start.y,
+          L2 = dx * dx + dy * dy,
+          t = L2 ? Math.max(0, Math.min(1, ((w.x - wl.start.x) * dx + (w.y - wl.start.y) * dy) / L2)) : 0,
+          d = Math.hypot(w.x - wl.start.x - t * dx, w.y - wl.start.y - t * dy);
+        if (d < bd) {
+          bd = d;
+          best = wl;
+        }
+      }
+      if (!best) return toast('Click on a wall', true);
+      run2(() => app.toggleBearing(best.id));
+      toast(app.arch.bearing?.[best.id] ? 'Marked bearing' : 'No longer marked bearing');
+      render();
+      return;
+    }
+    if (pl.kind === 'loads') {
+      const q = snapPoint(w);
+      run2(() => {
+        const n = (app.view.arch.loads ?? []).length + 1,
+          id = app.addArch('loads', { ...pl.props, name: `Post ${n}`, x: q.x, y: q.y, levelId: app.activeLevel });
+        sel('loads', id);
+        ui.placing = pl; // keep placing until Esc
         render();
       });
       return;
@@ -3924,6 +3993,46 @@ export function createArchUi(env) {
       ),
       ...messages(sp),
       del('structures', s.id),
+    ];
+  }
+  function postProps(pp) {
+    const p = pp.post,
+      upd = (c) => getApp().updateArch('loads', p.id, c),
+      row = getApp().view.arch.loadPath?.rows.find((r) => r.id === p.id);
+    return [
+      h('h3', {}, p.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(p.name, (v) => upd({ name: v }), 'Name'),
+        ),
+        ...field(
+          'Post size',
+          input(p.size, (v) => upd({ size: v }), 'Post size'),
+        ),
+        ...field(
+          'Load (lb, 0 if not known)',
+          input(String(p.load), (v) => upd({ load: num(v) }), 'Load'),
+        ),
+        ...field(
+          'Position x',
+          input(fmt(p.x), (v) => upd({ x: len(v) }), 'Position x'),
+        ),
+        ...field(
+          'Position y',
+          input(fmt(p.y), (v) => upd({ y: len(v) }), 'Position y'),
+        ),
+      ),
+      ...(row ? [h('p', {}, `Sits on ${row.on}.`)] : []),
+      h(
+        'p',
+        { class: 'muted' },
+        'The load path shows where loads go; it does not size posts, beams, headers or footings. Have them sized by the span tables or an engineer.',
+      ),
+      ...messages(pp),
+      del('loads', p.id),
     ];
   }
   function hvacProps(hp) {
@@ -5507,6 +5616,9 @@ export function createArchUi(env) {
     } else if (s.kind === 'structures') {
       const p = arch.structures.find((x) => x.structure.id === s.id);
       if (p) kids = structureProps(p);
+    } else if (s.kind === 'loads') {
+      const p = arch.loads.find((x) => x.post.id === s.id);
+      if (p) kids = postProps(p);
     } else if (s.kind === 'hvac') {
       const p = arch.hvac.find((x) => x.unit.id === s.id);
       if (p) kids = hvacProps(p);

@@ -2497,6 +2497,7 @@ function renderStatus() {
     plumbRuns: 'Plumbing run',
     hvac: 'HVAC',
     ducts: 'Duct',
+    loads: 'Post',
     structures: 'Outdoor structure',
     spots: 'Spot elevation',
     swales: 'Swale or berm',
