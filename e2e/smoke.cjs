@@ -3454,6 +3454,25 @@ const ok = (c, m) => {
     ok(true, 'Rotate: a selected furniture piece turns 90 degrees');
   }
 
+  // curved wall: three clicks (start, end, a point on the curve) draw a chain of short walls that share one curve
+  await wr.click('[data-tab=home]');
+  await wr.click('[data-cmd=drawCurvedWall]');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'arcWall');
+  for (const [x, y] of [
+    [-80, -120],
+    [80, -120],
+    [0, -170],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(80);
+  }
+  await wr.waitForFunction(() => Object.values(window.__app.view.project.walls).some((w) => w.curve));
+  {
+    const n = await wr.evaluate(() => Object.values(window.__app.view.project.walls).filter((w) => w.curve).length);
+    ok(n >= 4, `Curved wall: three clicks draw it as ${n} short walls along the arc`);
+  }
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

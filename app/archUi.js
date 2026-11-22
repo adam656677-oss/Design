@@ -31,6 +31,7 @@ import { DEVICE_TYPES, snapToWallFace } from '../src/arch/electrical.js';
 import { projectCosts, parsePriceBook } from '../src/arch/costReport.js';
 import { FIXTURES, RUN_KINDS, PIPE_SIZES as PLUMB_SIZES, sizeLabel } from '../src/arch/plumbing.js';
 import { HVAC_TYPES, DUCT_KINDS, ROUND_SIZES } from '../src/arch/hvac.js';
+import { bulgeThrough } from '../src/core/arcWalls.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -2106,6 +2107,11 @@ export function createArchUi(env) {
       toast('Click to place posts; Esc when done. Each is traced down to what is under it on the level below.');
       render();
     },
+    drawCurvedWall() {
+      ui.placing = { kind: 'arcWall', pts: [] };
+      toast('Click where the curved wall starts, then where it ends, then a point the curve passes through. Esc cancels.');
+      render();
+    },
     async addHvac() {
       const r = await askForm(
         'HVAC',
@@ -2589,6 +2595,21 @@ export function createArchUi(env) {
           id = app.addArch('loads', { ...pl.props, name: `Post ${n}`, x: q.x, y: q.y, levelId: app.activeLevel });
         sel('loads', id);
         ui.placing = pl; // keep placing until Esc
+        render();
+      });
+      return;
+    }
+    if (pl.kind === 'arcWall') {
+      const q = snapPoint(w);
+      if (pl.pts.length < 2) {
+        pl.pts.push(q);
+        toast(pl.pts.length === 1 ? 'Now click where it ends' : 'Now click a point the curve passes through');
+        return;
+      }
+      const [a, b] = pl.pts;
+      ui.placing = null;
+      run2(() => {
+        app.addCurvedWall(a, b, bulgeThrough(a, b, { x: w.x, y: w.y }), { type: ui.drawType || null });
         render();
       });
       return;
