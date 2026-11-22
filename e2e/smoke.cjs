@@ -3127,6 +3127,50 @@ const ok = (c, m) => {
     `Structures: one click places a pergola with its posts and rafters (${JSON.stringify(pergola)})`,
   );
 
+  // proposed grading: a surveyed slope and a pad, grading switched on, one spot elevation placed
+  await wr.evaluate(() => {
+    const pts = [];
+    for (let x = -60; x <= 60; x += 20) for (let y = -60; y <= 60; y += 20) pts.push({ x, y, z: 100 + 0.03 * x });
+    window.__app.setSite({
+      points: pts,
+      pad: {
+        polygon: [
+          { x: -10, y: -10 },
+          { x: 10, y: -10 },
+          { x: 10, y: 10 },
+          { x: -10, y: 10 },
+        ],
+        elevation: 100.5,
+      },
+    });
+  });
+  await wr.click('[data-cmd=gradingSettings]');
+  await wr.waitForSelector('#dlg[open] #f-on');
+  await wr.selectOption('#f-on', 'on');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => !!window.__app.view.arch.grading);
+  await wr.click('[data-cmd=addSpot]');
+  await wr.waitForSelector('#dlg[open] #f-z');
+  await wr.fill('#f-z', '102');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'spots');
+  {
+    const q = await midScr(-140, 100);
+    await wr.mouse.click(q.x, q.y);
+  }
+  await wr.waitForFunction(() => window.__app.view.arch.spots.length === 1);
+  await wr.keyboard.press('Escape');
+  const grade = await wr.evaluate(() => ({
+    proposed: document.querySelectorAll('#body-a .contour-prop').length,
+    arrows: document.querySelectorAll('#body-a .slope-arrow').length,
+    spots: document.querySelectorAll('#body-a .spot').length,
+    ring: !!document.querySelector('#body-a .grade-ring'),
+  }));
+  ok(
+    grade.proposed > 0 && grade.arrows > 0 && grade.spots === 1 && grade.ring,
+    `Grading: proposed contours, slope arrows, the graded ring and a spot elevation are drawn (${JSON.stringify(grade)})`,
+  );
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

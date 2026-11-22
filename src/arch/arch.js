@@ -40,6 +40,7 @@ import { normalizeWater, planWater, barrierChecks } from '../landscape/water.js'
 import { normalizeHead, planHead, normalizeIrrPipe, planIrrPipe, normalizeIrrigation, irrigationZones } from '../landscape/irrigation.js';
 import { normalizeLight, planLight, lightingSystem } from '../landscape/lighting.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
+import { normalizeSpot, planSpot, planGrading } from '../site/grading.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -80,6 +81,7 @@ export const ARCH_KINDS = {
   irrPipes: { normalize: normalizeIrrPipe, plan: planIrrPipe, label: 'Irrigation pipe' },
   lights: { normalize: normalizeLight, plan: planLight, label: 'Landscape light' },
   structures: { normalize: normalizeStructure, plan: planStructure, label: 'Outdoor structure' },
+  spots: { normalize: normalizeSpot, plan: planSpot, label: 'Spot elevation' },
   railings: { normalize: normalizeRailing, plan: (d) => planRailing(d), label: 'Railing' },
   annotations: { normalize: normalizeAnnotation, plan: planAnnotation, label: 'Annotation' },
 };
@@ -143,6 +145,20 @@ export function buildArch(arch, levels = [], project = {}) {
   out.chimneys = Object.values(arch.chimneys ?? {}).map((x) => planChimney(x, out.roofs));
   out.skylights = Object.values(arch.skylights ?? {}).map((x) => planSkylight(x, out.roofs));
   out.site = buildSite(arch.site);
+  // proposed grading: the pad, a graded ring round it and spot elevations make a proposed ground beside the existing one (src/site/grading.js)
+  out.spots = Object.values(arch.spots ?? {}).map((x) => planSpot(x));
+  out.grading =
+    (arch.site?.grading?.on || out.spots.length) && out.site.terrain.ok
+      ? planGrading(
+          normalizeSite(arch.site),
+          out.spots.map((s) => s.spot),
+          out.site.terrain,
+        )
+      : null;
+  if (out.grading) {
+    out.problems.push(...out.grading.problems.map((t) => `Grading: ${t}`));
+    out.notes.push(...out.grading.notes.map((t) => `Grading: ${t}`));
+  }
   // the ground relative to the main floor, from the survey and the building pad (the pad is the level of the main floor); null without both
   const terr = out.site.terrain,
     grade =
@@ -333,6 +349,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.head ??
         p.light ??
         p.structure ??
+        p.spot ??
         p.pipe ??
         p.annotation
       ).name;

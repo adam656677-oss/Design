@@ -83,6 +83,7 @@ export function archExtent(view, show = {}) {
     }
     if (arch.northArrow) out.push({ x: arch.northArrow.at.x + 4, y: arch.northArrow.at.y + 6 });
     out.push(...arch.site.terrain.points.map((p) => ({ x: p.x, y: p.y })));
+    for (const sp of arch.spots ?? []) out.push({ x: sp.spot.x, y: sp.spot.y });
     if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon);
   }
   return out;
@@ -615,7 +616,7 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       site.contours.forEach((c, k) => {
         const major = Math.round(c.level / t.site.interval) % 5 === 0;
         for (const line of c.lines) {
-          o.push(`<polyline class="contour${major ? ' major' : ''}" points="${pts(line, S)}"/>`);
+          o.push(`<polyline class="contour${major ? ' major' : ''}${arch.grading ? ' existing' : ''}" points="${pts(line, S)}"/>`);
           if (major || maxLabel <= 8) {
             const m = line[Math.floor(line.length / 2)],
               q = S(m);
@@ -628,6 +629,43 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       const q = S(p);
       o.push(`<path class="survey-pt" d="M${f1(q.x - 3)},${f1(q.y)}h6M${f1(q.x)},${f1(q.y - 3)}v6"/>`);
       if (t.points.length <= 40) o.push(`<text class="survey-label" x="${f1(q.x + 4)}" y="${f1(q.y - 4)}">${esc(p.z)}</text>`);
+    }
+    // proposed grading: proposed contours solid over the existing ones (dashed), the graded ring, slope arrows, spot elevations
+    const G = arch.grading;
+    if (G) {
+      for (const c of G.contours) {
+        const major = Math.round(c.level / t.site.interval) % 5 === 0;
+        for (const line of c.lines) {
+          o.push(`<polyline class="contour-prop${major ? ' major' : ''}" points="${pts(line, S)}"/>`);
+          if (major || G.contours.length <= 8) {
+            const q = S(line[Math.floor(line.length / 2)]);
+            o.push(`<text class="contour-prop-label" x="${f1(q.x)}" y="${f1(q.y)}" text-anchor="middle">${esc(c.level)}</text>`);
+          }
+        }
+      }
+      if (G.ring) o.push(`<polygon class="grade-ring" points="${pts(G.ring, S)}"/>`);
+      for (const a of G.arrows) {
+        if (a.downhill === null) continue;
+        const ang = (a.downhill * Math.PI) / 180,
+          len = Math.min(G.grading.arrowSpacing * 0.35, 4),
+          p0 = S({ x: a.x - (Math.cos(ang) * len) / 2, y: a.y - (Math.sin(ang) * len) / 2 }),
+          p1 = S({ x: a.x + (Math.cos(ang) * len) / 2, y: a.y + (Math.sin(ang) * len) / 2 }),
+          dx = p1.x - p0.x,
+          dy = p1.y - p0.y,
+          L = Math.hypot(dx, dy) || 1,
+          ux = dx / L,
+          uy = dy / L,
+          cls = a.percent < 1 ? ' flat' : a.percent > 33.3 ? ' steep' : '';
+        o.push(
+          `<g class="slope-arrow${cls}"><line x1="${f1(p0.x)}" y1="${f1(p0.y)}" x2="${f1(p1.x)}" y2="${f1(p1.y)}"/><polygon points="${f1(p1.x)},${f1(p1.y)} ${f1(p1.x - ux * 5 - uy * 3)},${f1(p1.y - uy * 5 + ux * 3)} ${f1(p1.x - ux * 5 + uy * 3)},${f1(p1.y - uy * 5 - ux * 3)}"/><text x="${f1(p0.x)}" y="${f1(p0.y - 3)}">${esc(a.percent.toFixed(1))}%</text></g>`,
+        );
+      }
+      for (const r of G.spots) {
+        const q = S(r.spot);
+        o.push(
+          `<g class="spot${sel('spots', r.spot.id)}" data-arch="spots:${esc(r.spot.id)}"><path class="spot-mark" d="M${f1(q.x - 4)},${f1(q.y)}h8M${f1(q.x)},${f1(q.y - 4)}v8"/><circle class="spot-ring" cx="${f1(q.x)}" cy="${f1(q.y)}" r="5"/><text class="spot-label" x="${f1(q.x + 7)}" y="${f1(q.y - 3)}">${esc(r.proposed.toFixed(2))}</text>${r.existing === null ? '' : `<text class="spot-existing" x="${f1(q.x + 7)}" y="${f1(q.y + 8)}">(${esc(r.existing.toFixed(2))})</text>`}</g>`,
+        );
+      }
     }
     const pad = t.site.pad;
     if (pad) {

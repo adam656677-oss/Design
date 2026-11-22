@@ -50,7 +50,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 3.10 Outdoor kitchens, pergolas, arbors, sheds, gazebos as parametric objects (M)
 
 ## 4. Grading and drainage
-- [ ] 4.1 Proposed contours and spot elevations, existing vs proposed, slope arrows, drainage direction (L)
+- [x] 4.1 Proposed contours and spot elevations, existing vs proposed, slope arrows, drainage direction (L)
 - [ ] 4.2 Paths and driveways that follow the ground, with slope checks (driveway grade, ADA ramp limits) (M)
 - [ ] 4.3 Swales, berms, catch basins, downspout runs, a basic runoff check (L)
 - [ ] 4.4 Earthwork report by area: cut, fill, topsoil strip (S)

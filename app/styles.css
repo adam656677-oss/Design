@@ -2536,3 +2536,69 @@ svg .st.selected .st-outline {
   stroke-dasharray: none;
   stroke-width: 2;
 }
+
+/* proposed grading */
+svg .contour.existing {
+  stroke-dasharray: 4 3;
+  opacity: 0.6;
+}
+svg .contour-prop {
+  fill: none;
+  stroke: #7a4b1e;
+  stroke-width: 1.2;
+}
+svg .contour-prop.major {
+  stroke-width: 2;
+}
+svg .contour-prop-label {
+  font-size: 9px;
+  fill: #7a4b1e;
+}
+svg .grade-ring {
+  fill: none;
+  stroke: #7a4b1e;
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+svg .slope-arrow line {
+  stroke: #2b6c9e;
+  stroke-width: 1;
+}
+svg .slope-arrow polygon {
+  fill: #2b6c9e;
+}
+svg .slope-arrow text {
+  font-size: 7px;
+  fill: #2b6c9e;
+}
+svg .slope-arrow.flat line,
+svg .slope-arrow.flat polygon {
+  stroke: #d68910;
+  fill: #d68910;
+}
+svg .slope-arrow.steep line,
+svg .slope-arrow.steep polygon {
+  stroke: #c0392b;
+  fill: #c0392b;
+}
+svg .spot-mark {
+  stroke: #7a4b1e;
+  stroke-width: 1.5;
+}
+svg .spot-ring {
+  fill: none;
+  stroke: #7a4b1e;
+}
+svg .spot-label {
+  font-size: 9px;
+  font-weight: 700;
+  fill: #7a4b1e;
+}
+svg .spot-existing {
+  font-size: 8px;
+  fill: #777;
+}
+svg .spot.selected .spot-ring {
+  stroke: var(--accent, #2a7de1);
+  stroke-width: 2;
+}

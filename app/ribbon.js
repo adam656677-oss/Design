@@ -265,6 +265,8 @@ export const TABS = [
           { id: 'addUtility', label: 'Utility line', icon: 'route' },
           { id: 'importSurvey', label: 'Import survey', icon: 'survey' },
           { id: 'terrainUsgs', label: 'Ground from USGS', icon: 'survey' },
+          { id: 'gradingSettings', label: 'Proposed grading', icon: 'lot' },
+          { id: 'addSpot', label: 'Spot elevation', icon: 'lot' },
           { id: 'aerialUsgs', label: 'Aerial photo (USGS)', icon: 'aerial' },
           { id: 'sitePad', label: 'Building pad', icon: 'site', when: 'hasSurvey' },
           { id: 'addRetainingWall', label: 'Add retaining wall', icon: 'wallsite', when: 'hasWalls' },
