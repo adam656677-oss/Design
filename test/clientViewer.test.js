@@ -26,3 +26,21 @@ test('the real Three.js build needs nothing else (it imports no other file)', ()
   const src = readFileSync(new URL('../node_modules/three/build/three.module.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src.slice(0, 5000), /^import .* from /m);
 });
+
+test('the job-site version adds the sheets and the comments in tabs', () => {
+  const html = clientViewerHtml({
+    nodes: [tri],
+    threeSrc: '',
+    orbitSrc: '',
+    sheets: [{ title: 'Floor plan', html: '<section class="sheet">plan</section>' }],
+    sheetCss: '.sheet { width: 11in }',
+    comments: [{ number: 1, text: 'Check <this> beam', author: 'Site', date: '2026-11-22', status: 'open', replies: [{ text: 'Done', author: 'AB' }] }],
+  });
+  assert.match(html, /data-tab="sheets">Sheets \(1\)/);
+  assert.match(html, /data-tab="comments">Comments \(1 open\)/);
+  assert.match(html, /<option value="0">1\. Floor plan<\/option>/);
+  assert.match(html, /Check &lt;this&gt; beam/);
+  assert.match(html, /\.sheet \{ width: 11in \}/);
+  // the plain client version has no tabs
+  assert.doesNotMatch(clientViewerHtml({ nodes: [tri], threeSrc: '', orbitSrc: '' }), /id="tabs"/);
+});

@@ -92,7 +92,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 9.1 Project templates: house, kitchen remodel, backyard, playground (S)
 - [x] 9.2 Markup and comments on plans (M)
 - [x] 9.3 Shareable 3D link or panorama for clients (M) (a single HTML file to send; no hosted link: there is no server)
-- [ ] 9.4 Mobile or tablet viewer for job sites (L)
+- [x] 9.4 Mobile or tablet viewer for job sites (L) (an offline job-site file for a phone or tablet; no installed mobile app)
 - [ ] 9.5 Automatic updates (needs public releases) and a signed installer (needs a certificate) — needs the owner (S)
 
 ## Needs the owner

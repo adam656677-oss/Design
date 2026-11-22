@@ -3698,6 +3698,30 @@ const ok = (c, m) => {
     );
   }
 
+  // the job-site file: the sheets and the comments travel with the 3D view; on a phone-sized screen the sheets fit the width
+  await wr.click('[data-tab=view]');
+  {
+    const [dl] = await Promise.all([wr.waitForEvent('download', { timeout: 60000 }), wr.click('[data-cmd=jobSiteViewer]')]);
+    const file = require('node:path').join(require('node:os').tmpdir(), `site-${Date.now()}.html`);
+    await dl.saveAs(file);
+    const vp = await wr.context().newPage();
+    await vp.setViewportSize({ width: 390, height: 844 });
+    const verrs = [];
+    vp.on('pageerror', (e) => verrs.push(e.message));
+    await vp.goto('file://' + file);
+    await vp.waitForFunction(() => window.__viewer?.meshes > 0, null, { timeout: 60000 }).catch(() => {});
+    await vp.click('#tabs [data-tab=sheets]');
+    const st = await vp.evaluate(() => ({
+      ...window.__viewer,
+      fits: [...document.querySelectorAll('.fit')].every((f) => f.getBoundingClientRect().width <= innerWidth + 1),
+    }));
+    await vp.close();
+    ok(
+      st.sheets > 1 && st.fits && !verrs.length,
+      `Job-site file: the sheets travel with the model and fit a phone screen (${JSON.stringify(st)}${verrs.length ? ` ${verrs[0]}` : ''})`,
+    );
+  }
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

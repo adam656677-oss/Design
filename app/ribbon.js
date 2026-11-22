@@ -490,6 +490,8 @@ export const TABS = [
           { id: 'addWalk', label: 'Walkthrough path', icon: 'persp', when: 'hasWalls' },
           { id: 'recordWalk', label: 'Record walkthrough', icon: 'persp', when: 'hasWalls' },
           { id: 'shareViewer', label: '3D view for the client', icon: 'cube', when: 'hasWalls' },
+          { id: 'jobSiteViewer', label: 'Job-site file (phone or tablet)', icon: 'cube', when: 'hasWalls' },
+          { id: 'jobSiteViewer', label: 'Job-site file (phone or tablet)', icon: 'cube', when: 'hasWalls' },
           { id: 'explodeView', label: 'Pull parts apart', icon: 'iso', toggle: 'explodeOn' },
         ],
       },

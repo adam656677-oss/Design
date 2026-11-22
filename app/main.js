@@ -46,6 +46,8 @@ import { walkFrames } from '../src/core/walkthrough.js';
 import { PROJECT_TEMPLATES } from './templates.js';
 import { clientViewerHtml } from '../src/export/clientViewer.js';
 import { buildProjectNodes } from '../src/export/projectExport.js';
+import { buildSheets } from './sheets.js';
+import { commentList } from '../src/core/comments.js';
 
 const $ = (id) => document.getElementById(id);
 const AUTOSAVE = 'designapp.autosave.v1';
@@ -178,6 +180,48 @@ const download = (name, data, type) => {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
+// a client or job-site viewer file (src/export/clientViewer.js)
+async function viewerFile(site) {
+  const nodes = buildProjectNodes(app.view.project, {
+    roomProps: app.arch.rooms,
+    wallTypes: app.view.arch.wallTypes,
+    runs: app.view.runs,
+    surfaces: app.view.surfaces,
+    trim: app.view.trim,
+    extraNodes: archNodes(),
+    materials: app.view.materials,
+    openingParts: true,
+    cornerCheck: 'off',
+    ceilings: false,
+  }).nodes;
+  const text = async (u) => {
+    const r = await fetch(new URL(u, import.meta.url));
+    if (!r.ok) throw new Error('The 3D viewer scripts could not be read');
+    return r.text();
+  };
+  const html = clientViewerHtml({
+    name: app.view.project.name || 'Project',
+    date: new Date().toISOString().slice(0, 10),
+    nodes,
+    threeSrc: await text('../node_modules/three/build/three.module.js'),
+    orbitSrc: await text('./vendor/OrbitControls.js'),
+    ...(site
+      ? {
+          sheets: buildSheets(app.view, { catalog, units: ui.units, projectName: app.view.project.name || 'Project', setup: app.arch.sheet }),
+          sheetCss: await text('./styles.css'),
+          comments: commentList(app.view.arch.comments ?? []).rows,
+        }
+      : {}),
+  });
+  download(fileName(site ? 'site.html' : '3d.html'), html, 'text/html');
+  toast(
+    site
+      ? `Saved the job-site file (${Math.round(html.length / 1024)} KB): the 3D view, every sheet and the comments in one HTML file. Copy it to a phone or tablet; it opens in the browser with no app and no internet. It is a copy as of now.`
+      : `Saved a 3D view for the client (${Math.round(html.length / 1024)} KB): one HTML file that opens in any browser, with no install and no internet. Email it or put it on a shared drive. It is a copy as of now, not a live link.`,
+  );
+  return html.length;
+}
+
 // the 3D view, opening one in the other pane when none is showing
 function need3d() {
   if (!Object.values(viewports).length) {
@@ -1069,35 +1113,11 @@ const commands = {
   },
   // a client viewer: one HTML file with the model and a small 3D viewer, to email or put on a shared drive (src/export/clientViewer.js)
   async shareViewer() {
-    const nodes = buildProjectNodes(app.view.project, {
-      roomProps: app.arch.rooms,
-      wallTypes: app.view.arch.wallTypes,
-      runs: app.view.runs,
-      surfaces: app.view.surfaces,
-      trim: app.view.trim,
-      extraNodes: archNodes(),
-      materials: app.view.materials,
-      openingParts: true,
-      cornerCheck: 'off',
-      ceilings: false,
-    }).nodes;
-    const text = async (u) => {
-      const r = await fetch(new URL(u, import.meta.url));
-      if (!r.ok) throw new Error('The 3D viewer scripts could not be read');
-      return r.text();
-    };
-    const html = clientViewerHtml({
-      name: app.view.project.name || 'Project',
-      date: new Date().toISOString().slice(0, 10),
-      nodes,
-      threeSrc: await text('../node_modules/three/build/three.module.js'),
-      orbitSrc: await text('./vendor/OrbitControls.js'),
-    });
-    download(fileName('3d.html'), html, 'text/html');
-    toast(
-      `Saved a 3D view for the client (${Math.round(html.length / 1024)} KB): one HTML file that opens in any browser, with no install and no internet. Email it or put it on a shared drive. It is a copy as of now, not a live link.`,
-    );
-    return html.length;
+    return viewerFile(false);
+  },
+  // the job-site version: the 3D view plus the printed sheets and the comments, for a phone or tablet on site, offline
+  async jobSiteViewer() {
+    return viewerFile(true);
   },
   // record a walkthrough path as a WebM video: the 3D view walks the path in real time
   async recordWalk() {
