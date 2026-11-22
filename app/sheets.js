@@ -44,6 +44,12 @@ function levelsWith(ids, stack, title) {
   if (!lvs.length) return [{ id: null, title }];
   return lvs.map((l) => ({ id: l.id, title: lvs.length > 1 ? `${title}: ${l.name}` : title }));
 }
+const ceilingLevels = (arch, stack) =>
+  levelsWith(
+    [...(arch?.ceilings?.rooms ?? []).filter((r) => r.kind !== 'flat').map((r) => r.levelId), ...(arch?.soffits ?? []).map((s) => s.soffit.levelId)],
+    stack,
+    'Ceiling plan',
+  );
 const loadLevels = (stack) =>
   stack.length > 1 ? stack.map((l) => ({ id: l.id, title: `Load path: ${l.name}` })) : [{ id: stack[0]?.id ?? null, title: 'Load path' }];
 const hvacLevels = (arch, stack) =>
@@ -224,6 +230,7 @@ export function buildSheets(
     ...(arch?.plumbing ? plumbingLevels(arch, stack).map((x) => x.title) : []),
     ...(arch?.mechanical ? hvacLevels(arch, stack).map((x) => x.title) : []),
     ...(arch?.loadPath ? loadLevels(stack).map((x) => x.title) : []),
+    ...(arch?.ceilings ? ceilingLevels(arch, stack).map((x) => x.title) : []),
     ...(arch?.codeCheck && arch.codeCheck.rules.some((r) => r.status !== 'not checked') ? ['Code check'] : []),
     ...(arch?.energy?.settings.zone ? ['Energy envelope'] : []),
     ...(arch?.lighting ? ['Lighting plan'] : []),
@@ -903,6 +910,35 @@ export function buildSheets(
           )
           .join('') +
         '<p class="sh-note">Rooms are checked once they have a use set. The sections and values are the commonly adopted IRC ones as starting values: confirm with the edition your local authority has adopted. This is a design aid, not a plan review.</p>',
+    );
+  }
+  // ceiling plan: a reflected ceiling plan for each level with special ceilings or soffits, and the ceiling schedule
+  if (arch?.ceilings) {
+    const C = arch.ceilings,
+      msgs = (arch.problems ?? []).filter((x) => /^Ceiling|^Soffit/.test(x));
+    ceilingLevels(arch, stack).forEach((lv, i) =>
+      add(
+        lv.title,
+        archPlan(
+          PLAN_VIEWS.ceiling.show,
+          i
+            ? ''
+            : table(
+                ['Room', 'Ceiling'],
+                C.rooms.map((r) => [r.name, r.label]),
+              ) +
+                ((arch.soffits ?? []).length
+                  ? table(
+                      ['Soffit', 'Underside', 'Area'],
+                      arch.soffits.map((s) => [s.soffit.name, `${s.soffit.bottom} ft`, `${s.area} sq ft`]),
+                      { right: [1, 2] },
+                    )
+                  : '') +
+                (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+                '<p class="sh-note">A reflected ceiling plan: drawn as if looking up. Trays show their raised middle dashed, coffers their beams, vaults their ridge. The 6 ft 4 in lowest soffit is the commonly adopted IRC value as a starting value to confirm.</p>',
+          lv.id,
+        ),
+      ),
     );
   }
   // load path: a plan for each level with the bearing walls, the gaps and the posts; then what each sits on and the checks

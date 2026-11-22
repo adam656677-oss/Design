@@ -97,6 +97,7 @@ export function archExtent(view, show = {}) {
     for (const e of arch.electric ?? []) out.push({ x: e.device.x, y: e.device.y });
   }
   if (show.loads) for (const p of arch.loads ?? []) out.push({ x: p.post.x, y: p.post.y });
+  if (show.ceilings) for (const s of arch.soffits ?? []) out.push(...s.soffit.points);
   if (show.hvac) {
     for (const u of arch.hvac ?? []) out.push({ x: u.unit.x, y: u.unit.y });
     for (const d of arch.ducts ?? []) out.push(...d.duct.points);
@@ -520,6 +521,52 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
     }
   }
   // HVAC: ducts drawn at their width (supply blue, return grey) with the size, then registers, grilles and equipment by their symbols
+  // the ceiling plan: each room's ceiling outline and label, a tray's raised middle, coffer beams (clipped to the room), a vault's ridge,
+  // soffits with their underside height, and the lights and fans on the ceiling
+  if (show.ceilings && (arch.ceilings || arch.soffits?.length)) {
+    for (const c of arch.ceilings?.rooms ?? []) {
+      if (levelId && c.levelId && c.levelId !== levelId) continue;
+      const pid = `clg-${c.roomIndex}-${(levelId ?? 'all').replace(/[^\w-]/g, '')}`,
+        xs = c.outline.map((q) => q.x),
+        ys = c.outline.map((q) => q.y),
+        m = S({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 });
+      const bits = [`<polygon class="clg-room clg-${esc(c.kind)}" points="${pts(c.outline, S)}"/>`];
+      if (c.tray) bits.push(`<polygon class="clg-tray" points="${pts(c.tray, S)}"/>`);
+      if (c.coffers.length)
+        bits.push(
+          `<clipPath id="${pid}"><polygon points="${pts(c.outline, S)}"/></clipPath><g clip-path="url(#${pid})">${c.coffers
+            .map((l) => {
+              const a = S(l.a),
+                b = S(l.b);
+              return `<line class="clg-beam" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`;
+            })
+            .join('')}</g>`,
+        );
+      if (c.ridge) {
+        const a = S(c.ridge.a),
+          b = S(c.ridge.b);
+        bits.push(`<line class="clg-ridge" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}"/>`);
+      }
+      bits.push(`<text class="clg-label" x="${f1(m.x)}" y="${f1(m.y + 14)}" text-anchor="middle">${esc(c.label)}</text>`);
+      o.push(`<g class="clg">${bits.join('')}</g>`);
+    }
+    for (const sp of arch.soffits ?? []) {
+      const s = sp.soffit;
+      if (levelId && s.levelId && s.levelId !== levelId) continue;
+      const xs = s.points.map((q) => q.x),
+        ys = s.points.map((q) => q.y),
+        m = S({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 });
+      o.push(
+        `<g class="clg-soffit${sel('soffits', s.id)}" data-arch="soffits:${esc(s.id)}"><polygon points="${pts(s.points, S)}"/><text class="clg-label" x="${f1(m.x)}" y="${f1(m.y + 3)}" text-anchor="middle">${esc(s.name)} at ${s.bottom} ft</text></g>`,
+      );
+    }
+    for (const ep of arch.electric ?? []) {
+      const d = ep.device;
+      if (d.height !== 0 || (levelId && d.levelId && d.levelId !== levelId)) continue;
+      const c = S({ x: d.x, y: d.y });
+      o.push(`<g class="elec elec-${esc(d.type)}">${electricSymbol(d.type, c.x, c.y)}</g>`);
+    }
+  }
   if (show.hvac && (arch.hvac?.length || arch.ducts?.length)) {
     const k = Math.abs(S({ x: 1, y: 0 }).x - S({ x: 0, y: 0 }).x);
     for (const dp of arch.ducts ?? []) {

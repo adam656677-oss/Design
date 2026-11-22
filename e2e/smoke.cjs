@@ -3473,6 +3473,28 @@ const ok = (c, m) => {
     ok(n >= 4, `Curved wall: three clicks draw it as ${n} short walls along the arc`);
   }
 
+  // ceilings: Build, Soffit drawn with three corners and Enter shows in the ceiling plan view
+  await wr.click('[data-tab=build]');
+  await wr.click('[data-cmd=addSoffit]');
+  await wr.waitForSelector('#dlg[open] #f-bottom');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'soffits');
+  for (const [x, y] of [
+    [-30, 20],
+    [30, 20],
+    [30, 40],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(80);
+  }
+  await wr.keyboard.press('Enter');
+  await wr.waitForFunction(() => window.__app.view.arch.soffits.length === 1);
+  {
+    const sf = await wr.evaluate(() => ({ view: window.__ui.planView, drawn: document.querySelectorAll('#body-a .clg-soffit').length }));
+    ok(sf.view === 'ceiling' && sf.drawn === 1, `Ceilings: a soffit is drawn in the ceiling plan view (${JSON.stringify(sf)})`);
+  }
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

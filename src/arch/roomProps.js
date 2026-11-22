@@ -19,7 +19,7 @@ export const ROOM_USES = {
   utility: { label: 'Utility or mechanical', habitable: false },
   other: { label: 'Other', habitable: false },
 };
-export const CEILING_KINDS = { flat: 'Flat', vaulted: 'Vaulted', tray: 'Tray', cathedral: 'Cathedral' };
+export const CEILING_KINDS = { flat: 'Flat', vaulted: 'Vaulted', tray: 'Tray', cathedral: 'Cathedral', coffered: 'Coffered' };
 const OPEN_FRACTION = { fixed: 0, 'single-hung': 0.5, 'double-hung': 0.5, slider: 0.5, casement: 0.9, awning: 0.75, hopper: 0.75, bay: 0.5 };
 const r2 = (x) => Math.round(x * 100) / 100;
 
@@ -32,6 +32,11 @@ export function normalizeRoomProps(raw = {}) {
     floor: raw.floor ? String(raw.floor) : '',
     ceilingKind: CEILING_KINDS[raw.ceilingKind] ? raw.ceilingKind : 'flat',
     ceilingHeight: raw.ceilingHeight === null || raw.ceilingHeight === undefined || raw.ceilingHeight === '' ? null : n(raw.ceilingHeight, null, 4, 40),
+    // ceiling details for the ceiling plan (src/arch/ceilings.js): a tray's inset from the walls (ft) and rise (in), coffer spacing (ft), a vault's peak (ft)
+    trayInset: n(raw.trayInset, 1.5, 0.5, 10),
+    trayRise: n(raw.trayRise, 12, 2, 48),
+    cofferSpacing: n(raw.cofferSpacing, 4, 1, 20),
+    peakHeight: raw.peakHeight === null || raw.peakHeight === undefined || raw.peakHeight === '' ? null : n(raw.peakHeight, null, 6, 60),
     cx: n(raw.cx, 0, -1e4, 1e4),
     cy: n(raw.cy, 0, -1e4, 1e4),
     levelId: String(raw.levelId ?? ''),

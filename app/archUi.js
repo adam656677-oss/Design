@@ -1090,6 +1090,15 @@ export function createArchUi(env) {
           { name: 'floor', label: 'Floor finish', type: 'select', value: p.floor ?? '', options: [['', 'None'], ...floorMats] },
           { name: 'ceilingKind', label: 'Ceiling', type: 'select', value: p.ceilingKind ?? 'flat', options: Object.entries(CEILING_KINDS) },
           { name: 'ceilingHeight', label: 'Ceiling height', value: p.ceilingHeight ? fmt(p.ceilingHeight) : '', hint: "Empty uses the level's wall height" },
+          { name: 'trayInset', label: 'Tray: inset from the walls (ft)', value: String(p.trayInset ?? 1.5) },
+          { name: 'trayRise', label: 'Tray: rise (in)', value: String(p.trayRise ?? 12) },
+          { name: 'cofferSpacing', label: 'Coffers: beam spacing (ft)', value: String(p.cofferSpacing ?? 4) },
+          {
+            name: 'peakHeight',
+            label: 'Vaulted or cathedral: peak height',
+            value: p.peakHeight ? fmt(p.peakHeight) : '',
+            hint: 'Empty is 4 ft above the walls',
+          },
         ],
         { ok: 'Apply' },
       );
@@ -1100,6 +1109,10 @@ export function createArchUi(env) {
         floor: r.floor,
         ceilingKind: r.ceilingKind,
         ceilingHeight: String(r.ceilingHeight).trim() ? parseLength(r.ceilingHeight, units()) : null,
+        trayInset: num(r.trayInset),
+        trayRise: num(r.trayRise),
+        cofferSpacing: num(r.cofferSpacing),
+        peakHeight: String(r.peakHeight).trim() ? parseLength(r.peakHeight, units()) : null,
       });
       render();
       toast(
@@ -1818,6 +1831,21 @@ export function createArchUi(env) {
       render();
       if (!app.view.arch.site.terrain.ok) toast('Add survey points first (Site, Import survey or USGS terrain): grading works on the surveyed ground', true);
     },
+    async addSoffit() {
+      const r = await askForm(
+        'Soffit',
+        [
+          { name: 'name', label: 'Name', value: 'Soffit' },
+          { name: 'bottom', label: 'Underside above the floor', value: "7'" },
+        ],
+        { ok: 'Then click its corners' },
+      );
+      if (!r) return;
+      ui.planView = 'ceiling';
+      ui.placing = { kind: 'soffits', pts: [], area: true, props: { name: r.name || 'Soffit', bottom: parseLength(r.bottom, units()) } };
+      toast('Click each corner of the soffit; press Enter or click the first corner to close it. Esc cancels.');
+      render();
+    },
     async addEarthArea() {
       const r = await askForm('Graded area', [{ name: 'name', label: 'Name', value: 'Graded area' }], { ok: 'Then click its corners' });
       if (!r) return;
@@ -2513,7 +2541,8 @@ export function createArchUi(env) {
   // Enter while placing hardscape: make it from the points clicked so far
   function finishPlacing() {
     const pl = ui.placing;
-    if (!pl || !['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts'].includes(pl.kind)) return false;
+    if (!pl || !['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits'].includes(pl.kind))
+      return false;
     if (pl.pts.length < (pl.area ? 3 : 2)) {
       toast(pl.area ? 'Click at least three corners' : 'Click at least two points', true);
       return true;
@@ -2677,7 +2706,7 @@ export function createArchUi(env) {
       });
       return;
     }
-    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts'].includes(pl.kind)) {
+    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits'].includes(pl.kind)) {
       const q = snapPoint(w);
       if (pl.area && pl.pts.length >= 3 && Math.hypot(q.x - pl.pts[0].x, q.y - pl.pts[0].y) < 1) return finishPlacing();
       pl.pts.push(q);
@@ -5739,6 +5768,29 @@ export function createArchUi(env) {
     } else if (s.kind === 'loads') {
       const p = arch.loads.find((x) => x.post.id === s.id);
       if (p) kids = postProps(p);
+    } else if (s.kind === 'soffits') {
+      const p = arch.soffits.find((x) => x.soffit.id === s.id);
+      if (p) {
+        const upd = (c) => getApp().updateArch('soffits', p.soffit.id, c);
+        kids = [
+          h('h3', {}, p.soffit.name),
+          h(
+            'div',
+            { class: 'kv' },
+            ...field(
+              'Name',
+              input(p.soffit.name, (v) => upd({ name: v }), 'Name'),
+            ),
+            ...field(
+              'Underside above the floor',
+              input(fmt(p.soffit.bottom), (v) => upd({ bottom: len(v) }), 'Underside'),
+            ),
+          ),
+          h('p', {}, `${p.area} sq ft.`),
+          ...messages(p),
+          del('soffits', p.soffit.id),
+        ];
+      }
     } else if (s.kind === 'hvac') {
       const p = arch.hvac.find((x) => x.unit.id === s.id);
       if (p) kids = hvacProps(p);

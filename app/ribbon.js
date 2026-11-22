@@ -256,6 +256,7 @@ export const TABS = [
           { id: 'addPost', label: 'Posts', icon: 'stud', when: 'hasWalls' },
         ],
       },
+      { label: 'Ceilings', items: [{ id: 'addSoffit', label: 'Soffit', icon: 'surface', when: 'hasWalls' }] },
       { label: 'Electrical', items: [{ id: 'addElectric', label: 'Electrical', icon: 'sun' }] },
       {
         label: 'Plumbing',

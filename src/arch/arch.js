@@ -47,6 +47,7 @@ import { normalizeHvac, planHvac, normalizeDuct, planDuct, hvacSystem } from './
 import { normalizePost, planPost, traceLoads } from './loadPath.js';
 import { exitDoorCheck, hallCheck, smokeVicinityCheck, codeReport, splitRoomChecks } from './codeChecks.js';
 import { normalizeEnergy, energyEnvelope } from './energy.js';
+import { normalizeSoffit, planSoffit, ceilingPlan } from './ceilings.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
 import { normalizeSwale, planSwale, normalizeDrain, planDrain, normalizeDrainRun, planDrainRun, drainageReport } from '../site/drainage.js';
@@ -96,6 +97,7 @@ export const ARCH_KINDS = {
   hvac: { normalize: normalizeHvac, plan: planHvac, label: 'HVAC' },
   ducts: { normalize: normalizeDuct, plan: planDuct, label: 'Duct' },
   loads: { normalize: normalizePost, plan: planPost, label: 'Post' },
+  soffits: { normalize: normalizeSoffit, plan: planSoffit, label: 'Soffit' },
   structures: { normalize: normalizeStructure, plan: planStructure, label: 'Outdoor structure' },
   spots: { normalize: normalizeSpot, plan: planSpot, label: 'Spot elevation' },
   swales: { normalize: normalizeSwale, plan: planSwale, label: 'Swale or berm' },
@@ -398,6 +400,7 @@ export function buildArch(arch, levels = [], project = {}) {
   out.ducts = Object.values(arch.ducts ?? {}).map((x) => planDuct(x));
   // posts and point loads; traced to the foundation once the foundation is worked out, below
   out.loads = Object.values(arch.loads ?? {}).map((x) => planPost(x));
+  out.soffits = Object.values(arch.soffits ?? {}).map((x) => planSoffit(x));
   out.mechanical = out.hvac.length || out.ducts.length ? hvacSystem(out.hvac, out.ducts, { rooms: project.rooms ?? [], levels }) : null;
   if (out.mechanical) {
     out.problems.push(...out.mechanical.problems.map((t) => `HVAC: ${t}`));
@@ -483,6 +486,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.unit ??
         p.duct ??
         p.post ??
+        p.soffit ??
         p.structure ??
         p.spot ??
         p.swale ??
@@ -552,6 +556,12 @@ export function buildArch(arch, levels = [], project = {}) {
         arch.energy,
       )
     : null;
+  // the ceiling plan: each room's ceiling by kind, with its tray, coffers or ridge, and the soffits (src/arch/ceilings.js)
+  {
+    const C = ceilingPlan(project.rooms ?? [], { wallHeight: (id) => (stack.find((l) => l.id === id) ?? stack[0])?.height ?? 8 });
+    out.ceilings = C.rooms.some((r) => r.kind !== 'flat') || out.soffits.length ? C : null;
+    if (out.ceilings) out.problems.push(...C.problems.map((t) => `Ceiling: ${t}`));
+  }
   // with a survey and a pad: a door or window whose sill is below the ground outside needs a well or an areaway
   if (grade)
     for (const o of Object.values(project.openings ?? {})) {
