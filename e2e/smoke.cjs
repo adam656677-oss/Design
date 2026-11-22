@@ -3549,6 +3549,43 @@ const ok = (c, m) => {
     ok(ls.inMenu && ls.furniture === false, `Layer sets: a saved set is shown and offered in the plan view menu (${JSON.stringify(ls)})`);
   }
 
+  // detail callouts: Annotate, Detail callout with a title, then the centre and the edge, draws the dashed circle and a numbered bubble
+  await wr.click('[data-tab=annotate]');
+  await wr.click('[data-cmd=addDetail]');
+  await wr.waitForSelector('#dlg[open] #f-title');
+  await wr.fill('#f-title', 'Corner');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.mode === 'detail');
+  for (const [x, y] of [
+    [0, 0],
+    [30, 0],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(80);
+  }
+  await wr.waitForFunction(() => Object.values(window.__app.arch.annotations).some((a) => a.kind === 'detail'));
+  {
+    const dc = await wr.evaluate(() => ({
+      rings: document.querySelectorAll('#body-a .detail-ring').length,
+      num: document.querySelector('#body-a .detail-text')?.textContent,
+    }));
+    ok(dc.rings === 1 && dc.num === '1', `Detail callouts: the circle and its numbered bubble are drawn (${JSON.stringify(dc)})`);
+  }
+
+  // the printed set: a Details sheet for the callout, and the plan's bubble links to it
+  await wr.click('[data-tab=present]');
+  await wr.click('[data-cmd=sheets]');
+  await wr.waitForSelector('#sheets:not([hidden]) .sheet');
+  {
+    const sh = await wr.evaluate(() => {
+      const det = [...document.querySelectorAll('#sheets .sheet')].find((x) => x.querySelector('h2')?.textContent === 'Details');
+      return { det: det?.id ?? null, links: [...document.querySelectorAll('#sheets a[href^="#sheet-"]')].map((a) => a.getAttribute('href')) };
+    });
+    ok(!!sh.det && sh.links.includes('#' + sh.det), `Callouts: the printed set has a Details sheet and the plan's bubble links to it (${JSON.stringify(sh)})`);
+  }
+  await wr.click('#sheets-close');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

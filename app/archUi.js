@@ -1009,6 +1009,20 @@ export function createArchUi(env) {
       });
       toast(`Revision ${n} added: it shows in every title block and in the list on the cover. Mark what changed with Revision cloud.`);
     },
+    async addDetail() {
+      const r = await askForm(
+        'Detail callout',
+        [{ name: 'title', label: 'Title', value: 'Detail', hint: 'Drawn larger on a Details sheet, numbered to match' }],
+        {
+          ok: 'Then click the centre and the edge',
+        },
+      );
+      if (!r) return;
+      ui.placing = { kind: 'annotations', mode: 'detail', pts: [], text: String(r.title) };
+      ui.panes[ui.active] = 'plan';
+      toast('Click the centre of the part to show larger, then a point on the edge of the circle. Esc cancels.');
+      render();
+    },
     async addCloud() {
       const revs = getApp().arch.revisions ?? [];
       const r = await askForm(
@@ -2907,8 +2921,16 @@ export function createArchUi(env) {
     if (pl.kind === 'annotations') {
       const pt = snapPoint(w);
       pl.pts.push(pt);
-      if ((pl.mode === 'dimension' || pl.mode === 'leader' || pl.mode === 'cloud') && pl.pts.length < 2) {
-        toast(pl.mode === 'dimension' ? 'Now click the second point' : pl.mode === 'cloud' ? 'Now click the opposite corner' : 'Now click where the note goes');
+      if ((pl.mode === 'dimension' || pl.mode === 'leader' || pl.mode === 'cloud' || pl.mode === 'detail') && pl.pts.length < 2) {
+        toast(
+          pl.mode === 'dimension'
+            ? 'Now click the second point'
+            : pl.mode === 'cloud'
+              ? 'Now click the opposite corner'
+              : pl.mode === 'detail'
+                ? 'Now click the edge of the circle'
+                : 'Now click where the note goes',
+        );
         return;
       }
       ui.placing = null;
@@ -2919,11 +2941,13 @@ export function createArchUi(env) {
               ? app.addArch('annotations', { ...base, kind: 'dimension', a: pl.pts[0], b: pl.pts[1], offset: 2 })
               : pl.mode === 'cloud'
                 ? app.addArch('annotations', { ...base, kind: 'cloud', a: pl.pts[0], b: pl.pts[1], text: pl.text })
-                : pl.mode === 'leader'
-                  ? app.addArch('annotations', { ...base, kind: 'leader', a: pl.pts[0], b: pl.pts[1], text: pl.text })
-                  : pl.mode === 'north'
-                    ? app.addArch('annotations', { ...base, kind: 'north', a: pt, angle: pl.angle ?? 0 })
-                    : app.addArch('annotations', { ...base, kind: 'text', a: pt, text: pl.text });
+                : pl.mode === 'detail'
+                  ? app.addArch('annotations', { ...base, kind: 'detail', a: pl.pts[0], b: pl.pts[1], text: pl.text })
+                  : pl.mode === 'leader'
+                    ? app.addArch('annotations', { ...base, kind: 'leader', a: pl.pts[0], b: pl.pts[1], text: pl.text })
+                    : pl.mode === 'north'
+                      ? app.addArch('annotations', { ...base, kind: 'north', a: pt, angle: pl.angle ?? 0 })
+                      : app.addArch('annotations', { ...base, kind: 'text', a: pt, text: pl.text });
         sel('annotations', id);
         ui.planView = 'all';
         render();

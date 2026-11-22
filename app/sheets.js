@@ -12,7 +12,7 @@ import { stackLevels } from '../src/arch/levels.js';
 import { materialById } from '../src/core/materials.js';
 import { buildTakeoff } from '../src/arch/takeoff.js';
 import { projectCosts } from '../src/arch/costReport.js';
-import { PAPERS, SCALES, bodyInches } from '../src/arch/annotations.js';
+import { PAPERS, SCALES, bodyInches, calloutRefs } from '../src/arch/annotations.js';
 import { roomSchedule } from '../src/arch/roomProps.js';
 import { exteriorElevation, buildingSection, defaultSections, FACES } from '../src/arch/houseViews.js';
 import { houseSvg } from './houseSvg.js';
@@ -23,6 +23,8 @@ import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 import { inchesToFeet } from '../src/core/scale.js';
 import { stairSectionSvg, electricSymbol } from './archPlan.js';
 import { sizeLabel as PIPE_LABEL } from '../src/arch/plumbing.js';
+import { constructionDetails } from '../src/arch/details.js';
+import { detailSvg } from './detailSvg.js';
 
 export const PAGE = { width: 11, height: 8.5 }; // inches
 const PX = 96; // CSS pixels per inch
@@ -116,6 +118,7 @@ export function buildSheets(
       minHeight: 100,
       levelId,
       poche: setup.walls === 'poche',
+      refs,
     };
     if (chosen) {
       const p = planView(view, { ...base, scale: chosen * PX, margin: 24 });
@@ -183,6 +186,11 @@ export function buildSheets(
     hasHouse = walls.length > 0,
     secList = arch?.sections?.length ? arch.sections.map((p) => p.section) : defaultSections(view),
     secPages = chunks(secList, 2);
+  // detail callouts: each one drawn larger on a Details sheet, four to a sheet
+  const detailList = (arch?.annotations ?? []).map((p) => p.annotation).filter((a) => a.kind === 'detail'),
+    detailPages = chunks(detailList, 4);
+  // construction details: the footing, a wall section and the roof edge, drawn from the project's own settings
+  const conDetails = constructionDetails(view);
   const takeoff = hasHouse0(view) ? buildTakeoff(view) : { sections: [], rows: [] };
   // the lumber list: the summary by size and length, then the cut plan (each board and what is cut from it) over as many pages as it takes
   const lumber = arch?.lumber ?? null,
@@ -208,6 +216,8 @@ export function buildSheets(
     ...(multi ? stack.map((l) => `Floor plan: ${l.name}`) : ['Floor plan']),
     ...(hasHouse ? ['Exterior elevations'] : []),
     ...(hasHouse && secList.length ? secPages.map((_, i) => `Building sections${secPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
+    ...detailPages.map((_, i) => `Details${detailPages.length > 1 ? ` ${i + 1}` : ''}`),
+    ...(conDetails.length ? ['Construction details'] : []),
     ...(hasRoomProps ? ['Room schedule'] : []),
     ...(takeoff.rows.length ? ['Material takeoff'] : []),
     ...costPages.map((_, i) => `Cost report${costPages.length > 1 ? ` ${i + 1}` : ''}`),
@@ -246,6 +256,8 @@ export function buildSheets(
     ...(cl ? ['Cut list summary', ...partPages.map((_, i) => `Cut list parts${partPages.length > 1 ? ` ${i + 1}` : ''}`)] : []),
     ...(view.warnings.length ? ['Checks'] : []),
   ];
+  // which sheet each section and detail is on, for the callouts on the plans
+  const refs = calloutRefs(sheetNames, hasHouse ? secList : [], detailList);
 
   add(
     'Cover',
@@ -301,6 +313,46 @@ export function buildSheets(
           `<div class="sh-stack">${pair.map((s) => `<div>${houseSvg(buildingSection(view, s), { width: BODY_W - 10, height: Math.floor(BODY_H / 2) - 10, units, uid: `se-${i}-${s.id}` })}</div>`).join('')}</div><p class="sh-note">Stairs and framing members are not drawn in a section yet. Walls, floors, slab, stem wall, footings and roof are cut where the line passes through them.</p>`,
         ),
       );
+  }
+  // details: the part of the plan inside each detail circle, drawn larger, numbered to match its callout
+  detailPages.forEach((four, i) => {
+    const dw = Math.floor(BODY_W / 2) - 8,
+      dh = Math.floor(BODY_H / 2) - 34;
+    add(
+      `Details${detailPages.length > 1 ? ` ${i + 1}` : ''}`,
+      `<div class="sh-grid4">${four
+        .map((d) => {
+          const r = Math.max(0.5, Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y)),
+            pl = planView(view, {
+              units,
+              fit: { width: dw, height: dh },
+              frame: { minX: d.a.x - r, maxX: d.a.x + r, minY: d.a.y - r, maxY: d.a.y + r },
+              pan: { x: 0, y: 0 },
+              margin: 8,
+              show: { ...resolveView(setup.planView ?? 'all', view.arch), photo: false },
+              grid: false,
+              hint: false,
+              levelId: d.levelId || null,
+              poche: setup.walls === 'poche',
+              refs,
+            });
+          return `<div><h3>${refs.details[d.id].num} ${esc(d.text || 'Detail')}</h3>${pl.svg}</div>`;
+        })
+        .join('')}</div><p class="sh-note">Each detail is the part of the plan inside its circle, drawn larger. The number matches the bubble on the plan.</p>`,
+    );
+  });
+  if (conDetails.length) {
+    const dw = Math.floor(BODY_W / 2) - 8,
+      dh = Math.floor(BODY_H / 2) - 40,
+      said = [...new Set(conDetails.flatMap((d) => [...d.problems, ...d.notes]))];
+    add(
+      'Construction details',
+      `<div class="sh-grid4">${conDetails
+        .map((d, i) => `<div><h3>${String.fromCharCode(65 + i)} ${esc(d.title)}</h3>${detailSvg(d, { width: dw, height: dh, uid: `cd-${d.id}` })}</div>`)
+        .join('')}${
+        said.length ? `<div><h3>Notes</h3><ul class="sh-list">${said.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''
+      }</div><p class="sh-note">Typical sections drawn from the project's foundation, wall type and roof settings, not a stamped design. Anchor bolts, flashing, fasteners and reinforcing follow your local code and your engineer.</p>`,
+    );
   }
   if (hasRoomProps) {
     const tot = roomRows.reduce((a, r) => a + r.area, 0),
@@ -436,6 +488,7 @@ export function buildSheets(
       minHeight: 100,
       levelId,
       poche: setup.walls === 'poche',
+      refs,
     });
     return `<div class="sh-draw">${pl.svg}</div>${extra}`;
   };
@@ -1416,7 +1469,7 @@ export function buildSheets(
 // one page: title, the content, and a title block along the bottom
 function sheetHtml(p, n, count, projectName, date, paper, kFont, rev = null) {
   return (
-    `<section class="sheet" style="width:${paper.w}in;height:${paper.h}in;--k:${kFont}" data-sheet="${n}" aria-label="Sheet ${n} of ${count}: ${esc(p.title)}"><header><h2>${esc(p.title)}</h2></header><div class="sh-body">${p.html}</div>` +
+    `<section class="sheet" id="sheet-${n}" style="width:${paper.w}in;height:${paper.h}in;--k:${kFont}" data-sheet="${n}" aria-label="Sheet ${n} of ${count}: ${esc(p.title)}"><header><h2>${esc(p.title)}</h2></header><div class="sh-body">${p.html}</div>` +
     `<footer><span>${esc(projectName)}</span><span>${esc(p.title)}</span><span>Sheet ${n} of ${count}</span><span>${esc(date)}${rev ? ` \u00b7 Rev ${rev.number}${rev.date ? ` ${esc(rev.date)}` : ''}` : ''}</span></footer></section>`
   );
 }

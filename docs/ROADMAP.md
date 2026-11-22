@@ -84,8 +84,8 @@ marked as a starting value the user must confirm, not presented as a code check.
 ## 8. Drawings and presentation
 - [x] 8.1 Revision clouds and revision tables; drawing index on the cover sheet (S)
 - [x] 8.2 Saved layer sets and per-sheet view settings (M)
-- [ ] 8.3 Section and detail callouts that link to their sheets (M)
-- [ ] 8.4 Construction details library (footings, wall sections, roof edges) (M)
+- [x] 8.3 Section and detail callouts that link to their sheets (M)
+- [x] 8.4 Construction details library (footings, wall sections, roof edges) (M)
 - [ ] 8.5 Ray-traced rendering, walkthrough video, 360 panoramas (L)
 
 ## 9. Clients, teams and delivery
