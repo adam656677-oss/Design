@@ -358,6 +358,9 @@ export const TABS = [
         items: [
           { id: 'addDimension', label: 'Dimension', icon: 'dim', when: 'hasWalls' },
           { id: 'autoDimension', label: 'Auto dimensions', icon: 'dim', when: 'hasWalls' },
+          { id: 'addRevision', label: 'New revision', icon: 'note' },
+          { id: 'layerSets', label: 'Layer sets', icon: 'layers' },
+          { id: 'addCloud', label: 'Revision cloud', icon: 'note', when: 'hasWalls' },
           { id: 'addNote', label: 'Note', icon: 'note', when: 'hasWalls' },
           { id: 'addLeader', label: 'Leader', icon: 'leader', when: 'hasWalls' },
           { id: 'addNorthArrow', label: 'North arrow', icon: 'north', when: 'hasWalls' },

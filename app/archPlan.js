@@ -6,7 +6,7 @@ import { PIPE_SIZES, throwOutline } from '../src/landscape/irrigation.js';
 import { UTILITY_KINDS } from '../src/site/utilities.js';
 import { formatLength } from '../src/core/units.js';
 import { inchesToFeet, feetToInches } from '../src/core/scale.js';
-import { dimensionGeometry } from '../src/arch/annotations.js';
+import { dimensionGeometry, cloudPath } from '../src/arch/annotations.js';
 import { DEVICE_TYPES } from '../src/arch/electrical.js';
 import { FIXTURES, sizeLabel as PIPE_LABEL } from '../src/arch/plumbing.js';
 import { HVAC_TYPES } from '../src/arch/hvac.js';
@@ -168,6 +168,14 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
           h2 = { x: tip.x - Math.cos(ang + 0.4) * 9, y: tip.y - Math.sin(ang + 0.4) * 9 };
         o.push(
           `<g class="${cls}" data-arch="annotations:${esc(id)}"><line class="leader-line" x1="${f1(end.x)}" y1="${f1(end.y)}" x2="${f1(tip.x)}" y2="${f1(tip.y)}"/><polygon class="leader-head" points="${f1(tip.x)},${f1(tip.y)} ${f1(h1.x)},${f1(h1.y)} ${f1(h2.x)},${f1(h2.y)}"/><text class="note-text" x="${f1(end.x + 4)}" y="${f1(end.y - 4)}" font-size="${fs}">${tx(a.text)}</text></g>`,
+        );
+      } else if (a.kind === 'cloud') {
+        const p = S(a.a),
+          q = S(a.b),
+          tx0 = Math.max(p.x, q.x),
+          ty0 = Math.min(p.y, q.y);
+        o.push(
+          `<g class="${cls}" data-arch="annotations:${esc(id)}"><path class="rev-cloud" d="${cloudPath(p, q)}"/><polygon class="rev-tag" points="${f1(tx0)},${f1(ty0 - 18)} ${f1(tx0 - 10)},${f1(ty0 - 1)} ${f1(tx0 + 10)},${f1(ty0 - 1)}"/><text class="rev-num" x="${f1(tx0)}" y="${f1(ty0 - 4)}" text-anchor="middle">${tx(a.text || '1')}</text></g>`,
         );
       } else if (a.kind === 'north') {
         const c = S(a.a),

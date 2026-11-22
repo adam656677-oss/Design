@@ -1,7 +1,7 @@
 // UI wiring: ribbon, catalog panel, work area panes, properties and lists. All design logic lives in store.js and src/.
 import { parsePlayCatalog, PLAY_CATALOG_TEMPLATE } from '../src/playground/catalog.js';
 import { createApp } from './store.js';
-import { planView, PLAN_VIEWS, cabinetPolygon } from './planView.js';
+import { planView, PLAN_VIEWS, cabinetPolygon, resolveView } from './planView.js';
 import { wallLength, wallFootprint } from '../src/core/geometry.js';
 import { previewSegment, pointAlong, closesLoop, segmentsFromPoints, overlaySvg } from './wallTool.js';
 import { snapMove, chooseTarget } from './dragMove.js';
@@ -1230,7 +1230,7 @@ function placeFurniture(key, at) {
   const id = app.addArch('furniture', { template: key, levelId: app.activeLevel, x: Math.round((c.x - w / 2) * 4) / 4, y: Math.round((c.y - d / 2) * 4) / 4 });
   ui.selection = { type: 'arch', kind: 'furniture', id };
   if (ui.panes[ui.active] !== 'plan' && ui.panes[ui.active] !== '3d') ui.panes[ui.active] = 'plan';
-  if (!PLAN_VIEWS[ui.planView]?.show?.furniture && ui.planView !== 'all') ui.planView = 'all';
+  if (!resolveView(ui.planView, app.view.arch).furniture && ui.planView !== 'all') ui.planView = 'all';
   render();
   toast(`Added ${t.label}. Move it with its Position boxes or turn it in Properties.`);
 }
@@ -1496,7 +1496,7 @@ function renderPane(key) {
       selection: ui.selection,
       units: ui.units,
       fit,
-      show: PLAN_VIEWS[ui.planView].show,
+      show: resolveView(ui.planView, app.view.arch),
       grid: ui.grid,
       zoom: ui.zoom,
       pan: ui.pan,
@@ -1692,6 +1692,7 @@ function renderPane(key) {
         },
       },
       ...Object.entries(PLAN_VIEWS).map(([id, v]) => h('option', { value: id }, v.label)),
+      ...Object.entries(app.view.arch?.layerSets ?? {}).map(([id, v]) => h('option', { value: `set:${id}` }, `Set: ${v.name}`)),
     );
     show.value = ui.planView;
     extra.prepend(h('label', { class: 'planshow-label' }, 'Show ', show));

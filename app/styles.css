@@ -2944,3 +2944,20 @@ svg .fin-label {
   border: 1px solid #999;
   vertical-align: middle;
 }
+
+/* revision clouds */
+svg .rev-cloud {
+  fill: none;
+  stroke: #c0392b;
+  stroke-width: 1.4;
+}
+svg .rev-tag {
+  fill: #fff;
+  stroke: #c0392b;
+  stroke-width: 1.2;
+}
+svg .rev-num {
+  font-size: 9px;
+  font-weight: 700;
+  fill: #c0392b;
+}

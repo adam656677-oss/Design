@@ -41,6 +41,8 @@ import { MATERIALS, MATERIAL_CATEGORIES } from '../src/core/materials.js';
 import { planStair, stairOpeningPlan as stairOpeningRect } from '../src/arch/stairs.js';
 import { LUMBER } from '../src/arch/joists.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
+import { LAYER_KEYS } from '../src/arch/annotations.js';
+import { PLAN_VIEWS, resolveView } from './planView.js';
 
 const bbox = (poly) => ({
   x0: Math.min(...poly.map((p) => p.x)),
@@ -950,6 +952,83 @@ export function createArchUi(env) {
       render();
       toast('Click the first point on the plan (it snaps to a wall corner), then the second. Esc cancels.');
     },
+    async layerSets() {
+      const app = getApp(),
+        cur = resolveView(ui.planView, app.view.arch),
+        sets = Object.entries(app.view.arch.layerSets ?? {});
+      const r = await askForm(
+        'Layer set',
+        [
+          { name: 'name', label: 'Name', value: '', hint: 'Saved with the project; it shows in the plan view menu as "Set: name"' },
+          ...Object.entries(LAYER_KEYS).map(([k, label]) => ({
+            name: `l_${k}`,
+            label,
+            type: 'select',
+            value: cur[k] ? 'on' : 'off',
+            options: [
+              ['on', 'Show'],
+              ['off', 'Hide'],
+            ],
+          })),
+          ...(sets.length
+            ? [{ name: 'remove', label: 'Or delete a saved set', type: 'select', value: '', options: [['', 'None'], ...sets.map(([id, v]) => [id, v.name])] }]
+            : []),
+        ],
+        { ok: 'Save' },
+      );
+      if (!r) return;
+      if (r.remove) {
+        run2(() => app.removeLayerSet(r.remove));
+        if (ui.planView === `set:${r.remove}`) ui.planView = 'all';
+        toast('Layer set deleted.');
+        return render();
+      }
+      let id = null;
+      run2(() => {
+        id = app.saveLayerSet(r.name, Object.fromEntries(Object.keys(LAYER_KEYS).map((k) => [k, r[`l_${k}`] === 'on'])));
+      });
+      if (id) ui.planView = `set:${id}`;
+      toast(`Layer set "${r.name}" saved and shown. Pick it in the plan's Show menu, or for the floor plan sheets in Sheet setup.`);
+      render();
+    },
+    async addRevision() {
+      const app = getApp();
+      const r = await askForm(
+        'New revision',
+        [
+          { name: 'date', label: 'Date', value: new Date().toISOString().slice(0, 10), hint: 'YYYY-MM-DD' },
+          { name: 'description', label: 'What changed', value: '' },
+          { name: 'by', label: 'By', value: '' },
+        ],
+        { ok: 'Add' },
+      );
+      if (!r) return;
+      let n = 0;
+      run2(() => {
+        n = app.addRevision({ date: r.date, description: r.description, by: r.by });
+      });
+      toast(`Revision ${n} added: it shows in every title block and in the list on the cover. Mark what changed with Revision cloud.`);
+    },
+    async addCloud() {
+      const revs = getApp().arch.revisions ?? [];
+      const r = await askForm(
+        'Revision cloud',
+        [
+          {
+            name: 'rev',
+            label: 'Revision',
+            value: String(revs.at(-1)?.number ?? 1),
+            hint: revs.length ? '' : 'Add the revision with New revision too, so it is listed',
+          },
+        ],
+        { ok: 'Then click two corners' },
+      );
+      if (!r) return;
+      ui.placing = { kind: 'annotations', mode: 'cloud', pts: [], text: String(r.rev) };
+      ui.panes[ui.active] = 'plan';
+      toast('Click one corner of the cloud, then the opposite corner. Esc cancels.');
+      render();
+    },
     async addNote() {
       const r = await askForm(
         'Note',
@@ -1030,6 +1109,16 @@ export function createArchUi(env) {
             hint: 'A plan that does not fit the sheet at this scale is drawn to fit, and the sheet says so',
           },
           {
+            name: 'planView',
+            label: 'Floor plan sheets show',
+            type: 'select',
+            value: cur.planView ?? 'all',
+            options: [
+              ...Object.entries(PLAN_VIEWS).map(([k, v]) => [k, v.label]),
+              ...Object.entries(app.view.arch.layerSets ?? {}).map(([id, v]) => [`set:${id}`, `Set: ${v.name}`]),
+            ],
+          },
+          {
             name: 'walls',
             label: 'Walls on the plans',
             type: 'select',
@@ -1043,7 +1132,7 @@ export function createArchUi(env) {
         { ok: 'Apply' },
       );
       if (!r) return;
-      app.setSheetSetup({ paper: r.paper, scale: r.scale, walls: r.walls });
+      app.setSheetSetup({ paper: r.paper, scale: r.scale, walls: r.walls, planView: r.planView });
       toast(`Sheets are ${PAPERS[r.paper].label}, floor plans at ${SCALES[r.scale].label}. Open Presentation > Sheets to see them.`);
       render();
     },
@@ -2818,8 +2907,8 @@ export function createArchUi(env) {
     if (pl.kind === 'annotations') {
       const pt = snapPoint(w);
       pl.pts.push(pt);
-      if ((pl.mode === 'dimension' || pl.mode === 'leader') && pl.pts.length < 2) {
-        toast(pl.mode === 'dimension' ? 'Now click the second point' : 'Now click where the note goes');
+      if ((pl.mode === 'dimension' || pl.mode === 'leader' || pl.mode === 'cloud') && pl.pts.length < 2) {
+        toast(pl.mode === 'dimension' ? 'Now click the second point' : pl.mode === 'cloud' ? 'Now click the opposite corner' : 'Now click where the note goes');
         return;
       }
       ui.placing = null;
@@ -2828,11 +2917,13 @@ export function createArchUi(env) {
           id =
             pl.mode === 'dimension'
               ? app.addArch('annotations', { ...base, kind: 'dimension', a: pl.pts[0], b: pl.pts[1], offset: 2 })
-              : pl.mode === 'leader'
-                ? app.addArch('annotations', { ...base, kind: 'leader', a: pl.pts[0], b: pl.pts[1], text: pl.text })
-                : pl.mode === 'north'
-                  ? app.addArch('annotations', { ...base, kind: 'north', a: pt, angle: pl.angle ?? 0 })
-                  : app.addArch('annotations', { ...base, kind: 'text', a: pt, text: pl.text });
+              : pl.mode === 'cloud'
+                ? app.addArch('annotations', { ...base, kind: 'cloud', a: pl.pts[0], b: pl.pts[1], text: pl.text })
+                : pl.mode === 'leader'
+                  ? app.addArch('annotations', { ...base, kind: 'leader', a: pl.pts[0], b: pl.pts[1], text: pl.text })
+                  : pl.mode === 'north'
+                    ? app.addArch('annotations', { ...base, kind: 'north', a: pt, angle: pl.angle ?? 0 })
+                    : app.addArch('annotations', { ...base, kind: 'text', a: pt, text: pl.text });
         sel('annotations', id);
         ui.planView = 'all';
         render();
