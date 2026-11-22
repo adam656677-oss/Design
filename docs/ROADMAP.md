@@ -89,7 +89,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 8.5 Ray-traced rendering, walkthrough video, 360 panoramas (L) (walkthrough video and 360 panoramas done; ray tracing is not built in: export GLB to Twinmotion for that)
 
 ## 9. Clients, teams and delivery
-- [ ] 9.1 Project templates: house, kitchen remodel, backyard, playground (S)
+- [x] 9.1 Project templates: house, kitchen remodel, backyard, playground (S)
 - [ ] 9.2 Markup and comments on plans (M)
 - [ ] 9.3 Shareable 3D link or panorama for clients (M)
 - [ ] 9.4 Mobile or tablet viewer for job sites (L)

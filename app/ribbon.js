@@ -90,6 +90,7 @@ export const TABS = [
         label: 'Project',
         items: [
           { id: 'new', label: 'New', icon: 'new' },
+          { id: 'newFromTemplate', label: 'New from template', icon: 'new' },
           { id: 'open', label: 'Open', icon: 'open' },
           { id: 'save', label: 'Save', icon: 'save' },
           { id: 'saveAs', label: 'Save as', icon: 'save', when: 'hasHost' },

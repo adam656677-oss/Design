@@ -43,6 +43,7 @@ import { openingType, openingTypesFor, DEFAULT_TYPE, CASINGS } from '../src/core
 import { parseOpeningCatalog, OPENING_CATALOG_TEMPLATE } from '../src/core/openingCatalog.js';
 import { itemPoints } from '../src/core/transform.js';
 import { walkFrames } from '../src/core/walkthrough.js';
+import { PROJECT_TEMPLATES } from './templates.js';
 
 const $ = (id) => document.getElementById(id);
 const AUTOSAVE = 'designapp.autosave.v1';
@@ -550,6 +551,33 @@ const commands = {
         lines.length ? h('ul', {}, ...lines.map((t) => h('li', {}, t))) : null,
       ),
     );
+  },
+  // a new project from a template (app/templates.js): built with the ordinary commands, so all of it can be changed
+  async newFromTemplate() {
+    const keys = Object.keys(PROJECT_TEMPLATES);
+    const r = await askForm(
+      'New from a template',
+      [
+        {
+          name: 'template',
+          label: 'Template',
+          type: 'select',
+          value: keys[0],
+          options: keys.map((k) => [k, PROJECT_TEMPLATES[k].label]),
+          hint: keys.map((k) => `${PROJECT_TEMPLATES[k].label}: ${PROJECT_TEMPLATES[k].description}`).join(' '),
+        },
+      ],
+      { ok: app.canUndo ? 'Discard this project and start' : 'Start' },
+    );
+    if (!r) return;
+    const T = PROJECT_TEMPLATES[r.template];
+    start();
+    T.build(app);
+    ui.zoom = 1;
+    ui.pan = { x: 0, y: 0 };
+    ui.frame = null;
+    render();
+    toast(`${T.label}: ${T.description}`);
   },
   async new() {
     if (app.canUndo && !(await askForm('Start a new project?', [], { ok: 'Discard and start new' }))) return;
@@ -1615,6 +1643,7 @@ function renderPane(key) {
           h('h2', {}, 'Start a design'),
           h('p', { class: 'muted' }, 'Pick one. You can mix them: trace a picture, then add rooms, cabinets, stairs and a roof.'),
           way('newRoom', 'A room of a known size', 'Type the width and depth. The walls and a floor appear at once.'),
+          way('newFromTemplate', 'From a template', 'A house, a kitchen remodel, a backyard or a playground, ready to change.'),
           way('drawWalls', 'Draw walls', 'Click the corners, or type each wall length. Closed loops become rooms.'),
           way('addPhoto', 'Trace a picture', 'Add a photo or a floor-plan picture, set its scale from one known length, then Room > Trace walls.'),
           way('addFurniture', 'A furniture piece', 'Pick a table, bed, sofa or bookcase from the library and change its size and parts.'),

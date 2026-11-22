@@ -1535,8 +1535,8 @@ const ok = (c, m) => {
   await ar.reload();
   await ar.waitForFunction(() => window.__app);
   ok(
-    (await ar.locator('.start-card .start-way').count()) === 6 && /Trace a picture/.test(await ar.textContent('.start-card')),
-    'a new project offers four ways to start, including tracing a picture',
+    (await ar.locator('.start-card .start-way').count()) === 7 && /Trace a picture/.test(await ar.textContent('.start-card')),
+    'a new project offers seven ways to start, including a template and tracing a picture',
   );
   await ar.click('.start-way >> nth=0');
   await ar.waitForSelector('#f-Width');
@@ -3638,6 +3638,24 @@ const ok = (c, m) => {
     const [dl] = await Promise.all([wr.waitForEvent('download', { timeout: 60000 }), wr.click('[data-cmd=recordWalk]')]);
     const size = require('node:fs').statSync(await dl.path()).size;
     ok(/walkthrough\.webm$/.test(dl.suggestedFilename()) && size > 1000, `Walkthrough: recorded as a WebM video (${dl.suggestedFilename()}, ${size} bytes)`);
+  }
+
+  // templates: File, New from template, Backyard; the lot, patio, fence and plants are made
+  await wr.click('[data-tab=file]');
+  await wr.click('[data-cmd=newFromTemplate]');
+  await wr.waitForSelector('#dlg[open] #f-template');
+  await wr.selectOption('#f-template', 'backyard');
+  await wr.click('#dlg-ok');
+  await wr
+    .waitForFunction(() => Object.keys(window.__app.view.project.walls).length === 4 && window.__app.view.arch.plants.length === 5, null, { timeout: 10000 })
+    .catch(() => {});
+  {
+    const t = await wr.evaluate(() => ({
+      plants: window.__app.view.arch.plants.length,
+      fences: window.__app.view.arch.fences.length,
+      walls: Object.keys(window.__app.view.project.walls).length,
+    }));
+    ok(t.plants === 5 && t.fences === 1 && t.walls === 4, `Templates: the backyard template makes a lot, a house, a fence and plants (${JSON.stringify(t)})`);
   }
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
