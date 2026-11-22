@@ -2501,3 +2501,38 @@ svg .light.selected .light-trans {
   stroke: var(--accent, #2a7de1);
   stroke-width: 2;
 }
+
+/* outdoor structures */
+svg .st-outline {
+  fill: #e9dfcf;
+  fill-opacity: 0.35;
+  stroke: #8a6a4a;
+  stroke-width: 1;
+  stroke-dasharray: 4 2;
+}
+svg .st-post {
+  fill: #6b4f33;
+}
+svg .st-beam,
+svg .st-rafter {
+  fill: #b8936c;
+  fill-opacity: 0.7;
+  stroke: none;
+}
+svg .st-wall,
+svg .st-counter {
+  fill: #cfc8bb;
+  stroke: #6b6458;
+  stroke-width: 1;
+}
+svg .st-item {
+  fill: #9aa0a6;
+}
+svg .st-sink {
+  fill: #a8c6dc;
+}
+svg .st.selected .st-outline {
+  stroke: var(--accent, #2a7de1);
+  stroke-dasharray: none;
+  stroke-width: 2;
+}

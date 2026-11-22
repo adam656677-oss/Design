@@ -363,3 +363,15 @@ test('the planting plan says what age the plants are drawn at', () => {
   const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Planting plan');
   assert.match(page.html, /drawn 5 years after planting/);
 });
+
+test('outdoor structures get a sheet with their takeoff and notes', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('structures', { type: 'pergola', x: 0, y: 0 });
+  app.addArch('structures', { type: 'shed', x: 30, y: 0, width: 16, depth: 14 });
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Outdoor structures');
+  assert.ok(page);
+  assert.match(page.html, /Rafters at 16 in/);
+  assert.match(page.html, /224 sq ft/);
+  assert.match(page.html, /class="st-post"/);
+  assert.equal(app.view.arch.structures.length, 2);
+});

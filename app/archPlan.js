@@ -69,6 +69,7 @@ export function archExtent(view, show = {}) {
       out.push({ x: hp.head.x - hp.head.radius, y: hp.head.y - hp.head.radius }, { x: hp.head.x + hp.head.radius, y: hp.head.y + hp.head.radius });
     for (const pp of arch.irrPipes ?? []) out.push(...pp.pipe.points);
     for (const lp of arch.lights ?? []) out.push({ x: lp.light.x, y: lp.light.y });
+    for (const sp of arch.structures ?? []) out.push(...sp.footprint);
   }
   if (show.plants) {
     for (const bp of arch.beds ?? []) out.push(...bp.bed.points);
@@ -445,6 +446,27 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       );
     }
   }
+  // outdoor structures: the outline (with the overhang), posts as filled squares, rafters as thin lines, the counter of a kitchen, and the name
+  if (show.site)
+    for (const sp of arch.structures ?? []) {
+      const s = sp.structure;
+      if (levelId && s.levelId && s.levelId !== levelId) continue;
+      const c = Math.cos((s.rotation * Math.PI) / 180),
+        sn = Math.sin((s.rotation * Math.PI) / 180),
+        P = (lx, ly) => S({ x: s.x + lx * c - ly * sn, y: s.y + lx * sn + ly * c }),
+        rect = (q) => [P(q.x0, q.y0), P(q.x1, q.y0), P(q.x1, q.y1), P(q.x0, q.y1)].map((v) => `${f1(v.x)},${f1(v.y)}`).join(' ');
+      const bits = [];
+      for (const q of sp.parts) {
+        if (q.kind === 'post') bits.push(`<polygon class="st-post" points="${rect(q)}"/>`);
+        else if (q.kind === 'rafter' || q.kind === 'beam') bits.push(`<polygon class="st-${q.kind}" points="${rect(q)}"/>`);
+        else if (q.kind === 'counter' || q.kind === 'wall') bits.push(`<polygon class="st-${q.kind}" points="${rect(q)}"/>`);
+        else if (q.kind === 'grill' || q.kind === 'front') bits.push(`<polygon class="st-item st-${esc(q.item ?? q.kind)}" points="${rect(q)}"/>`);
+      }
+      const m = P(0, 0);
+      o.push(
+        `<g class="st st-${esc(s.type)}${sel('structures', s.id)}" data-arch="structures:${esc(s.id)}"><polygon class="st-outline" points="${pts(sp.footprint, S)}"/>${bits.join('')}<text class="hard-label" x="${f1(m.x)}" y="${f1(m.y)}" text-anchor="middle">${esc(s.name)}</text></g>`,
+      );
+    }
   // landscape lighting: each circuit's cable dashed from its transformer, fixtures as a ring with their letter, the transformer as a square
   if (show.site && arch.lighting) {
     for (const T of arch.lighting.transformers)
