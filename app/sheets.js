@@ -715,7 +715,7 @@ export function buildSheets(
           { right: [1] },
         ) +
           table(
-            ['Piece', 'Size', 'Cost'],
+            ['Piece', 'Size', 'Slope along / across', 'Cost'],
             arch.hardscape.map((hp) => [
               hp.hardscape.name,
               hp.form === 'area'
@@ -723,9 +723,10 @@ export function buildSheets(
                 : hp.stones
                   ? `${hp.stones.length} stones along ${formatLength(hp.length, units)}`
                   : formatLength(hp.length, units),
+              hp.grade ? `${hp.grade.running} % / ${hp.grade.cross} %` : '',
               hp.cost ? '$' + hp.cost.toFixed(2) : '',
             ]),
-            { right: [2] },
+            { right: [2, 3] },
           ) +
           (t.cost ? '<p class="sh-note">Hardscape: $' + t.cost.toFixed(2) + '</p>' : '') +
           ([...probs, ...notes].length ? '<ul class="sh-checks">' + [...probs, ...notes].map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +

@@ -75,6 +75,8 @@ export function normalizeHardscape(raw = {}) {
     curbW: num(raw.curbW, 6, 2, 36),
     curbH: num(raw.curbH, 12, 2, 48),
     // an edged area gets edging round its outline
+    // a walk on an accessible route is checked against the ADA slope limits
+    accessible: !!raw.accessible,
     edged: typeof raw.edged === 'boolean' ? raw.edged : ['pavers', 'brick', 'gravel', 'dg', 'flagstone'].includes(material) && T.form === 'area',
     price: num(raw.price, 0, 0, 1e5), // per sq ft for areas, per ft for edging and curbs, per stone for stones
     points: pts.length >= need ? pts : fallback,
@@ -201,4 +203,100 @@ export function hardscapeTakeoff(pieces) {
       m.set(k, e);
     }
   return { rows: [...m.values()], cost: r2(pieces.reduce((a, P) => a + P.cost, 0)) };
+}
+
+// ---- paths and driveways on the ground ----
+// a driveway steeper than about 15 % is hard to drive and to clear of snow (a starting value: local rules vary, often 10 to 15 %);
+// an accessible walk follows the 2010 ADA Standards: running slope up to 1:20 (5 %) and cross slope up to 1:48 (2.08 %) (403.3);
+// steeper than 1:20 it is a ramp, up to 1:12 (8.33 %) (405.2), with a landing at least every 30 in of rise (405.6)
+export const DRIVEWAY_MAX = 15;
+export const WALK_RUNNING = 100 / 20;
+export const WALK_CROSS = 100 / 48;
+export const RAMP_MAX = 100 / 12;
+export const RAMP_RISE_IN = 30;
+
+/** the long axis of a shape (the direction its points spread most) and its centre */
+export function longAxis(P) {
+  const n = P.length,
+    cx = P.reduce((a, q) => a + q.x, 0) / n,
+    cy = P.reduce((a, q) => a + q.y, 0) / n;
+  let sxx = 0,
+    syy = 0,
+    sxy = 0;
+  for (const q of P) {
+    sxx += (q.x - cx) ** 2;
+    syy += (q.y - cy) ** 2;
+    sxy += (q.x - cx) * (q.y - cy);
+  }
+  const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  return { c: { x: cx, y: cy }, u: { x: Math.cos(ang), y: Math.sin(ang) }, v: { x: -Math.sin(ang), y: Math.cos(ang) } };
+}
+
+/**
+ * The running and cross slope of a driveway or walk from the ground under it, and the checks.
+ * @param {any} hp planHardscape result (an area)
+ * @param {(x: number, y: number) => number | null} groundAt finished ground (any datum)
+ */
+export function hardscapeGrade(hp, groundAt) {
+  if (hp.form !== 'area' || !groundAt) return null;
+  const h = hp.hardscape,
+    P = h.points,
+    { c, u, v } = longAxis(P);
+  const along = P.map((q) => (q.x - c.x) * u.x + (q.y - c.y) * u.y),
+    across = P.map((q) => (q.x - c.x) * v.x + (q.y - c.y) * v.y),
+    a0 = Math.min(...along),
+    a1 = Math.max(...along),
+    w = (Math.max(...across) - Math.min(...across)) / 2;
+  const at = (s, t) => groundAt(c.x + u.x * s + v.x * t, c.y + u.y * s + v.y * t);
+  // the steepest stretch along the centre line, sampled every 2 ft
+  const n = Math.max(2, Math.ceil((a1 - a0) / 2)),
+    prof = [];
+  for (let i = 0; i <= n; i++) {
+    // 2 % in from the ends, so the samples stay on the paving
+    const s = (a0 + ((a1 - a0) * i) / n) * 0.98,
+      z = at(s, 0);
+    if (z !== null) prof.push({ s, z });
+  }
+  if (prof.length < 2) return null;
+  let running = 0;
+  for (let i = 1; i < prof.length; i++) running = Math.max(running, Math.abs(prof[i].z - prof[i - 1].z) / (prof[i].s - prof[i - 1].s || 1));
+  // the overall slope between the sampled ends, and the rise it gives over the whole length
+  const overall = Math.abs(prof.at(-1).z - prof[0].z) / (prof.at(-1).s - prof[0].s || 1),
+    rise = overall * (a1 - a0);
+  // the cross slope: the worst of the sampled stations, side to side
+  let cross = 0;
+  for (const { s } of prof) {
+    const l = at(s, -w * 0.9),
+      r = at(s, w * 0.9);
+    if (l !== null && r !== null && w > 0) cross = Math.max(cross, Math.abs(l - r) / (1.8 * w));
+  }
+  const pct = (x) => Math.round(x * 1000) / 10;
+  const out = {
+    running: pct(running),
+    overall: pct(overall),
+    cross: pct(cross),
+    rise: Math.round(rise * 100) / 100,
+    length: Math.round((a1 - a0) * 100) / 100,
+    problems: [],
+    notes: [],
+  };
+  if (h.type === 'driveway' && out.running > DRIVEWAY_MAX)
+    out.notes.push(
+      `${h.name} is ${out.running} % at its steepest; driveways over about ${DRIVEWAY_MAX} % are hard to drive and clear (a starting value to confirm)`,
+    );
+  if (h.type === 'walk' && h.accessible) {
+    if (out.cross > WALK_CROSS + 0.05)
+      out.problems.push(`${h.name} slopes ${out.cross} % across; an accessible route may slope at most 1:48 (2.08 %) across (ADA 403.3)`);
+    if (out.running > RAMP_MAX + 0.05)
+      out.problems.push(
+        `${h.name} is ${out.running} % at its steepest; an accessible route steeper than 1:12 (8.33 %) is not allowed even as a ramp (ADA 405.2): regrade it or add steps and another route`,
+      );
+    else if (out.running > WALK_RUNNING + 0.05) {
+      out.notes.push(`${h.name} is ${out.running} % at its steepest, so it is a ramp (over 1:20): it needs handrails, edge protection and landings (ADA 405)`);
+      if (out.rise * 12 > RAMP_RISE_IN)
+        out.problems.push(`${h.name} rises ${Math.round(out.rise * 12)} in; a ramp run may rise at most 30 in before a landing (ADA 405.6)`);
+    }
+  } else if (h.type === 'walk' && out.running > RAMP_MAX + 0.05)
+    out.notes.push(`${h.name} is ${out.running} % at its steepest; steeper than 1:12 a walk usually needs steps`);
+  return out;
 }

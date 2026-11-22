@@ -390,7 +390,7 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       if (hp.form === 'area') {
         const c = S({ x: P.reduce((a, q) => a + q.x, 0) / P.length, y: P.reduce((a, q) => a + q.y, 0) / P.length });
         o.push(
-          `<g class="hard hard-${esc(h.material)}${h.edged ? ' hard-edged' : ''}${sel('hardscape', h.id)}" data-arch="hardscape:${esc(h.id)}"><polygon points="${pts(P, S)}"/><text class="hard-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(h.name)}, ${hp.area} sq ft</text></g>`,
+          `<g class="hard hard-${esc(h.material)}${h.edged ? ' hard-edged' : ''}${sel('hardscape', h.id)}" data-arch="hardscape:${esc(h.id)}"><polygon points="${pts(P, S)}"/><text class="hard-label" x="${f1(c.x)}" y="${f1(c.y)}" text-anchor="middle">${esc(h.name)}, ${hp.area} sq ft${hp.grade ? `, ${hp.grade.running} %` : ''}</text></g>`,
         );
       } else {
         const d = P.map(S)

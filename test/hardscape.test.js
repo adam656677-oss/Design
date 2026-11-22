@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeHardscape, planHardscape, hardscapeTakeoff, equivalentWidth, stonesAlong } from '../src/landscape/hardscape.js';
+import { normalizeHardscape, planHardscape, hardscapeTakeoff, equivalentWidth, stonesAlong, hardscapeGrade, longAxis } from '../src/landscape/hardscape.js';
 
 const rect = (w, l) => [
   { x: 0, y: 0 },
@@ -111,4 +111,41 @@ test('the takeoff adds the same items together', () => {
   const pav = t.rows.find((r) => r.unit === 'sq ft');
   assert.equal(pav.qty, 180);
   assert.equal(t.cost, 2160);
+});
+
+test('the long axis of a strip runs along it', () => {
+  const a = longAxis(rect(30, 4));
+  assert.ok(Math.abs(Math.abs(a.u.x) - 1) < 1e-9);
+  const b = longAxis(rect(4, 30));
+  assert.ok(Math.abs(Math.abs(b.u.y) - 1) < 1e-9);
+});
+
+test('a driveway reads its slope from the ground and notes a steep one', () => {
+  const steep = hardscapeGrade(planHardscape({ type: 'driveway', points: rect(12, 40) }), (x, y) => 0.2 * y);
+  assert.equal(steep.running, 20);
+  assert.equal(steep.cross, 0);
+  assert.match(steep.notes.join(' '), /20 % at its steepest/);
+  const ok = hardscapeGrade(planHardscape({ type: 'driveway', points: rect(12, 40) }), (x, y) => 0.08 * y);
+  assert.equal(ok.notes.length, 0);
+  assert.equal(
+    hardscapeGrade(planHardscape({ type: 'edging' }), () => 0),
+    null,
+  );
+});
+
+test('an accessible walk is checked against the ADA slopes', () => {
+  const walk = (f) => hardscapeGrade(planHardscape({ type: 'walk', accessible: true, points: rect(30, 4) }), f);
+  const gentle = walk((x) => 0.04 * x);
+  assert.equal(gentle.running, 4);
+  assert.equal(gentle.problems.length + gentle.notes.length, 0);
+  const ramp = walk((x) => 0.06 * x);
+  assert.match(ramp.notes.join(' '), /so it is a ramp/);
+  assert.equal(ramp.problems.length, 0);
+  assert.match(walk((x) => 0.1 * x).problems.join(' '), /not allowed even as a ramp/);
+  assert.match(walk((x, y) => 0.05 * y).problems.join(' '), /across/);
+  // a long ramp rises more than 30 in
+  const long = hardscapeGrade(planHardscape({ type: 'walk', accessible: true, points: rect(60, 4) }), (x) => 0.07 * x);
+  assert.match(long.problems.join(' '), /rises 50 in/);
+  // a walk that is not accessible only gets a note past 1:12
+  assert.match(hardscapeGrade(planHardscape({ type: 'walk', points: rect(30, 4) }), (x) => 0.1 * x).notes.join(' '), /usually needs steps/);
 });

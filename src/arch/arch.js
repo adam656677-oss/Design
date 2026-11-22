@@ -33,7 +33,7 @@ import { wallFootprint } from '../core/geometry.js';
 import { sunPath } from '../site/sunPath.js';
 import { normalizeUtility, planUtility, utilityChecks } from '../site/utilities.js';
 import { normalizePlant, planPlant, plantChecks } from '../landscape/plants.js';
-import { normalizeHardscape, planHardscape } from '../landscape/hardscape.js';
+import { normalizeHardscape, planHardscape, hardscapeGrade } from '../landscape/hardscape.js';
 import { normalizeBed, planBed } from '../landscape/beds.js';
 import { normalizeFence, planFence } from '../landscape/fences.js';
 import { normalizeWater, planWater, barrierChecks } from '../landscape/water.js';
@@ -169,6 +169,15 @@ export function buildArch(arch, levels = [], project = {}) {
           }
         : null;
   out.grade = grade;
+  // the finished ground: the proposed ground where grading is on, otherwise the survey (absolute elevations); and relative to the main floor when there is a pad
+  const finishAbs = out.grading?.proposed?.ok ? (x, y) => out.grading.proposed.elevationAt(x, y) : terr?.ok ? (x, y) => terr.elevationAt(x, y) : null;
+  out.finishGrade =
+    finishAbs && terr.site.pad
+      ? (x, y) => {
+          const z = finishAbs(x, y);
+          return z === null ? null : Math.round((z - terr.site.pad.elevation) * 1000) / 1000;
+        }
+      : null;
   out.retainingWalls = Object.values(arch.retainingWalls ?? {}).map((x) => planRetainingWall(x, { grade }));
   // fences, gates and landscape walls read the ground at each post when there is a survey and a pad (src/landscape/fences.js)
   out.fences = Object.values(arch.fences ?? {}).map((x) => planFence(x, { grade }));
@@ -255,6 +264,15 @@ export function buildArch(arch, levels = [], project = {}) {
   // hardscape: driveways, walks, patios, stepping stones, edging and curbs with their takeoff (src/landscape/hardscape.js)
   out.hardscape = Object.values(arch.hardscape ?? {}).map((x) => planHardscape(x));
   for (const h of out.hardscape) out.notes.push(...h.notes.map((t) => `Hardscape: ${t}`));
+  // driveways and walks on the ground: running and cross slope, the driveway limit and the ADA limits for an accessible walk
+  if (finishAbs)
+    for (const h of out.hardscape) {
+      h.grade = hardscapeGrade(h, finishAbs);
+      if (h.grade) {
+        out.problems.push(...h.grade.problems.map((t) => `Hardscape: ${t}`));
+        out.notes.push(...h.grade.notes.map((t) => `Hardscape: ${t}`));
+      }
+    }
   // planting beds and lawns: mulch or soil volume, sod or seed, mass planting at a spacing (src/landscape/beds.js)
   out.beds = Object.values(arch.beds ?? {}).map((x) => planBed(x));
   for (const b of out.beds) out.notes.push(...b.notes.map((t) => `Planting: ${t}`));

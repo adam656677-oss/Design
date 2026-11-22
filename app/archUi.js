@@ -4160,6 +4160,29 @@ export function createArchUi(env) {
         ...hp.rows.map((r) => h('tr', {}, h('td', {}, r.item), h('td', { class: 'n' }, `${r.qty} ${r.unit}`))),
         ...(hp.cost ? [h('tr', {}, h('td', {}, 'Cost'), h('td', { class: 'n' }, `$${hp.cost.toFixed(2)}`))] : []),
       ),
+      ...(x.type === 'walk'
+        ? field(
+            'Accessible route',
+            pick(
+              x.accessible ? 'yes' : 'no',
+              [
+                ['no', 'No'],
+                ['yes', 'Yes: check the ADA slopes'],
+              ],
+              (v) => upd({ accessible: v === 'yes' }),
+              'Accessible route',
+            ),
+          )
+        : []),
+      ...(hp.grade
+        ? [
+            h(
+              'p',
+              { class: 'muted' },
+              `On the ground: ${hp.grade.running} % at the steepest along it (${hp.grade.overall} % overall, rising ${hp.grade.rise} ft over ${hp.grade.length} ft), ${hp.grade.cross} % across.`,
+            ),
+          ]
+        : []),
       h('p', { class: 'muted' }, 'Thicknesses, base depths and waste are starting values; confirm them with the installer and the local code.'),
       ...messages(hp),
       del('hardscape', x.id),

@@ -3171,6 +3171,13 @@ const ok = (c, m) => {
     `Grading: proposed contours, slope arrows, the graded ring and a spot elevation are drawn (${JSON.stringify(grade)})`,
   );
 
+  // the paver patio drawn earlier now sits on the surveyed slope and reads its grade
+  const hgrade = await wr.evaluate(() => ({
+    running: window.__app.view.arch.hardscape[0]?.grade?.running ?? null,
+    label: document.querySelector('#body-a .hard .hard-label')?.textContent ?? '',
+  }));
+  ok(hgrade.running !== null && / %$/.test(hgrade.label), `Hardscape on the ground: the patio reads its slope from the survey (${JSON.stringify(hgrade)})`);
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();
