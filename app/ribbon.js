@@ -361,6 +361,8 @@ export const TABS = [
           { id: 'autoDimension', label: 'Auto dimensions', icon: 'dim', when: 'hasWalls' },
           { id: 'addRevision', label: 'New revision', icon: 'note' },
           { id: 'layerSets', label: 'Layer sets', icon: 'layers' },
+          { id: 'addComment', label: 'Comment', icon: 'note' },
+          { id: 'addMarkup', label: 'Markup pen', icon: 'note' },
           { id: 'addCloud', label: 'Revision cloud', icon: 'note', when: 'hasWalls' },
           { id: 'addDetail', label: 'Detail callout', icon: 'note', when: 'hasWalls' },
           { id: 'addNote', label: 'Note', icon: 'note', when: 'hasWalls' },

@@ -49,6 +49,7 @@ import { exitDoorCheck, hallCheck, smokeVicinityCheck, codeReport, splitRoomChec
 import { normalizeEnergy, energyEnvelope } from './energy.js';
 import { normalizeSoffit, planSoffit, ceilingPlan } from './ceilings.js';
 import { normalizeWalk, planWalk } from '../core/walkthrough.js';
+import { normalizeComment, planComment, normalizeMarkup, planMarkup } from '../core/comments.js';
 import { finishSchedule } from './finishes.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
@@ -101,6 +102,8 @@ export const ARCH_KINDS = {
   loads: { normalize: normalizePost, plan: planPost, label: 'Post' },
   soffits: { normalize: normalizeSoffit, plan: planSoffit, label: 'Soffit' },
   walks: { normalize: normalizeWalk, plan: planWalk, label: 'Walkthrough' },
+  comments: { normalize: normalizeComment, plan: planComment, label: 'Comment' },
+  markups: { normalize: normalizeMarkup, plan: planMarkup, label: 'Markup' },
   structures: { normalize: normalizeStructure, plan: planStructure, label: 'Outdoor structure' },
   spots: { normalize: normalizeSpot, plan: planSpot, label: 'Spot elevation' },
   swales: { normalize: normalizeSwale, plan: planSwale, label: 'Swale or berm' },
@@ -412,6 +415,9 @@ export function buildArch(arch, levels = [], project = {}) {
   out.soffits = Object.values(arch.soffits ?? {}).map((x) => planSoffit(x));
   // walkthrough paths, recorded as video from the 3D view (src/core/walkthrough.js)
   out.walks = Object.values(arch.walks ?? {}).map((x) => planWalk(x));
+  // comments and pen markup on the plans (src/core/comments.js)
+  out.comments = Object.values(arch.comments ?? {}).map((x) => planComment(x));
+  out.markups = Object.values(arch.markups ?? {}).map((x) => planMarkup(x));
   out.mechanical = out.hvac.length || out.ducts.length ? hvacSystem(out.hvac, out.ducts, { rooms: project.rooms ?? [], levels }) : null;
   if (out.mechanical) {
     out.problems.push(...out.mechanical.problems.map((t) => `HVAC: ${t}`));
@@ -499,6 +505,8 @@ export function buildArch(arch, levels = [], project = {}) {
         p.post ??
         p.soffit ??
         p.walk ??
+        p.comment ??
+        p.markup ??
         p.structure ??
         p.spot ??
         p.swale ??

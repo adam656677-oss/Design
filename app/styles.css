@@ -3012,3 +3012,29 @@ svg .walk-label {
 svg .walk.selected .walk-path {
   stroke-width: 3.5;
 }
+
+/* comments and markup */
+svg .markup {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+svg .comment-pin path {
+  fill: #f59e0b;
+  stroke: #92400e;
+  stroke-width: 1;
+}
+svg .comment-pin text {
+  font-size: 9px;
+  font-weight: 700;
+  fill: #fff;
+}
+svg .comment-pin.resolved {
+  opacity: 0.45;
+}
+svg .comment-pin.selected path {
+  stroke-width: 2.5;
+}
+.comment-reply {
+  margin-left: 12px;
+}

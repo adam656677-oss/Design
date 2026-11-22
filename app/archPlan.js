@@ -11,6 +11,7 @@ import { DEVICE_TYPES } from '../src/arch/electrical.js';
 import { FIXTURES, sizeLabel as PIPE_LABEL } from '../src/arch/plumbing.js';
 import { HVAC_TYPES } from '../src/arch/hvac.js';
 import { STUD_SIZES } from '../src/arch/wallFraming.js';
+import { MARKUP_COLORS } from '../src/core/comments.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const f1 = (n) => n.toFixed(1);
@@ -119,6 +120,8 @@ export function archExtent(view, show = {}) {
     }
   }
   if (show.annotations) for (const wp of arch.walks ?? []) out.push(...wp.walk.points);
+  if (show.annotations) for (const cp of arch.comments ?? []) out.push({ x: cp.comment.x, y: cp.comment.y });
+  if (show.annotations) for (const mp of arch.markups ?? []) out.push(...mp.markup.points);
   // detail circles: the whole circle
   if (show.annotations)
     for (const ap of arch.annotations ?? []) {
@@ -222,6 +225,27 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
         );
       }
     }
+  // pen markup, then comment pins numbered in the order they were made (resolved ones faded)
+  if (show.annotations) {
+    for (const mp of arch.markups ?? []) {
+      const m = mp.markup;
+      if (levelId && m.levelId && m.levelId !== levelId) continue;
+      o.push(
+        `<polyline class="markup${sel('markups', m.id)}" data-arch="markups:${esc(m.id)}" points="${m.points
+          .map((q) => S(q))
+          .map((q) => `${f1(q.x)},${f1(q.y)}`)
+          .join(' ')}" stroke="${MARKUP_COLORS[m.color]}" stroke-width="${m.width}"/>`,
+      );
+    }
+    (arch.comments ?? []).forEach((cp, i) => {
+      const c = cp.comment;
+      if (levelId && c.levelId && c.levelId !== levelId) return;
+      const q = S({ x: c.x, y: c.y });
+      o.push(
+        `<g class="comment-pin ${c.status}${sel('comments', c.id)}" data-arch="comments:${esc(c.id)}"><title>${esc(c.text)}</title><path d="M${f1(q.x)} ${f1(q.y)} l-6 -10 a 8 8 0 1 1 12 0 z"/><text x="${f1(q.x)}" y="${f1(q.y - 13)}" text-anchor="middle">${i + 1}</text></g>`,
+      );
+    });
+  }
   // walkthrough paths: dashed, an eye at the start, an arrow at the end, the name and the time it takes
   if (show.annotations)
     for (const wp of arch.walks ?? []) {

@@ -3659,6 +3659,25 @@ const ok = (c, m) => {
     ok(t.plants === 5 && t.fences === 1 && t.walls === 4, `Templates: the backyard template makes a lot, a house, a fence and plants (${JSON.stringify(t)})`);
   }
 
+  // comments: Annotate, Comment, then click the plan; the pin is drawn and Resolve fades it
+  await wr.click('[data-tab=annotate]');
+  await wr.click('[data-cmd=addComment]');
+  await wr.waitForSelector('#dlg[open] #f-text');
+  await wr.fill('#f-text', 'Widen this opening');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'comments');
+  {
+    const q = await midScr(10, 10);
+    await wr.mouse.click(q.x, q.y);
+  }
+  await wr.waitForFunction(() => Object.keys(window.__app.arch.comments ?? {}).length === 1, null, { timeout: 30000 });
+  await wr.click('#props button:has-text("Resolve")');
+  await wr.waitForFunction(() => Object.values(window.__app.arch.comments)[0].status === 'resolved', null, { timeout: 30000 });
+  ok(
+    (await wr.evaluate(() => document.querySelectorAll('#body-a .comment-pin.resolved').length)) === 1,
+    'Comments: a pin is placed on the plan and resolved from its properties',
+  );
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

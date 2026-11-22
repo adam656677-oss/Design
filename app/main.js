@@ -2786,6 +2786,8 @@ function renderStatus() {
     loads: 'Post',
     soffits: 'Soffit',
     walks: 'Walkthrough',
+    comments: 'Comment',
+    markups: 'Markup',
     structures: 'Outdoor structure',
     spots: 'Spot elevation',
     swales: 'Swale or berm',
@@ -3630,7 +3632,7 @@ function bind() {
       render();
       toast('Cancelled.');
     } else if (
-      ['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits', 'walks'].includes(
+      ['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits', 'walks', 'markups'].includes(
         ui.placing?.kind,
       ) &&
       e.key === 'Enter'

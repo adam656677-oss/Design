@@ -25,6 +25,7 @@ import { stairSectionSvg, electricSymbol } from './archPlan.js';
 import { sizeLabel as PIPE_LABEL } from '../src/arch/plumbing.js';
 import { constructionDetails } from '../src/arch/details.js';
 import { detailSvg } from './detailSvg.js';
+import { commentList } from '../src/core/comments.js';
 
 export const PAGE = { width: 11, height: 8.5 }; // inches
 const PX = 96; // CSS pixels per inch
@@ -218,6 +219,7 @@ export function buildSheets(
     ...(hasHouse && secList.length ? secPages.map((_, i) => `Building sections${secPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
     ...detailPages.map((_, i) => `Details${detailPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(conDetails.length ? ['Construction details'] : []),
+    ...(arch?.comments?.length ? ['Comments'] : []),
     ...(hasRoomProps ? ['Room schedule'] : []),
     ...(takeoff.rows.length ? ['Material takeoff'] : []),
     ...costPages.map((_, i) => `Cost report${costPages.length > 1 ? ` ${i + 1}` : ''}`),
@@ -352,6 +354,20 @@ export function buildSheets(
         .join('')}${
         said.length ? `<div><h3>Notes</h3><ul class="sh-list">${said.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''
       }</div><p class="sh-note">Typical sections drawn from the project's foundation, wall type and roof settings, not a stamped design. Anchor bolts, flashing, fasteners and reinforcing follow your local code and your engineer.</p>`,
+    );
+  }
+  // comments: each with its number on the plan, who and when, whether it is open, and the replies
+  if (arch?.comments?.length) {
+    const cl = commentList(arch.comments);
+    add(
+      'Comments',
+      `<p>${cl.rows.length} comment(s), ${cl.open} open.</p>${table(
+        ['#', 'Comment', 'By', 'Date', 'Status'],
+        cl.rows.flatMap((r) => [
+          [String(r.number), r.text, r.author, r.date, r.status === 'open' ? 'Open' : 'Resolved'],
+          ...r.replies.map((x) => ['', `Reply: ${x.text}`, x.author, x.date, '']),
+        ]),
+      )}`,
     );
   }
   if (hasRoomProps) {

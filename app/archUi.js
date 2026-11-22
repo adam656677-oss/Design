@@ -2023,6 +2023,45 @@ export function createArchUi(env) {
       toast('Click the points the walk goes through; press Enter to finish. Esc cancels.');
       render();
     },
+    // a comment pinned to the plan: who and what, then click where it belongs
+    async addComment() {
+      const r = await askForm(
+        'Comment',
+        [
+          { name: 'text', label: 'Comment', value: '' },
+          { name: 'author', label: 'By', value: ui.commentAuthor ?? '' },
+        ],
+        { ok: 'Then click where it goes' },
+      );
+      if (!r) return;
+      if (!String(r.text).trim()) throw new Error('Write the comment first');
+      ui.commentAuthor = r.author;
+      ui.panes[ui.active] = 'plan';
+      ui.placing = { kind: 'comments', pts: [], props: { text: r.text, author: r.author, date: new Date().toISOString().slice(0, 10) } };
+      toast('Click where the comment belongs. Esc cancels.');
+      render();
+    },
+    // a pen line on the plan: click the points it goes through, Enter to finish
+    async addMarkup() {
+      const r = await askForm('Markup pen', [
+        {
+          name: 'color',
+          label: 'Colour',
+          type: 'select',
+          value: 'red',
+          options: [
+            ['red', 'Red'],
+            ['blue', 'Blue'],
+            ['green', 'Green'],
+          ],
+        },
+      ]);
+      if (!r) return;
+      ui.panes[ui.active] = 'plan';
+      ui.placing = { kind: 'markups', pts: [], props: { color: r.color } };
+      toast('Click the points the pen line goes through; press Enter to finish. Esc cancels.');
+      render();
+    },
     // a 360 panorama: click where to stand on the plan
     panorama360() {
       ui.panes[ui.active] = 'plan';
@@ -2742,7 +2781,9 @@ export function createArchUi(env) {
     const pl = ui.placing;
     if (
       !pl ||
-      !['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits', 'walks'].includes(pl.kind)
+      !['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits', 'walks', 'markups'].includes(
+        pl.kind,
+      )
     )
       return false;
     if (pl.pts.length < (pl.area ? 3 : 2)) {
@@ -2766,6 +2807,16 @@ export function createArchUi(env) {
     }
     const w = body._toWorld(e.clientX, e.clientY),
       app = getApp();
+    if (pl.kind === 'comments') {
+      ui.placing = null;
+      const q = snapPoint(w);
+      run2(() => {
+        const id = app.addArch('comments', { ...pl.props, x: q.x, y: q.y, levelId: app.activeLevel });
+        sel('comments', id);
+        render();
+      });
+      return;
+    }
     if (pl.kind === 'pano') {
       ui.placing = null;
       onPano(snapPoint(w));
@@ -2913,7 +2964,11 @@ export function createArchUi(env) {
       });
       return;
     }
-    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits', 'walks'].includes(pl.kind)) {
+    if (
+      ['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits', 'walks', 'markups'].includes(
+        pl.kind,
+      )
+    ) {
       const q = snapPoint(w);
       if (pl.area && pl.pts.length >= 3 && Math.hypot(q.x - pl.pts[0].x, q.y - pl.pts[0].y) < 1) return finishPlacing();
       pl.pts.push(q);
@@ -6014,6 +6069,48 @@ export function createArchUi(env) {
     } else if (s.kind === 'loads') {
       const p = arch.loads.find((x) => x.post.id === s.id);
       if (p) kids = postProps(p);
+    } else if (s.kind === 'comments') {
+      const i = arch.comments.findIndex((x) => x.comment.id === s.id),
+        p = arch.comments[i];
+      if (p) {
+        const c = p.comment,
+          upd = (ch) => getApp().updateArch('comments', c.id, ch);
+        kids = [
+          h('h3', {}, `Comment ${i + 1}${c.status === 'resolved' ? ' (resolved)' : ''}`),
+          h('p', {}, c.text),
+          h('p', { class: 'muted' }, [c.author, c.date].filter(Boolean).join(', ')),
+          ...c.replies.map((r) => h('p', { class: 'comment-reply' }, h('strong', {}, `${r.author || 'Reply'}${r.date ? `, ${r.date}` : ''}: `), r.text)),
+          h(
+            'div',
+            { class: 'btnrow' },
+            h(
+              'button',
+              {
+                type: 'button',
+                onclick: async () => {
+                  const r = await askForm('Reply', [
+                    { name: 'text', label: 'Reply', value: '' },
+                    { name: 'author', label: 'By', value: ui.commentAuthor ?? '' },
+                  ]);
+                  if (!r || !String(r.text).trim()) return;
+                  ui.commentAuthor = r.author;
+                  run2(() => upd({ replies: [...c.replies, { text: r.text, author: r.author, date: new Date().toISOString().slice(0, 10) }] }));
+                },
+              },
+              'Reply',
+            ),
+            h(
+              'button',
+              { type: 'button', onclick: () => run2(() => upd({ status: c.status === 'open' ? 'resolved' : 'open' })) },
+              c.status === 'open' ? 'Resolve' : 'Reopen',
+            ),
+          ),
+          del('comments', c.id),
+        ];
+      }
+    } else if (s.kind === 'markups') {
+      const p = arch.markups.find((x) => x.markup.id === s.id);
+      if (p) kids = [h('h3', {}, 'Markup'), h('p', {}, `A ${p.markup.color} pen line through ${p.markup.points.length} points.`), del('markups', p.markup.id)];
     } else if (s.kind === 'walks') {
       const p = arch.walks.find((x) => x.walk.id === s.id);
       if (p) {
