@@ -22,6 +22,7 @@ import { BED_KINDS, COVERS, SEEDS } from '../src/landscape/beds.js';
 import { FENCE_STYLES, isWall, fenceProfileSvg } from '../src/landscape/fences.js';
 import { WATER_KINDS } from '../src/landscape/water.js';
 import { HEAD_TYPES, PIPE_SIZES, PIPE_MATERIALS, PLANT_FACTORS } from '../src/landscape/irrigation.js';
+import { LIGHT_TYPES, WIRE, TRANSFORMER_SIZES } from '../src/landscape/lighting.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1709,6 +1710,21 @@ export function createArchUi(env) {
       toast(`Click to plant ${PLANTS[r.species].label}; keep clicking for more; Esc when done.`);
       render();
     },
+    async addLight() {
+      const r = await askForm(
+        'Landscape lights',
+        [
+          { name: 'type', label: 'What', type: 'select', value: 'path', options: Object.entries(LIGHT_TYPES).map(([k, v]) => [k, v.label]) },
+          { name: 'circuit', label: 'Circuit', value: '1' },
+          { name: 'watts', label: 'Watts (blank for the usual)', value: '' },
+        ],
+        { ok: 'Then click where each goes' },
+      );
+      if (!r) return;
+      ui.placing = { kind: 'lights', pts: [], props: { type: r.type, circuit: num(r.circuit || 1), ...(r.watts ? { watts: num(r.watts) } : {}) } };
+      toast(`Click to place ${LIGHT_TYPES[r.type].label.toLowerCase()}s; keep clicking for more; Esc when done. A system needs a transformer too.`);
+      render();
+    },
     async addSprinkler() {
       const r = await askForm(
         'Sprinkler heads',
@@ -2023,6 +2039,16 @@ export function createArchUi(env) {
         const id = app.addArch('plants', { species: pl.species, x: pt.x, y: pt.y, levelId: app.activeLevel });
         sel('plants', id);
         ui.placing = pl; // keep planting until Esc
+        render();
+      });
+      return;
+    }
+    if (pl.kind === 'lights') {
+      const q = snapPoint(w);
+      run2(() => {
+        const id = app.addArch('lights', { ...pl.props, x: q.x, y: q.y, levelId: app.activeLevel });
+        sel('lights', id);
+        ui.placing = pl; // keep placing until Esc
         render();
       });
       return;
@@ -3275,6 +3301,110 @@ export function createArchUi(env) {
       del('plants', p.id),
     ];
   }
+  function lightProps(lp) {
+    const l = lp.light,
+      upd = (c) => getApp().updateArch('lights', l.id, c),
+      sys = getApp().view.arch.lighting,
+      T = sys?.transformers.find((t) => t.transformer.id === l.id),
+      trans = (getApp().view.arch.lights ?? []).filter((x) => x.light.type === 'transformer');
+    const f = [
+      ...field(
+        'Name',
+        input(l.name, (v) => upd({ name: v }), 'Name'),
+      ),
+      ...field(
+        'What',
+        pick(
+          l.type,
+          Object.entries(LIGHT_TYPES).map(([k, v]) => [k, v.label]),
+          (v) => upd({ type: v, watts: undefined, name: LIGHT_TYPES[v].label }),
+          'What',
+        ),
+      ),
+    ];
+    if (l.type === 'transformer')
+      f.push(
+        ...field(
+          'Rating (VA)',
+          pick(
+            String(l.rating),
+            TRANSFORMER_SIZES.map((v) => [String(v), `${v} VA`]),
+            (v) => upd({ rating: num(v) }),
+            'Rating',
+          ),
+        ),
+        ...field(
+          'Hours a night',
+          input(String(l.hours), (v) => upd({ hours: num(v) }), 'Hours a night'),
+        ),
+        ...(T?.circuits ?? []).flatMap((c) =>
+          field(
+            `Circuit ${c.circuit} cable`,
+            pick(
+              c.gauge,
+              Object.entries(WIRE).map(([k, v]) => [k, v.label]),
+              (v) => upd({ circuits: { ...l.circuits, [String(c.circuit)]: { gauge: v } } }),
+              `Circuit ${c.circuit} cable`,
+            ),
+          ),
+        ),
+      );
+    else
+      f.push(
+        ...field(
+          'Watts',
+          input(String(l.watts), (v) => upd({ watts: v === '' ? undefined : num(v) }), 'Watts'),
+        ),
+        ...field(
+          'Circuit',
+          input(String(l.circuit), (v) => upd({ circuit: num(v) }), 'Circuit'),
+        ),
+        ...(trans.length > 1
+          ? field(
+              'Transformer',
+              pick(l.transformer, [['', 'Nearest'], ...trans.map((t) => [t.light.id, t.light.name])], (v) => upd({ transformer: v }), 'Transformer'),
+            )
+          : []),
+      );
+    f.push(
+      ...field(
+        'Position x',
+        input(fmt(l.x), (v) => upd({ x: len(v) }), 'Position x'),
+      ),
+      ...field(
+        'Position y',
+        input(fmt(l.y), (v) => upd({ y: len(v) }), 'Position y'),
+      ),
+    );
+    return [
+      h('h3', {}, l.name),
+      h('div', { class: 'kv' }, ...f),
+      ...(T
+        ? [
+            h(
+              'table',
+              { class: 'takeoff' },
+              ...T.circuits.map((c) =>
+                h(
+                  'tr',
+                  {},
+                  h('td', {}, `Circuit ${c.circuit}: ${c.fixtures} lights, ${c.watts} W, ${c.length} ft ${WIRE[c.gauge].label}`),
+                  h('td', { class: 'n' }, c.tap ? `${c.tap} V tap, ${c.farVolts} V at the end` : 'too long'),
+                ),
+              ),
+              h('tr', {}, h('td', {}, `Load ${T.load} W of ${l.rating} VA`), h('td', { class: 'n' }, `${T.kwhYear} kWh a year`)),
+            ),
+          ]
+        : []),
+      h(
+        'p',
+        { class: 'muted' },
+        'Wire resistance, cable limits, the 10.5 V fixture minimum and the 80 % transformer rule are starting values; check with the makers.',
+      ),
+      ...messages(lp),
+      del('lights', l.id),
+    ];
+  }
   function headProps(hp) {
     const x = hp.head,
       upd = (c) => getApp().updateArch('sprinklers', x.id, c),
@@ -4391,6 +4521,9 @@ export function createArchUi(env) {
     } else if (s.kind === 'plants') {
       const p = arch.plants.find((x) => x.plant.id === s.id);
       if (p) kids = plantProps(p);
+    } else if (s.kind === 'lights') {
+      const p = arch.lights.find((x) => x.light.id === s.id);
+      if (p) kids = lightProps(p);
     } else if (s.kind === 'sprinklers') {
       const p = arch.sprinklers.find((x) => x.head.id === s.id);
       if (p) kids = headProps(p);
@@ -4482,6 +4615,9 @@ export function createArchUi(env) {
     for (const p of arch.playRoutes ?? []) rows.push(['playRoutes', p.route.id, p.route.name, `${p.route.width} in wide, ${fmt(p.length)} long`]);
     for (const p of arch.plants ?? []) rows.push(['plants', p.plant.id, p.plant.name, `${p.species.botanical}, ${p.plant.planted}`]);
     for (const p of arch.utilities ?? []) rows.push(['utilities', p.utility.id, p.utility.name, `${UTILITY_KINDS[p.utility.kind].label}, ${fmt(p.length)}`]);
+    for (const p of arch.lights ?? []) if (p.light.type === 'transformer') rows.push(['lights', p.light.id, p.light.name, `${p.light.rating} VA`]);
+    if (arch.lighting)
+      rows.push([null, 'lighting', 'Landscape lights', `${arch.lights.length - arch.lighting.transformers.length} fixtures, ${arch.lighting.watts} W`]);
     for (const z of arch.irrigation?.zones ?? []) rows.push([null, `zone${z.zone}`, z.name, `${z.heads} heads, ${z.gpm} gpm`]);
     for (const p of arch.irrPipes ?? []) rows.push(['irrPipes', p.pipe.id, p.pipe.name, `${p.length} ft, ${PIPE_SIZES[p.pipe.size].label}`]);
     for (const p of arch.water ?? []) rows.push(['water', p.water.id, p.water.name, `${p.area} sq ft, ${p.gallons.toLocaleString('en-US')} gal`]);

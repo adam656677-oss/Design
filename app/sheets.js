@@ -5,6 +5,7 @@ import { plantSchedule } from '../src/landscape/plants.js';
 import { hardscapeTakeoff } from '../src/landscape/hardscape.js';
 import { FENCE_STYLES, fenceProfileSvg } from '../src/landscape/fences.js';
 import { HEAD_TYPES, PIPE_SIZES, PIPE_MATERIALS } from '../src/landscape/irrigation.js';
+import { LIGHT_TYPES, WIRE } from '../src/landscape/lighting.js';
 import { planView, PLAN_VIEWS } from './planView.js';
 import { stackLevels } from '../src/arch/levels.js';
 import { materialById } from '../src/core/materials.js';
@@ -159,6 +160,7 @@ export function buildSheets(
     ...(arch?.fences?.length ? ['Fences and walls'] : []),
     ...(arch?.water?.length ? ['Pools and water features'] : []),
     ...(arch?.irrigation ? ['Irrigation plan'] : []),
+    ...(arch?.lighting ? ['Lighting plan'] : []),
     ...(arch?.play?.length || arch?.surfacing?.length ? ['Playground plan'] : []),
     ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
@@ -489,6 +491,54 @@ export function buildSheets(
     );
   }
   // hardscape: the site plan with the paving, then the combined takeoff and each piece's own quantities
+  // landscape lighting: the plan with fixtures and cable runs, the fixture schedule, the transformer and circuit table, energy, checks
+  if (arch?.lighting) {
+    const L = arch.lighting,
+      msgs = [...(arch.problems ?? []), ...(arch.notes ?? [])].filter((x) => /^Lighting/.test(x)),
+      fx = (arch.lights ?? []).filter((l) => l.light.type !== 'transformer'),
+      groups = new Map();
+    for (const l of fx) {
+      const k = `${l.light.type}|${l.light.watts}`,
+        g = groups.get(k) ?? { type: l.light.type, watts: l.light.watts, n: 0 };
+      g.n++;
+      groups.set(k, g);
+    }
+    add(
+      'Lighting plan',
+      archPlan(
+        PLAN_VIEWS.site.show,
+        table(
+          ['Mark', 'Fixture', 'Watts', 'Qty', 'Total'],
+          [...groups.values()].map((g) => [
+            LIGHT_TYPES[g.type].letter,
+            LIGHT_TYPES[g.type].label,
+            `${g.watts} W`,
+            String(g.n),
+            `${Math.round(g.watts * g.n * 100) / 100} W`,
+          ]),
+          { right: [2, 3, 4] },
+        ) +
+          table(
+            ['Transformer', 'Circuit', 'Lights', 'Load', 'Cable', 'Tap', 'At the last light'],
+            L.transformers.flatMap((T) =>
+              T.circuits.map((c) => [
+                `${T.transformer.name} (${T.transformer.rating} VA)`,
+                String(c.circuit),
+                String(c.fixtures),
+                `${c.watts} W`,
+                `${c.length} ft ${WIRE[c.gauge].label}`,
+                c.tap ? `${c.tap} V` : 'none',
+                `${c.farVolts} V`,
+              ]),
+            ),
+            { right: [2, 3, 5, 6] },
+          ) +
+          `<p class="sh-note">${L.watts} W of fixtures; about ${L.kwhYear} kWh a year on the transformers' timers.</p>` +
+          (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+          '<p class="sh-note">Voltage drop is worked with all of a circuit\'s load at its last light. Wire resistances, cable limits, the 10.5 V minimum, the 80 % rule and fixture watts are starting values: check with the fixture and transformer makers.</p>',
+      ),
+    );
+  }
   // irrigation: the plan with heads, throws and pipes, the zone schedule, the head and pipe takeoff, the checks
   if (arch?.irrigation) {
     const I = arch.irrigation,

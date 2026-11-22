@@ -614,6 +614,37 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
     });
   }
 
+  // landscape lights: a slim post or a small box at the ground, tagged so a renderer such as Twinmotion can put a light there
+  for (const lp of arch.lights ?? []) {
+    const l = lp.light,
+      up = elev(l.levelId) * IN,
+      x = l.x * IN,
+      y = l.y * IN,
+      tall = l.type === 'path' ? 20 : l.type === 'transformer' ? 14 : 6,
+      r = l.type === 'transformer' ? 5 : 1.5;
+    nodes.push({
+      name: `${l.name} (${l.type}${l.watts ? `, ${l.watts} W` : ''})`,
+      mesh: prism(
+        [
+          { x: x - r, y: y - r },
+          { x: x + r, y: y - r },
+          { x: x + r, y: y + r },
+          { x: x - r, y: y + r },
+        ],
+        up,
+        up + tall,
+      ),
+      color: l.type === 'transformer' ? [0.25, 0.27, 0.25, 1] : [0.15, 0.15, 0.15, 1],
+      extras: {
+        kind: l.type === 'transformer' ? 'lighting-transformer' : 'landscape-light',
+        id: l.id,
+        type: l.type,
+        watts: l.watts,
+        lightAt: { x: l.x, y: l.y, height: tall / IN },
+      },
+    });
+  }
+
   // water: the water body from its depth up to just below the ground, in translucent blue, and the coping as a band round it
   for (const wp of arch.water ?? []) {
     const w = wp.water,

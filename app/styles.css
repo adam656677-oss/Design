@@ -2459,3 +2459,45 @@ svg .zone-c6 {
 svg .zone-c7 {
   color: #e377c2;
 }
+
+/* landscape lighting */
+svg .light-fix {
+  fill: #fff6c8;
+  stroke: #b08a00;
+  stroke-width: 1.2;
+}
+svg .light-trans {
+  fill: #444;
+  stroke: #222;
+}
+svg .light-letter {
+  font-size: 7px;
+  font-weight: 700;
+  fill: #6b5300;
+}
+svg .light-transformer .light-letter {
+  fill: #fff;
+}
+svg .light-cable {
+  fill: none;
+  stroke: #b08a00;
+  stroke-width: 1;
+  stroke-dasharray: 5 3;
+}
+svg .light-c1 {
+  stroke: #b08a00;
+}
+svg .light-c2 {
+  stroke: #c0392b;
+}
+svg .light-c3 {
+  stroke: #2471a3;
+}
+svg .light-c4 {
+  stroke: #229954;
+}
+svg .light.selected .light-fix,
+svg .light.selected .light-trans {
+  stroke: var(--accent, #2a7de1);
+  stroke-width: 2;
+}

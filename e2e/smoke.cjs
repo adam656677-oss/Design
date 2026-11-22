@@ -3062,6 +3062,40 @@ const ok = (c, m) => {
     `Sprinklers: two clicks place two spray heads in zone 1 with their throws (${JSON.stringify(irr)})`,
   );
 
+  // landscape lights: a transformer, then two path lights on circuit 1; the cable is routed and the circuit worked out
+  for (const [type, spots] of [
+    ['transformer', [[-120, 60]]],
+    [
+      'path',
+      [
+        [-100, 80],
+        [-80, 80],
+      ],
+    ],
+  ]) {
+    await wr.click('[data-cmd=addLight]');
+    await wr.waitForSelector('#dlg[open] #f-type');
+    await wr.selectOption('#f-type', type);
+    await wr.click('#dlg-ok');
+    await wr.waitForFunction((t) => window.__ui.placing?.kind === 'lights' && window.__ui.placing.props.type === t, type);
+    for (const [x, y] of spots) {
+      const q = await midScr(x, y);
+      await wr.mouse.click(q.x, q.y);
+      await wr.waitForTimeout(100);
+    }
+    await wr.keyboard.press('Escape');
+  }
+  await wr.waitForFunction(() => window.__app.view.arch.lights.length === 3);
+  const lit = await wr.evaluate(() => ({
+    fixtures: window.__app.view.arch.lighting?.transformers[0]?.circuits[0]?.fixtures,
+    tap: window.__app.view.arch.lighting?.transformers[0]?.circuits[0]?.tap,
+    cable: document.querySelectorAll('#body-a .light-cable').length,
+  }));
+  ok(
+    lit.fixtures === 2 && lit.tap === 12 && lit.cable === 1,
+    `Lighting: a transformer and two path lights make a circuit with its cable and tap (${JSON.stringify(lit)})`,
+  );
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();
