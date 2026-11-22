@@ -3591,15 +3591,17 @@ const ok = (c, m) => {
   await wr.click('[data-cmd=panorama360]');
   {
     const q = await midScr(0, 0);
-    const [dl] = await Promise.all([wr.waitForEvent('download', { timeout: 30000 }), wr.mouse.click(q.x, q.y)]);
+    const [dl] = await Promise.all([
+      wr.waitForEvent('download', { timeout: 60000 }).catch(async (e) => {
+        throw new Error(`no panorama saved: ${await wr.evaluate(() => document.querySelector('#toast')?.textContent)} (${e.message})`);
+      }),
+      wr.mouse.click(q.x, q.y),
+    ]);
     const buf = require('node:fs').readFileSync(await dl.path());
     // the PNG header holds the width and height
     const w = buf.readUInt32BE(16),
       hgt = buf.readUInt32BE(20);
-    ok(
-      /360\.png$/.test(dl.suggestedFilename()) && w === 4096 && hgt === 2048,
-      `360 panorama: a 4096 x 2048 PNG is saved (${dl.suggestedFilename()} ${w} x ${hgt})`,
-    );
+    ok(/360\.png$/.test(dl.suggestedFilename()) && w >= 1024 && w === 2 * hgt, `360 panorama: a 2:1 PNG is saved (${dl.suggestedFilename()} ${w} x ${hgt})`);
   }
   // walkthrough: draw a short path, record it, a WebM video is saved
   await wr.keyboard.press('Escape');

@@ -1027,15 +1027,15 @@ const commands = {
   panoramaAt(pt) {
     const vp = need3d(),
       lv = app.levels.find((l) => l.id === app.activeLevel) ?? app.levels[0],
-      url = vp.panorama({ x: pt.x, y: pt.y, z: (lv?.elevation ?? 0) + 5.25 }, 4096),
-      bin = atob(url.split(',')[1]);
+      pano = vp.panorama({ x: pt.x, y: pt.y, z: (lv?.elevation ?? 0) + 5.25 }, 4096),
+      bin = atob(pano.url.split(',')[1]);
     download(
       fileName('360.png'),
       Uint8Array.from(bin, (c) => c.charCodeAt(0)),
       'image/png',
     );
-    toast('Saved a 360 panorama (4096 x 2048). Open it in any panorama viewer, or share it with the client.');
-    return url;
+    toast(`Saved a 360 panorama (${pano.width} x ${pano.height}). Open it in any panorama viewer, or share it with the client.`);
+    return pano.url;
   },
   // record a walkthrough path as a WebM video: the 3D view walks the path in real time
   async recordWalk() {

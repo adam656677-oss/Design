@@ -256,9 +256,11 @@ export function createViewport(container) {
     // a 360 panorama from a point (plan feet, z feet above plan zero): the six views of a cube camera turned into one 2:1
     // equirectangular PNG that panorama viewers open; width in pixels
     panorama(at, width = 4096) {
-      const W = Math.max(512, Math.min(8192, Math.round(width / 2) * 2)),
+      // no bigger than this graphics card (or software renderer) can draw
+      const cap = renderer.capabilities,
+        W = Math.max(512, Math.min(8192, cap.maxTextureSize, Math.round(width / 2) * 2)),
         H = W / 2,
-        rt = new THREE.WebGLCubeRenderTarget(Math.min(2048, W / 4)),
+        rt = new THREE.WebGLCubeRenderTarget(Math.min(2048, cap.maxCubemapSize, W / 4)),
         cc = new THREE.CubeCamera(0.05, 400, rt);
       cc.position.copy(toThree(at));
       scene.add(cc);
@@ -294,13 +296,14 @@ export function createViewport(container) {
       renderer.setPixelRatio(1);
       renderer.setSize(W, H, false);
       renderer.render(flat, cam2);
-      const url = renderer.domElement.toDataURL('image/png');
+      const url = renderer.domElement.toDataURL('image/png'),
+        size = { width: renderer.domElement.width, height: renderer.domElement.height };
       renderer.setPixelRatio(pr);
       resize();
       quad.geometry.dispose();
       quad.material.dispose();
       rt.dispose();
-      return url;
+      return { url, ...size };
     },
     // a walkthrough as a WebM video: frames from walkFrames (plan feet; z already includes the floor's height), played at fps in
     // real time while the canvas is recorded; resolves to the video Blob. onProgress(0..1) after each frame.
