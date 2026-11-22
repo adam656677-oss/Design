@@ -71,8 +71,8 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 6.3 Snap toggles in the status bar: grid, angle, object ends (S)
 - [x] 6.4 Edit behaviour choice: keep square, or move the end freely (S)
 - [x] 6.5 Align, distribute and rotate tools for any object (M)
-- [ ] 6.6 Wall hatching and poché by wall type in plan (S)
-- [ ] 6.7 Curved walls and arc-shaped rooms (L)
+- [x] 6.6 Wall hatching and poché by wall type in plan (S)
+- [x] 6.7 Curved walls and arc-shaped rooms (L)
 - [ ] 6.8 Ceiling plans: soffits, coffers, tray and vaulted ceilings (M)
 
 ## 7. Interiors and models

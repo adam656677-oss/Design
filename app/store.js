@@ -55,6 +55,7 @@ import { formatLength } from '../src/core/units.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
 import { groupCentre, transformItem, transformPoint, itemPoints, arrangeMoves } from '../src/core/transform.js';
 import { autoDimensions, AUTO_NAME } from '../src/arch/autoDims.js';
+import { arcPoints } from '../src/core/arcWalls.js';
 // the outline an object covers on the plan: a furniture piece's footprint (it is placed by its corner), else its own points
 const footprintOf = (kind, obj) => (kind === 'furniture' ? (ARCH_KINDS.furniture.plan(obj).footprint ?? itemPoints(obj)) : itemPoints(obj));
 // after a mirror or turn, a piece placed by its corner is shifted so the middle of its footprint lands where the transform puts it
@@ -374,6 +375,56 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
           };
           added.push(wall);
           d.project.walls[id] = wall;
+        }
+      });
+    },
+
+    // A curved wall from a to b bulging `bulge` ft (+ to the left of a-to-b, plan +y up), built as a chain of short straight walls along
+    // the arc (src/core/arcWalls.js) that keep the curve's settings, so it can be reshaped as one. Returns the curve's id.
+    addCurvedWall(a, b, bulge, { type: typeId = null, thickness = null, height = null } = {}) {
+      const pts = arcPoints(a, b, bulge),
+        cid = newId('curve');
+      commit('Draw curved wall', (d) => {
+        const wtype = typeId ? wallTypeById(d.arch.wallTypes, typeId) : null;
+        if (typeId && !wtype) throw new Error(`No wall type "${typeId}"`);
+        const lv = levelIn(d);
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const id = newId('wall');
+          d.project.walls[id] = {
+            id,
+            level: lv,
+            start: { ...pts[i] },
+            end: { ...pts[i + 1] },
+            thickness: wtype ? typeThicknessFt(wtype) : thickness > 0 ? thickness : WALL_THICKNESS,
+            height: height > 0 ? height : levelHeight(d, lv),
+            ...(wtype ? { type: wtype.id } : {}),
+            curve: { id: cid, a: { ...a }, b: { ...b }, bulge, index: i, of: pts.length - 1 },
+          };
+        }
+      });
+      return cid;
+    },
+    // Reshape a curved wall: a new bulge (0 makes it straight); its type, thickness and height are kept. Refused with a door or window on it.
+    setCurveBulge(curveId, bulge) {
+      commit('Reshape curved wall', (d) => {
+        const chain = Object.values(d.project.walls).filter((w) => w.curve?.id === curveId);
+        if (!chain.length) throw new Error('That curved wall is not there any more');
+        if (Object.values(d.project.openings).some((o) => chain.some((w) => w.id === o.wallId)))
+          throw new Error('Move the doors and windows off the curved wall before reshaping it');
+        const first = chain[0],
+          { a, b } = first.curve,
+          pts = arcPoints(a, b, bulge);
+        for (const w of chain) delete d.project.walls[w.id];
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const id = newId('wall');
+          d.project.walls[id] = {
+            ...structuredClone(first),
+            id,
+            start: { ...pts[i] },
+            end: { ...pts[i + 1] },
+            curve: pts.length > 2 ? { id: curveId, a, b, bulge, index: i, of: pts.length - 1 } : undefined,
+          };
+          if (!d.project.walls[id].curve) delete d.project.walls[id].curve;
         }
       });
     },

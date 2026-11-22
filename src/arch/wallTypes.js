@@ -163,3 +163,22 @@ export function layerPieces(type, outside) {
     offset: inchesToFeet(p.centre) * sign,
   }));
 }
+
+// how each material is drawn cut in plan: masonry and concrete hatched, studs lightly filled, finishes plain
+export const HATCH = { concrete: 'concrete', 'brick-red': 'brick', brick: 'brick', stone: 'stone', lumber: 'stud' };
+export const hatchOf = (material) =>
+  HATCH[material] ?? (/brick/.test(material) ? 'brick' : /stone/.test(material) ? 'stone' : /concrete|block/.test(material) ? 'concrete' : 'finish');
+// each layer of a wall as a strip across its thickness, from the outside in: its material, its hatch and its two faces as offsets from
+// the wall line in feet (positive to the left of start-to-end). outside: 'left' or 'right'; with no known outside the first layer goes on the right
+export function layerStrips(type, outside) {
+  const sign = outside === 'left' ? 1 : -1,
+    strips = [];
+  let at = typeThicknessIn(type) / 2;
+  for (const l of type.layers) {
+    const a = at,
+      b = at - l.thickness;
+    at = b;
+    strips.push({ name: l.name, material: l.material, hatch: hatchOf(l.material), from: inchesToFeet(sign * a), to: inchesToFeet(sign * b) });
+  }
+  return strips;
+}

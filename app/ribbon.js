@@ -154,6 +154,7 @@ export const TABS = [
         label: 'Draw',
         items: [
           { id: 'drawWalls', label: 'Draw walls', icon: 'draw', toggle: 'drawing' },
+          { id: 'drawCurvedWall', label: 'Curved wall', icon: 'draw' },
           { id: 'newRoom', label: 'New room', icon: 'room' },
           { id: 'addDoor', label: 'Door', icon: 'door', when: 'hasWalls' },
           { id: 'addWindow', label: 'Window', icon: 'window', when: 'hasWalls' },
@@ -186,6 +187,7 @@ export const TABS = [
         label: 'Walls',
         items: [
           { id: 'drawWalls', label: 'Draw walls', icon: 'draw', toggle: 'drawing' },
+          { id: 'drawCurvedWall', label: 'Curved wall', icon: 'draw' },
           { id: 'newRoom', label: 'New room', icon: 'room' },
           { id: 'roomProperties', label: 'Room properties', icon: 'room', when: 'hasRooms' },
           { id: 'wallLength', label: 'Wall length', icon: 'ruler', when: 'wallSelected' },

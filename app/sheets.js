@@ -101,7 +101,16 @@ export function buildSheets(
   const chosen = SCALES[setup.scale]?.inPerFt ?? null;
   let scaleNote = chosen ? '' : 'Drawn to fit the sheet';
   const planFor = (levelId) => {
-    const base = { units, show: { ...PLAN_VIEWS.all.show, photo: false }, grid: false, hint: false, minWidth: 100, minHeight: 100, levelId };
+    const base = {
+      units,
+      show: { ...PLAN_VIEWS.all.show, photo: false },
+      grid: false,
+      hint: false,
+      minWidth: 100,
+      minHeight: 100,
+      levelId,
+      poche: setup.walls === 'poche',
+    };
     if (chosen) {
       const p = planView(view, { ...base, scale: chosen * PX, margin: 24 });
       if (p.width <= BODY_W + 1 && p.height <= BODY_H + 1) {
@@ -407,6 +416,7 @@ export function buildSheets(
       minWidth: 100,
       minHeight: 100,
       levelId,
+      poche: setup.walls === 'poche',
     });
     return `<div class="sh-draw">${pl.svg}</div>${extra}`;
   };

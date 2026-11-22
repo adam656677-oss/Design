@@ -416,16 +416,39 @@ const commands = {
           hint: `Thickness now ${fmt(w.thickness)}; a wall type sets it from its layers`,
         },
         { name: 'height', label: 'Height', value: formatLength(w.height, ui.units) },
-        { name: 'length', label: 'Length', value: formatLength(len, ui.units), hint: 'The start stays put; the end moves (the walls joined there follow)' },
+        // a piece of a curved wall: the whole curve is reshaped by its bulge instead of one piece's length
+        w.curve
+          ? {
+              name: 'bulge',
+              label: 'Curve bulge (ft, + bulges to the left of its start)',
+              value: String(w.curve.bulge),
+              hint: 'How far the middle of the curve stands off the straight line between its ends; 0 makes it straight',
+            }
+          : { name: 'length', label: 'Length', value: formatLength(len, ui.units), hint: 'The start stays put; the end moves (the walls joined there follow)' },
       ],
       { ok: 'Apply' },
     );
     if (!r) return;
-    if ((r.type || null) !== (w.type ?? null)) app.setWallType([w.id], r.type || null);
-    const hgt = parseLength(r.height),
-      newLen = parseLength(r.length);
-    if (Math.abs(hgt - w.height) > 1e-6) app.setWallHeight(w.id, hgt);
-    if (Math.abs(newLen - len) > 1e-6) app.resizeWall(w.id, newLen);
+    const ids = w.curve
+      ? Object.values(app.view.project.walls)
+          .filter((x) => x.curve?.id === w.curve.id)
+          .map((x) => x.id)
+      : [w.id];
+    if ((r.type || null) !== (w.type ?? null)) app.setWallType(ids, r.type || null);
+    const hgt = parseLength(r.height);
+    if (Math.abs(hgt - w.height) > 1e-6) for (const id of ids) app.setWallHeight(id, hgt);
+    if (w.curve) {
+      const bulge = Number(r.bulge);
+      if (!Number.isFinite(bulge)) throw new Error('Type the bulge in feet, such as 3 or -2.5');
+      if (Math.abs(bulge - w.curve.bulge) > 1e-9) {
+        app.setCurveBulge(w.curve.id, bulge);
+        ui.selection = null;
+        return render();
+      }
+    } else {
+      const newLen = parseLength(r.length);
+      if (Math.abs(newLen - len) > 1e-6) app.resizeWall(w.id, newLen);
+    }
     ui.selection = { type: 'wall', id: w.id };
     render();
   },

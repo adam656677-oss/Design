@@ -1,6 +1,7 @@
 // Floor plan as SVG text. Pure function of the app view, so it can be tested without a browser.
 // World units are feet (y up); the drawing flips y. Cabinets are drawn from the run's wall face into the room.
 import { wallFootprint, wallLength } from '../src/core/geometry.js';
+import { wallTypeById, exteriorSides, layerStrips } from '../src/arch/wallTypes.js';
 import { archExtent, archLayers } from './archPlan.js';
 import { stackLevels } from '../src/arch/levels.js';
 import { openingType } from '../src/core/openingLibrary.js';
@@ -182,6 +183,7 @@ export function planView(
     levelId = null,
     pan = null,
     frame = null,
+    poche = false,
   } = {},
 ) {
   if (fit) {
@@ -276,7 +278,24 @@ export function planView(
   }
   for (const w of walls) {
     const sel = selection?.type === 'wall' && selection.id === w.id ? ' selected' : '';
-    o.push(`<polygon class="wall${sel}" data-wall="${esc(w.id)}" points="${S(wallFootprint(w))}"/>`);
+    o.push(`<polygon class="wall${poche ? ' poche' : ''}${sel}" data-wall="${esc(w.id)}" points="${S(wallFootprint(w))}"/>`);
+  }
+  // each typed wall's layers as strips hatched by material (masonry, concrete, stone, studs, finishes); poche draws them solid instead
+  if (!poche && walls.some((w) => w.type)) {
+    const sides = exteriorSides(walls, rooms);
+    o.push(
+      '<defs><pattern id="h-brick" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" class="hatch-line"/></pattern><pattern id="h-stone" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" class="hatch-line"/><line x1="0" y1="0" x2="6" y2="0" class="hatch-line"/></pattern><pattern id="h-concrete" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="0.8" class="hatch-dot"/><circle cx="5.5" cy="5" r="0.6" class="hatch-dot"/></pattern></defs>',
+    );
+    for (const w of walls) {
+      const t = w.type ? wallTypeById(view.arch?.wallTypes ?? {}, w.type) : null;
+      if (!t || (selection?.type === 'wall' && selection.id === w.id)) continue; // the selected wall shows its highlight
+      const L = wallLength(w);
+      if (!(L > 0)) continue;
+      const n = { x: -(w.end.y - w.start.y) / L, y: (w.end.x - w.start.x) / L },
+        at = (p, off) => ({ x: p.x + n.x * off, y: p.y + n.y * off });
+      for (const st of layerStrips(t, sides.get(w.id) ?? 'right'))
+        o.push(`<polygon class="wl wl-${st.hatch}" points="${S([at(w.start, st.from), at(w.end, st.from), at(w.end, st.to), at(w.start, st.to)])}"/>`);
+    }
   }
   if (show.openings)
     for (const op of Object.values(view.project.openings)) {
