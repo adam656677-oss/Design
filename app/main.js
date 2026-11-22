@@ -44,6 +44,8 @@ import { parseOpeningCatalog, OPENING_CATALOG_TEMPLATE } from '../src/core/openi
 import { itemPoints } from '../src/core/transform.js';
 import { walkFrames } from '../src/core/walkthrough.js';
 import { PROJECT_TEMPLATES } from './templates.js';
+import { clientViewerHtml } from '../src/export/clientViewer.js';
+import { buildProjectNodes } from '../src/export/projectExport.js';
 
 const $ = (id) => document.getElementById(id);
 const AUTOSAVE = 'designapp.autosave.v1';
@@ -1064,6 +1066,38 @@ const commands = {
     );
     toast(`Saved a 360 panorama (${pano.width} x ${pano.height}). Open it in any panorama viewer, or share it with the client.`);
     return pano.url;
+  },
+  // a client viewer: one HTML file with the model and a small 3D viewer, to email or put on a shared drive (src/export/clientViewer.js)
+  async shareViewer() {
+    const nodes = buildProjectNodes(app.view.project, {
+      roomProps: app.arch.rooms,
+      wallTypes: app.view.arch.wallTypes,
+      runs: app.view.runs,
+      surfaces: app.view.surfaces,
+      trim: app.view.trim,
+      extraNodes: archNodes(),
+      materials: app.view.materials,
+      openingParts: true,
+      cornerCheck: 'off',
+      ceilings: false,
+    }).nodes;
+    const text = async (u) => {
+      const r = await fetch(new URL(u, import.meta.url));
+      if (!r.ok) throw new Error('The 3D viewer scripts could not be read');
+      return r.text();
+    };
+    const html = clientViewerHtml({
+      name: app.view.project.name || 'Project',
+      date: new Date().toISOString().slice(0, 10),
+      nodes,
+      threeSrc: await text('../node_modules/three/build/three.module.js'),
+      orbitSrc: await text('./vendor/OrbitControls.js'),
+    });
+    download(fileName('3d.html'), html, 'text/html');
+    toast(
+      `Saved a 3D view for the client (${Math.round(html.length / 1024)} KB): one HTML file that opens in any browser, with no install and no internet. Email it or put it on a shared drive. It is a copy as of now, not a live link.`,
+    );
+    return html.length;
   },
   // record a walkthrough path as a WebM video: the 3D view walks the path in real time
   async recordWalk() {

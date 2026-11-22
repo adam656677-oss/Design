@@ -3678,6 +3678,26 @@ const ok = (c, m) => {
     'Comments: a pin is placed on the plan and resolved from its properties',
   );
 
+  // the client viewer: View, 3D view for the client saves one HTML file; opened on its own it draws the model
+  await wr.click('[data-tab=view]');
+  {
+    const [dl] = await Promise.all([wr.waitForEvent('download', { timeout: 60000 }), wr.click('[data-cmd=shareViewer]')]);
+    // saved under its own name: the download's temporary file has no .html ending, so a browser would show it as text
+    const file = require('node:path').join(require('node:os').tmpdir(), `viewer-${Date.now()}.html`);
+    await dl.saveAs(file);
+    const vp = await wr.context().newPage();
+    const verrs = [];
+    vp.on('pageerror', (e) => verrs.push(e.message));
+    await vp.goto('file://' + file);
+    await vp.waitForFunction(() => window.__viewer?.meshes > 0, null, { timeout: 60000 }).catch(() => {});
+    const meshes = await vp.evaluate(() => window.__viewer?.meshes ?? 0);
+    await vp.close();
+    ok(
+      /3d\.html$/.test(dl.suggestedFilename()) && meshes > 0 && !verrs.length,
+      `Client viewer: the saved HTML opens on its own and draws the model (${meshes} meshes${verrs.length ? `, ${verrs[0]}` : ''})`,
+    );
+  }
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

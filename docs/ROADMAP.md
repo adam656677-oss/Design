@@ -91,7 +91,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 ## 9. Clients, teams and delivery
 - [x] 9.1 Project templates: house, kitchen remodel, backyard, playground (S)
 - [x] 9.2 Markup and comments on plans (M)
-- [ ] 9.3 Shareable 3D link or panorama for clients (M)
+- [x] 9.3 Shareable 3D link or panorama for clients (M) (a single HTML file to send; no hosted link: there is no server)
 - [ ] 9.4 Mobile or tablet viewer for job sites (L)
 - [ ] 9.5 Automatic updates (needs public releases) and a signed installer (needs a certificate) — needs the owner (S)
 

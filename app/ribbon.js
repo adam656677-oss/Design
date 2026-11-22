@@ -489,6 +489,7 @@ export const TABS = [
           { id: 'panorama360', label: '360 panorama', icon: 'persp', when: 'hasWalls' },
           { id: 'addWalk', label: 'Walkthrough path', icon: 'persp', when: 'hasWalls' },
           { id: 'recordWalk', label: 'Record walkthrough', icon: 'persp', when: 'hasWalls' },
+          { id: 'shareViewer', label: '3D view for the client', icon: 'cube', when: 'hasWalls' },
           { id: 'explodeView', label: 'Pull parts apart', icon: 'iso', toggle: 'explodeOn' },
         ],
       },
