@@ -3615,13 +3615,14 @@ const ok = (c, m) => {
     [-70, -30],
     [70, -30],
   ]) {
-    const q = await midScr(x, y);
+    const q = await midScr(x, y),
+      n = await wr.evaluate(() => window.__ui.placing?.pts.length ?? 0);
     await wr.mouse.click(q.x, q.y);
-    await wr.waitForTimeout(250);
+    await wr.waitForFunction((n) => (window.__ui.placing?.pts.length ?? 0) > n, n, { timeout: 30000 });
   }
   await wr.keyboard.press('Enter');
   await wr
-    .waitForFunction(() => Object.keys(window.__app.arch.walks ?? {}).length === 1, null, { timeout: 5000 })
+    .waitForFunction(() => Object.keys(window.__app.arch.walks ?? {}).length === 1, null, { timeout: 30000 })
     .catch(async () => {
       const st = await wr.evaluate(() => ({
         toast: document.querySelector('#toast')?.textContent,
