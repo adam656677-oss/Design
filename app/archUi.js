@@ -1027,11 +1027,21 @@ export function createArchUi(env) {
             options: Object.entries(SCALES).map(([k, v]) => [k, v.label]),
             hint: 'A plan that does not fit the sheet at this scale is drawn to fit, and the sheet says so',
           },
+          {
+            name: 'walls',
+            label: 'Walls on the plans',
+            type: 'select',
+            value: cur.walls ?? 'layers',
+            options: [
+              ['layers', 'Layers, hatched by material'],
+              ['poche', 'Solid (poche)'],
+            ],
+          },
         ],
         { ok: 'Apply' },
       );
       if (!r) return;
-      app.setSheetSetup({ paper: r.paper, scale: r.scale });
+      app.setSheetSetup({ paper: r.paper, scale: r.scale, walls: r.walls });
       toast(`Sheets are ${PAPERS[r.paper].label}, floor plans at ${SCALES[r.scale].label}. Open Presentation > Sheets to see them.`);
       render();
     },

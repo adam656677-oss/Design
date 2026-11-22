@@ -76,7 +76,8 @@ export const SCALES = {
   '1:100': { label: '1:100 (metric)', inPerFt: 12 / 100 },
 };
 export function normalizeSheetSetup(raw = {}) {
-  return { paper: PAPERS[raw.paper] ? raw.paper : 'letter', scale: SCALES[raw.scale] ? raw.scale : 'fit' };
+  // walls: 'layers' draws each wall type's layers hatched by material; 'poche' fills the cut walls solid, as many plan sets do
+  return { paper: PAPERS[raw.paper] ? raw.paper : 'letter', scale: SCALES[raw.scale] ? raw.scale : 'fit', walls: raw.walls === 'poche' ? 'poche' : 'layers' };
 }
 // the drawing area inside the margins and the title block, in inches (letter: 10 x 6.55)
 export const bodyInches = (paper) => ({ w: PAPERS[paper].w - 1, h: PAPERS[paper].h - 1.95 });
