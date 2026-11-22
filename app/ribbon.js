@@ -236,6 +236,13 @@ export const TABS = [
       },
       { label: 'Foundation', items: [{ id: 'foundationSettings', label: 'Foundation', icon: 'footing', when: 'hasRooms' }] },
       { label: 'Electrical', items: [{ id: 'addElectric', label: 'Electrical', icon: 'sun' }] },
+      {
+        label: 'Plumbing',
+        items: [
+          { id: 'addFixture', label: 'Fixtures', icon: 'surface' },
+          { id: 'addPlumbRun', label: 'Pipe run', icon: 'route' },
+        ],
+      },
     ],
   },
   {

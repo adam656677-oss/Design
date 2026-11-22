@@ -582,3 +582,26 @@ test('the cost report prices the takeoff and the packed lumber from the price bo
   app.setCosts({ prices: { [studs.key]: null } });
   assert.equal(projectCosts(app.view).report.priced, 0);
 });
+
+test('the plumbing plan sheet has the fixture schedule, the runs and the checks', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('fixtures', { type: 'toilet', x: 2, y: 1 });
+  app.addArch('fixtures', { type: 'lavatory', x: 5, y: 1 });
+  app.addArch('plumbRuns', {
+    kind: 'drain',
+    size: 2,
+    points: [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+    ],
+  });
+  const P = app.view.arch.plumbing;
+  assert.equal(P.runs[0].dfu, 4);
+  assert.match(app.view.arch.problems.join(' '), /Plumbing: Drain: a drain serving a toilet needs to be at least 3 in/);
+  assert.match(app.view.arch.problems.join(' '), /there is no vent/);
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Plumbing plan');
+  assert.ok(page);
+  assert.match(page.html, /Toilet \(1.6 gpf tank\)/);
+  assert.match(page.html, /class="plumb-line"/);
+  assert.match(page.html, /4 DFU/);
+});

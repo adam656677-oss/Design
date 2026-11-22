@@ -8,6 +8,7 @@ import { formatLength } from '../src/core/units.js';
 import { inchesToFeet, feetToInches } from '../src/core/scale.js';
 import { dimensionGeometry } from '../src/arch/annotations.js';
 import { DEVICE_TYPES } from '../src/arch/electrical.js';
+import { FIXTURES, sizeLabel as PIPE_LABEL } from '../src/arch/plumbing.js';
 import { STUD_SIZES } from '../src/arch/wallFraming.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -93,6 +94,10 @@ export function archExtent(view, show = {}) {
   }
   if (show.electric) {
     for (const e of arch.electric ?? []) out.push({ x: e.device.x, y: e.device.y });
+  }
+  if (show.plumbing) {
+    for (const f of arch.fixtures ?? []) out.push({ x: f.fixture.x, y: f.fixture.y });
+    for (const r of arch.plumbRuns ?? []) out.push(...r.line.points);
     if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon);
   }
   return out;
@@ -478,6 +483,34 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       );
     }
   // landscape lighting: each circuit's cable dashed from its transformer, fixtures as a ring with their letter, the transformer as a square
+  // plumbing: runs as lines by kind (cold blue, hot red dashed, drain green and heavy, vent grey dash-dot) with their size, fixtures as their outline and letters
+  if (show.plumbing && (arch.fixtures?.length || arch.plumbRuns?.length)) {
+    for (const rp of arch.plumbRuns ?? []) {
+      const L = rp.line;
+      if (levelId && L.levelId && L.levelId !== levelId) continue;
+      const d = L.points
+          .map(S)
+          .map((q, i) => `${i ? 'L' : 'M'}${f1(q.x)} ${f1(q.y)}`)
+          .join(' '),
+        m = S({ x: (L.points[0].x + L.points[1].x) / 2, y: (L.points[0].y + L.points[1].y) / 2 });
+      o.push(
+        `<g class="plumb-run plumb-${esc(L.kind)}${sel('plumbRuns', L.id)}" data-arch="plumbRuns:${esc(L.id)}"><path class="plumb-hit" d="${d}"/><path class="plumb-line" d="${d}"/><text class="plumb-size" x="${f1(m.x)}" y="${f1(m.y - 4)}" text-anchor="middle">${esc(PIPE_LABEL(L.size))}"</text></g>`,
+      );
+    }
+    for (const fp of arch.fixtures ?? []) {
+      const f = fp.fixture;
+      if (levelId && f.levelId && f.levelId !== levelId) continue;
+      const T = FIXTURES[f.type],
+        c = Math.cos((f.rotation * Math.PI) / 180),
+        sn = Math.sin((f.rotation * Math.PI) / 180),
+        P = (lx, ly) => S({ x: f.x + lx * c - ly * sn, y: f.y + lx * sn + ly * c }),
+        corners = [P(-T.w / 2, -T.d / 2), P(T.w / 2, -T.d / 2), P(T.w / 2, T.d / 2), P(-T.w / 2, T.d / 2)].map((v) => `${f1(v.x)},${f1(v.y)}`).join(' '),
+        m = S({ x: f.x, y: f.y });
+      o.push(
+        `<g class="plumb-fix plumb-${esc(f.type)}${sel('fixtures', f.id)}" data-arch="fixtures:${esc(f.id)}"><polygon class="plumb-outline" points="${corners}"/><text class="plumb-letter" x="${f1(m.x)}" y="${f1(m.y + 3)}" text-anchor="middle">${T.letter}</text></g>`,
+      );
+    }
+  }
   // electrical: each switch's leg as a dashed curve to what it works, then the devices by their symbols
   if (show.electric && arch.electric?.length) {
     for (const g of arch.electrical?.legs ?? []) {
