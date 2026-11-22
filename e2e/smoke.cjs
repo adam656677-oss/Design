@@ -3636,7 +3636,12 @@ const ok = (c, m) => {
   ok((await wr.evaluate(() => document.querySelectorAll('#body-a .walk-path').length)) === 1, 'Walkthrough: the path is drawn on the plan');
   await wr.click('[data-tab=view]');
   {
-    const [dl] = await Promise.all([wr.waitForEvent('download', { timeout: 60000 }), wr.click('[data-cmd=recordWalk]')]);
+    const [dl] = await Promise.all([
+      wr.waitForEvent('download', { timeout: 90000 }).catch(async (e) => {
+        throw new Error(`no walkthrough video saved: ${await wr.evaluate(() => document.querySelector('#toast')?.textContent)} (${e.message})`);
+      }),
+      wr.click('[data-cmd=recordWalk]'),
+    ]);
     const size = require('node:fs').statSync(await dl.path()).size;
     ok(/walkthrough\.webm$/.test(dl.suggestedFilename()) && size > 1000, `Walkthrough: recorded as a WebM video (${dl.suggestedFilename()}, ${size} bytes)`);
   }

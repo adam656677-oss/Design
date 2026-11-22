@@ -311,9 +311,10 @@ export function createViewport(container) {
       if (!frames.length) throw new Error('The walkthrough has no frames');
       if (typeof MediaRecorder === 'undefined' || !renderer.domElement.captureStream) throw new Error('This window cannot record video');
       // frames are handed to the recorder one by one (captureStream(0) + requestFrame), so a slow renderer still records every frame
+      // VP8 first: far cheaper to encode than VP9, so a slow machine keeps up
       const stream = renderer.domElement.captureStream(0),
         track = stream.getVideoTracks()[0],
-        type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) ?? '',
+        type = ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) ?? '',
         rec = new MediaRecorder(stream, type ? { mimeType: type } : {}),
         chunks = [],
         saved = { pos: camera.position.clone(), target: controls.target.clone() };
