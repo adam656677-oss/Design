@@ -37,6 +37,7 @@ import { normalizeHardscape, planHardscape } from '../landscape/hardscape.js';
 import { normalizeBed, planBed } from '../landscape/beds.js';
 import { normalizeFence, planFence } from '../landscape/fences.js';
 import { normalizeWater, planWater, barrierChecks } from '../landscape/water.js';
+import { normalizeHead, planHead, normalizeIrrPipe, planIrrPipe, normalizeIrrigation, irrigationZones } from '../landscape/irrigation.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -73,6 +74,8 @@ export const ARCH_KINDS = {
   beds: { normalize: normalizeBed, plan: planBed, label: 'Bed or lawn' },
   fences: { normalize: normalizeFence, plan: (x) => planFence(x), label: 'Fence or wall' },
   water: { normalize: normalizeWater, plan: planWater, label: 'Water feature' },
+  sprinklers: { normalize: normalizeHead, plan: planHead, label: 'Sprinkler' },
+  irrPipes: { normalize: normalizeIrrPipe, plan: planIrrPipe, label: 'Irrigation pipe' },
   railings: { normalize: normalizeRailing, plan: (d) => planRailing(d), label: 'Railing' },
   annotations: { normalize: normalizeAnnotation, plan: planAnnotation, label: 'Annotation' },
 };
@@ -99,6 +102,7 @@ export function normalizeArch(raw = {}) {
     // playground products imported from a CSV catalog (src/playground/catalog.js), kept with the project
     // where the site is: latitude and longitude of the plan's 0, 0, and the direction of true north on the plan (degrees clockwise from plan up)
     location: normalizeLocation(raw.location),
+    irrigation: normalizeIrrigation(raw.irrigation),
     playCatalog: Array.isArray(raw.playCatalog) ? raw.playCatalog.filter((p) => p && typeof p.model === 'string').slice(0, 2000) : [],
   };
   for (const [kind, k] of Object.entries(ARCH_KINDS)) {
@@ -227,6 +231,14 @@ export function buildArch(arch, levels = [], project = {}) {
   out.beds = Object.values(arch.beds ?? {}).map((x) => planBed(x));
   for (const b of out.beds) out.notes.push(...b.notes.map((t) => `Planting: ${t}`));
   // the site's location: a true-north arrow and the sun path over the house (src/site/sunPath.js)
+  // irrigation: heads and pipes by zone, checked for flow, velocity, pressure and coverage, with a weekly water budget (src/landscape/irrigation.js)
+  out.sprinklers = Object.values(arch.sprinklers ?? {}).map((x) => planHead(x));
+  out.irrPipes = Object.values(arch.irrPipes ?? {}).map((x) => planIrrPipe(x));
+  out.irrigation = out.sprinklers.length ? irrigationZones(out.sprinklers, out.irrPipes, arch.irrigation ?? null) : null;
+  if (out.irrigation) {
+    out.problems.push(...out.irrigation.problems.map((t) => `Irrigation: ${t}`));
+    out.notes.push(...out.irrigation.notes.map((t) => `Irrigation: ${t}`));
+  }
   out.location = arch.location ?? null;
   if (out.location) {
     const ws = Object.values(project.walls ?? {}),
@@ -299,6 +311,8 @@ export function buildArch(arch, levels = [], project = {}) {
         p.bed ??
         p.fence ??
         p.water ??
+        p.head ??
+        p.pipe ??
         p.annotation
       ).name;
       out.problems.push(...p.problems.map((t) => `${name}: ${t}`));

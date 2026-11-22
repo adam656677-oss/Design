@@ -4,6 +4,7 @@
 import { plantSchedule } from '../src/landscape/plants.js';
 import { hardscapeTakeoff } from '../src/landscape/hardscape.js';
 import { FENCE_STYLES, fenceProfileSvg } from '../src/landscape/fences.js';
+import { HEAD_TYPES, PIPE_SIZES, PIPE_MATERIALS } from '../src/landscape/irrigation.js';
 import { planView, PLAN_VIEWS } from './planView.js';
 import { stackLevels } from '../src/arch/levels.js';
 import { materialById } from '../src/core/materials.js';
@@ -157,6 +158,7 @@ export function buildSheets(
     ...(arch?.hardscape?.length ? ['Hardscape plan'] : []),
     ...(arch?.fences?.length ? ['Fences and walls'] : []),
     ...(arch?.water?.length ? ['Pools and water features'] : []),
+    ...(arch?.irrigation ? ['Irrigation plan'] : []),
     ...(arch?.play?.length || arch?.surfacing?.length ? ['Playground plan'] : []),
     ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
@@ -487,6 +489,43 @@ export function buildSheets(
     );
   }
   // hardscape: the site plan with the paving, then the combined takeoff and each piece's own quantities
+  // irrigation: the plan with heads, throws and pipes, the zone schedule, the head and pipe takeoff, the checks
+  if (arch?.irrigation) {
+    const I = arch.irrigation,
+      msgs = [...(arch.problems ?? []), ...(arch.notes ?? [])].filter((x) => /^Irrigation/.test(x)),
+      byType = new Map(),
+      bySize = new Map();
+    for (const hp of arch.sprinklers) byType.set(HEAD_TYPES[hp.head.type].label, (byType.get(HEAD_TYPES[hp.head.type].label) ?? 0) + 1);
+    for (const pp of arch.irrPipes) {
+      const k = `${PIPE_SIZES[pp.pipe.size].label} ${PIPE_MATERIALS[pp.pipe.material].label}`;
+      bySize.set(k, Math.round(((bySize.get(k) ?? 0) + pp.length) * 100) / 100);
+    }
+    add(
+      'Irrigation plan',
+      archPlan(
+        PLAN_VIEWS.site.show,
+        table(
+          ['Zone', 'Heads', 'Flow', 'At the heads', 'Peak week', 'Minutes a week', 'Gallons a week'],
+          I.zones.map((z) => [
+            z.name,
+            `${z.heads} ${z.types.map((t) => HEAD_TYPES[t].label.toLowerCase()).join(', ')}`,
+            `${z.gpm} gpm`,
+            `${z.pressureLeft} psi (needs ${z.needPsi})`,
+            `${z.depth} in`,
+            String(z.minutesPerWeek ?? ''),
+            String(z.gallonsPerWeek ?? ''),
+          ]),
+          { right: [2, 3, 4, 5, 6] },
+        ) +
+          table(['Item', 'Quantity'], [...[...byType].map(([k, n]) => [`${k} heads`, String(n)]), ...[...bySize].map(([k, l]) => [`${k} pipe`, `${l} ft`])], {
+            right: [1],
+          }) +
+          `<p class="sh-note">Supply: ${I.system.staticPsi} psi static, ${I.system.supplyGpm} gpm, ${I.system.meterLossPsi} psi through the meter and backflow; peak ET ${I.system.et} in a week. About ${I.gallonsPerWeek.toLocaleString('en-US')} gallons in a peak week.</p>` +
+          (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+          '<p class="sh-note">Head flows are estimated from typical precipitation rates unless a nozzle chart figure is entered. Pressures, efficiencies, plant factors and the 5 ft/s velocity limit are starting values: confirm with the maker\'s charts, a pressure reading and local ET data.</p>',
+      ),
+    );
+  }
   // water features: the site plan, a schedule with volume, pump and liner, and the barrier checks
   if (arch?.water?.length) {
     const msgs = [...(arch.problems ?? []), ...(arch.notes ?? [])].filter((x) => /^Water/.test(x));

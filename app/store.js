@@ -30,6 +30,7 @@ import { exportProjectGlb } from '../src/export/projectExport.js';
 import { buildRoomSurfaces, normalizeSurfaces } from '../src/cabinets/surfaces.js';
 import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
 import { normalizeLocation, normalizeArch, buildArch, ARCH_KINDS } from '../src/arch/arch.js';
+import { normalizeIrrigation } from '../src/landscape/irrigation.js';
 import { normalizeSite } from '../src/arch/terrain.js';
 import { normalizeMaterials, materialById } from '../src/core/materials.js';
 import { normalizeWallFraming } from '../src/arch/wallFraming.js';
@@ -957,6 +958,12 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       commit('Site location', (d) => {
         d.arch.location = loc === null ? null : normalizeLocation({ ...(d.arch.location ?? {}), ...loc });
         if (loc !== null && !d.arch.location) throw new Error('Type a latitude from -90 to 90 and a longitude from -180 to 180');
+      });
+    },
+    // the irrigation system: static pressure, supply flow, meter loss, peak ET, zone names and plant types; partial changes merge, null forgets it
+    setIrrigation(change) {
+      commit('Irrigation system', (d) => {
+        d.arch.irrigation = change === null ? null : normalizeIrrigation({ ...(d.arch.irrigation ?? {}), ...change });
       });
     },
     setSite(change) {

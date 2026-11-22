@@ -314,3 +314,31 @@ test('a pool gets a water features sheet and a barrier problem without a fence',
   });
   assert.ok(!app.view.arch.problems.some((t) => /needs a barrier/.test(t)));
 });
+
+test('sprinklers get an irrigation plan with the zone schedule and system settings', () => {
+  const app = createApp({ catalog: mixed });
+  for (const [x, y] of [
+    [0, 0],
+    [12, 0],
+    [12, 12],
+    [0, 12],
+  ])
+    app.addArch('sprinklers', { type: 'spray', zone: 1, x, y, radius: 12 });
+  app.addArch('irrPipes', {
+    zone: 1,
+    size: 1,
+    points: [
+      { x: -10, y: 0 },
+      { x: 12, y: 0 },
+    ],
+  });
+  app.setIrrigation({ staticPsi: 55, supplyGpm: 12 });
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Irrigation plan');
+  assert.ok(page);
+  assert.match(page.html, /Zone 1/);
+  assert.match(page.html, /9\.56 gpm/);
+  assert.match(page.html, /55 psi static/);
+  assert.match(page.html, /Spray heads/);
+  assert.match(page.html, /class="irr-throw"/);
+  assert.equal(app.view.arch.irrigation.zones[0].minutesPerWeek, 69);
+});

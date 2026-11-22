@@ -3035,6 +3035,33 @@ const ok = (c, m) => {
     `Pool: four corners and Enter draw a pool with its volume, and it asks for a barrier (${JSON.stringify(pool)})`,
   );
 
+  // sprinklers: two spray heads in zone 1, Esc to stop; the zone is worked out and each head shows its throw
+  await wr.click('[data-cmd=addSprinkler]');
+  await wr.waitForSelector('#dlg[open] #f-type');
+  await wr.selectOption('#f-type', 'spray');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'sprinklers');
+  for (const [x, y] of [
+    [60, -40],
+    [100, -40],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(100);
+  }
+  await wr.keyboard.press('Escape');
+  await wr.waitForFunction(() => window.__app.view.arch.sprinklers.length === 2);
+  const irr = await wr.evaluate(() => ({
+    zones: window.__app.view.arch.irrigation?.zones.length,
+    gpm: window.__app.view.arch.irrigation?.zones[0]?.gpm,
+    throws: document.querySelectorAll('#body-a .irr-throw').length,
+    placing: !!window.__ui.placing,
+  }));
+  ok(
+    irr.zones === 1 && irr.gpm > 0 && irr.throws === 2 && !irr.placing,
+    `Sprinklers: two clicks place two spray heads in zone 1 with their throws (${JSON.stringify(irr)})`,
+  );
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();
