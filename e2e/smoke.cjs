@@ -3438,6 +3438,22 @@ const ok = (c, m) => {
   }
   await wr.click('#status [data-snap=grid]');
 
+  // rotate: Home, Edit, Rotate turns a selected furniture piece by 90 degrees
+  {
+    const fid = await wr.evaluate(() => {
+      const id = window.__app.addArch('furniture', { template: 'table', x: 2, y: 2, rotation: 0 });
+      window.__ui.multi = null;
+      window.__ui.selection = { type: 'arch', kind: 'furniture', id };
+      return id;
+    });
+    await wr.click('[data-tab=home]');
+    await wr.click('[data-cmd=rotateSel]');
+    await wr.waitForSelector('#dlg[open] #f-angle');
+    await wr.click('#dlg-ok');
+    await wr.waitForFunction((id) => window.__app.arch.furniture[id]?.rotation === 90, fid);
+    ok(true, 'Rotate: a selected furniture piece turns 90 degrees');
+  }
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

@@ -694,6 +694,47 @@ const commands = {
     }
     render();
   },
+  async rotateSel() {
+    const g = selectedGroup();
+    if (!g) throw new Error('Select what to turn first');
+    const r = await askForm('Rotate', [{ name: 'angle', label: 'Turn by (degrees, + counterclockwise)', value: '90' }], { ok: 'Rotate' });
+    if (!r) return;
+    const a = Number(r.angle);
+    if (!Number.isFinite(a) || !a) throw new Error('Type an angle in degrees, such as 90 or -45');
+    app.copyGroup(g, { rotate: a, inPlace: true });
+    render();
+    toast(`Turned ${a}\u00b0 about the middle of the selection.`);
+  },
+  async alignSel() {
+    const g = selectedGroup();
+    if (!g || g.furniture.length + g.arch.length < 2)
+      throw new Error('Select two or more furniture pieces (Shift + click or drag a box); walls are not lined up this way');
+    const r = await askForm(
+      'Align and distribute',
+      [
+        {
+          name: 'how',
+          label: 'Line them up',
+          type: 'select',
+          value: 'left',
+          options: [
+            ['left', 'Left edges'],
+            ['right', 'Right edges'],
+            ['top', 'Top edges'],
+            ['bottom', 'Bottom edges'],
+            ['centerX', 'Centres, in a column'],
+            ['centerY', 'Centres, in a row'],
+            ['distributeX', 'Spread evenly across'],
+            ['distributeY', 'Spread evenly up and down'],
+          ],
+        },
+      ],
+      { ok: 'Arrange' },
+    );
+    if (!r) return;
+    app.arrangeGroup(g, r.how);
+    render();
+  },
   async arraySel() {
     const g = selectedGroup();
     if (!g) throw new Error('Select what to repeat first');
