@@ -39,6 +39,7 @@ import { normalizeFence, planFence } from '../landscape/fences.js';
 import { normalizeWater, planWater, barrierChecks } from '../landscape/water.js';
 import { normalizeHead, planHead, normalizeIrrPipe, planIrrPipe, normalizeIrrigation, irrigationZones } from '../landscape/irrigation.js';
 import { normalizeLight, planLight, lightingSystem } from '../landscape/lighting.js';
+import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -78,6 +79,7 @@ export const ARCH_KINDS = {
   sprinklers: { normalize: normalizeHead, plan: planHead, label: 'Sprinkler' },
   irrPipes: { normalize: normalizeIrrPipe, plan: planIrrPipe, label: 'Irrigation pipe' },
   lights: { normalize: normalizeLight, plan: planLight, label: 'Landscape light' },
+  structures: { normalize: normalizeStructure, plan: planStructure, label: 'Outdoor structure' },
   railings: { normalize: normalizeRailing, plan: (d) => planRailing(d), label: 'Railing' },
   annotations: { normalize: normalizeAnnotation, plan: planAnnotation, label: 'Annotation' },
 };
@@ -177,6 +179,9 @@ export function buildArch(arch, levels = [], project = {}) {
   }
   out.playRoutes = Object.values(arch.playRoutes ?? {}).map((x) => planRoute(x));
   // accessibility of the play area (ADA 2010 Standards 240 and 1008, src/playground/access.js)
+  // outdoor structures (pergola, arbor, gazebo, shed, outdoor kitchen) built from parts (src/landscape/structures.js)
+  out.structures = Object.values(arch.structures ?? {}).map((x) => planStructure(x));
+  for (const sp of out.structures) out.notes.push(...sp.notes.map((t) => `Structures: ${t}`));
   // property lines and setbacks: the house (every wall), each deck and each piece of play equipment must stand inside the setback line
   out.lots = Object.values(arch.lots ?? {}).map((x) => planLot(x));
   if (out.lots.length) {
@@ -195,6 +200,7 @@ export function buildArch(arch, levels = [], project = {}) {
           ],
         })),
       ...out.play.map((p) => ({ name: p.piece.name, points: p.footprint })),
+      ...out.structures.map((p) => ({ name: p.structure.name, points: p.footprint })),
     ];
     for (const lp of out.lots) out.problems.push(...setbackChecks(lp, structures).map((t) => `Property: ${t}`));
   }
@@ -216,6 +222,7 @@ export function buildArch(arch, levels = [], project = {}) {
           ],
         })),
       ...out.play.map((p) => ({ name: p.piece.name, poly: p.footprint })),
+      ...out.structures.map((p) => ({ name: p.structure.name, poly: p.footprint })),
     ];
     out.problems.push(...[...new Set(utilityChecks(out.utilities, structures))].map((t) => `Utilities: ${t}`));
   }
@@ -325,6 +332,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.water ??
         p.head ??
         p.light ??
+        p.structure ??
         p.pipe ??
         p.annotation
       ).name;

@@ -1323,6 +1323,7 @@ function renderPane(key) {
       !app.view.arch.water.length &&
       !app.view.arch.sprinklers.length &&
       !app.view.arch.lights.length &&
+      !app.view.arch.structures.length &&
       !app.arch.site.points.length
     ) {
       const way = (cmd, title, text) =>
@@ -2467,6 +2468,7 @@ function renderStatus() {
     water: 'Water feature',
     sprinklers: 'Sprinkler',
     lights: 'Landscape light',
+    structures: 'Outdoor structure',
     irrPipes: 'Irrigation pipe',
     dormers: 'Dormer',
   };

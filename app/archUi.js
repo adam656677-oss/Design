@@ -23,6 +23,7 @@ import { FENCE_STYLES, isWall, fenceProfileSvg } from '../src/landscape/fences.j
 import { WATER_KINDS } from '../src/landscape/water.js';
 import { HEAD_TYPES, PIPE_SIZES, PIPE_MATERIALS, PLANT_FACTORS } from '../src/landscape/irrigation.js';
 import { LIGHT_TYPES, WIRE, TRANSFORMER_SIZES } from '../src/landscape/lighting.js';
+import { STRUCTURE_TYPES, KITCHEN_ITEMS } from '../src/landscape/structures.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1710,6 +1711,25 @@ export function createArchUi(env) {
       toast(`Click to plant ${PLANTS[r.species].label}; keep clicking for more; Esc when done.`);
       render();
     },
+    async addStructure() {
+      const r = await askForm(
+        'Outdoor structure',
+        [
+          { name: 'type', label: 'What', type: 'select', value: 'pergola', options: Object.entries(STRUCTURE_TYPES).map(([k, v]) => [k, v.label]) },
+          { name: 'width', label: 'Width (ft, blank for the usual)', value: '' },
+          { name: 'depth', label: 'Depth (ft, blank for the usual)', value: '' },
+        ],
+        { ok: 'Then click where its centre goes' },
+      );
+      if (!r) return;
+      ui.placing = {
+        kind: 'structures',
+        pts: [],
+        props: { type: r.type, ...(r.width ? { width: num(r.width) } : {}), ...(r.depth ? { depth: num(r.depth) } : {}) },
+      };
+      toast(`Click where the middle of the ${STRUCTURE_TYPES[r.type].label.toLowerCase()} goes. Esc cancels.`);
+      render();
+    },
     async growthYears() {
       const app = getApp(),
         cur = app.view.arch.growthYears ?? 0;
@@ -2071,6 +2091,16 @@ export function createArchUi(env) {
         const id = app.addArch('plants', { species: pl.species, x: pt.x, y: pt.y, levelId: app.activeLevel });
         sel('plants', id);
         ui.placing = pl; // keep planting until Esc
+        render();
+      });
+      return;
+    }
+    if (pl.kind === 'structures') {
+      const q = snapPoint(w);
+      ui.placing = null;
+      run2(() => {
+        const id = app.addArch('structures', { ...pl.props, x: q.x, y: q.y, levelId: app.activeLevel });
+        sel('structures', id);
         render();
       });
       return;
@@ -3336,6 +3366,89 @@ export function createArchUi(env) {
       del('plants', p.id),
     ];
   }
+  function structureProps(sp) {
+    const s = sp.structure,
+      upd = (c) => getApp().updateArch('structures', s.id, c),
+      n = (label, key, title = label) =>
+        field(
+          label,
+          input(String(s[key]), (v) => upd({ [key]: v === '' ? undefined : num(v) }), title),
+        );
+    const f = [
+      ...field(
+        'Name',
+        input(s.name, (v) => upd({ name: v }), 'Name'),
+      ),
+      ...field(
+        'What',
+        pick(
+          s.type,
+          Object.entries(STRUCTURE_TYPES).map(([k, v]) => [k, v.label]),
+          (v) =>
+            upd({
+              type: v,
+              width: undefined,
+              depth: undefined,
+              height: undefined,
+              post: undefined,
+              spacing: undefined,
+              overhang: undefined,
+              pitch: undefined,
+              items: undefined,
+              name: STRUCTURE_TYPES[v].label,
+            }),
+          'What',
+        ),
+      ),
+      ...n('Width (ft)', 'width', 'Width'),
+      ...n('Depth (ft)', 'depth', 'Depth'),
+      ...n('Height (ft)', 'height', 'Height'),
+      ...n('Turn (degrees)', 'rotation', 'Turn'),
+    ];
+    if (s.type !== 'kitchen') f.push(...n('Posts (in square)', 'post', 'Posts'), ...n('Overhang (ft)', 'overhang', 'Overhang'));
+    if (s.type === 'pergola' || s.type === 'arbor') f.push(...n('Rafter spacing (in)', 'spacing', 'Rafter spacing'));
+    if (s.type === 'shed' || s.type === 'gazebo') f.push(...n('Roof pitch (in 12)', 'pitch', 'Roof pitch'));
+    if (s.type === 'kitchen')
+      f.push(
+        ...field(
+          'Along the counter',
+          input(
+            s.items.join(', '),
+            (v) =>
+              upd({
+                items: v
+                  .split(/[,\s]+/)
+                  .map((t) => t.trim())
+                  .filter(Boolean),
+              }),
+            'Along the counter',
+          ),
+        ),
+      );
+    f.push(
+      ...field(
+        'Centre x',
+        input(fmt(s.x), (v) => upd({ x: len(v) }), 'Centre x'),
+      ),
+      ...field(
+        'Centre y',
+        input(fmt(s.y), (v) => upd({ y: len(v) }), 'Centre y'),
+      ),
+    );
+    return [
+      h('h3', {}, s.name),
+      h('div', { class: 'kv' }, ...f),
+      ...(s.type === 'kitchen' ? [h('p', { class: 'muted' }, `Items: ${Object.keys(KITCHEN_ITEMS).join(', ')} (in order from the left).`)] : []),
+      h('table', { class: 'takeoff' }, ...sp.rows.map((r) => h('tr', {}, h('td', {}, r.item), h('td', { class: 'n' }, `${r.qty} ${r.unit}`)))),
+      h(
+        'p',
+        { class: 'muted' },
+        'Member sizes, spacings and the permit guides are starting values; check with the local code and a builder, and an engineer for snow or wind.',
+      ),
+      ...messages(sp),
+      del('structures', s.id),
+    ];
+  }
   function lightProps(lp) {
     const l = lp.light,
       upd = (c) => getApp().updateArch('lights', l.id, c),
@@ -4556,6 +4669,9 @@ export function createArchUi(env) {
     } else if (s.kind === 'plants') {
       const p = arch.plants.find((x) => x.plant.id === s.id);
       if (p) kids = plantProps(p);
+    } else if (s.kind === 'structures') {
+      const p = arch.structures.find((x) => x.structure.id === s.id);
+      if (p) kids = structureProps(p);
     } else if (s.kind === 'lights') {
       const p = arch.lights.find((x) => x.light.id === s.id);
       if (p) kids = lightProps(p);
@@ -4650,6 +4766,7 @@ export function createArchUi(env) {
     for (const p of arch.playRoutes ?? []) rows.push(['playRoutes', p.route.id, p.route.name, `${p.route.width} in wide, ${fmt(p.length)} long`]);
     for (const p of arch.plants ?? []) rows.push(['plants', p.plant.id, p.plant.name, `${p.species.botanical}, ${p.plant.planted}`]);
     for (const p of arch.utilities ?? []) rows.push(['utilities', p.utility.id, p.utility.name, `${UTILITY_KINDS[p.utility.kind].label}, ${fmt(p.length)}`]);
+    for (const p of arch.structures ?? []) rows.push(['structures', p.structure.id, p.structure.name, `${p.structure.width} x ${p.structure.depth} ft`]);
     for (const p of arch.lights ?? []) if (p.light.type === 'transformer') rows.push(['lights', p.light.id, p.light.name, `${p.light.rating} VA`]);
     if (arch.lighting)
       rows.push([null, 'lighting', 'Landscape lights', `${arch.lights.length - arch.lighting.transformers.length} fixtures, ${arch.lighting.watts} W`]);

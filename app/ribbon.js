@@ -281,6 +281,7 @@ export const TABS = [
           { id: 'addWater', label: 'Pools and ponds', icon: 'surface' },
           { id: 'addHardscape', label: 'Hardscape', icon: 'surface' },
           { id: 'addLight', label: 'Lighting', icon: 'sun' },
+          { id: 'addStructure', label: 'Pergolas and sheds', icon: 'lot' },
         ],
       },
       {

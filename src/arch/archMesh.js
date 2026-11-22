@@ -614,6 +614,60 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
     });
   }
 
+  // outdoor structures: every box part turned into place, a pyramid roof for a gazebo and a sloped slab for a shed roof
+  const ST_COL = {
+    post: [0.55, 0.42, 0.3],
+    beam: [0.55, 0.42, 0.3],
+    rafter: [0.6, 0.47, 0.34],
+    floor: [0.62, 0.55, 0.45],
+    wall: [0.78, 0.74, 0.66],
+    door: [0.45, 0.35, 0.26],
+    counter: [0.6, 0.58, 0.55],
+    top: [0.35, 0.34, 0.33],
+    grill: [0.7, 0.71, 0.73],
+    front: [0.5, 0.48, 0.45],
+    roof: [0.32, 0.3, 0.3],
+  };
+  for (const sp of arch.structures ?? []) {
+    const s = sp.structure,
+      up = elev(s.levelId) * IN,
+      c = Math.cos((s.rotation * Math.PI) / 180),
+      sn = Math.sin((s.rotation * Math.PI) / 180),
+      T = (lx, ly) => ({ x: (s.x + lx * c - ly * sn) * IN, y: (s.y + lx * sn + ly * c) * IN });
+    const byKind = new Map();
+    const push = (k, m) => (byKind.has(k) ? byKind.get(k).push(m) : byKind.set(k, [m]));
+    for (const q of sp.parts) {
+      if (q.pyramid) {
+        const { sides, radius, z0, z1 } = q.pyramid,
+          apex = { ...T(0, 0), z: up + z1 * IN },
+          ring = Array.from({ length: sides }, (_, i) => {
+            const a = (i * 2 * Math.PI) / sides + Math.PI / sides;
+            return { ...T(radius * Math.cos(a), radius * Math.sin(a)), z: up + z0 * IN };
+          });
+        for (let i = 0; i < sides; i++) push('roof', fan([apex, ring[i], ring[(i + 1) % sides]]));
+        continue;
+      }
+      if (q.slope) {
+        const { x0, x1, y0, y1, zLow, zHigh } = q.slope,
+          a = { ...T(x0, y0), z: up + zLow * IN },
+          b = { ...T(x1, y0), z: up + zLow * IN },
+          cc = { ...T(x1, y1), z: up + zHigh * IN },
+          d = { ...T(x0, y1), z: up + zHigh * IN };
+        push('roof', fan([a, b, cc, d]));
+        push('roof', fan([d, cc, b, a]));
+        continue;
+      }
+      push(q.kind, prism([T(q.x0, q.y0), T(q.x1, q.y0), T(q.x1, q.y1), T(q.x0, q.y1)], up + q.z0 * IN, up + q.z1 * IN));
+    }
+    for (const [k, ms] of byKind)
+      nodes.push({
+        name: `${s.name} ${k}`,
+        mesh: merge(ms),
+        color: [...(ST_COL[k] ?? ST_COL.post), 1],
+        extras: { kind: `structure-${k}`, id: s.id, type: s.type },
+      });
+  }
+
   // landscape lights: a slim post or a small box at the ground, tagged so a renderer such as Twinmotion can put a light there
   for (const lp of arch.lights ?? []) {
     const l = lp.light,

@@ -6,6 +6,7 @@ import { hardscapeTakeoff } from '../src/landscape/hardscape.js';
 import { FENCE_STYLES, fenceProfileSvg } from '../src/landscape/fences.js';
 import { HEAD_TYPES, PIPE_SIZES, PIPE_MATERIALS } from '../src/landscape/irrigation.js';
 import { LIGHT_TYPES, WIRE } from '../src/landscape/lighting.js';
+import { STRUCTURE_TYPES } from '../src/landscape/structures.js';
 import { planView, PLAN_VIEWS } from './planView.js';
 import { stackLevels } from '../src/arch/levels.js';
 import { materialById } from '../src/core/materials.js';
@@ -161,6 +162,7 @@ export function buildSheets(
     ...(arch?.water?.length ? ['Pools and water features'] : []),
     ...(arch?.irrigation ? ['Irrigation plan'] : []),
     ...(arch?.lighting ? ['Lighting plan'] : []),
+    ...(arch?.structures?.length ? ['Outdoor structures'] : []),
     ...(arch?.play?.length || arch?.surfacing?.length ? ['Playground plan'] : []),
     ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
@@ -491,6 +493,41 @@ export function buildSheets(
     );
   }
   // hardscape: the site plan with the paving, then the combined takeoff and each piece's own quantities
+  // outdoor structures: the site plan, then each structure's size and takeoff, and the notes
+  if (arch?.structures?.length) {
+    const msgs = [...(arch.problems ?? []), ...(arch.notes ?? [])].filter(
+      (x) => /^Structures/.test(x) || arch.structures.some((sp) => x.startsWith(sp.structure.name + ':')),
+    );
+    add(
+      'Outdoor structures',
+      archPlan(
+        PLAN_VIEWS.site.show,
+        arch.structures
+          .map(
+            (sp) =>
+              '<h3>' +
+              esc(sp.structure.name) +
+              ' (' +
+              esc(STRUCTURE_TYPES[sp.structure.type].label) +
+              ', ' +
+              esc(formatLength(sp.structure.width, units)) +
+              ' x ' +
+              esc(formatLength(sp.structure.depth, units)) +
+              ', ' +
+              esc(formatLength(sp.structure.height, units)) +
+              ' high)</h3>' +
+              table(
+                ['Item', 'Quantity'],
+                sp.rows.map((r) => [r.item, `${r.qty} ${r.unit}`]),
+                { right: [1] },
+              ),
+          )
+          .join('') +
+          ([...new Set(msgs)].length ? '<ul class="sh-checks">' + [...new Set(msgs)].map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+          '<p class="sh-note">Member sizes, spacings and the permit and span guides are starting values: check with the local code and a builder, and have anything that carries snow or wind loads checked by an engineer.</p>',
+      ),
+    );
+  }
   // landscape lighting: the plan with fixtures and cable runs, the fixture schedule, the transformer and circuit table, energy, checks
   if (arch?.lighting) {
     const L = arch.lighting,

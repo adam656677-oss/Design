@@ -3106,6 +3106,24 @@ const ok = (c, m) => {
     `Lighting: a transformer and two path lights make a circuit with its cable and tap (${JSON.stringify(lit)})`,
   );
 
+  // an outdoor structure: a pergola placed with one click shows its four posts and rafters in the plan
+  await wr.click('[data-cmd=addStructure]');
+  await wr.waitForSelector('#dlg[open] #f-type');
+  await wr.selectOption('#f-type', 'pergola');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'structures');
+  {
+    const q = await midScr(120, 140);
+    await wr.mouse.click(q.x, q.y);
+  }
+  await wr.waitForFunction(() => window.__app.view.arch.structures.length === 1);
+  const pergola = await wr.evaluate(() => ({
+    posts: document.querySelectorAll('#body-a .st-pergola .st-post').length,
+    rafters: document.querySelectorAll('#body-a .st-pergola .st-rafter').length,
+    placing: !!window.__ui.placing,
+  }));
+  ok(pergola.posts === 4 && pergola.rafters > 5 && !pergola.placing, `Structures: one click places a pergola with its posts and rafters (${JSON.stringify(pergola)})`);
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();
