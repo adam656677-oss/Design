@@ -220,3 +220,12 @@ export function dxfTopView(parsed, { scale = 1, layers = null } = {}) {
     d: r((y1 - y0) * scale),
   };
 }
+
+const finiteArr = (a) => Array.isArray(a) && a.every((v) => Number.isFinite(v));
+/** a stored model made safe: finite positions, indices in range, a positive size (feet); null if it cannot be used */
+export function cleanModel(m) {
+  if (!m || !finiteArr(m.positions) || !finiteArr(m.indices) || !(m.w > 0 && m.d > 0 && m.h > 0)) return null;
+  const n = m.positions.length / 3;
+  if (m.positions.length % 3 || m.indices.length % 3 || m.indices.some((i) => i < 0 || i >= n)) return null;
+  return { positions: m.positions, indices: m.indices, w: m.w, d: m.d, h: m.h, name: String(m.name ?? '').slice(0, 80) };
+}

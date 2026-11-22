@@ -449,6 +449,20 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
       oy = pc.y * IN,
       mid = { x: fp.bounds.w / 2, y: fp.bounds.d / 2, z: fp.bounds.h / 2 };
     const groups = new Map();
+    if (pc.model3d) {
+      // the maker's model, stretched to the piece's size (inches), turned about its corner and lifted to its level
+      const m = pc.model3d,
+        sx = fp.bounds.w / m.w,
+        sy = fp.bounds.d / m.d,
+        sz = fp.bounds.h / m.h,
+        P = [];
+      for (let i = 0; i < m.positions.length; i += 3) {
+        const lx = m.positions[i] * sx,
+          ly = m.positions[i + 1] * sy;
+        P.push(ox + lx * c - ly * s, oy + lx * s + ly * c, up + m.positions[i + 2] * sz);
+      }
+      groups.set(pc.finish, [{ positions: P, indices: m.indices }]);
+    }
     for (const q of fp.parts) {
       const cx = q.x + q.w / 2 - mid.x,
         cy = q.y + q.d / 2 - mid.y,
@@ -834,6 +848,20 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
       r = (pp.now.spread / 2) * IN,
       tall = ['tree', 'evergreen', 'ornamental'].includes(pp.species.type),
       parts = [];
+    if (p.model3d) {
+      // a model of the plant, stretched to its spread and height now, centred on it
+      const m = p.model3d,
+        P = [];
+      for (let i = 0; i < m.positions.length; i += 3)
+        P.push(x + (m.positions[i] / m.w - 0.5) * 2 * r, y + (m.positions[i + 1] / m.d - 0.5) * 2 * r, up + (m.positions[i + 2] / m.h) * h);
+      nodes.push({
+        name: `${p.name} (${pp.species.botanical})`,
+        mesh: { positions: P, indices: m.indices },
+        color: [0.28, 0.5, 0.24, 1],
+        extras: { kind: 'plant', id: p.id, species: p.species },
+      });
+      continue;
+    }
     if (tall) parts.push(prism(ring(x, y, Math.max(1.5, r * 0.06)), up, up + h * 0.4));
     const z0 = tall ? up + h * (pp.species.type === 'evergreen' ? 0.15 : 0.35) : up,
       layers = 4;

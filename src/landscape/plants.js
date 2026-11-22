@@ -3,6 +3,7 @@
 // SIZES AND ZONES ARE TYPICAL VALUES from general horticultural references, not a nursery's catalogue: a plant's mature size varies
 // with the cultivar, the climate and the soil. Confirm with a local nursery or extension service. Zones are USDA hardiness zones.
 // Plan feet; heights and spreads in feet. Pure.
+import { cleanModel } from '../core/modelImport.js';
 
 // type: tree (deciduous), evergreen, ornamental (small tree), shrub, perennial, grass, groundcover
 // [label, botanical name, type, mature height, mature spread, zone low, zone high, sun, water, years to mature size]
@@ -93,6 +94,8 @@ export function normalizePlant(raw = {}) {
     planted: String(raw.planted ?? (['tree', 'evergreen', 'ornamental'].includes(PLANTS[species].type) ? '2 in caliper' : '3 gal')).slice(0, 30),
     plantedSpread: num(raw.plantedSpread, Math.min(PLANTS[species].spread, ['tree', 'evergreen'].includes(PLANTS[species].type) ? 5 : 1.5), 0.2, 100),
     price: num(raw.price, 0, 0, 1e6),
+    // a 3D model (GLB or OBJ) drawn stretched to the plant's spread and height at the year shown, instead of the simple crown
+    model3d: cleanModel(raw.model3d),
   };
 }
 

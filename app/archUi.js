@@ -4016,6 +4016,16 @@ export function createArchUi(env) {
             : ''),
       ),
       ...messages(pp),
+      h(
+        'div',
+        { class: 'btnrow' },
+        h(
+          'button',
+          { type: 'button', onclick: () => run2(() => pickFile('.glb,.obj', (f) => loadModel('plants', p.id, f))) },
+          p.model3d ? 'Replace 3D model' : 'Load 3D model (GLB or OBJ)',
+        ),
+        p.model3d ? h('button', { type: 'button', onclick: () => run2(() => upd({ model3d: null })) }, 'Back to the simple crown') : null,
+      ),
       del('plants', p.id),
     ];
   }
@@ -5478,6 +5488,23 @@ export function createArchUi(env) {
         ...(f.parts ? [h('button', { type: 'button', onclick: () => run2(() => up({ parts: null })) }, 'Back to the template')] : []),
       ),
       ...messages(p),
+      h(
+        'div',
+        { class: 'btnrow' },
+        h(
+          'button',
+          { type: 'button', onclick: () => run2(() => pickFile('.glb,.obj', (file) => loadModel('furniture', f.id, file))) },
+          f.model3d ? 'Replace 3D model' : 'Load 3D model (GLB or OBJ)',
+        ),
+        f.model3d ? h('button', { type: 'button', onclick: () => run2(() => up({ model3d: null })) }, 'Back to the parts') : null,
+      ),
+      f.model3d
+        ? h(
+            'p',
+            { class: 'muted' },
+            `3D model: ${f.model3d.name || 'imported'} (${Math.round(f.model3d.indices.length / 3)} triangles), stretched to the size above.`,
+          )
+        : null,
       del('furniture', f.id),
     ];
   }
@@ -6079,7 +6106,15 @@ export function createArchUi(env) {
     if (!r) return;
     const mesh = isGlb ? parseGlb(new Uint8Array(await file.arrayBuffer())) : parseObj(await file.text());
     const m = fitModel(mesh, { unit: r.unit, up: r.up });
-    getApp().updateArch(kind, id, { model3d: { ...m, name: file.name }, w: m.w, d: m.d, height: m.h });
+    const model3d = { ...m, name: file.name };
+    // play equipment is sized in feet; furniture in inches; a plant keeps its own size and the model is stretched to it
+    const change =
+      kind === 'furniture'
+        ? { model3d, w: feetToInches(m.w), d: feetToInches(m.d), h: feetToInches(m.h) }
+        : kind === 'plants'
+          ? { model3d }
+          : { model3d, w: m.w, d: m.d, height: m.h };
+    getApp().updateArch(kind, id, change);
     render();
     toast(`${file.name}: ${m.triangles} triangles, ${fmt(m.w)} x ${fmt(m.d)} x ${fmt(m.h)}. It shows in 3D and goes into the GLB export.`);
   }

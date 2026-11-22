@@ -19,6 +19,7 @@
 //
 // Plan feet throughout; part sizes in inches (the same frame as furniture: origin at the front left corner, x across, y front to back, z up).
 // Pure: plain objects in and out.
+import { cleanModel } from '../core/modelImport.js';
 
 export const PLAY_KINDS = {
   structure: { label: 'Play structure', zone: 'stationary' },
@@ -119,12 +120,6 @@ export function normalizePlay(raw = {}) {
 }
 
 const finiteArr = (a) => Array.isArray(a) && a.every((v) => Number.isFinite(v));
-function cleanModel(m) {
-  if (!m || !finiteArr(m.positions) || !finiteArr(m.indices) || !(m.w > 0 && m.d > 0 && m.h > 0)) return null;
-  const n = m.positions.length / 3;
-  if (m.positions.length % 3 || m.indices.length % 3 || m.indices.some((i) => i < 0 || i >= n)) return null;
-  return { positions: m.positions, indices: m.indices, w: m.w, d: m.d, h: m.h, name: String(m.name ?? '').slice(0, 80) };
-}
 function cleanTopView(t) {
   if (!t || !Array.isArray(t.lines) || !(t.w > 0 && t.d > 0) || !t.lines.every((l) => finiteArr(l) && l.length === 4)) return null;
   return { lines: t.lines, w: t.w, d: t.d, name: String(t.name ?? '').slice(0, 80) };
