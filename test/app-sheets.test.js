@@ -342,3 +342,16 @@ test('sprinklers get an irrigation plan with the zone schedule and system settin
   assert.match(page.html, /class="irr-throw"/);
   assert.equal(app.view.arch.irrigation.zones[0].minutesPerWeek, 69);
 });
+
+test('landscape lights get a lighting plan with fixtures, circuits and energy', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('lights', { type: 'transformer', x: 0, y: 0, rating: 150 });
+  for (const x of [10, 20, 30]) app.addArch('lights', { type: 'path', x, y: 0, circuit: 1 });
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Lighting plan');
+  assert.ok(page);
+  assert.match(page.html, /Path light/);
+  assert.match(page.html, /12 V/);
+  assert.match(page.html, /kWh a year/);
+  assert.match(page.html, /class="light-cable/);
+  assert.equal(app.view.arch.lighting.transformers[0].load, 9);
+});

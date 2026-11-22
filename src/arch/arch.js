@@ -38,6 +38,7 @@ import { normalizeBed, planBed } from '../landscape/beds.js';
 import { normalizeFence, planFence } from '../landscape/fences.js';
 import { normalizeWater, planWater, barrierChecks } from '../landscape/water.js';
 import { normalizeHead, planHead, normalizeIrrPipe, planIrrPipe, normalizeIrrigation, irrigationZones } from '../landscape/irrigation.js';
+import { normalizeLight, planLight, lightingSystem } from '../landscape/lighting.js';
 import { normalizeRetainingWall, planRetainingWall } from './retainingWalls.js';
 
 // a building section: a vertical cut along a line (axis 'y': the line y = at, running left to right; axis 'x': the line x = at), seen looking toward dir (+1 or -1) along the other axis
@@ -76,6 +77,7 @@ export const ARCH_KINDS = {
   water: { normalize: normalizeWater, plan: planWater, label: 'Water feature' },
   sprinklers: { normalize: normalizeHead, plan: planHead, label: 'Sprinkler' },
   irrPipes: { normalize: normalizeIrrPipe, plan: planIrrPipe, label: 'Irrigation pipe' },
+  lights: { normalize: normalizeLight, plan: planLight, label: 'Landscape light' },
   railings: { normalize: normalizeRailing, plan: (d) => planRailing(d), label: 'Railing' },
   annotations: { normalize: normalizeAnnotation, plan: planAnnotation, label: 'Annotation' },
 };
@@ -239,6 +241,13 @@ export function buildArch(arch, levels = [], project = {}) {
     out.problems.push(...out.irrigation.problems.map((t) => `Irrigation: ${t}`));
     out.notes.push(...out.irrigation.notes.map((t) => `Irrigation: ${t}`));
   }
+  // landscape lighting: low-voltage fixtures on transformer circuits, with voltage drop, taps, loads and energy (src/landscape/lighting.js)
+  out.lights = Object.values(arch.lights ?? {}).map((x) => planLight(x));
+  out.lighting = out.lights.length ? lightingSystem(out.lights) : null;
+  if (out.lighting) {
+    out.problems.push(...out.lighting.problems.map((t) => `Lighting: ${t}`));
+    out.notes.push(...out.lighting.notes.map((t) => `Lighting: ${t}`));
+  }
   out.location = arch.location ?? null;
   if (out.location) {
     const ws = Object.values(project.walls ?? {}),
@@ -312,6 +321,7 @@ export function buildArch(arch, levels = [], project = {}) {
         p.fence ??
         p.water ??
         p.head ??
+        p.light ??
         p.pipe ??
         p.annotation
       ).name;

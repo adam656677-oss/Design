@@ -1,5 +1,6 @@
 // Plan drawing of stairs, roofs, floor framing and the site (contours, survey points, building pad). Pure: takes the derived view and a feet-to-screen function, returns SVG text
 // and the plan points the drawing covers, so planView can include them in its extent. Classes are styled in styles.css.
+import { LIGHT_TYPES } from '../src/landscape/lighting.js';
 import { PIPE_SIZES, throwOutline } from '../src/landscape/irrigation.js';
 import { UTILITY_KINDS } from '../src/site/utilities.js';
 import { formatLength } from '../src/core/units.js';
@@ -67,6 +68,7 @@ export function archExtent(view, show = {}) {
     for (const hp of arch.sprinklers ?? [])
       out.push({ x: hp.head.x - hp.head.radius, y: hp.head.y - hp.head.radius }, { x: hp.head.x + hp.head.radius, y: hp.head.y + hp.head.radius });
     for (const pp of arch.irrPipes ?? []) out.push(...pp.pipe.points);
+    for (const lp of arch.lights ?? []) out.push({ x: lp.light.x, y: lp.light.y });
   }
   if (show.plants) {
     for (const bp of arch.beds ?? []) out.push(...bp.bed.points);
@@ -440,6 +442,30 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
           : `<circle class="irr-throw" cx="${f1(c.x)}" cy="${f1(c.y)}" r="${f1(h.radius * k)}"/>`;
       o.push(
         `<g class="irr-head irr-${esc(h.type)} ${zc(h.zone)}${sel('sprinklers', h.id)}" data-arch="sprinklers:${esc(h.id)}">${h.type === 'spray' || h.type === 'rotor' || h.type === 'rotary' ? shape : ''}<circle class="irr-dot" cx="${f1(c.x)}" cy="${f1(c.y)}" r="3"/></g>`,
+      );
+    }
+  }
+  // landscape lighting: each circuit's cable dashed from its transformer, fixtures as a ring with their letter, the transformer as a square
+  if (show.site && arch.lighting) {
+    for (const T of arch.lighting.transformers)
+      for (const c of T.circuits) {
+        const d = c.route
+          .map(S)
+          .map((q, i) => `${i ? 'L' : 'M'}${f1(q.x)} ${f1(q.y)}`)
+          .join(' ');
+        o.push(`<path class="light-cable light-c${c.circuit % 8}" d="${d}"/>`);
+      }
+    for (const lp of arch.lights ?? []) {
+      const l = lp.light;
+      if (levelId && l.levelId && l.levelId !== levelId) continue;
+      const c = S({ x: l.x, y: l.y }),
+        T = LIGHT_TYPES[l.type],
+        mark =
+          l.type === 'transformer'
+            ? `<rect class="light-trans" x="${f1(c.x - 6)}" y="${f1(c.y - 6)}" width="12" height="12"/>`
+            : `<circle class="light-fix" cx="${f1(c.x)}" cy="${f1(c.y)}" r="5"/>`;
+      o.push(
+        `<g class="light light-${esc(l.type)}${sel('lights', l.id)}" data-arch="lights:${esc(l.id)}">${mark}<text class="light-letter" x="${f1(c.x)}" y="${f1(c.y + 3)}" text-anchor="middle">${T.letter}</text></g>`,
       );
     }
   }
