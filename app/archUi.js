@@ -904,6 +904,43 @@ export function createArchUi(env) {
       toast(`Porch roof added.${spec.notes.length ? ` ${spec.notes[0]}.` : ''} Columns, roof and fastening are not designed here.`);
     },
     // ---- annotations and sheet setup ----
+    async autoDimension() {
+      const app = getApp();
+      const r = await askForm(
+        'Automatic dimensions',
+        [
+          {
+            name: 'what',
+            label: 'Dimension',
+            type: 'select',
+            value: 'both',
+            options: [
+              ['both', 'Outside and inside'],
+              ['outside', 'Outside only'],
+              ['inside', 'Inside only (rooms)'],
+            ],
+          },
+          {
+            name: 'openings',
+            label: 'Doors and windows',
+            type: 'select',
+            value: 'yes',
+            options: [
+              ['yes', 'To the centre of each'],
+              ['no', 'Leave them out'],
+            ],
+          },
+        ],
+        { ok: 'Dimension this level' },
+      );
+      if (!r) return;
+      let n = 0;
+      run2(() => {
+        n = app.autoDimension({ outside: r.what !== 'inside', inside: r.what !== 'outside', openings: r.openings === 'yes' });
+      });
+      toast(`${n} dimension strings on this level. Run it again after changes to replace them; dimensions you drew stay.`);
+      render();
+    },
     async addDimension() {
       ui.placing = { kind: 'annotations', mode: 'dimension', pts: [] };
       ui.planView = 'all';

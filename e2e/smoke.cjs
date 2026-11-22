@@ -3415,6 +3415,17 @@ const ok = (c, m) => {
     ok(true, 'Copy and paste: Ctrl+C and Ctrl+V copy the selected wall');
   }
 
+  // automatic dimensions: Annotate, Auto dimensions draws strings outside and inside this level
+  await wr.click('[data-tab=annotate]');
+  await wr.click('[data-cmd=autoDimension]');
+  await wr.waitForSelector('#dlg[open] #f-what');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => Object.values(window.__app.arch.annotations).some((a) => a.name === 'Auto dimension'));
+  {
+    const n = await wr.evaluate(() => Object.values(window.__app.arch.annotations).filter((a) => a.name === 'Auto dimension').length);
+    ok(n >= 4, `Auto dimensions: ${n} dimension strings made for the level`);
+  }
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();
