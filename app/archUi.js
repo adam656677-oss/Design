@@ -1973,6 +1973,17 @@ export function createArchUi(env) {
             : 'Saved.',
       );
     },
+    codeCheck() {
+      const C = getApp().view.arch.codeCheck;
+      if (!C) throw new Error('Draw rooms and set their uses first (Room properties), then run the code check');
+      const bad = C.rules.filter((r) => r.problems.length);
+      toast(
+        bad.length
+          ? `Code check: ${C.issues} thing${C.issues === 1 ? '' : 's'} to fix under ${bad.map((r) => r.title.toLowerCase()).join(', ')}. See the Code check sheet.`
+          : `Code check: nothing to fix in the ${C.rules.filter((r) => r.status === 'ok').length} rules checked. See the Code check sheet.`,
+        bad.length > 0,
+      );
+    },
     loadPath() {
       const app = getApp(),
         on = !app.arch.loadPath;

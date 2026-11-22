@@ -45,6 +45,7 @@ import { normalizeCosts } from './costReport.js';
 import { normalizeFixture, planFixture, normalizePlumbRun, planPlumbRun, plumbingSystem } from './plumbing.js';
 import { normalizeHvac, planHvac, normalizeDuct, planDuct, hvacSystem } from './hvac.js';
 import { normalizePost, planPost, traceLoads } from './loadPath.js';
+import { exitDoorCheck, hallCheck, smokeVicinityCheck, codeReport, splitRoomChecks } from './codeChecks.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
 import { normalizeSwale, planSwale, normalizeDrain, planDrain, normalizeDrainRun, planDrainRun, drainageReport } from '../site/drainage.js';
@@ -554,7 +555,38 @@ export function buildArch(arch, levels = [], project = {}) {
             : `A window on ${lv.name} is ${Math.round((g - lv.elevation - o.sill) * 12)} in below the ground outside: it needs a window well (and a well big enough to escape through if it serves a bedroom)`,
         );
     }
-  out.problems.push(...roomChecks(project.rooms ?? [], { levels, walls: project.walls ?? {}, openings: project.openings ?? {}, openingType }));
+  const roomMsgs = roomChecks(project.rooms ?? [], { levels, walls: project.walls ?? {}, openings: project.openings ?? {}, openingType });
+  out.problems.push(...roomMsgs);
+  // the code report: every code check sorted under its rule, with the exit door, hallway and smoke alarm checks added (src/arch/codeChecks.js)
+  if ((project.rooms ?? []).length) {
+    const rooms = project.rooms,
+      used = rooms.filter((r) => r.props && r.props.use !== 'other'),
+      split = splitRoomChecks(roomMsgs),
+      // the exit door is checked once the rooms have uses, so a cabinet-only room is not asked for one
+      exit = used.length ? exitDoorCheck(walls, Object.values(project.openings ?? {}), rooms, openingType) : { checked: 0, problems: [] },
+      halls = hallCheck(rooms),
+      devices = (out.electric ?? []).map((e) => e.device),
+      vicinity = smokeVicinityCheck(rooms, devices),
+      elec = out.electrical?.problems ?? [],
+      bedrooms = used.filter((r) => r.props.use === 'bedroom').length;
+    out.problems.push(...[...exit.problems, ...halls.problems, ...vicinity.problems].map((t) => `Code: ${t}`));
+    out.codeCheck = codeReport({
+      egress: { checked: bedrooms, problems: split.egress },
+      exit,
+      halls,
+      rooms: { checked: used.length, problems: split.rooms },
+      stairs: { checked: out.stairs.length, problems: out.stairs.flatMap((p) => p.problems.map((t) => `${p.stair.name}: ${t}`)) },
+      guards: {
+        checked: out.railings.length + out.decks.length,
+        problems: [
+          ...out.railings.flatMap((p) => p.problems.map((t) => `${p.railing.name}: ${t}`)),
+          ...out.decks.flatMap((p) => p.problems.filter((t) => /guard|railing|baluster/i.test(t)).map((t) => `${p.deck.name}: ${t}`)),
+        ],
+      },
+      smoke: { checked: out.electrical ? Math.max(1, bedrooms) : 0, problems: [...elec.filter((t) => /smoke alarm/i.test(t)), ...vicinity.problems] },
+      co: { checked: out.electrical ? 1 : 0, problems: elec.filter((t) => /carbon monoxide/i.test(t)) },
+    });
+  } else out.codeCheck = null;
   if (arch.foundation?.on && !basement && arch.foundation.type === 'basement')
     out.problems.push('Foundation: the type is Basement but no level is a basement: add one with Build > Add level, or choose another type');
   if (out.foundation) out.problems.push(...out.foundation.problems.map((t) => `Foundation: ${t}`));

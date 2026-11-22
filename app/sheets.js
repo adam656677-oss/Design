@@ -215,6 +215,7 @@ export function buildSheets(
     ...(arch?.plumbing ? plumbingLevels(arch, stack).map((x) => x.title) : []),
     ...(arch?.mechanical ? hvacLevels(arch, stack).map((x) => x.title) : []),
     ...(arch?.loadPath ? loadLevels(stack).map((x) => x.title) : []),
+    ...(arch?.codeCheck && arch.codeCheck.rules.some((r) => r.status !== 'not checked') ? ['Code check'] : []),
     ...(arch?.lighting ? ['Lighting plan'] : []),
     ...(arch?.structures?.length ? ['Outdoor structures'] : []),
     ...(arch?.grading ? ['Grading plan'] : []),
@@ -837,6 +838,31 @@ export function buildSheets(
           lv.id,
         ),
       ),
+    );
+  }
+  // code check: every rule with its section, what was checked and what was found
+  if (arch?.codeCheck && arch.codeCheck.rules.some((r) => r.status !== 'not checked')) {
+    const C = arch.codeCheck;
+    add(
+      'Code check',
+      table(
+        ['Rule', 'Section', 'Checked', 'Result'],
+        C.rules.map((r) => [
+          r.title,
+          r.ref,
+          r.checked ? String(r.checked) : '',
+          r.status === 'issues' ? `${r.problems.length} to fix` : r.status === 'ok' ? 'meets the check' : 'nothing to check',
+        ]),
+        { right: [2] },
+      ) +
+        C.rules
+          .filter((r) => r.problems.length)
+          .map(
+            (r) =>
+              `<h3 class="sh-sub">${esc(r.title)} (${esc(r.ref)})</h3><ul class="sh-checks">${r.problems.map((x) => '<li>' + esc(x) + '</li>').join('')}</ul>`,
+          )
+          .join('') +
+        '<p class="sh-note">Rooms are checked once they have a use set. The sections and values are the commonly adopted IRC ones as starting values: confirm with the edition your local authority has adopted. This is a design aid, not a plan review.</p>',
     );
   }
   // load path: a plan for each level with the bearing walls, the gaps and the posts; then what each sits on and the checks
