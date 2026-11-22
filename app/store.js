@@ -53,6 +53,7 @@ import { normalizeQuote } from '../src/cabinets/quoteLines.js';
 import { normalizeReference, placeReference, calibrateReference, REFERENCE_LIMITS } from '../src/core/references.js';
 import { formatLength } from '../src/core/units.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
+import { groupCentre, transformItem, itemPoints } from '../src/core/transform.js';
 
 export const DOCUMENT_FORMAT = 'designapp-document';
 export const DOCUMENT_VERSION = 1;
@@ -525,6 +526,51 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         created = nid;
       });
       return created;
+    },
+
+    // Copy, mirror or repeat a group: walls (with their doors and windows), furniture and any other drawn objects ({ kind, id }).
+    // mirror 'x' flips left to right and 'y' top to bottom about the group's centre; each of `count` copies moves a further dx, dy.
+    // inPlace mirrors (or moves) the group itself instead of copying it. Cabinets placed along walls are not copied. Returns the new ids.
+    copyGroup({ walls = [], furniture = [], arch = [] } = {}, { dx = 0, dy = 0, mirror = null, count = 1, inPlace = false } = {}) {
+      const items = [...furniture.map((id) => ({ kind: 'furniture', id })), ...arch];
+      const made = { walls: [], furniture: [], arch: [] };
+      if (!walls.length && !items.length) throw new Error('Select something to copy first');
+      const n = inPlace ? 1 : Math.max(1, Math.min(100, Math.round(Number(count) || 1)));
+      commit(inPlace ? (mirror ? 'Mirror' : 'Move') : n > 1 ? `Copy ${n} times` : mirror ? 'Mirror copy' : 'Copy', (d) => {
+        const ws = walls.map((id) => d.project.walls[id] ?? null),
+          its = items.map((x) => ({ ...x, obj: d.arch[x.kind]?.[x.id] ?? null }));
+        if (ws.some((w) => !w) || its.some((x) => !x.obj)) throw new Error('Some of the copied things are not there any more');
+        const about = groupCentre([...ws.flatMap((w) => [w.start, w.end]), ...its.flatMap((x) => itemPoints(x.obj))]);
+        for (let k = 1; k <= n; k++) {
+          const t = { dx: dx * k, dy: dy * k, mirror, about };
+          for (const w of ws) {
+            const next = transformItem(w, t);
+            if (inPlace) {
+              d.project.walls[w.id] = next;
+              continue;
+            }
+            const wid = newId('wall');
+            d.project.walls[wid] = { ...next, id: wid };
+            made.walls.push(wid);
+            for (const op of Object.values(d.project.openings).filter((o) => o.wallId === w.id)) {
+              const oid = newId(op.kind ?? 'opening');
+              d.project.openings[oid] = { ...structuredClone(op), id: oid, wallId: wid };
+            }
+          }
+          for (const x of its) {
+            const next = transformItem(x.obj, t);
+            if (inPlace) {
+              d.arch[x.kind][x.id] = ARCH_KINDS[x.kind].normalize({ ...next, id: x.id });
+              continue;
+            }
+            const nid = newId(x.kind.slice(0, -1));
+            d.arch[x.kind][nid] = ARCH_KINDS[x.kind].normalize({ ...next, id: nid });
+            if (x.kind === 'furniture') made.furniture.push(nid);
+            else made.arch.push({ kind: x.kind, id: nid });
+          }
+        }
+      });
+      return made;
     },
 
     // Delete walls (one or several, as one step): their doors, windows and the cabinets placed along them go with them.

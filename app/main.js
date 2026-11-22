@@ -41,6 +41,7 @@ import { parseLength, formatLength } from '../src/core/units.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
 import { openingType, openingTypesFor, DEFAULT_TYPE, CASINGS } from '../src/core/openingLibrary.js';
 import { parseOpeningCatalog, OPENING_CATALOG_TEMPLATE } from '../src/core/openingCatalog.js';
+import { itemPoints } from '../src/core/transform.js';
 
 const $ = (id) => document.getElementById(id);
 const AUTOSAVE = 'designapp.autosave.v1';
@@ -186,6 +187,28 @@ const parseSigned = (text) => {
   const t = String(text).trim();
   return t.startsWith('-') ? -parseLength(t.slice(1).trim(), ui.units) : parseLength(t.replace(/^\+/, ''), ui.units);
 };
+// ---- copy, paste, mirror and repeat (src/core/transform.js, app.copyGroup): the selection as a group of walls, furniture and other objects
+function selectedGroup() {
+  if (ui.multi) return { walls: [...ui.multi.walls], furniture: [...ui.multi.furniture], arch: [] };
+  const s = ui.selection;
+  if (s?.type === 'wall') return { walls: [s.id], furniture: [], arch: [] };
+  if (s?.type === 'arch' && s.kind === 'furniture') return { walls: [], furniture: [s.id], arch: [] };
+  if (s?.type === 'arch' && s.kind !== 'site') return { walls: [], furniture: [], arch: [{ kind: s.kind, id: s.id }] };
+  return null;
+}
+const groupSize = (g) => g.walls.length + g.furniture.length + g.arch.length;
+function selectMade(made) {
+  if (made.walls.length + made.furniture.length + made.arch.length === 1 && made.arch.length) {
+    ui.multi = null;
+    ui.selection = { type: 'arch', kind: made.arch[0].kind, id: made.arch[0].id };
+  } else if (made.walls.length + made.furniture.length === 1 && !made.arch.length) {
+    ui.multi = null;
+    ui.selection = made.walls.length ? { type: 'wall', id: made.walls[0] } : { type: 'arch', kind: 'furniture', id: made.furniture[0] };
+  } else {
+    ui.selection = null;
+    ui.multi = made.walls.length + made.furniture.length ? { walls: made.walls, furniture: made.furniture } : null;
+  }
+}
 async function cmdMoveWall() {
   const w = app.view.project.walls[ui.selection?.id];
   if (!w) return;
@@ -607,6 +630,85 @@ const commands = {
   redo() {
     app.redo();
   },
+  copySel() {
+    const g = selectedGroup();
+    if (!g) throw new Error('Select walls, furniture or another drawn object first (Shift + click or drag a box for several)');
+    ui.clipboard = g;
+    toast(`Copied ${groupSize(g)} thing${groupSize(g) === 1 ? '' : 's'}. Ctrl+V pastes a copy 2 ft over and down.`);
+  },
+  pasteSel() {
+    if (!ui.clipboard) throw new Error('Copy something first (select it, then Ctrl+C)');
+    const made = app.copyGroup(ui.clipboard, { dx: 2, dy: -2 });
+    // the next paste copies the new copy, so repeated pastes step across the plan
+    ui.clipboard = { walls: made.walls, furniture: made.furniture, arch: made.arch };
+    selectMade(made);
+    render();
+    toast('Pasted: drag it into place, or use Move.');
+  },
+  async mirrorSel() {
+    const g = selectedGroup();
+    if (!g) throw new Error('Select what to mirror first');
+    const r = await askForm(
+      'Mirror',
+      [
+        {
+          name: 'axis',
+          label: 'Flip',
+          type: 'select',
+          value: 'x',
+          options: [
+            ['x', 'Left to right'],
+            ['y', 'Top to bottom'],
+          ],
+        },
+        {
+          name: 'how',
+          label: 'Keep the original',
+          type: 'select',
+          value: 'copy',
+          options: [
+            ['copy', 'Yes: make a mirrored copy beside it'],
+            ['move', 'No: flip it where it is'],
+          ],
+        },
+      ],
+      { ok: 'Mirror' },
+    );
+    if (!r) return;
+    if (r.how === 'move') {
+      app.copyGroup(g, { mirror: r.axis, inPlace: true });
+      toast('Mirrored. Door swings and cabinet hands are not flipped: check them.');
+    } else {
+      // the copy goes beside the original, across the side of the group's box
+      const pts = [
+          ...g.walls.flatMap((id) => [app.view.project.walls[id].start, app.view.project.walls[id].end]),
+          ...[...g.furniture.map((id) => ({ kind: 'furniture', id })), ...g.arch].flatMap((x) => itemPoints(app.arch[x.kind][x.id])),
+        ],
+        span = (k) => Math.max(...pts.map((p) => p[k])) - Math.min(...pts.map((p) => p[k]));
+      const made = app.copyGroup(g, { mirror: r.axis, dx: r.axis === 'x' ? span('x') : 0, dy: r.axis === 'y' ? -span('y') : 0 });
+      selectMade(made);
+      toast('Mirrored copy made beside it. Door swings and cabinet hands are not flipped: check them.');
+    }
+    render();
+  },
+  async arraySel() {
+    const g = selectedGroup();
+    if (!g) throw new Error('Select what to repeat first');
+    const r = await askForm(
+      'Repeated copies',
+      [
+        { name: 'count', label: 'How many copies', value: '3' },
+        { name: 'dx', label: 'Spacing across (+ right, - left)', value: "4'" },
+        { name: 'dy', label: 'Spacing up and down (+ up, - down)', value: '0' },
+      ],
+      { ok: 'Copy' },
+    );
+    if (!r) return;
+    const made = app.copyGroup(g, { count: Number(r.count), dx: parseSigned(r.dx || '0'), dy: parseSigned(r.dy || '0') });
+    selectMade(made);
+    render();
+    toast(`${Math.max(1, Math.round(Number(r.count) || 1))} copies made at even spacing.`);
+  },
   delete() {
     if (ui.multi) {
       const { walls, furniture } = ui.multi;
@@ -962,6 +1064,8 @@ function flags() {
     canRedo: app.canRedo,
     hasWalls: Object.keys(v.project.walls).length > 0,
     hasItems: v.schedule.totalQty > 0,
+    hasSelection: !!selectedGroup(),
+    canPaste: !!ui.clipboard,
     canDelete: !!ui.multi || s?.type === 'item' || s?.type === 'opening' || s?.type === 'wall' || (s?.type === 'arch' && s.kind !== 'site'),
     hasRooms: v.rooms.length > 0,
     hasRoof: v.arch.roofs.length > 0,
@@ -3333,6 +3437,12 @@ function bind() {
     } else if (mod && e.key.toLowerCase() === 'y') {
       e.preventDefault();
       run('redo');
+    } else if (mod && !typing && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString()) {
+      e.preventDefault();
+      run('copySel');
+    } else if (mod && !typing && e.key.toLowerCase() === 'v') {
+      e.preventDefault();
+      run('pasteSel');
     } else if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
       run('save');

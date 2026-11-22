@@ -3,6 +3,8 @@ export const SHORTCUTS = [
   { group: 'Everywhere', keys: 'Ctrl+Z', what: 'Undo' },
   { group: 'Everywhere', keys: 'Ctrl+Shift+Z or Ctrl+Y', what: 'Redo' },
   { group: 'Everywhere', keys: 'Ctrl+S', what: 'Save' },
+  { group: 'Everywhere', keys: 'Ctrl+C', what: 'Copy the selected walls, furniture or other object' },
+  { group: 'Everywhere', keys: 'Ctrl+V', what: 'Paste a copy 2 ft over and down (paste again to keep stepping)' },
   { group: 'Everywhere', keys: 'Delete or Backspace', what: 'Delete the selected cabinet, door or window' },
   { group: 'Everywhere', keys: 'Esc', what: 'Close a menu, stop what you are doing, or clear the selection' },
   { group: 'Everywhere', keys: '?', what: 'Show this list' },

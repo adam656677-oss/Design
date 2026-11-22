@@ -66,7 +66,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 5.8 Energy code: export to REScheck (M)
 
 ## 6. Wall and plan editing
-- [ ] 6.1 Copy and paste, mirror, repeated copies at even spacing (M)
+- [x] 6.1 Copy and paste, mirror, repeated copies at even spacing (M)
 - [ ] 6.2 Automatic outside and inside dimension strings (M)
 - [ ] 6.3 Snap toggles in the status bar: grid, angle, object ends (S)
 - [ ] 6.4 Edit behaviour choice: keep square, or move the end freely (S)

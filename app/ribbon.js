@@ -140,6 +140,15 @@ export const TABS = [
         ],
       },
       {
+        label: 'Edit',
+        items: [
+          { id: 'copySel', label: 'Copy', icon: 'layers', when: 'hasSelection' },
+          { id: 'pasteSel', label: 'Paste', icon: 'layers', when: 'canPaste' },
+          { id: 'mirrorSel', label: 'Mirror', icon: 'route', when: 'hasSelection' },
+          { id: 'arraySel', label: 'Repeat', icon: 'route', when: 'hasSelection' },
+        ],
+      },
+      {
         label: 'Draw',
         items: [
           { id: 'drawWalls', label: 'Draw walls', icon: 'draw', toggle: 'drawing' },
