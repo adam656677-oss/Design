@@ -24,6 +24,7 @@ import { WATER_KINDS } from '../src/landscape/water.js';
 import { HEAD_TYPES, PIPE_SIZES, PIPE_MATERIALS, PLANT_FACTORS } from '../src/landscape/irrigation.js';
 import { LIGHT_TYPES, WIRE, TRANSFORMER_SIZES } from '../src/landscape/lighting.js';
 import { STRUCTURE_TYPES, KITCHEN_ITEMS } from '../src/landscape/structures.js';
+import { normalizeGrading } from '../src/site/grading.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1711,6 +1712,59 @@ export function createArchUi(env) {
       toast(`Click to plant ${PLANTS[r.species].label}; keep clicking for more; Esc when done.`);
       render();
     },
+    async gradingSettings() {
+      const app = getApp(),
+        g = normalizeGrading(app.arch.site.grading);
+      const r = await askForm('Proposed grading', [
+        {
+          name: 'on',
+          label: 'Proposed grading',
+          type: 'select',
+          value: g.on ? 'on' : 'off',
+          options: [
+            ['on', 'Show the proposed ground'],
+            ['off', 'Off (spots still switch it on)'],
+          ],
+        },
+        {
+          name: 'ring',
+          label: 'Round the building pad',
+          type: 'select',
+          value: g.ring ? 'yes' : 'no',
+          options: [
+            ['yes', 'Grade a ring that falls away from the house'],
+            ['no', 'Leave the ground as surveyed'],
+          ],
+        },
+        { name: 'ringWidth', label: 'Ring width (ft)', value: String(g.ringWidth) },
+        { name: 'ringFall', label: 'Fall over the ring (in)', value: String(Math.round(feetToInches(g.ringFall) * 100) / 100) },
+        { name: 'arrowSpacing', label: 'Slope arrows every (ft)', value: String(g.arrowSpacing) },
+      ]);
+      if (!r) return;
+      run2(() =>
+        app.setSite({
+          grading: {
+            on: r.on === 'on',
+            ring: r.ring === 'yes',
+            ringWidth: num(r.ringWidth),
+            ringFall: inchesToFeet(num(r.ringFall)),
+            arrowSpacing: num(r.arrowSpacing),
+          },
+        }),
+      );
+      ui.planView = 'site';
+      render();
+      if (!app.view.arch.site.terrain.ok) toast('Add survey points first (Site, Import survey or USGS terrain): grading works on the surveyed ground', true);
+    },
+    async addSpot() {
+      const r = await askForm('Spot elevation', [{ name: 'z', label: 'Proposed elevation (ft)', value: String(getApp().arch.site.pad?.elevation ?? 100) }], {
+        ok: 'Then click where each goes',
+      });
+      if (!r) return;
+      ui.placing = { kind: 'spots', pts: [], z: num(r.z) };
+      toast(`Click to place spot elevations at ${r.z} ft; keep clicking for more; Esc when done. Change each one's elevation in its properties.`);
+      render();
+    },
     async addStructure() {
       const r = await askForm(
         'Outdoor structure',
@@ -2091,6 +2145,18 @@ export function createArchUi(env) {
         const id = app.addArch('plants', { species: pl.species, x: pt.x, y: pt.y, levelId: app.activeLevel });
         sel('plants', id);
         ui.placing = pl; // keep planting until Esc
+        render();
+      });
+      return;
+    }
+    if (pl.kind === 'spots') {
+      const q = snapPoint(w);
+      run2(() => {
+        const n = (app.view.arch.spots ?? []).length + 1,
+          id = app.addArch('spots', { x: q.x, y: q.y, z: pl.z, name: `Spot ${n}`, levelId: app.activeLevel });
+        sel('spots', id);
+        ui.placing = pl;
+        ui.planView = 'site';
         render();
       });
       return;
@@ -3364,6 +3430,46 @@ export function createArchUi(env) {
       ),
       ...messages(pp),
       del('plants', p.id),
+    ];
+  }
+  function spotProps(sp) {
+    const s = sp.spot,
+      upd = (c) => getApp().updateArch('spots', s.id, c),
+      row = getApp().view.arch.grading?.spots.find((r) => r.spot.id === s.id);
+    return [
+      h('h3', {}, s.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(s.name, (v) => upd({ name: v }), 'Name'),
+        ),
+        ...field(
+          'Proposed elevation (ft)',
+          input(String(s.z), (v) => upd({ z: num(v) }), 'Proposed elevation'),
+        ),
+        ...field(
+          'Replaces survey points within (ft)',
+          input(String(s.radius), (v) => upd({ radius: num(v) }), 'Replaces survey points within'),
+        ),
+        ...field(
+          'Position x',
+          input(fmt(s.x), (v) => upd({ x: len(v) }), 'Position x'),
+        ),
+        ...field(
+          'Position y',
+          input(fmt(s.y), (v) => upd({ y: len(v) }), 'Position y'),
+        ),
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        row && row.existing !== null
+          ? `Existing ground ${row.existing} ft: ${row.change >= 0 ? `fill ${row.change}` : `cut ${-row.change}`} ft.`
+          : 'Outside the surveyed ground.',
+      ),
+      del('spots', s.id),
     ];
   }
   function structureProps(sp) {
@@ -4669,6 +4775,9 @@ export function createArchUi(env) {
     } else if (s.kind === 'plants') {
       const p = arch.plants.find((x) => x.plant.id === s.id);
       if (p) kids = plantProps(p);
+    } else if (s.kind === 'spots') {
+      const p = arch.spots.find((x) => x.spot.id === s.id);
+      if (p) kids = spotProps(p);
     } else if (s.kind === 'structures') {
       const p = arch.structures.find((x) => x.structure.id === s.id);
       if (p) kids = structureProps(p);

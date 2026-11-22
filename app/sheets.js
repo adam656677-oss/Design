@@ -163,6 +163,7 @@ export function buildSheets(
     ...(arch?.irrigation ? ['Irrigation plan'] : []),
     ...(arch?.lighting ? ['Lighting plan'] : []),
     ...(arch?.structures?.length ? ['Outdoor structures'] : []),
+    ...(arch?.grading ? ['Grading plan'] : []),
     ...(arch?.play?.length || arch?.surfacing?.length ? ['Playground plan'] : []),
     ...elevPages.map((_, i) => `Elevations${elevPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
@@ -493,6 +494,34 @@ export function buildSheets(
     );
   }
   // hardscape: the site plan with the paving, then the combined takeoff and each piece's own quantities
+  // grading: the site plan with existing (dashed) and proposed contours, slope arrows and spots, the spot table, the earthwork and the checks
+  if (arch?.grading) {
+    const G = arch.grading,
+      msgs = [...(arch.problems ?? []), ...(arch.notes ?? [])].filter((x) => /^Grading/.test(x));
+    add(
+      'Grading plan',
+      archPlan(
+        PLAN_VIEWS.site.show,
+        (G.spots.length
+          ? table(
+              ['Spot', 'Proposed', 'Existing', 'Cut or fill'],
+              G.spots.map((r) => [
+                r.spot.name,
+                `${r.proposed.toFixed(2)} ft`,
+                r.existing === null ? 'not surveyed' : `${r.existing.toFixed(2)} ft`,
+                r.change === null ? '' : r.change >= 0 ? `fill ${r.change} ft` : `cut ${-r.change} ft`,
+              ]),
+              { right: [1, 2, 3] },
+            )
+          : '') +
+          (G.earthwork
+            ? `<p class="sh-note">Between the existing and the proposed ground: cut ${G.earthwork.cutYards} cu yd, fill ${G.earthwork.fillYards} cu yd (${G.earthwork.netYards >= 0 ? 'export' : 'import'} ${Math.abs(G.earthwork.netYards)} cu yd) over ${G.earthwork.area} sq ft, without swell or compaction.</p>`
+            : '') +
+          (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+          '<p class="sh-note">Existing contours dashed, proposed solid; spot elevations proposed with the existing in brackets; arrows point downhill with the slope. The 6 in fall in 10 ft round the house follows the common rule (IRC R401.3); the 1 % and 3:1 limits are starting values. Confirm with the local code and a civil engineer.</p>',
+      ),
+    );
+  }
   // outdoor structures: the site plan, then each structure's size and takeoff, and the notes
   if (arch?.structures?.length) {
     const msgs = [...(arch.problems ?? []), ...(arch.notes ?? [])].filter(

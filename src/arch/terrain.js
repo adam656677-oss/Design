@@ -21,7 +21,9 @@ export function normalizeSite(raw = {}) {
           slopeOut: num(raw.pad.slopeOut, 0.5, 0.05, 10),
         }
       : null;
-  return { points, interval: num(raw.interval, 1, 0.1, 50), pad };
+  // proposed grading settings (src/site/grading.js normalizes them); kept as given so the site file stays free of the grading module
+  const grading = raw.grading && typeof raw.grading === 'object' ? { ...raw.grading } : null;
+  return { points, interval: num(raw.interval, 1, 0.1, 50), pad, grading };
 }
 
 // CSV or whitespace text: x,y,z per line; an optional header line is skipped; lines starting with # are comments. Returns { points, skipped }.

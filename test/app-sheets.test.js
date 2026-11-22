@@ -375,3 +375,30 @@ test('outdoor structures get a sheet with their takeoff and notes', () => {
   assert.match(page.html, /class="st-post"/);
   assert.equal(app.view.arch.structures.length, 2);
 });
+
+test('proposed grading gets a grading plan with spots and earthwork', () => {
+  const app = createApp({ catalog: mixed });
+  const pts = [];
+  for (let x = 0; x <= 100; x += 20) for (let y = 0; y <= 100; y += 20) pts.push({ x, y, z: 100 + 0.02 * x });
+  app.setSite({
+    points: pts,
+    pad: {
+      polygon: [
+        { x: 40, y: 40 },
+        { x: 60, y: 40 },
+        { x: 60, y: 60 },
+        { x: 40, y: 60 },
+      ],
+      elevation: 101,
+    },
+    grading: { on: true },
+  });
+  app.addArch('spots', { name: 'Drive', x: 90, y: 90, z: 103 });
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Grading plan');
+  assert.ok(page);
+  assert.match(page.html, /Drive/);
+  assert.match(page.html, /fill 1.2 ft/);
+  assert.match(page.html, /cu yd/);
+  assert.match(page.html, /class="contour-prop/);
+  assert.match(page.html, /class="slope-arrow/);
+});
