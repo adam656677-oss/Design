@@ -2651,3 +2651,16 @@ svg .drain-run.selected path,
 svg .drain.selected rect {
   stroke: var(--accent, #2a7de1);
 }
+
+/* graded areas for the earthwork report */
+svg .earth-area polygon {
+  fill: #c8a77a;
+  fill-opacity: 0.12;
+  stroke: #7a4b1e;
+  stroke-width: 1;
+  stroke-dasharray: 8 4;
+}
+svg .earth-area.selected polygon {
+  stroke: var(--accent, #2a7de1);
+  stroke-width: 2;
+}

@@ -26,6 +26,7 @@ import { LIGHT_TYPES, WIRE, TRANSFORMER_SIZES } from '../src/landscape/lighting.
 import { STRUCTURE_TYPES, KITCHEN_ITEMS } from '../src/landscape/structures.js';
 import { normalizeGrading } from '../src/site/grading.js';
 import { DRAIN_KINDS } from '../src/site/drainage.js';
+import { normalizeEarthwork } from '../src/site/earthwork.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1741,6 +1742,9 @@ export function createArchUi(env) {
         { name: 'ringFall', label: 'Fall over the ring (in)', value: String(Math.round(feetToInches(g.ringFall) * 100) / 100) },
         { name: 'arrowSpacing', label: 'Slope arrows every (ft)', value: String(g.arrowSpacing) },
         { name: 'rain', label: 'Design rainfall (in per hour)', value: String(g.rain) },
+        { name: 'stripIn', label: 'Topsoil stripped (in)', value: String(normalizeEarthwork(app.arch.site.grading).stripIn) },
+        { name: 'swell', label: 'Cut swells to (x bank volume)', value: String(normalizeEarthwork(app.arch.site.grading).swell) },
+        { name: 'truck', label: 'A truck carries (cu yd)', value: String(normalizeEarthwork(app.arch.site.grading).truck) },
       ]);
       if (!r) return;
       run2(() =>
@@ -1752,12 +1756,22 @@ export function createArchUi(env) {
             ringFall: inchesToFeet(num(r.ringFall)),
             arrowSpacing: num(r.arrowSpacing),
             rain: num(r.rain),
+            stripIn: num(r.stripIn),
+            swell: num(r.swell),
+            truck: num(r.truck),
           },
         }),
       );
       ui.planView = 'site';
       render();
       if (!app.view.arch.site.terrain.ok) toast('Add survey points first (Site, Import survey or USGS terrain): grading works on the surveyed ground', true);
+    },
+    async addEarthArea() {
+      const r = await askForm('Graded area', [{ name: 'name', label: 'Name', value: 'Graded area' }], { ok: 'Then click its corners' });
+      if (!r) return;
+      ui.placing = { kind: 'earthAreas', pts: [], area: true, props: { name: r.name || 'Graded area' } };
+      toast('Click each corner of the area; press Enter or click the first corner to close it. Esc cancels.');
+      render();
     },
     async addSwale() {
       const r = await askForm(
@@ -2177,7 +2191,7 @@ export function createArchUi(env) {
   // Enter while placing hardscape: make it from the points clicked so far
   function finishPlacing() {
     const pl = ui.placing;
-    if (!pl || !['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns'].includes(pl.kind)) return false;
+    if (!pl || !['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas'].includes(pl.kind)) return false;
     if (pl.pts.length < (pl.area ? 3 : 2)) {
       toast(pl.area ? 'Click at least three corners' : 'Click at least two points', true);
       return true;
@@ -2262,7 +2276,7 @@ export function createArchUi(env) {
       });
       return;
     }
-    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns'].includes(pl.kind)) {
+    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas'].includes(pl.kind)) {
       const q = snapPoint(w);
       if (pl.area && pl.pts.length >= 3 && Math.hypot(q.x - pl.pts[0].x, q.y - pl.pts[0].y) < 1) return finishPlacing();
       pl.pts.push(q);
@@ -4943,6 +4957,17 @@ export function createArchUi(env) {
     } else if (s.kind === 'plants') {
       const p = arch.plants.find((x) => x.plant.id === s.id);
       if (p) kids = plantProps(p);
+    } else if (s.kind === 'earthAreas') {
+      const p = arch.earthAreas.find((x) => x.area.id === s.id),
+        row = arch.earthwork?.rows.find((r) => r.name === p?.area.name);
+      if (p)
+        kids = [
+          ...drainageProps('earthAreas', p.area, [
+            row
+              ? `${row.area} sq ft: cut ${row.cutYards} cu yd, fill ${row.fillYards} cu yd, topsoil ${row.topsoilYards} cu yd.`
+              : 'Switch the proposed grading on to measure it.',
+          ]),
+        ];
     } else if (s.kind === 'swales') {
       const p = arch.swales.find((x) => x.swale.id === s.id),
         row = arch.drainage?.swales.find((r) => r.swale.id === s.id);
