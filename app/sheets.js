@@ -263,7 +263,18 @@ export function buildSheets(
       ],
       { right: [1] },
     )}</div>
-      <div><h2>Sheets</h2><ol class="sh-index">${sheetNames.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div></div>`,
+      <div><h2>Drawing index</h2>${table(
+        ['Sheet', 'Title'],
+        sheetNames.map((n, i) => [String(i + 1), n]),
+        { right: [0] },
+      )}${
+        (arch?.revisions ?? []).length
+          ? `<h2>Revisions</h2>${table(
+              ['Rev', 'Date', 'Description', 'By'],
+              arch.revisions.map((r) => [String(r.number), r.date, r.description, r.by]),
+            )}`
+          : ''
+      }</div></div>`,
   );
 
   if (multi)
@@ -1397,14 +1408,15 @@ export function buildSheets(
       date,
       paper,
       kFont,
+      arch?.revisions?.at(-1) ?? null,
     ),
   }));
 }
 
 // one page: title, the content, and a title block along the bottom
-function sheetHtml(p, n, count, projectName, date, paper, kFont) {
+function sheetHtml(p, n, count, projectName, date, paper, kFont, rev = null) {
   return (
     `<section class="sheet" style="width:${paper.w}in;height:${paper.h}in;--k:${kFont}" data-sheet="${n}" aria-label="Sheet ${n} of ${count}: ${esc(p.title)}"><header><h2>${esc(p.title)}</h2></header><div class="sh-body">${p.html}</div>` +
-    `<footer><span>${esc(projectName)}</span><span>${esc(p.title)}</span><span>Sheet ${n} of ${count}</span><span>${esc(date)}</span></footer></section>`
+    `<footer><span>${esc(projectName)}</span><span>${esc(p.title)}</span><span>Sheet ${n} of ${count}</span><span>${esc(date)}${rev ? ` \u00b7 Rev ${rev.number}${rev.date ? ` ${esc(rev.date)}` : ''}` : ''}</span></footer></section>`
   );
 }

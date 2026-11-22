@@ -4,13 +4,15 @@
 const num = (v, d, lo, hi) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.min(hi, Math.max(lo, Number(v))) : d);
 const pt = (p, d = { x: 0, y: 0 }) => (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)) ? { x: Number(p.x), y: Number(p.y) } : d);
 
-export const ANNOTATION_KINDS = ['dimension', 'text', 'leader', 'north', 'measure'];
+export const ANNOTATION_KINDS = ['dimension', 'text', 'leader', 'north', 'measure', 'cloud'];
 const TARGETS = ['wall', 'furniture', 'opening'];
 export function normalizeAnnotation(raw = {}) {
   const kind = ANNOTATION_KINDS.includes(raw.kind) ? raw.kind : 'text';
   return {
     id: String(raw.id ?? ''),
-    name: String(raw.name ?? { dimension: 'Dimension', text: 'Note', leader: 'Leader', north: 'North arrow', measure: 'Kept measurements' }[kind]).slice(0, 60),
+    name: String(
+      raw.name ?? { dimension: 'Dimension', text: 'Note', leader: 'Leader', north: 'North arrow', measure: 'Kept measurements', cloud: 'Revision cloud' }[kind],
+    ).slice(0, 60),
     levelId: String(raw.levelId ?? ''),
     kind,
     a: pt(raw.a),
@@ -31,6 +33,8 @@ export function planAnnotation(input) {
   if (a.kind === 'dimension' && length < 0.01) problems.push('The dimension has the same point at both ends');
   if ((a.kind === 'text' || a.kind === 'leader') && !a.text.trim()) problems.push('The note has no text');
   if (a.kind === 'measure' && !a.target) problems.push('The kept measurements are not tied to an item');
+  if (a.kind === 'cloud' && (Math.abs(a.b.x - a.a.x) < 0.1 || Math.abs(a.b.y - a.a.y) < 0.1))
+    problems.push('The revision cloud has no area: drag its two corners apart');
   return { annotation: a, ok: problems.length === 0, problems, notes, length: Math.round(length * 1000) / 1000 };
 }
 // the geometry of a dimension string in plan feet: the two points, the line offset to the side, and the extension lines
@@ -81,3 +85,42 @@ export function normalizeSheetSetup(raw = {}) {
 }
 // the drawing area inside the margins and the title block, in inches (letter: 10 x 6.55)
 export const bodyInches = (paper) => ({ w: PAPERS[paper].w - 1, h: PAPERS[paper].h - 1.95 });
+
+// revisions: the list on the cover and the latest in every title block; a revision cloud names its revision by number
+export function normalizeRevisions(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  return list
+    .filter((r) => r && typeof r === 'object')
+    .slice(0, 99)
+    .map((r, i) => ({
+      number: Math.max(1, Math.round(Number(r.number) || i + 1)),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(r.date ?? '')) ? String(r.date) : '',
+      description: String(r.description ?? '').slice(0, 200),
+      by: String(r.by ?? '').slice(0, 40),
+    }))
+    .sort((a, b) => a.number - b.number);
+}
+// a scalloped outline (a revision cloud) round the rectangle p-q in drawing units: arcs bulging outward along each side, about `r` across
+export function cloudPath(p, q, r = 8) {
+  const x0 = Math.min(p.x, q.x),
+    x1 = Math.max(p.x, q.x),
+    y0 = Math.min(p.y, q.y),
+    y1 = Math.max(p.y, q.y),
+    f = (v) => Math.round(v * 10) / 10,
+    corners = [
+      { x: x0, y: y0 },
+      { x: x1, y: y0 },
+      { x: x1, y: y1 },
+      { x: x0, y: y1 },
+    ];
+  let d = `M${f(x0)} ${f(y0)}`;
+  for (let i = 0; i < 4; i++) {
+    const a = corners[i],
+      b = corners[(i + 1) % 4],
+      L = Math.hypot(b.x - a.x, b.y - a.y),
+      n = Math.max(1, Math.round(L / r)),
+      rr = L / n / 2;
+    for (let k = 1; k <= n; k++) d += ` A${f(rr)} ${f(rr)} 0 0 1 ${f(a.x + ((b.x - a.x) * k) / n)} ${f(a.y + ((b.y - a.y) * k) / n)}`;
+  }
+  return d + ' Z';
+}

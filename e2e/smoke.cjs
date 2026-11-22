@@ -3511,6 +3511,28 @@ const ok = (c, m) => {
     ok(fin.view === 'finishes' && fin.grout > 0, `Finishes: the tile layout is drawn in the finishes view (${JSON.stringify(fin)})`);
   }
 
+  // revisions: Annotate, New revision adds revision 1; Revision cloud with two corners draws the cloud
+  await wr.click('[data-tab=annotate]');
+  await wr.click('[data-cmd=addRevision]');
+  await wr.waitForSelector('#dlg[open] #f-description');
+  await wr.fill('#f-description', 'Moved the window');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.arch.revisions.length === 1);
+  await wr.click('[data-cmd=addCloud]');
+  await wr.waitForSelector('#dlg[open] #f-rev');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.mode === 'cloud');
+  for (const [x, y] of [
+    [-40, -40],
+    [40, 20],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(80);
+  }
+  await wr.waitForFunction(() => Object.values(window.__app.arch.annotations).some((a) => a.kind === 'cloud'));
+  ok((await wr.evaluate(() => document.querySelectorAll('#body-a .rev-cloud').length)) === 1, 'Revisions: a revision and its cloud are added and drawn');
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

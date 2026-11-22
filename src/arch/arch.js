@@ -15,7 +15,7 @@ import { normalizeChimney, planChimney, normalizeSkylight, planSkylight } from '
 import { normalizeWallFraming, frameProject } from './wallFraming.js';
 import { normalizeFoundation, buildFoundation } from './foundation.js';
 import { normalizeSizeTables, resolveSizeTables, sizeTableProblems } from './sizeTables.js';
-import { normalizeSheetSetup } from './annotations.js';
+import { normalizeSheetSetup, normalizeRevisions } from './annotations.js';
 import { normalizeAnnotation, planAnnotation } from './annotations.js';
 import { measureDims } from '../core/measure.js';
 import { normalizeRoomsProps, roomChecks } from './roomProps.js';
@@ -128,6 +128,8 @@ export function normalizeArch(raw = {}) {
     wallTypes: normalizeWallTypes(raw.wallTypes ?? {}),
     rooms: normalizeRoomsProps(raw.rooms ?? {}),
     sheet: normalizeSheetSetup(raw.sheet ?? {}),
+    // the drawing revisions: number, date, what changed, by whom (src/arch/annotations.js)
+    revisions: normalizeRevisions(raw.revisions),
     // playground products imported from a CSV catalog (src/playground/catalog.js), kept with the project
     // where the site is: latitude and longitude of the plan's 0, 0, and the direction of true north on the plan (degrees clockwise from plan up)
     location: normalizeLocation(raw.location),
@@ -163,6 +165,7 @@ export function buildArch(arch, levels = [], project = {}) {
   });
   out.stairs = stairItems.map((s) => ARCH_KINDS.stairs.plan(s));
   out.wallTypes = arch.wallTypes ?? {};
+  out.revisions = arch.revisions ?? [];
   out.costs = arch.costs ?? normalizeCosts();
   out.sheet = arch.sheet;
   const tables = resolveSizeTables(arch.tables ?? {});

@@ -56,6 +56,7 @@ import { feetToInches, inchesToFeet } from '../src/core/scale.js';
 import { groupCentre, transformItem, transformPoint, itemPoints, arrangeMoves } from '../src/core/transform.js';
 import { autoDimensions, AUTO_NAME } from '../src/arch/autoDims.js';
 import { arcPoints } from '../src/core/arcWalls.js';
+import { normalizeRevisions } from '../src/arch/annotations.js';
 // the outline an object covers on the plan: a furniture piece's footprint (it is placed by its corner), else its own points
 const footprintOf = (kind, obj) => (kind === 'furniture' ? (ARCH_KINDS.furniture.plan(obj).footprint ?? itemPoints(obj)) : itemPoints(obj));
 // after a mirror or turn, a piece placed by its corner is shifted so the middle of its footprint lands where the transform puts it
@@ -1139,6 +1140,21 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       commit('Energy settings', (d) => {
         const cur = normalizeEnergy(d.arch.energy);
         d.arch.energy = normalizeEnergy({ ...cur, ...change, u: { ...cur.u, ...(change?.u ?? {}) } });
+      });
+    },
+    // a drawing revision: numbered after the last; the latest shows in every title block and the list on the cover
+    addRevision({ date = '', description = '', by = '' } = {}) {
+      let number = 0;
+      commit('Add revision', (d) => {
+        const cur = normalizeRevisions(d.arch.revisions);
+        number = (cur.at(-1)?.number ?? 0) + 1;
+        d.arch.revisions = normalizeRevisions([...cur, { number, date, description, by }]);
+      });
+      return number;
+    },
+    removeRevision(number) {
+      commit('Remove revision', (d) => {
+        d.arch.revisions = normalizeRevisions(d.arch.revisions).filter((r) => r.number !== Number(number));
       });
     },
     // load tracing on or off

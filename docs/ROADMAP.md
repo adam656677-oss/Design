@@ -82,7 +82,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 7.4 Wall layers in IFC export; more IFC import; a commercial BIM viewer check (M). Layers done; the viewer check needs the owner (see CHECKLIST, Needs you)
 
 ## 8. Drawings and presentation
-- [ ] 8.1 Revision clouds and revision tables; drawing index on the cover sheet (S)
+- [x] 8.1 Revision clouds and revision tables; drawing index on the cover sheet (S)
 - [ ] 8.2 Saved layer sets and per-sheet view settings (M)
 - [ ] 8.3 Section and detail callouts that link to their sheets (M)
 - [ ] 8.4 Construction details library (footings, wall sections, roof edges) (M)
