@@ -37,6 +37,11 @@ const ATTRS = {
   IFCLOCALPLACEMENT: 2,
   IFCEXTRUDEDAREASOLID: 4,
   IFCRECTANGLEPROFILEDEF: 5,
+  IFCMATERIAL: 3,
+  IFCMATERIALLAYER: 7,
+  IFCMATERIALLAYERSET: 3,
+  IFCMATERIALLAYERSETUSAGE: 5,
+  IFCRELASSOCIATESMATERIAL: 6,
 };
 
 test('the guid is 22 characters from the IFC alphabet, stable, and different for different keys', () => {
@@ -215,4 +220,19 @@ test('our own roof round-trips through the export and the reader as an outline',
     ys = m.roofs[0].polygon.map((p) => p.y);
   assert.ok(Math.max(...xs) - Math.min(...xs) > 30 && Math.max(...xs) - Math.min(...xs) < 33, 'the roof with its overhang');
   assert.ok(Math.max(...ys) - Math.min(...ys) > 20);
+});
+
+test('wall types go out as material layer sets, and reading the file back gives each wall its type thickness', () => {
+  const app = house();
+  const ids = Object.keys(app.view.project.walls);
+  app.setWallType(ids, 'ext-2x6-brick');
+  const r = exportIfc(app.view);
+  assert.equal(r.counts.layerSets, 1);
+  assert.match(r.text, /IFCMATERIALLAYERSET\(\(#\d+(,#\d+){4}\),'Exterior, 2x6 studs, sheathing, air space, brick veneer',\$\)/);
+  assert.match(r.text, /IFCMATERIAL\('Brick veneer',\$,\$\)/);
+  // one association naming all four walls
+  assert.match(r.text, /IFCRELASSOCIATESMATERIAL\('[^']+',\$,\$,\$,\(#\d+,#\d+,#\d+,#\d+\),#\d+\)/);
+  const back = ifcToModel(parseIfc(r.text));
+  // 11 1/8 in (brick 3 5/8, air 1, sheathing 1/2, studs 5 1/2, drywall 1/2)
+  for (const w of back.walls) assert.ok(Math.abs(w.thickness - 11.125 / 12) < 1e-3);
 });

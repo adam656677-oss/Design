@@ -7,6 +7,7 @@
 import { inchesToFeet } from '../core/scale.js';
 
 import { LIBRARY, CATEGORIES } from './library.js';
+import { cleanModel } from '../core/modelImport.js';
 export { CATEGORIES };
 export const TEMPLATES = {
   ...Object.fromEntries(
@@ -75,6 +76,8 @@ export function normalizeFurniture(raw = {}) {
     shelves: Math.round(n(raw.shelves, 3, 0, 12)),
     panel: n(raw.panel, 0.75, 0.25, 2),
     parts: Array.isArray(raw.parts) ? raw.parts.map(normalizePart) : null, // null: made from the template; an array: your own parts
+    // a maker's 3D model (GLB or OBJ, src/core/modelImport.js) drawn in 3D stretched to w x d x h instead of the parts
+    model3d: cleanModel(raw.model3d),
   };
 }
 
@@ -91,8 +94,11 @@ export function planFurniture(input) {
   const p = normalizeFurniture(input),
     problems = [],
     notes = [];
-  const parts = (p.parts ?? templateParts(p)).map((q, i) => ({ ...normalizePart(q, i), finish: q.finish && FINISHES[q.finish] ? q.finish : p.finish }));
-  if (!parts.length) problems.push('The piece has no parts: add some in the properties panel');
+  const parts = p.model3d
+    ? []
+    : (p.parts ?? templateParts(p)).map((q, i) => ({ ...normalizePart(q, i), finish: q.finish && FINISHES[q.finish] ? q.finish : p.finish }));
+  if (!parts.length && !p.model3d) problems.push('The piece has no parts: add some in the properties panel');
+  if (p.model3d) notes.push(`A maker's 3D model (${p.model3d.name || 'imported'}): it has no cut list`);
   const bw = parts.length ? Math.max(...parts.map((q) => q.x + q.w)) : p.w,
     bd = parts.length ? Math.max(...parts.map((q) => q.y + q.d)) : p.d,
     bh = parts.length ? Math.max(...parts.map((q) => q.z + q.h)) : p.h;

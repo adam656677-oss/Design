@@ -6,6 +6,7 @@
 // Pure: a derived view in, text out.
 import { inchesToFeet } from '../core/scale.js';
 import { stackLevels } from '../arch/levels.js';
+import { wallTypeById } from '../arch/wallTypes.js';
 
 const FT = 0.3048; // metres in a foot (exact)
 const GUID_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
@@ -87,7 +88,7 @@ export function exportIfc(view, { name = 'Project', author = '', levels: levelsI
   const shape = (items, type = 'SweptSolid') =>
     add(`IFCPRODUCTDEFINITIONSHAPE($,$,${list([add(`IFCSHAPEREPRESENTATION(${body},'Body','${type}',${list(items)})`)])})`);
   const rect = (w, d, cx, cy = 0) => add(`IFCRECTANGLEPROFILEDEF(.AREA.,$,${axis2([cx, cy])},${num(w)},${num(d)})`);
-  const counts = { walls: 0, doors: 0, windows: 0, slabs: 0, roofs: 0, cabinets: 0, furniture: 0 };
+  const counts = { walls: 0, doors: 0, windows: 0, slabs: 0, roofs: 0, cabinets: 0, furniture: 0, layerSets: 0 };
 
   // walls, with their doors and windows
   const wallRef = new Map(),
@@ -108,6 +109,21 @@ export function exportIfc(view, { name = 'Project', author = '', levels: levelsI
     wallRef.set(w.id, { ref, wp, L, w, st });
     st.items.push(ref);
     counts.walls += 1;
+  }
+  // wall types: each type's layers as a material layer set, from the outside face in, centred on the wall line (the walls are drawn on it)
+  const byType = new Map();
+  for (const { ref, w } of wallRef.values()) if (w.type) byType.set(w.type, [...(byType.get(w.type) ?? []), ref]);
+  const mats = new Map(),
+    matRef = (nm) => mats.get(nm) ?? (mats.set(nm, add(`IFCMATERIAL(${stepString(nm)},$,$)`)), mats.get(nm));
+  for (const [typeId, refs] of byType) {
+    const t = wallTypeById(view.arch?.wallTypes ?? {}, typeId);
+    if (!t?.layers?.length) continue;
+    const layers = t.layers.map((l) => add(`IFCMATERIALLAYER(${matRef(l.name)},${num(inchesToFeet(l.thickness) * FT)},$,${stepString(l.name)},$,$,$)`)),
+      total = t.layers.reduce((a, l) => a + l.thickness, 0),
+      set = add(`IFCMATERIALLAYERSET(${list(layers)},${stepString(t.label ?? typeId)},$)`),
+      usage = add(`IFCMATERIALLAYERSETUSAGE(${set},.AXIS2.,.POSITIVE.,${num((-inchesToFeet(total) / 2) * FT)},$)`);
+    add(`IFCRELASSOCIATESMATERIAL(${guid(`mat-${typeId}`)},$,$,$,${list(refs)},${usage})`);
+    counts.layerSets += 1;
   }
   for (const op of ops) {
     const wr = wallRef.get(op.wallId);
