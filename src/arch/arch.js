@@ -48,6 +48,7 @@ import { normalizePost, planPost, traceLoads } from './loadPath.js';
 import { exitDoorCheck, hallCheck, smokeVicinityCheck, codeReport, splitRoomChecks } from './codeChecks.js';
 import { normalizeEnergy, energyEnvelope } from './energy.js';
 import { normalizeSoffit, planSoffit, ceilingPlan } from './ceilings.js';
+import { finishSchedule } from './finishes.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
 import { normalizeSwale, planSwale, normalizeDrain, planDrain, normalizeDrainRun, planDrainRun, drainageReport } from '../site/drainage.js';
@@ -562,6 +563,14 @@ export function buildArch(arch, levels = [], project = {}) {
     out.ceilings = C.rooms.some((r) => r.kind !== 'flat') || out.soffits.length ? C : null;
     if (out.ceilings) out.problems.push(...C.problems.map((t) => `Ceiling: ${t}`));
   }
+  // interior finishes: floor tile layouts, paint and trim for the rooms that have them set (src/arch/finishes.js)
+  out.finishes = (project.rooms ?? []).some((r) => r.props?.finish)
+    ? finishSchedule(project.rooms, {
+        openings: Object.values(project.openings ?? {}),
+        walls: project.walls ?? {},
+        height: (r) => (stack.find((l) => l.id === r.levelId) ?? stack[0])?.height ?? 8,
+      })
+    : null;
   // with a survey and a pad: a door or window whose sill is below the ground outside needs a well or an areaway
   if (grade)
     for (const o of Object.values(project.openings ?? {})) {

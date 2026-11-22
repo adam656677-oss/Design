@@ -3495,6 +3495,22 @@ const ok = (c, m) => {
     ok(sf.view === 'ceiling' && sf.drawn === 1, `Ceilings: a soffit is drawn in the ceiling plan view (${JSON.stringify(sf)})`);
   }
 
+  // finishes: Room finishes sets a straight tile lay and a wall colour; the finishes view draws the grout lines
+  await wr.click('[data-tab=build]');
+  await wr.evaluate(() => window.__openTabFor && window.__openTabFor('roomFinishes'));
+  await wr.click('[data-cmd=roomFinishes]');
+  await wr.waitForSelector('#dlg[open] #f-room');
+  await wr.click('#dlg-ok');
+  await wr.waitForSelector('#dlg[open] #f-pattern');
+  await wr.selectOption('#f-pattern', 'straight');
+  await wr.fill('#f-wallColor', '#cfe0d4');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.view.arch.finishes?.rows.length > 0);
+  {
+    const fin = await wr.evaluate(() => ({ view: window.__ui.planView, grout: document.querySelectorAll('#body-a .fin-grout').length }));
+    ok(fin.view === 'finishes' && fin.grout > 0, `Finishes: the tile layout is drawn in the finishes view (${JSON.stringify(fin)})`);
+  }
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

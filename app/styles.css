@@ -2921,3 +2921,26 @@ svg .clg-soffit.selected polygon {
   stroke: var(--accent, #2a7de1);
   stroke-width: 2;
 }
+
+/* finishes */
+svg .fin-room {
+  fill: none;
+  stroke: #777;
+  stroke-width: 3;
+  stroke-opacity: 0.6;
+}
+svg .fin-grout {
+  stroke: #9a8f80;
+  stroke-width: 0.5;
+}
+svg .fin-label {
+  font-size: 9px;
+  fill: #333;
+}
+.sheet .sh-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1px solid #999;
+  vertical-align: middle;
+}

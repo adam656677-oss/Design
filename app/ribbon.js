@@ -190,6 +190,7 @@ export const TABS = [
           { id: 'drawCurvedWall', label: 'Curved wall', icon: 'draw' },
           { id: 'newRoom', label: 'New room', icon: 'room' },
           { id: 'roomProperties', label: 'Room properties', icon: 'room', when: 'hasRooms' },
+          { id: 'roomFinishes', label: 'Room finishes', icon: 'layers', when: 'hasRooms' },
           { id: 'wallLength', label: 'Wall length', icon: 'ruler', when: 'wallSelected' },
           { id: 'moveWall', label: 'Move wall', icon: 'move', when: 'wallSelected' },
         ],

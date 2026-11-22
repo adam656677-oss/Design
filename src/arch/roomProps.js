@@ -4,6 +4,7 @@
 // room, a bedroom window of 5.7 sq ft net opening with a sill no higher than 44 in. Net opening is estimated from the window's operation (a casement opens about 90 percent, a double-hung half).
 // Pure.
 import { inchesToFeet } from '../core/scale.js';
+import { normalizeFinish } from './finishes.js';
 
 export const ROOM_USES = {
   bedroom: { label: 'Bedroom', habitable: true, egress: true },
@@ -36,6 +37,8 @@ export function normalizeRoomProps(raw = {}) {
     trayInset: n(raw.trayInset, 1.5, 0.5, 10),
     trayRise: n(raw.trayRise, 12, 2, 48),
     cofferSpacing: n(raw.cofferSpacing, 4, 1, 20),
+    // floor tiles, paint and trim (src/arch/finishes.js); null when not set
+    finish: raw.finish && typeof raw.finish === 'object' ? normalizeFinish(raw.finish) : null,
     peakHeight: raw.peakHeight === null || raw.peakHeight === undefined || raw.peakHeight === '' ? null : n(raw.peakHeight, null, 6, 60),
     cx: n(raw.cx, 0, -1e4, 1e4),
     cy: n(raw.cy, 0, -1e4, 1e4),
