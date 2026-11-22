@@ -1,5 +1,6 @@
 // Plan drawing of stairs, roofs, floor framing and the site (contours, survey points, building pad). Pure: takes the derived view and a feet-to-screen function, returns SVG text
 // and the plan points the drawing covers, so planView can include them in its extent. Classes are styled in styles.css.
+import { PIPE_SIZES, throwOutline } from '../src/landscape/irrigation.js';
 import { UTILITY_KINDS } from '../src/site/utilities.js';
 import { formatLength } from '../src/core/units.js';
 import { inchesToFeet, feetToInches } from '../src/core/scale.js';
@@ -63,6 +64,9 @@ export function archExtent(view, show = {}) {
     for (const hp of arch.hardscape ?? []) out.push(...hp.hardscape.points);
     for (const fp of arch.fences ?? []) out.push(...fp.fence.points);
     for (const wp of arch.water ?? []) out.push(...wp.water.points);
+    for (const hp of arch.sprinklers ?? [])
+      out.push({ x: hp.head.x - hp.head.radius, y: hp.head.y - hp.head.radius }, { x: hp.head.x + hp.head.radius, y: hp.head.y + hp.head.radius });
+    for (const pp of arch.irrPipes ?? []) out.push(...pp.pipe.points);
   }
   if (show.plants) {
     for (const bp of arch.beds ?? []) out.push(...bp.bed.points);
@@ -411,6 +415,34 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
         );
       }
     }
+  // irrigation: pipes as lines in their zone's colour with the size, each head's throw as a light circle or wedge, the head as a dot
+  if (show.site) {
+    const zc = (z) => `zone-c${z % 8}`;
+    for (const pp of arch.irrPipes ?? []) {
+      const p = pp.pipe;
+      if (levelId && p.levelId && p.levelId !== levelId) continue;
+      const P = p.points.map(S),
+        d = P.map((q, i) => `${i ? 'L' : 'M'}${f1(q.x)} ${f1(q.y)}`).join(' '),
+        m = P[Math.floor((P.length - 1) / 2)],
+        n = P[Math.floor((P.length - 1) / 2) + 1] ?? m;
+      o.push(
+        `<g class="irr-pipe ${p.zone === 0 ? 'irr-main' : zc(p.zone)}${sel('irrPipes', p.id)}" data-arch="irrPipes:${esc(p.id)}"><path d="${d}"/><text class="irr-label" x="${f1((m.x + n.x) / 2)}" y="${f1((m.y + n.y) / 2 - 4)}" text-anchor="middle">${esc(PIPE_SIZES[p.size].label)}${p.zone ? ` Z${p.zone}` : ' main'}</text></g>`,
+      );
+    }
+    for (const hp of arch.sprinklers ?? []) {
+      const h = hp.head;
+      if (levelId && h.levelId && h.levelId !== levelId) continue;
+      const c = S({ x: h.x, y: h.y }),
+        wedge = throwOutline(h),
+        k = Math.abs(S({ x: h.x + 1, y: h.y }).x - c.x),
+        shape = wedge
+          ? `<polygon class="irr-throw" points="${pts(wedge, S)}"/>`
+          : `<circle class="irr-throw" cx="${f1(c.x)}" cy="${f1(c.y)}" r="${f1(h.radius * k)}"/>`;
+      o.push(
+        `<g class="irr-head irr-${esc(h.type)} ${zc(h.zone)}${sel('sprinklers', h.id)}" data-arch="sprinklers:${esc(h.id)}">${h.type === 'spray' || h.type === 'rotor' || h.type === 'rotary' ? shape : ''}<circle class="irr-dot" cx="${f1(c.x)}" cy="${f1(c.y)}" r="3"/></g>`,
+      );
+    }
+  }
   // water: the outline in blue with its coping, the name, depth and volume
   if (show.site)
     for (const wp of arch.water ?? []) {

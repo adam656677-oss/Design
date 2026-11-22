@@ -21,6 +21,7 @@ import { HARDSCAPE_TYPES, HARDSCAPE_MATERIALS, EDGE_MATERIALS } from '../src/lan
 import { BED_KINDS, COVERS, SEEDS } from '../src/landscape/beds.js';
 import { FENCE_STYLES, isWall, fenceProfileSvg } from '../src/landscape/fences.js';
 import { WATER_KINDS } from '../src/landscape/water.js';
+import { HEAD_TYPES, PIPE_SIZES, PIPE_MATERIALS, PLANT_FACTORS } from '../src/landscape/irrigation.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1708,6 +1709,82 @@ export function createArchUi(env) {
       toast(`Click to plant ${PLANTS[r.species].label}; keep clicking for more; Esc when done.`);
       render();
     },
+    async addSprinkler() {
+      const r = await askForm(
+        'Sprinkler heads',
+        [
+          { name: 'type', label: 'Head', type: 'select', value: 'spray', options: Object.entries(HEAD_TYPES).map(([k, v]) => [k, v.label]) },
+          { name: 'zone', label: 'Zone', value: '1' },
+          { name: 'radius', label: 'Radius (ft, blank for the usual)', value: '' },
+          {
+            name: 'arc',
+            label: 'Pattern',
+            type: 'select',
+            value: '360',
+            options: [
+              ['360', 'Full circle'],
+              ['180', 'Half circle'],
+              ['90', 'Quarter circle'],
+            ],
+          },
+        ],
+        { ok: 'Then click where each goes' },
+      );
+      if (!r) return;
+      ui.placing = {
+        kind: 'sprinklers',
+        pts: [],
+        props: { type: r.type, zone: num(r.zone || 1), arc: num(r.arc), ...(r.radius ? { radius: num(r.radius) } : {}) },
+      };
+      toast(
+        `Click to place ${HEAD_TYPES[r.type].label.toLowerCase()} heads in zone ${r.zone || 1}; keep clicking for more; Esc when done. Turn a part circle in its properties.`,
+      );
+      render();
+    },
+    async addIrrPipe() {
+      const r = await askForm(
+        'Irrigation pipe',
+        [
+          { name: 'zone', label: 'Zone (0 for the mainline)', value: '1' },
+          { name: 'size', label: 'Size', type: 'select', value: '0.75', options: Object.entries(PIPE_SIZES).map(([k, v]) => [k, v.label]) },
+          { name: 'material', label: 'Pipe', type: 'select', value: 'pvc', options: Object.entries(PIPE_MATERIALS).map(([k, v]) => [k, v.label]) },
+        ],
+        { ok: 'Then click along it' },
+      );
+      if (!r) return;
+      ui.placing = { kind: 'irrPipes', pts: [], area: false, props: { zone: num(r.zone || 0), size: r.size, material: r.material } };
+      toast('Click along the pipe from the valve; press Enter at the last point. Esc cancels.');
+      render();
+    },
+    async irrigationSettings() {
+      const app = getApp(),
+        cur = app.view.arch.irrigation?.system ?? app.doc?.arch?.irrigation ?? {},
+        zones = [...new Set((app.view.arch.sprinklers ?? []).map((h) => h.head.zone))].sort((a, b) => a - b);
+      const r = await askForm('Irrigation system', [
+        { name: 'staticPsi', label: 'Static pressure at the supply (psi)', value: String(cur.staticPsi ?? 60) },
+        { name: 'supplyGpm', label: 'Flow the supply can give (gpm)', value: String(cur.supplyGpm ?? 10) },
+        { name: 'meterLossPsi', label: 'Loss through meter and backflow (psi)', value: String(cur.meterLossPsi ?? 8) },
+        { name: 'et', label: 'Peak evapotranspiration (in a week)', value: String(cur.et ?? 1.5) },
+        ...zones.map((z) => ({
+          name: `plants${z}`,
+          label: `Zone ${z} waters`,
+          type: 'select',
+          value: cur.zonePlants?.[String(z)] ?? '',
+          options: [['', 'Usual for its heads'], ...Object.entries(PLANT_FACTORS).map(([k, v]) => [k, v.label])],
+        })),
+      ]);
+      if (!r) return;
+      run2(() =>
+        app.setIrrigation({
+          staticPsi: num(r.staticPsi),
+          supplyGpm: num(r.supplyGpm),
+          meterLossPsi: num(r.meterLossPsi),
+          et: num(r.et),
+          zonePlants: Object.fromEntries(zones.filter((z) => r[`plants${z}`]).map((z) => [String(z), r[`plants${z}`]])),
+        }),
+      );
+      toast('Irrigation system set');
+    },
     async addWater() {
       const r = await askForm(
         'Pool, spa, pond or fountain',
@@ -1918,7 +1995,7 @@ export function createArchUi(env) {
   // Enter while placing hardscape: make it from the points clicked so far
   function finishPlacing() {
     const pl = ui.placing;
-    if (!pl || !['hardscape', 'beds', 'fences', 'water'].includes(pl.kind)) return false;
+    if (!pl || !['hardscape', 'beds', 'fences', 'water', 'irrPipes'].includes(pl.kind)) return false;
     if (pl.pts.length < (pl.area ? 3 : 2)) {
       toast(pl.area ? 'Click at least three corners' : 'Click at least two points', true);
       return true;
@@ -1950,7 +2027,17 @@ export function createArchUi(env) {
       });
       return;
     }
-    if (['hardscape', 'beds', 'fences', 'water'].includes(pl.kind)) {
+    if (pl.kind === 'sprinklers') {
+      const q = snapPoint(w);
+      run2(() => {
+        const id = app.addArch('sprinklers', { ...pl.props, x: q.x, y: q.y, levelId: app.activeLevel });
+        sel('sprinklers', id);
+        ui.placing = pl; // keep placing heads until Esc
+        render();
+      });
+      return;
+    }
+    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes'].includes(pl.kind)) {
       const q = snapPoint(w);
       if (pl.area && pl.pts.length >= 3 && Math.hypot(q.x - pl.pts[0].x, q.y - pl.pts[0].y) < 1) return finishPlacing();
       pl.pts.push(q);
@@ -3188,6 +3275,112 @@ export function createArchUi(env) {
       del('plants', p.id),
     ];
   }
+  function headProps(hp) {
+    const x = hp.head,
+      upd = (c) => getApp().updateArch('sprinklers', x.id, c),
+      zone = getApp().view.arch.irrigation?.zones.find((z) => z.zone === x.zone);
+    return [
+      h('h3', {}, x.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Head',
+          pick(
+            x.type,
+            Object.entries(HEAD_TYPES).map(([k, v]) => [k, v.label]),
+            (v) => upd({ type: v, radius: undefined, name: HEAD_TYPES[v].label }),
+            'Head',
+          ),
+        ),
+        ...field(
+          'Zone',
+          input(String(x.zone), (v) => upd({ zone: num(v) }), 'Zone'),
+        ),
+        ...field(
+          'Radius (ft)',
+          input(String(x.radius), (v) => upd({ radius: v === '' ? undefined : num(v) }), 'Radius'),
+        ),
+        ...field(
+          'Arc (degrees)',
+          input(String(x.arc), (v) => upd({ arc: num(v) }), 'Arc'),
+        ),
+        ...field(
+          'Arc starts at (degrees)',
+          input(String(x.start), (v) => upd({ start: num(v) }), 'Arc starts at'),
+        ),
+        ...field(
+          "Maker's flow (gpm)",
+          input(x.gpm === null ? '' : String(x.gpm), (v) => upd({ gpm: v === '' ? null : num(v) }), "Maker's flow"),
+        ),
+        ...field(
+          'Position x',
+          input(fmt(x.x), (v) => upd({ x: len(v) }), 'Position x'),
+        ),
+        ...field(
+          'Position y',
+          input(fmt(x.y), (v) => upd({ y: len(v) }), 'Position y'),
+        ),
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        `About ${hp.gpm} gpm${x.gpm === null ? ' (estimated; enter the nozzle chart figure)' : ''}.` +
+          (zone
+            ? ` ${zone.name}: ${zone.heads} heads, ${zone.gpm} gpm, about ${zone.pressureLeft} psi at the heads, ${zone.minutesPerWeek ?? '?'} min a week at the peak.`
+            : ''),
+      ),
+      ...messages(hp),
+      del('sprinklers', x.id),
+    ];
+  }
+  function irrPipeProps(pp) {
+    const p = pp.pipe,
+      upd = (c) => getApp().updateArch('irrPipes', p.id, c),
+      setPt = (i, k, v) => upd({ points: p.points.map((q, j) => (j === i ? { ...q, [k]: len(v) } : q)) });
+    return [
+      h('h3', {}, p.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Zone (0 is the mainline)',
+          input(String(p.zone), (v) => upd({ zone: num(v) }), 'Zone'),
+        ),
+        ...field(
+          'Size',
+          pick(
+            p.size,
+            Object.entries(PIPE_SIZES).map(([k, v]) => [k, v.label]),
+            (v) => upd({ size: v }),
+            'Size',
+          ),
+        ),
+        ...field(
+          'Pipe',
+          pick(
+            p.material,
+            Object.entries(PIPE_MATERIALS).map(([k, v]) => [k, v.label]),
+            (v) => upd({ material: v }),
+            'Pipe',
+          ),
+        ),
+        ...p.points.flatMap((q, i) => [
+          ...field(
+            `Point ${i + 1} x`,
+            input(fmt(q.x), (v) => setPt(i, 'x', v), `Point ${i + 1} x`),
+          ),
+          ...field(
+            `Point ${i + 1} y`,
+            input(fmt(q.y), (v) => setPt(i, 'y', v), `Point ${i + 1} y`),
+          ),
+        ]),
+      ),
+      h('p', { class: 'muted' }, `${pp.length} ft of ${PIPE_SIZES[p.size].label} ${PIPE_MATERIALS[p.material].label}.`),
+      ...messages(pp),
+      del('irrPipes', p.id),
+    ];
+  }
   function waterProps(wp) {
     const w = wp.water,
       upd = (c) => getApp().updateArch('water', w.id, c),
@@ -4198,6 +4391,12 @@ export function createArchUi(env) {
     } else if (s.kind === 'plants') {
       const p = arch.plants.find((x) => x.plant.id === s.id);
       if (p) kids = plantProps(p);
+    } else if (s.kind === 'sprinklers') {
+      const p = arch.sprinklers.find((x) => x.head.id === s.id);
+      if (p) kids = headProps(p);
+    } else if (s.kind === 'irrPipes') {
+      const p = arch.irrPipes.find((x) => x.pipe.id === s.id);
+      if (p) kids = irrPipeProps(p);
     } else if (s.kind === 'water') {
       const p = arch.water.find((x) => x.water.id === s.id);
       if (p) kids = waterProps(p);
@@ -4283,6 +4482,8 @@ export function createArchUi(env) {
     for (const p of arch.playRoutes ?? []) rows.push(['playRoutes', p.route.id, p.route.name, `${p.route.width} in wide, ${fmt(p.length)} long`]);
     for (const p of arch.plants ?? []) rows.push(['plants', p.plant.id, p.plant.name, `${p.species.botanical}, ${p.plant.planted}`]);
     for (const p of arch.utilities ?? []) rows.push(['utilities', p.utility.id, p.utility.name, `${UTILITY_KINDS[p.utility.kind].label}, ${fmt(p.length)}`]);
+    for (const z of arch.irrigation?.zones ?? []) rows.push([null, `zone${z.zone}`, z.name, `${z.heads} heads, ${z.gpm} gpm`]);
+    for (const p of arch.irrPipes ?? []) rows.push(['irrPipes', p.pipe.id, p.pipe.name, `${p.length} ft, ${PIPE_SIZES[p.pipe.size].label}`]);
     for (const p of arch.water ?? []) rows.push(['water', p.water.id, p.water.name, `${p.area} sq ft, ${p.gallons.toLocaleString('en-US')} gal`]);
     for (const p of arch.fences ?? [])
       rows.push(['fences', p.fence.id, p.fence.name, `${p.length} ft${p.gates.length ? `, ${p.gates.length} gate${p.gates.length > 1 ? 's' : ''}` : ''}`]);

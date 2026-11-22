@@ -282,6 +282,14 @@ export const TABS = [
         ],
       },
       {
+        label: 'Irrigation',
+        items: [
+          { id: 'addSprinkler', label: 'Sprinklers', icon: 'route' },
+          { id: 'addIrrPipe', label: 'Pipe', icon: 'route' },
+          { id: 'irrigationSettings', label: 'System', icon: 'route' },
+        ],
+      },
+      {
         label: 'Playground',
         items: [
           { id: 'addPlay', label: 'Play equipment', icon: 'play' },

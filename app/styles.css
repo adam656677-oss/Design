@@ -2403,3 +2403,59 @@ svg .water-pond polygon {
 svg .water.selected polygon {
   stroke: var(--accent, #2a7de1);
 }
+
+/* irrigation: zone colours, head throws, pipes */
+svg .irr-throw {
+  fill: currentColor;
+  fill-opacity: 0.12;
+  stroke: currentColor;
+  stroke-opacity: 0.5;
+  stroke-width: 0.8;
+}
+svg .irr-dot {
+  fill: currentColor;
+}
+svg .irr-pipe path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+svg .irr-main {
+  color: #333;
+}
+svg .irr-main path {
+  stroke-width: 3;
+}
+svg .irr-label {
+  font-size: 9px;
+  fill: currentColor;
+}
+svg .irr-head.selected .irr-dot,
+svg .irr-pipe.selected path {
+  stroke: var(--accent, #2a7de1);
+  stroke-width: 2;
+}
+svg .zone-c0 {
+  color: #1f77b4;
+}
+svg .zone-c1 {
+  color: #2ca02c;
+}
+svg .zone-c2 {
+  color: #d62728;
+}
+svg .zone-c3 {
+  color: #9467bd;
+}
+svg .zone-c4 {
+  color: #ff7f0e;
+}
+svg .zone-c5 {
+  color: #17becf;
+}
+svg .zone-c6 {
+  color: #8c564b;
+}
+svg .zone-c7 {
+  color: #e377c2;
+}
