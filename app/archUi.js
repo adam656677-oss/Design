@@ -1973,6 +1973,44 @@ export function createArchUi(env) {
             : 'Saved.',
       );
     },
+    async energySettings() {
+      const app = getApp(),
+        E = app.arch.energy ?? { zone: null, u: {} },
+        u = E.u ?? {},
+        val = (v) => (v === null || v === undefined ? '' : String(v));
+      const r = await askForm(
+        'Energy code (for REScheck)',
+        [
+          { name: 'zone', label: 'IECC climate zone (1 to 8)', value: val(E.zone) },
+          { name: 'ceiling', label: 'Ceiling U-factor', value: val(u.ceiling) },
+          { name: 'wall', label: 'Wall U-factor', value: val(u.wall) },
+          { name: 'window', label: 'Window U-factor', value: val(u.window) },
+          { name: 'door', label: 'Door U-factor', value: val(u.door) },
+          { name: 'skylight', label: 'Skylight U-factor', value: val(u.skylight) },
+          { name: 'floor', label: 'Floor U-factor (over a crawl space)', value: val(u.floor) },
+          { name: 'basementWall', label: 'Basement wall U-factor', value: val(u.basementWall) },
+        ],
+        { ok: 'Save' },
+      );
+      if (!r) return;
+      run2(() =>
+        app.setEnergy({
+          zone: r.zone === '' ? null : num(r.zone),
+          u: Object.fromEntries(['ceiling', 'wall', 'window', 'door', 'skylight', 'floor', 'basementWall'].map((k) => [k, r[k] === '' ? null : num(r[k])])),
+        }),
+      );
+      const C = app.view.arch.energy?.check;
+      toast(
+        !C
+          ? 'Saved. Set the climate zone to compare with the code table.'
+          : C.ok === null
+            ? 'Saved. Enter every U-factor to finish the UA check (see the Energy envelope sheet).'
+            : C.ok
+              ? `UA ${C.ua} against ${C.codeUa} for the code table: it passes the rough UA check by ${C.margin} %. Confirm in REScheck.`
+              : `UA ${C.ua} against ${C.codeUa} for the code table: it does not pass the rough UA check. Confirm in REScheck.`,
+        C?.ok === false,
+      );
+    },
     codeCheck() {
       const C = getApp().view.arch.codeCheck;
       if (!C) throw new Error('Draw rooms and set their uses first (Room properties), then run the code check');

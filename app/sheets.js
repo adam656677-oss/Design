@@ -216,6 +216,7 @@ export function buildSheets(
     ...(arch?.mechanical ? hvacLevels(arch, stack).map((x) => x.title) : []),
     ...(arch?.loadPath ? loadLevels(stack).map((x) => x.title) : []),
     ...(arch?.codeCheck && arch.codeCheck.rules.some((r) => r.status !== 'not checked') ? ['Code check'] : []),
+    ...(arch?.energy?.settings.zone ? ['Energy envelope'] : []),
     ...(arch?.lighting ? ['Lighting plan'] : []),
     ...(arch?.structures?.length ? ['Outdoor structures'] : []),
     ...(arch?.grading ? ['Grading plan'] : []),
@@ -838,6 +839,35 @@ export function buildSheets(
           lv.id,
         ),
       ),
+    );
+  }
+  // energy envelope: the REScheck list with U-factors, UA and the rough UA check, once a climate zone is set
+  if (arch?.energy?.settings.zone) {
+    const E = arch.energy,
+      C = E.check;
+    add(
+      'Energy envelope',
+      table(
+        ['Part', 'Area (sq ft)', 'U-factor', 'UA', 'Code U', 'Code UA'],
+        E.rows.map((r) => [
+          r.description,
+          String(r.area),
+          r.u === null ? 'enter it' : String(r.u),
+          r.ua === null ? '' : String(r.ua),
+          r.codeU === null ? '' : String(r.codeU),
+          r.codeUa === null ? '' : String(r.codeUa),
+        ]),
+        { right: [1, 2, 3, 4, 5] },
+      ) +
+        `<p class="sh-note">Climate zone ${E.settings.zone}. Conditioned floor ${E.conditionedArea} sq ft; windows are ${E.windowRatio} % of the gross wall.${E.slabEdge ? ` Slab edge ${E.slabEdge} ft.` : ''} ${
+          !C
+            ? ''
+            : C.ok === null
+              ? 'Enter every U-factor to finish the UA check.'
+              : `Total UA ${C.ua} against ${C.codeUa} for the same house built to the code table: ${C.ok ? `passes by ${C.margin} %` : 'does not pass'} (rough check).`
+        }</p>` +
+        (E.notes.length ? '<ul class="sh-checks">' + E.notes.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+        '<p class="sh-note">This is the list to type into REScheck, not a REScheck file. The code U-factors are IECC 2021 Table R402.1.2 as starting values to confirm with the edition adopted locally (doors at 0.30). The UA check leaves out REScheck\'s slab, infiltration and equipment adjustments, so REScheck\'s report is the one that counts. Garages are left out as unconditioned.</p>',
     );
   }
   // code check: every rule with its section, what was checked and what was found

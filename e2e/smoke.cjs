@@ -3384,6 +3384,20 @@ const ok = (c, m) => {
   }));
   ok(lp.rows > 0 && lp.bands > 0, `Load path: tracing draws the bearing walls (${JSON.stringify(lp)})`);
 
+  // energy: Present, Energy code saves the climate zone and U-factors and the envelope gets them
+  await wr.click('[data-tab=present]');
+  await wr.click('[data-cmd=energySettings]');
+  await wr.waitForSelector('#dlg[open] #f-zone');
+  await wr.fill('#f-zone', '5');
+  await wr.fill('#f-wall', '0.045');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.arch.energy?.zone === 5);
+  const en = await wr.evaluate(() => {
+    const E = window.__app.view.arch.energy;
+    return { rows: E.rows.length, wallU: E.rows.find((r) => r.part === 'wall')?.u, codeU: E.rows.find((r) => r.part === 'wall')?.codeU };
+  });
+  ok(en.rows > 0 && en.wallU === 0.045 && en.codeU === 0.045, `Energy: the envelope takes the zone and U-factors (${JSON.stringify(en)})`);
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

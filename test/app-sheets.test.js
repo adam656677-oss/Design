@@ -670,3 +670,19 @@ test('the code check sheet lists every rule, the exit door and hallway checks, a
   assert.match(page.html, /1 to fix/);
   assert.match(page.html, /nothing to check/);
 });
+
+test('the energy envelope sheet appears once a climate zone is set and runs the UA check', () => {
+  const app = createApp({ catalog: mixed });
+  app.newRoom(20, 12);
+  assert.ok(app.view.arch.energy);
+  assert.ok(!buildSheets(app.view, { catalog: mixed }).some((p) => p.title === 'Energy envelope'));
+  app.setEnergy({ zone: 5, u: { ceiling: 0.024, wall: 0.045 } });
+  const E = app.view.arch.energy;
+  assert.ok(E.rows.some((r) => r.part === 'ceiling' && r.area > 0));
+  // a bare room has only a ceiling and walls, both with U-factors at the table's values: the check passes
+  assert.equal(E.check.ok, true);
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Energy envelope');
+  assert.ok(page);
+  assert.match(page.html, /Climate zone 5/);
+  assert.match(page.html, /not a REScheck file/);
+});

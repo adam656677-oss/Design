@@ -33,6 +33,7 @@ import { normalizeLocation, normalizeArch, buildArch, ARCH_KINDS } from '../src/
 import { normalizeIrrigation } from '../src/landscape/irrigation.js';
 import { normalizeLumberSettings } from '../src/arch/lumberList.js';
 import { normalizeCosts } from '../src/arch/costReport.js';
+import { normalizeEnergy } from '../src/arch/energy.js';
 import { normalizeSite } from '../src/arch/terrain.js';
 import { normalizeMaterials, materialById } from '../src/core/materials.js';
 import { normalizeWallFraming } from '../src/arch/wallFraming.js';
@@ -981,6 +982,13 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         const prices = change?.prices === null ? {} : { ...cur.prices, ...(change?.prices ?? {}) };
         for (const [k, v] of Object.entries(prices)) if (v === null) delete prices[k];
         d.arch.costs = normalizeCosts({ ...cur, ...change, prices });
+      });
+    },
+    // the energy code settings: climate zone and U-factors; U-factors merge
+    setEnergy(change) {
+      commit('Energy settings', (d) => {
+        const cur = normalizeEnergy(d.arch.energy);
+        d.arch.energy = normalizeEnergy({ ...cur, ...change, u: { ...cur.u, ...(change?.u ?? {}) } });
       });
     },
     // load tracing on or off
