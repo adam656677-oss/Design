@@ -78,8 +78,8 @@ marked as a starting value the user must confirm, not presented as a code check.
 ## 7. Interiors and models
 - [x] 7.1 Interior finishes: flooring patterns, tile layouts, paint colours, trim profiles (M)
 - [x] 7.2 Real 3D models for furniture, appliances, plants (GLB/OBJ import) (L). Done for furniture (including appliances placed as furniture) and plants; appliances in cabinet runs still draw as their box
-- [ ] 7.3 More cabinet makers' catalogs and appliance catalogs (M each)
-- [ ] 7.4 Wall layers in IFC export; more IFC import; a commercial BIM viewer check (M)
+- [ ] 7.3 (needs the owner: catalog data and permission) More cabinet makers' catalogs and appliance catalogs (M each)
+- [x] 7.4 Wall layers in IFC export; more IFC import; a commercial BIM viewer check (M). Layers done; the viewer check needs the owner (see CHECKLIST, Needs you)
 
 ## 8. Drawings and presentation
 - [ ] 8.1 Revision clouds and revision tables; drawing index on the cover sheet (S)
