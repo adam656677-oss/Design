@@ -9,6 +9,7 @@ import { inchesToFeet, feetToInches } from '../src/core/scale.js';
 import { dimensionGeometry } from '../src/arch/annotations.js';
 import { DEVICE_TYPES } from '../src/arch/electrical.js';
 import { FIXTURES, sizeLabel as PIPE_LABEL } from '../src/arch/plumbing.js';
+import { HVAC_TYPES } from '../src/arch/hvac.js';
 import { STUD_SIZES } from '../src/arch/wallFraming.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -94,6 +95,10 @@ export function archExtent(view, show = {}) {
   }
   if (show.electric) {
     for (const e of arch.electric ?? []) out.push({ x: e.device.x, y: e.device.y });
+  }
+  if (show.hvac) {
+    for (const u of arch.hvac ?? []) out.push({ x: u.unit.x, y: u.unit.y });
+    for (const d of arch.ducts ?? []) out.push(...d.duct.points);
   }
   if (show.plumbing) {
     for (const f of arch.fixtures ?? []) out.push({ x: f.fixture.x, y: f.fixture.y });
@@ -483,6 +488,40 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
       );
     }
   // landscape lighting: each circuit's cable dashed from its transformer, fixtures as a ring with their letter, the transformer as a square
+  // HVAC: ducts drawn at their width (supply blue, return grey) with the size, then registers, grilles and equipment by their symbols
+  if (show.hvac && (arch.hvac?.length || arch.ducts?.length)) {
+    const k = Math.abs(S({ x: 1, y: 0 }).x - S({ x: 0, y: 0 }).x);
+    for (const dp of arch.ducts ?? []) {
+      const D = dp.duct;
+      if (levelId && D.levelId && D.levelId !== levelId) continue;
+      const d = D.points
+          .map(S)
+          .map((q, i) => `${i ? 'L' : 'M'}${f1(q.x)} ${f1(q.y)}`)
+          .join(' '),
+        m = S({ x: (D.points[0].x + D.points[1].x) / 2, y: (D.points[0].y + D.points[1].y) / 2 });
+      o.push(
+        `<g class="duct duct-${esc(D.kind)}${sel('ducts', D.id)}" data-arch="ducts:${esc(D.id)}"><path class="duct-body" d="${d}" style="stroke-width:${f1(Math.max(3, inchesToFeet(D.size) * k))}px"/><path class="duct-axis" d="${d}"/><text class="duct-size" x="${f1(m.x)}" y="${f1(m.y + 3)}" text-anchor="middle">${D.size}"</text></g>`,
+      );
+    }
+    for (const up of arch.hvac ?? []) {
+      const u = up.unit;
+      if (levelId && u.levelId && u.levelId !== levelId) continue;
+      const c = S({ x: u.x, y: u.y }),
+        X = c.x,
+        Y = c.y,
+        T = HVAC_TYPES[u.type];
+      let mark;
+      if (u.type === 'supply')
+        mark = `<rect class="hvac-reg" x="${f1(X - 5)}" y="${f1(Y - 5)}" width="10" height="10"/><path class="hvac-mark" d="M${f1(X - 5)} ${f1(Y - 5)}L${f1(X + 5)} ${f1(Y + 5)}M${f1(X + 5)} ${f1(Y - 5)}L${f1(X - 5)} ${f1(Y + 5)}"/>`;
+      else if (u.type === 'return')
+        mark = `<rect class="hvac-ret" x="${f1(X - 7)}" y="${f1(Y - 5)}" width="14" height="10"/><path class="hvac-mark" d="M${f1(X - 7)} ${f1(Y - 2)}H${f1(X + 7)}M${f1(X - 7)} ${f1(Y + 2)}H${f1(X + 7)}"/>`;
+      else if (u.type === 'thermostat')
+        mark = `<circle class="hvac-eq" cx="${f1(X)}" cy="${f1(Y)}" r="6"/><text class="hvac-letter" x="${f1(X)}" y="${f1(Y + 2.5)}" text-anchor="middle">T</text>`;
+      else
+        mark = `<rect class="hvac-eq" x="${f1(X - 10)}" y="${f1(Y - 7)}" width="20" height="14"/><text class="hvac-letter" x="${f1(X)}" y="${f1(Y + 3)}" text-anchor="middle">${T.letter}</text>`;
+      o.push(`<g class="hvac hvac-${esc(u.type)}${sel('hvac', u.id)}" data-arch="hvac:${esc(u.id)}">${mark}</g>`);
+    }
+  }
   // plumbing: runs as lines by kind (cold blue, hot red dashed, drain green and heavy, vent grey dash-dot) with their size, fixtures as their outline and letters
   if (show.plumbing && (arch.fixtures?.length || arch.plumbRuns?.length)) {
     for (const rp of arch.plumbRuns ?? []) {

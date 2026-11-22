@@ -30,6 +30,7 @@ import { normalizeEarthwork } from '../src/site/earthwork.js';
 import { DEVICE_TYPES, snapToWallFace } from '../src/arch/electrical.js';
 import { projectCosts, parsePriceBook } from '../src/arch/costReport.js';
 import { FIXTURES, RUN_KINDS, PIPE_SIZES as PLUMB_SIZES, sizeLabel } from '../src/arch/plumbing.js';
+import { HVAC_TYPES, DUCT_KINDS, ROUND_SIZES } from '../src/arch/hvac.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1972,6 +1973,52 @@ export function createArchUi(env) {
             : 'Saved.',
       );
     },
+    async addHvac() {
+      const r = await askForm(
+        'HVAC',
+        [
+          { name: 'type', label: 'What', type: 'select', value: 'supply', options: Object.entries(HVAC_TYPES).map(([k, v]) => [k, v.label]) },
+          { name: 'cfm', label: 'Airflow (CFM, blank to share the room target)', value: '' },
+        ],
+        { ok: 'Then click where each goes' },
+      );
+      if (!r) return;
+      if (!['all', 'architecture', 'hvac'].includes(ui.planView)) ui.planView = 'hvac';
+      ui.placing = { kind: 'hvac', pts: [], props: { type: r.type, ...(r.cfm ? { cfm: num(r.cfm) } : {}) } };
+      toast(`Click to place ${HVAC_TYPES[r.type].label.toLowerCase()}s; Esc when done. Then draw the ducts past them.`);
+      render();
+    },
+    async addDuct() {
+      const r = await askForm(
+        'Duct',
+        [
+          { name: 'kind', label: 'What', type: 'select', value: 'supply', options: Object.entries(DUCT_KINDS).map(([k, v]) => [k, v.label]) },
+          {
+            name: 'size',
+            label: 'Round size',
+            type: 'select',
+            value: '',
+            options: [['', 'The usual for it'], ...ROUND_SIZES.map((s) => [String(s), `${s} in`])],
+          },
+          {
+            name: 'trunk',
+            label: 'Trunk or branch',
+            type: 'select',
+            value: 'branch',
+            options: [
+              ['branch', 'Branch'],
+              ['trunk', 'Trunk'],
+            ],
+          },
+        ],
+        { ok: 'Then click along it' },
+      );
+      if (!r) return;
+      if (!['all', 'architecture', 'hvac'].includes(ui.planView)) ui.planView = 'hvac';
+      ui.placing = { kind: 'ducts', pts: [], area: false, props: { kind: r.kind, trunk: r.trunk === 'trunk', ...(r.size ? { size: num(r.size) } : {}) } };
+      toast('Click along the duct, passing within 3 ft of the registers it feeds; press Enter at the last point. Esc cancels.');
+      render();
+    },
     async addFixture() {
       const r = await askForm(
         'Plumbing fixtures',
@@ -2324,7 +2371,7 @@ export function createArchUi(env) {
   // Enter while placing hardscape: make it from the points clicked so far
   function finishPlacing() {
     const pl = ui.placing;
-    if (!pl || !['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns'].includes(pl.kind)) return false;
+    if (!pl || !['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts'].includes(pl.kind)) return false;
     if (pl.pts.length < (pl.area ? 3 : 2)) {
       toast(pl.area ? 'Click at least three corners' : 'Click at least two points', true);
       return true;
@@ -2374,6 +2421,16 @@ export function createArchUi(env) {
       run2(() => {
         const id = app.addArch('structures', { ...pl.props, x: q.x, y: q.y, levelId: app.activeLevel });
         sel('structures', id);
+        render();
+      });
+      return;
+    }
+    if (pl.kind === 'hvac') {
+      const q = snapPoint(w);
+      run2(() => {
+        const id = app.addArch('hvac', { ...pl.props, x: q.x, y: q.y, levelId: app.activeLevel });
+        sel('hvac', id);
+        ui.placing = pl; // keep placing until Esc
         render();
       });
       return;
@@ -2431,7 +2488,7 @@ export function createArchUi(env) {
       });
       return;
     }
-    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns'].includes(pl.kind)) {
+    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts'].includes(pl.kind)) {
       const q = snapPoint(w);
       if (pl.area && pl.pts.length >= 3 && Math.hypot(q.x - pl.pts[0].x, q.y - pl.pts[0].y) < 1) return finishPlacing();
       pl.pts.push(q);
@@ -3867,6 +3924,122 @@ export function createArchUi(env) {
       ),
       ...messages(sp),
       del('structures', s.id),
+    ];
+  }
+  function hvacProps(hp) {
+    const u = hp.unit,
+      upd = (c) => getApp().updateArch('hvac', u.id, c),
+      reg = getApp().view.arch.mechanical?.registers.find((x) => x.id === u.id);
+    return [
+      h('h3', {}, u.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(u.name, (v) => upd({ name: v }), 'Name'),
+        ),
+        ...field(
+          'What',
+          pick(
+            u.type,
+            Object.entries(HVAC_TYPES).map(([k, v]) => [k, v.label]),
+            (v) => upd({ type: v, name: HVAC_TYPES[v].label, tons: undefined }),
+            'What',
+          ),
+        ),
+        ...(u.type === 'supply' || u.type === 'return'
+          ? field(
+              'Airflow (CFM, blank to share)',
+              input(u.cfm === null ? '' : String(u.cfm), (v) => upd({ cfm: v === '' ? null : num(v) }), 'Airflow'),
+            )
+          : []),
+        ...(u.tons !== null
+          ? field(
+              'Capacity (tons)',
+              input(String(u.tons), (v) => upd({ tons: num(v) }), 'Capacity'),
+            )
+          : []),
+        ...field(
+          'Position x',
+          input(fmt(u.x), (v) => upd({ x: len(v) }), 'Position x'),
+        ),
+        ...field(
+          'Position y',
+          input(fmt(u.y), (v) => upd({ y: len(v) }), 'Position y'),
+        ),
+      ),
+      ...(reg ? [h('p', {}, `${reg.cfm} CFM${reg.own ? '' : ', its share of the room target'}.`)] : []),
+      h(
+        'p',
+        { class: 'muted' },
+        'Room targets (1 CFM a sq ft), 400 CFM a ton and the duct velocity limits are starting values: confirm with a Manual J load and an HVAC designer.',
+      ),
+      ...messages(hp),
+      del('hvac', u.id),
+    ];
+  }
+  function ductProps(dp) {
+    const D = dp.duct,
+      upd = (c) => getApp().updateArch('ducts', D.id, c),
+      row = getApp().view.arch.mechanical?.ducts.find((x) => x.id === D.id);
+    return [
+      h('h3', {}, D.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(D.name, (v) => upd({ name: v }), 'Name'),
+        ),
+        ...field(
+          'What',
+          pick(
+            D.kind,
+            Object.entries(DUCT_KINDS).map(([k, v]) => [k, v.label]),
+            (v) => upd({ kind: v, name: DUCT_KINDS[v].label, size: undefined }),
+            'What',
+          ),
+        ),
+        ...field(
+          'Round size',
+          pick(
+            String(D.size),
+            ROUND_SIZES.map((s) => [String(s), `${s} in`]),
+            (v) => upd({ size: num(v) }),
+            'Round size',
+          ),
+        ),
+        ...(D.kind === 'supply'
+          ? field(
+              'Trunk or branch',
+              pick(
+                D.trunk ? 'trunk' : 'branch',
+                [
+                  ['branch', 'Branch'],
+                  ['trunk', 'Trunk'],
+                ],
+                (v) => upd({ trunk: v === 'trunk' }),
+                'Trunk or branch',
+              ),
+            )
+          : []),
+        ...field(
+          'Material',
+          input(D.material, (v) => upd({ material: v }), 'Material'),
+        ),
+      ),
+      ...(row
+        ? [
+            h(
+              'p',
+              {},
+              `${dp.length} ft, ${row.outlets} ${D.kind === 'supply' ? 'register' : 'grille'}${row.outlets === 1 ? '' : 's'} within 3 ft: ${row.cfm} CFM at ${row.velocity} fpm (limit ${row.limit})${row.want && row.want !== D.size ? `; ${row.want} in keeps under it` : ''}.`,
+            ),
+          ]
+        : []),
+      ...messages(dp),
+      del('ducts', D.id),
     ];
   }
   function fixtureProps(fp) {
@@ -5334,6 +5507,12 @@ export function createArchUi(env) {
     } else if (s.kind === 'structures') {
       const p = arch.structures.find((x) => x.structure.id === s.id);
       if (p) kids = structureProps(p);
+    } else if (s.kind === 'hvac') {
+      const p = arch.hvac.find((x) => x.unit.id === s.id);
+      if (p) kids = hvacProps(p);
+    } else if (s.kind === 'ducts') {
+      const p = arch.ducts.find((x) => x.duct.id === s.id);
+      if (p) kids = ductProps(p);
     } else if (s.kind === 'fixtures') {
       const p = arch.fixtures.find((x) => x.fixture.id === s.id);
       if (p) kids = fixtureProps(p);
