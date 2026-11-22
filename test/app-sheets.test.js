@@ -557,3 +557,28 @@ test('the lumber list packs the wall framing onto stock boards with a cut plan',
   app.setLumber({ precut: false });
   assert.ok(!app.view.arch.lumber.groups.some((g) => g.rows.some((r) => /^precut/.test(r.label))));
 });
+
+test('the cost report prices the takeoff and the packed lumber from the price book', async () => {
+  const { projectCosts } = await import('../src/arch/costReport.js');
+  const app = createApp({ catalog: mixed });
+  app.newRoom(14, 10);
+  app.setWallFraming({ on: true });
+  // no prices yet: no cost report sheet
+  assert.ok(!buildSheets(app.view, { catalog: mixed }).some((p) => /^Cost report/.test(p.title)));
+  const P = projectCosts(app.view);
+  const studs = P.rows.find((r) => r.section === 'Framing lumber (packed)' && /precut/.test(r.item));
+  assert.ok(studs);
+  app.setCosts({ prices: { [studs.key]: { price: 4, hours: 0.25 } }, labourRate: 60, markupPct: 10 });
+  const R = projectCosts(app.view).report;
+  assert.equal(R.totals.material, studs.qty * 4);
+  assert.equal(R.totals.labour, studs.qty * 0.25 * 60);
+  assert.equal(R.totals.total, Math.round((studs.qty * 4 + studs.qty * 15) * 1.1 * 100) / 100);
+  const pages = buildSheets(app.view, { catalog: mixed });
+  const page = pages.find((p) => /^Cost report/.test(p.title));
+  assert.ok(page);
+  assert.match(page.html, /Markup \(10 %\)/);
+  assert.match(page.html, /no price/);
+  // a price set to null is forgotten
+  app.setCosts({ prices: { [studs.key]: null } });
+  assert.equal(projectCosts(app.view).report.priced, 0);
+});

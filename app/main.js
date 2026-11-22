@@ -21,6 +21,7 @@ import { planSvg, planToDxf } from './planExport.js';
 import { exportIfc } from '../src/export/ifc.js';
 import { buildTakeoff, takeoffCsv } from '../src/arch/takeoff.js';
 import { lumberCsv } from '../src/arch/lumberList.js';
+import { projectCosts, priceBookCsv } from '../src/arch/costReport.js';
 import { sunPosition } from '../src/core/sun.js';
 import { SHORTCUTS, sanitizeLayout, pickLayout } from './shortcuts.js';
 import { addUserCatalog, listUserCatalogs, readUserCatalog, removeUserCatalog } from './userCatalogs.js';
@@ -553,6 +554,12 @@ const commands = {
     if (!L) throw new Error('Nothing is framed yet: turn on wall framing, or add joists, a deck or a roof with rafters');
     download(fileName('lumber.csv'), lumberCsv(L), 'text/csv');
     toast(`Lumber list: ${L.totals.boards} boards, ${L.totals.boardFeet} board ft, ${L.totals.savedPct} % less than a board for each cut`);
+  },
+  priceBookCsv() {
+    const P = projectCosts(app.view);
+    if (!P) throw new Error('Nothing to price yet: add walls, a roof, a foundation or framing');
+    download(fileName('price-book.csv'), priceBookCsv(P.rows, app.view.arch.costs), 'text/csv');
+    toast('Price book: fill in unit_price (and labour_hours_per_unit) from your supplier, then File, Import price book');
   },
   planSvg() {
     download(fileName('plan.svg'), planSvg(app.view, { units: ui.units }), 'image/svg+xml');

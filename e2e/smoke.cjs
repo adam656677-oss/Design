@@ -3286,6 +3286,26 @@ const ok = (c, m) => {
   });
   ok(lum.boards > 0 && lum.saved >= 0 && lum.walls, `Lumber list: the framed walls are packed onto stock boards (${JSON.stringify(lum)})`);
 
+  // cost report: rates saved with Present, Cost report; a price set for the packed studs gives a priced total
+  await wr.click('[data-tab=present]');
+  await wr.evaluate(async () => {
+    const { projectCosts } = await import('/src/arch/costReport.js');
+    const r = projectCosts(window.__app.view).rows.find((x) => /precut/.test(x.item));
+    window.__app.setCosts({ prices: { [r.key]: { price: 4, hours: 0.25 } } });
+  });
+  await wr.click('[data-cmd=costSettings]');
+  await wr.waitForSelector('#dlg[open] #f-rate');
+  await wr.fill('#f-rate', '60');
+  await wr.fill('#f-markup', '10');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.arch.costs?.labourRate === 60);
+  const cost = await wr.evaluate(async () => {
+    const { projectCosts } = await import('/src/arch/costReport.js');
+    const R = projectCosts(window.__app.view).report;
+    return { priced: R.priced, labour: R.totals.labour > 0, markup: R.totals.markup > 0 };
+  });
+  ok(cost.priced === 1 && cost.labour && cost.markup, `Cost report: a priced line with labour and markup (${JSON.stringify(cost)})`);
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

@@ -28,6 +28,7 @@ import { normalizeGrading } from '../src/site/grading.js';
 import { DRAIN_KINDS } from '../src/site/drainage.js';
 import { normalizeEarthwork } from '../src/site/earthwork.js';
 import { DEVICE_TYPES, snapToWallFace } from '../src/arch/electrical.js';
+import { projectCosts, parsePriceBook } from '../src/arch/costReport.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1890,6 +1891,41 @@ export function createArchUi(env) {
             ? 'Plants shown at full size'
             : `Plants shown ${r.years} year${r.years === '1' ? '' : 's'} after planting`,
       );
+    },
+    async costSettings() {
+      const app = getApp(),
+        c = app.view.arch.costs ?? {};
+      const r = await askForm(
+        'Cost report',
+        [
+          { name: 'rate', label: 'Labour rate (per hour)', value: String(c.labourRate ?? 0) },
+          { name: 'tax', label: 'Sales tax on materials (%)', value: String(c.taxPct ?? 0) },
+          { name: 'contingency', label: 'Contingency (%)', value: String(c.contingencyPct ?? 0) },
+          { name: 'markup', label: 'Markup (%)', value: String(c.markupPct ?? 0) },
+        ],
+        { ok: 'Save' },
+      );
+      if (!r) return;
+      run2(() => app.setCosts({ labourRate: num(r.rate), taxPct: num(r.tax), contingencyPct: num(r.contingency), markupPct: num(r.markup) }));
+      const P = projectCosts(app.view);
+      toast(
+        P && P.report.priced
+          ? `Cost report: ${P.report.priced} lines priced, total ${P.report.totals.total.toFixed(2)} ${P.report.settings.currency}${P.report.unpriced ? `; ${P.report.unpriced} lines have no price yet` : ''}. See the Cost report sheet.`
+          : 'Saved. No prices yet: File, Price book (CSV), fill in your supplier prices, then File, Import price book.',
+      );
+    },
+    importPriceBook() {
+      const app = getApp();
+      pickFile('.csv,text/csv', async (f) => {
+        const { prices, skipped } = parsePriceBook(await f.text());
+        const n = Object.keys(prices).length;
+        if (!n) throw new Error(`No prices in ${f.name}${skipped.length ? `: ${skipped.slice(0, 3).join('; ')}` : ''}`);
+        run2(() => app.setCosts({ prices }));
+        const P = projectCosts(app.view);
+        toast(
+          `Imported ${n} price${n === 1 ? '' : 's'}${skipped.length ? ` (${skipped.length} line${skipped.length === 1 ? '' : 's'} skipped)` : ''}${P ? `: ${P.report.priced} lines priced, ${P.report.unpriced} without a price` : ''}`,
+        );
+      });
     },
     async lumberSettings() {
       const app = getApp(),

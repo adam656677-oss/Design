@@ -32,6 +32,7 @@ import { buildRoomTrim, normalizeTrim } from '../src/cabinets/roomTrim.js';
 import { normalizeLocation, normalizeArch, buildArch, ARCH_KINDS } from '../src/arch/arch.js';
 import { normalizeIrrigation } from '../src/landscape/irrigation.js';
 import { normalizeLumberSettings } from '../src/arch/lumberList.js';
+import { normalizeCosts } from '../src/arch/costReport.js';
 import { normalizeSite } from '../src/arch/terrain.js';
 import { normalizeMaterials, materialById } from '../src/core/materials.js';
 import { normalizeWallFraming } from '../src/arch/wallFraming.js';
@@ -971,6 +972,15 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     setLumber(change) {
       commit('Lumber list settings', (d) => {
         d.arch.lumber = normalizeLumberSettings({ ...(d.arch.lumber ?? {}), ...change });
+      });
+    },
+    // the cost report's rates and price book; prices merge by key (a key set to null is forgotten), prices: null clears the book
+    setCosts(change) {
+      commit('Cost report settings', (d) => {
+        const cur = normalizeCosts(d.arch.costs);
+        const prices = change?.prices === null ? {} : { ...cur.prices, ...(change?.prices ?? {}) };
+        for (const [k, v] of Object.entries(prices)) if (v === null) delete prices[k];
+        d.arch.costs = normalizeCosts({ ...cur, ...change, prices });
       });
     },
     // draw the plants as they will be this many years after planting (0: as planted)

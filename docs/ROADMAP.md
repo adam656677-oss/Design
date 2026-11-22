@@ -58,7 +58,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 ## 5. Building systems
 - [x] 5.1 Electrical plans: outlets, switches, lights, fans, switch-to-light wiring, legend (M)
 - [x] 5.2 Lumber list by length with waste optimisation (M)
-- [ ] 5.3 Cost reports with labour and markup from supplier prices (M)
+- [x] 5.3 Cost reports with labour and markup from supplier prices (M)
 - [ ] 5.4 Plumbing layouts: fixtures, supply and drain runs (L)
 - [ ] 5.5 HVAC layouts: ducts, registers, equipment (L)
 - [ ] 5.6 Beam, header and point-load tracing to the foundation (L)
