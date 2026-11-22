@@ -146,6 +146,8 @@ export const TABS = [
           { id: 'pasteSel', label: 'Paste', icon: 'layers', when: 'canPaste' },
           { id: 'mirrorSel', label: 'Mirror', icon: 'route', when: 'hasSelection' },
           { id: 'arraySel', label: 'Repeat', icon: 'route', when: 'hasSelection' },
+          { id: 'rotateSel', label: 'Rotate', icon: 'route', when: 'hasSelection' },
+          { id: 'alignSel', label: 'Align', icon: 'layers', when: 'hasSelection' },
         ],
       },
       {

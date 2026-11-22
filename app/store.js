@@ -53,8 +53,17 @@ import { normalizeQuote } from '../src/cabinets/quoteLines.js';
 import { normalizeReference, placeReference, calibrateReference, REFERENCE_LIMITS } from '../src/core/references.js';
 import { formatLength } from '../src/core/units.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
-import { groupCentre, transformItem, itemPoints } from '../src/core/transform.js';
+import { groupCentre, transformItem, transformPoint, itemPoints, arrangeMoves } from '../src/core/transform.js';
 import { autoDimensions, AUTO_NAME } from '../src/arch/autoDims.js';
+// the outline an object covers on the plan: a furniture piece's footprint (it is placed by its corner), else its own points
+const footprintOf = (kind, obj) => (kind === 'furniture' ? (ARCH_KINDS.furniture.plan(obj).footprint ?? itemPoints(obj)) : itemPoints(obj));
+// after a mirror or turn, a piece placed by its corner is shifted so the middle of its footprint lands where the transform puts it
+function settle(kind, before, after, t) {
+  if (kind !== 'furniture' || (!t.mirror && !t.rotate)) return after;
+  const want = transformPoint(groupCentre(footprintOf(kind, before)), t),
+    got = groupCentre(footprintOf(kind, after));
+  return { ...after, x: after.x + want.x - got.x, y: after.y + want.y - got.y };
+}
 
 export const DOCUMENT_FORMAT = 'designapp-document';
 export const DOCUMENT_VERSION = 1;
@@ -458,7 +467,9 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // Drag one end of a wall to a new point (feet): its length and angle change, and every wall on the same level that met it at that corner
     // moves its end with it, so the room stays closed (what dragging a wall's end handle does). Refused when a wall would vanish or an opening
     // would no longer fit.
-    moveWallEnd(id, which, to) {
+    // keepSquare (the default): stretching a wall along its line slides the walls square to it, so a rectangle stays one; false: the
+    // joined walls' ends just follow the point (the status bar's Square switch)
+    moveWallEnd(id, which, to, { keepSquare = true } = {}) {
       commit('Move wall end', (d) => {
         const w = d.project.walls[id];
         if (!w) throw new Error(`No wall ${id}`);
@@ -482,7 +493,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
             perpendicular = ol > EPS && Math.abs((dir.x * (o.end.x - o.start.x)) / ol + (dir.y * (o.end.y - o.start.y)) / ol) < 1e-6;
           // stretching a wall along its own line: a wall square to it at that corner slides along (with the wall at its far end), so a
           // rectangle stays a rectangle; any other drag swings the joined wall's end to the new point
-          if (inLine && perpendicular) {
+          if (keepSquare && inLine && perpendicular) {
             const farKey = atStart ? 'end' : 'start',
               oldFar = { ...o[farKey] };
             o.start = { x: o.start.x + delta.x, y: o.start.y + delta.y };
@@ -532,7 +543,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
     // Copy, mirror or repeat a group: walls (with their doors and windows), furniture and any other drawn objects ({ kind, id }).
     // mirror 'x' flips left to right and 'y' top to bottom about the group's centre; each of `count` copies moves a further dx, dy.
     // inPlace mirrors (or moves) the group itself instead of copying it. Cabinets placed along walls are not copied. Returns the new ids.
-    copyGroup({ walls = [], furniture = [], arch = [] } = {}, { dx = 0, dy = 0, mirror = null, count = 1, inPlace = false } = {}) {
+    copyGroup({ walls = [], furniture = [], arch = [] } = {}, { dx = 0, dy = 0, mirror = null, rotate = 0, count = 1, inPlace = false } = {}) {
       const items = [...furniture.map((id) => ({ kind: 'furniture', id })), ...arch];
       const made = { walls: [], furniture: [], arch: [] };
       if (!walls.length && !items.length) throw new Error('Select something to copy first');
@@ -541,9 +552,9 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         const ws = walls.map((id) => d.project.walls[id] ?? null),
           its = items.map((x) => ({ ...x, obj: d.arch[x.kind]?.[x.id] ?? null }));
         if (ws.some((w) => !w) || its.some((x) => !x.obj)) throw new Error('Some of the copied things are not there any more');
-        const about = groupCentre([...ws.flatMap((w) => [w.start, w.end]), ...its.flatMap((x) => itemPoints(x.obj))]);
+        const about = groupCentre([...ws.flatMap((w) => [w.start, w.end]), ...its.flatMap((x) => footprintOf(x.kind, x.obj))]);
         for (let k = 1; k <= n; k++) {
-          const t = { dx: dx * k, dy: dy * k, mirror, about };
+          const t = { dx: dx * k, dy: dy * k, mirror, rotate, about };
           for (const w of ws) {
             const next = transformItem(w, t);
             if (inPlace) {
@@ -559,7 +570,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
             }
           }
           for (const x of its) {
-            const next = transformItem(x.obj, t);
+            const next = settle(x.kind, x.obj, transformItem(x.obj, t), t);
             if (inPlace) {
               d.arch[x.kind][x.id] = ARCH_KINDS[x.kind].normalize({ ...next, id: x.id });
               continue;
@@ -574,6 +585,27 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       return made;
     },
 
+    // Line up or spread out the selected objects (not walls), each moved as a whole: how is 'left', 'right', 'top', 'bottom', 'centerX',
+    // 'centerY', 'distributeX' or 'distributeY' (see arrangeMoves in src/core/transform.js)
+    arrangeGroup({ furniture = [], arch = [] } = {}, how) {
+      const items = [...furniture.map((id) => ({ kind: 'furniture', id })), ...arch];
+      if (items.length < (String(how).startsWith('distribute') ? 3 : 2))
+        throw new Error(String(how).startsWith('distribute') ? 'Select three or more objects to spread out' : 'Select two or more objects to line up');
+      commit(String(how).startsWith('distribute') ? 'Distribute' : 'Align', (d) => {
+        const objs = items.map((x) => d.arch[x.kind]?.[x.id]);
+        if (objs.some((o) => !o)) throw new Error('Some of the selected things are not there any more');
+        const boxes = items.map((x, i) => {
+          const pts = footprintOf(x.kind, objs[i]),
+            xs = pts.map((p) => p.x),
+            ys = pts.map((p) => p.y);
+          return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+        });
+        arrangeMoves(boxes, how).forEach((m, i) => {
+          const x = items[i];
+          d.arch[x.kind][x.id] = ARCH_KINDS[x.kind].normalize({ ...transformItem(objs[i], m), id: x.id });
+        });
+      });
+    },
     // Dimension strings for the active level, worked out from its walls, doors, windows and rooms (src/arch/autoDims.js); running it
     // again replaces the ones it made before and leaves the ones drawn by hand. Returns how many it made.
     autoDimension(opts = {}) {

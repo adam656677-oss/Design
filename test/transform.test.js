@@ -52,3 +52,32 @@ test('objects: x, y and rotation; start and end; points; rect', () => {
   assert.equal(orig.x, 1);
   assert.equal(itemPoints({ x: 1, y: 2, points: [{ x: 3, y: 4 }] }).length, 2);
 });
+
+test('a quarter turn about a point turns positions and rotations', async () => {
+  const { transformPoint, transformItem } = await import('../src/core/transform.js');
+  assert.deepEqual(transformPoint({ x: 2, y: 0 }, { rotate: 90, about: { x: 0, y: 0 } }), { x: 0, y: 2 });
+  assert.deepEqual(transformItem({ x: 3, y: 1, rotation: 30 }, { rotate: 90, about: { x: 1, y: 1 } }), { x: 1, y: 3, rotation: 120 });
+});
+
+test('align and distribute boxes', async () => {
+  const { arrangeMoves } = await import('../src/core/transform.js');
+  const boxes = [
+    { x0: 0, y0: 0, x1: 2, y1: 2 },
+    { x0: 5, y0: 1, x1: 6, y1: 4 },
+    { x0: 12, y0: 3, x1: 14, y1: 4 },
+  ];
+  assert.deepEqual(
+    arrangeMoves(boxes, 'left').map((m) => m.dx),
+    [0, -5, -12],
+  );
+  assert.deepEqual(
+    arrangeMoves(boxes, 'top').map((m) => m.dy),
+    [2, 0, 0],
+  );
+  // centres at 1, 5.5 and 13: spread evenly, the middle one goes to 7
+  assert.deepEqual(
+    arrangeMoves(boxes, 'distributeX').map((m) => m.dx),
+    [0, 1.5, 0],
+  );
+  assert.throws(() => arrangeMoves(boxes, 'sideways'), /Unknown/);
+});

@@ -104,7 +104,7 @@ async function saveToHost(existing) {
 const SNAPS_KEY = 'designapp.snaps';
 const ui = {
   // snap switches in the status bar: whole-inch grid, 45 degree angles, wall ends and midpoints (remembered in this browser)
-  snaps: { grid: true, angle: true, ends: true },
+  snaps: { grid: true, angle: true, ends: true, square: true },
   explode: 0,
   look: { on: false, azimuth: 225, elevation: 45, latitude: 40, month: 6, day: 21, hour: 15 },
   face: 'south',
@@ -694,6 +694,47 @@ const commands = {
     }
     render();
   },
+  async rotateSel() {
+    const g = selectedGroup();
+    if (!g) throw new Error('Select what to turn first');
+    const r = await askForm('Rotate', [{ name: 'angle', label: 'Turn by (degrees, + counterclockwise)', value: '90' }], { ok: 'Rotate' });
+    if (!r) return;
+    const a = Number(r.angle);
+    if (!Number.isFinite(a) || !a) throw new Error('Type an angle in degrees, such as 90 or -45');
+    app.copyGroup(g, { rotate: a, inPlace: true });
+    render();
+    toast(`Turned ${a}\u00b0 about the middle of the selection.`);
+  },
+  async alignSel() {
+    const g = selectedGroup();
+    if (!g || g.furniture.length + g.arch.length < 2)
+      throw new Error('Select two or more furniture pieces (Shift + click or drag a box); walls are not lined up this way');
+    const r = await askForm(
+      'Align and distribute',
+      [
+        {
+          name: 'how',
+          label: 'Line them up',
+          type: 'select',
+          value: 'left',
+          options: [
+            ['left', 'Left edges'],
+            ['right', 'Right edges'],
+            ['top', 'Top edges'],
+            ['bottom', 'Bottom edges'],
+            ['centerX', 'Centres, in a column'],
+            ['centerY', 'Centres, in a row'],
+            ['distributeX', 'Spread evenly across'],
+            ['distributeY', 'Spread evenly up and down'],
+          ],
+        },
+      ],
+      { ok: 'Arrange' },
+    );
+    if (!r) return;
+    app.arrangeGroup(g, r.how);
+    render();
+  },
   async arraySel() {
     const g = selectedGroup();
     if (!g) throw new Error('Select what to repeat first');
@@ -1023,7 +1064,8 @@ function setupSnaps() {
     ['grid', 'Grid', 'Snap lengths to whole inches'],
     ['angle', '45°', 'Snap wall directions to 45 degree steps (Shift frees it for one wall)'],
     ['ends', 'Ends', 'Snap to wall ends and midpoints'],
-  ]) {
+    ['square', 'Square', 'Keep rooms square when stretching a wall: the walls square to it slide along (off: they just follow the end)'],
+  ].reverse()) {
     const b = h('button', { type: 'button', class: 'snap-toggle', 'data-snap': k, title, 'aria-pressed': String(ui.snaps[k]) }, label);
     b.addEventListener('click', () => {
       ui.snaps[k] = !ui.snaps[k];
@@ -3206,7 +3248,7 @@ function bind() {
         if (d.mode === 'move') {
           if (Math.abs(d.r.dist) < 1e-9) return render();
           run2(() => app.moveWall(d.wall.id, d.r.dist, { along: 'left' }));
-        } else run2(() => app.moveWallEnd(d.wall.id, d.mode, d.r.to));
+        } else run2(() => app.moveWallEnd(d.wall.id, d.mode, d.r.to, { keepSquare: ui.snaps.square !== false }));
         ui.selection = { type: 'wall', id: d.wall.id };
         return render();
       }
