@@ -243,6 +243,13 @@ export const TABS = [
           { id: 'addPlumbRun', label: 'Pipe run', icon: 'route' },
         ],
       },
+      {
+        label: 'HVAC',
+        items: [
+          { id: 'addHvac', label: 'Registers and units', icon: 'surface' },
+          { id: 'addDuct', label: 'Duct', icon: 'route' },
+        ],
+      },
     ],
   },
   {

@@ -37,6 +37,15 @@ const table = (head, rows, { right = [] } = {}) =>
 const r1 = (x) => Math.round(x * 10) / 10;
 // inches to two places for the cut plan (8 in, 70.13 in)
 const fmtIn = (v) => `${Math.round(v * 100) / 100}`;
+// one sheet for each level that has any of these level ids (no level counts as the lowest), titled by level when there are several
+function levelsWith(ids, stack, title) {
+  const set = new Set(ids.map((id) => id || stack[0]?.id || ''));
+  const lvs = stack.filter((l) => set.has(l.id));
+  if (!lvs.length) return [{ id: null, title }];
+  return lvs.map((l) => ({ id: l.id, title: lvs.length > 1 ? `${title}: ${l.name}` : title }));
+}
+const hvacLevels = (arch, stack) =>
+  levelsWith([...(arch?.hvac ?? []).map((u) => u.unit.levelId), ...(arch?.ducts ?? []).map((d) => d.duct.levelId)], stack, 'HVAC plan');
 // one plumbing sheet for each level with fixtures or runs, like the electrical sheets
 function plumbingLevels(arch, stack) {
   const ids = new Set(
@@ -202,6 +211,7 @@ export function buildSheets(
     ...(arch?.irrigation ? ['Irrigation plan'] : []),
     ...(arch?.electrical ? electricalLevels(arch, stack).map((x) => x.title) : []),
     ...(arch?.plumbing ? plumbingLevels(arch, stack).map((x) => x.title) : []),
+    ...(arch?.mechanical ? hvacLevels(arch, stack).map((x) => x.title) : []),
     ...(arch?.lighting ? ['Lighting plan'] : []),
     ...(arch?.structures?.length ? ['Outdoor structures'] : []),
     ...(arch?.grading ? ['Grading plan'] : []),
@@ -821,6 +831,55 @@ export function buildSheets(
                   : '') +
                 (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
                 '<p class="sh-note">Dashed curves join each switch to what it works. The checks follow the commonly adopted NEC and IRC rules (outlets so no point on a wall is more than 6 ft from one, GFCI in wet rooms and outdoors, a switched light in each room, smoke alarms in bedrooms and on each level, carbon monoxide alarms with an attached garage) as starting values: confirm with the edition your local authority has adopted and an electrician.</p>',
+          lv.id,
+        ),
+      ),
+    );
+  }
+  // HVAC: a plan for each level with units or ducts, the schedule, the room airflows, the ducts and the checks
+  if (arch?.mechanical) {
+    const M = arch.mechanical,
+      msgs = [...(arch.problems ?? []), ...(arch.notes ?? [])].filter((x) => /^HVAC/.test(x));
+    hvacLevels(arch, stack).forEach((lv, i) =>
+      add(
+        lv.title,
+        archPlan(
+          PLAN_VIEWS.hvac.show,
+          i
+            ? ''
+            : table(
+                ['Mark', 'What', 'Qty'],
+                M.schedule.map((r) => [r.letter, r.label, String(r.count)]),
+                { right: [2] },
+              ) +
+                (M.rooms.length
+                  ? table(
+                      ['Room', 'Area', 'Target', 'Registers', 'Supplied'],
+                      M.rooms.map((r) => [r.name, `${r.area} sq ft`, `${r.target} CFM`, String(r.registers), `${r.cfm} CFM`]),
+                      { right: [1, 2, 3, 4] },
+                    )
+                  : '') +
+                table(
+                  ['Duct', 'Size', 'Length', 'Outlets', 'Airflow', 'Velocity', 'Size for the limit'],
+                  M.ducts.map((d) => [
+                    d.name,
+                    `${d.size} in`,
+                    `${d.length} ft`,
+                    String(d.outlets),
+                    `${d.cfm} CFM`,
+                    `${d.velocity} fpm`,
+                    d.want ? `${d.want} in` : '',
+                  ]),
+                  { right: [2, 3, 4, 5] },
+                ) +
+                table(
+                  ['Duct', 'Size', 'Material', 'Length'],
+                  M.takeoff.map((t) => [t.kind, `${t.size} in round`, t.material, `${t.feet} ft`]),
+                  { right: [3] },
+                ) +
+                `<p class="sh-note">${M.totals.cfm} CFM of supply: about ${M.totals.tonsNeeded} tons at 400 CFM a ton${M.totals.tonsHave ? `; the equipment placed is ${M.totals.tonsHave} tons` : ''}.</p>` +
+                (msgs.length ? '<ul class="sh-checks">' + msgs.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+                '<p class="sh-note">This is not a Manual J load or a Manual D duct design. Room targets of 1 CFM a sq ft, 400 CFM a ton and the velocity limits (supply trunk 900 fpm, branch and return 700) are starting values: confirm with a load calculation and an HVAC designer.</p>',
           lv.id,
         ),
       ),

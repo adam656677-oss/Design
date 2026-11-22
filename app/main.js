@@ -1340,6 +1340,8 @@ function renderPane(key) {
       !app.view.arch.electric.length &&
       !app.view.arch.fixtures.length &&
       !app.view.arch.plumbRuns.length &&
+      !app.view.arch.hvac.length &&
+      !app.view.arch.ducts.length &&
       !app.view.arch.structures.length &&
       !app.view.arch.spots.length &&
       !app.view.arch.swales.length &&
@@ -2493,6 +2495,8 @@ function renderStatus() {
     electric: 'Electrical',
     fixtures: 'Plumbing fixture',
     plumbRuns: 'Plumbing run',
+    hvac: 'HVAC',
+    ducts: 'Duct',
     structures: 'Outdoor structure',
     spots: 'Spot elevation',
     swales: 'Swale or berm',
@@ -3329,7 +3333,7 @@ function bind() {
       render();
       toast('Cancelled.');
     } else if (
-      ['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns'].includes(ui.placing?.kind) &&
+      ['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts'].includes(ui.placing?.kind) &&
       e.key === 'Enter'
     ) {
       e.preventDefault();

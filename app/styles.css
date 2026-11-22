@@ -2751,3 +2751,54 @@ svg .plumb-fix.selected .plumb-outline {
   stroke: var(--accent, #2a7de1);
   stroke-width: 2.6;
 }
+
+/* HVAC plan */
+svg .duct-body {
+  fill: none;
+  stroke-linecap: square;
+  stroke-opacity: 0.35;
+}
+svg .duct-supply .duct-body {
+  stroke: #3b82c4;
+}
+svg .duct-return .duct-body {
+  stroke: #8a8a8a;
+}
+svg .duct-axis {
+  fill: none;
+  stroke: #355;
+  stroke-width: 0.6;
+  stroke-dasharray: 6 3;
+}
+svg .duct-size {
+  font-size: 7px;
+  font-weight: 700;
+  fill: #234;
+}
+svg .hvac-reg,
+svg .hvac-ret,
+svg .hvac-eq {
+  fill: #fff;
+  stroke: #234;
+  stroke-width: 1.1;
+}
+svg .hvac-mark {
+  stroke: #234;
+  stroke-width: 0.9;
+  fill: none;
+}
+svg .hvac-letter {
+  font-size: 7px;
+  font-weight: 700;
+  fill: #234;
+}
+svg .duct.selected .duct-body {
+  stroke: var(--accent, #2a7de1);
+  stroke-opacity: 0.6;
+}
+svg .hvac.selected .hvac-reg,
+svg .hvac.selected .hvac-ret,
+svg .hvac.selected .hvac-eq {
+  stroke: var(--accent, #2a7de1);
+  stroke-width: 2;
+}

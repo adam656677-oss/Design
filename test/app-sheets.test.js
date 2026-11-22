@@ -605,3 +605,30 @@ test('the plumbing plan sheet has the fixture schedule, the runs and the checks'
   assert.match(page.html, /class="plumb-line"/);
   assert.match(page.html, /4 DFU/);
 });
+
+test('the HVAC plan sheet has the schedule, the ducts with their velocity and the checks', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('hvac', { type: 'supply', x: 2, y: 1, cfm: 200 });
+  app.addArch('hvac', { type: 'supply', x: 8, y: 1, cfm: 200 });
+  app.addArch('hvac', { type: 'furnace', x: 0, y: 10, tons: 0.5 });
+  app.addArch('ducts', {
+    kind: 'supply',
+    size: 8,
+    trunk: true,
+    points: [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+    ],
+  });
+  const M = app.view.arch.mechanical;
+  assert.equal(M.ducts[0].cfm, 400);
+  const t = app.view.arch.problems.join(' | ');
+  assert.match(t, /HVAC: Supply duct: 400 CFM in 8 in round runs at 1146 fpm/);
+  assert.match(t, /HVAC: .*it has supplies but no return grille/);
+  assert.match(t, /HVAC: The equipment is 0.5 tons \(about 200 CFM\) for 400 CFM/);
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'HVAC plan');
+  assert.ok(page);
+  assert.match(page.html, /class="duct-body"/);
+  assert.match(page.html, /1146 fpm/);
+  assert.match(page.html, /not a Manual J/);
+});

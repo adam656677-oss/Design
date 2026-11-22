@@ -43,6 +43,7 @@ import { normalizeElectric, planElectric, electricalSystem } from './electrical.
 import { normalizeLumberSettings, lumberList } from './lumberList.js';
 import { normalizeCosts } from './costReport.js';
 import { normalizeFixture, planFixture, normalizePlumbRun, planPlumbRun, plumbingSystem } from './plumbing.js';
+import { normalizeHvac, planHvac, normalizeDuct, planDuct, hvacSystem } from './hvac.js';
 import { normalizeStructure, planStructure } from '../landscape/structures.js';
 import { normalizeSpot, planSpot, planGrading, normalizeGrading } from '../site/grading.js';
 import { normalizeSwale, planSwale, normalizeDrain, planDrain, normalizeDrainRun, planDrainRun, drainageReport } from '../site/drainage.js';
@@ -89,6 +90,8 @@ export const ARCH_KINDS = {
   electric: { normalize: normalizeElectric, plan: planElectric, label: 'Electrical' },
   fixtures: { normalize: normalizeFixture, plan: planFixture, label: 'Plumbing fixture' },
   plumbRuns: { normalize: normalizePlumbRun, plan: planPlumbRun, label: 'Plumbing run' },
+  hvac: { normalize: normalizeHvac, plan: planHvac, label: 'HVAC' },
+  ducts: { normalize: normalizeDuct, plan: planDuct, label: 'Duct' },
   structures: { normalize: normalizeStructure, plan: planStructure, label: 'Outdoor structure' },
   spots: { normalize: normalizeSpot, plan: planSpot, label: 'Spot elevation' },
   swales: { normalize: normalizeSwale, plan: planSwale, label: 'Swale or berm' },
@@ -381,6 +384,14 @@ export function buildArch(arch, levels = [], project = {}) {
     out.problems.push(...out.plumbing.problems.map((t) => `Plumbing: ${t}`));
     out.notes.push(...out.plumbing.notes.map((t) => `Plumbing: ${t}`));
   }
+  // HVAC: equipment, registers, returns and ducts, with room airflow targets, duct velocities and equipment size (src/arch/hvac.js)
+  out.hvac = Object.values(arch.hvac ?? {}).map((x) => planHvac(x));
+  out.ducts = Object.values(arch.ducts ?? {}).map((x) => planDuct(x));
+  out.mechanical = out.hvac.length || out.ducts.length ? hvacSystem(out.hvac, out.ducts, { rooms: project.rooms ?? [], levels }) : null;
+  if (out.mechanical) {
+    out.problems.push(...out.mechanical.problems.map((t) => `HVAC: ${t}`));
+    out.notes.push(...out.mechanical.notes.map((t) => `HVAC: ${t}`));
+  }
   out.location = arch.location ?? null;
   if (out.location) {
     const ws = Object.values(project.walls ?? {}),
@@ -458,6 +469,8 @@ export function buildArch(arch, levels = [], project = {}) {
         p.device ??
         p.fixture ??
         p.line ??
+        p.unit ??
+        p.duct ??
         p.structure ??
         p.spot ??
         p.swale ??

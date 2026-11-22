@@ -3341,6 +3341,40 @@ const ok = (c, m) => {
   }));
   ok(plumb.dfu === 3 && plumb.drawn === 2, `Plumbing: a drain run drawn past a toilet carries its 3 DFU (${JSON.stringify(plumb)})`);
 
+  // HVAC: a supply register with its airflow and a duct drawn past it with two clicks and Enter carry that airflow
+  await wr.click('[data-cmd=addHvac]');
+  await wr.waitForSelector('#dlg[open] #f-type');
+  await wr.selectOption('#f-type', 'supply');
+  await wr.fill('#f-cfm', '120');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'hvac');
+  {
+    const q = await midScr(0, 60);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(100);
+    await wr.keyboard.press('Escape');
+  }
+  await wr.waitForFunction(() => window.__app.view.arch.hvac.length === 1);
+  await wr.click('[data-cmd=addDuct]');
+  await wr.waitForSelector('#dlg[open] #f-kind');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'ducts');
+  for (const [x, y] of [
+    [-40, 60],
+    [40, 60],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(80);
+  }
+  await wr.keyboard.press('Enter');
+  await wr.waitForFunction(() => window.__app.view.arch.ducts.length === 1);
+  const air = await wr.evaluate(() => ({
+    cfm: window.__app.view.arch.mechanical.ducts[0].cfm,
+    drawn: document.querySelectorAll('#body-a .duct').length + document.querySelectorAll('#body-a .hvac').length,
+  }));
+  ok(air.cfm === 120 && air.drawn === 2, `HVAC: a duct drawn past a supply register carries its airflow (${JSON.stringify(air)})`);
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();
