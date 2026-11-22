@@ -586,7 +586,16 @@ export function buildArchNodes(arch, { ceilingHeightFt = 8, levels = [], explode
       up = elev(h.levelId) * IN,
       P = h.points.map((q) => ({ x: q.x * IN, y: q.y * IN })),
       parts = [];
-    if (hp.form === 'area') parts.push(prism(P, up, up + 1));
+    // an area follows the finished ground when there is one (each corner at its own height), else it lies flat on its level
+    const fg = arch.finishGrade;
+    if (hp.form === 'area' && fg && h.points.every((q) => fg(q.x, q.y) !== null))
+      parts.push(
+        slab(
+          h.points.map((q) => ({ x: q.x * IN, y: q.y * IN, z: fg(q.x, q.y) * IN + 1 })),
+          4,
+        ),
+      );
+    else if (hp.form === 'area') parts.push(prism(P, up, up + 1));
     else if (h.type === 'stones')
       for (const q of hp.stones ?? []) {
         const c = { x: q.x * IN, y: q.y * IN },

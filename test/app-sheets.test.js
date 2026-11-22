@@ -402,3 +402,35 @@ test('proposed grading gets a grading plan with spots and earthwork', () => {
   assert.match(page.html, /class="contour-prop/);
   assert.match(page.html, /class="slope-arrow/);
 });
+
+test('a driveway on a surveyed slope shows its grade and notes a steep one', () => {
+  const app = createApp({ catalog: mixed });
+  const pts = [];
+  for (let x = 0; x <= 100; x += 20) for (let y = 0; y <= 100; y += 20) pts.push({ x, y, z: 100 + 0.2 * y });
+  app.setSite({
+    points: pts,
+    pad: {
+      polygon: [
+        { x: 70, y: 70 },
+        { x: 90, y: 70 },
+        { x: 90, y: 90 },
+        { x: 70, y: 90 },
+      ],
+      elevation: 116,
+    },
+  });
+  app.addArch('hardscape', {
+    type: 'driveway',
+    points: [
+      { x: 10, y: 10 },
+      { x: 22, y: 10 },
+      { x: 22, y: 50 },
+      { x: 10, y: 50 },
+    ],
+  });
+  const hp = app.view.arch.hardscape[0];
+  assert.equal(hp.grade.running, 20);
+  assert.ok(app.view.arch.notes.some((t) => /20 % at its steepest/.test(t)));
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Hardscape plan');
+  assert.match(page.html, /20 % \/ 0 %/);
+});
