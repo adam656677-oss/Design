@@ -105,6 +105,8 @@ export function normalizeArch(raw = {}) {
     // where the site is: latitude and longitude of the plan's 0, 0, and the direction of true north on the plan (degrees clockwise from plan up)
     location: normalizeLocation(raw.location),
     irrigation: normalizeIrrigation(raw.irrigation),
+    // the age the plants are drawn at, in years after planting (0: as planted); see sizeAt in src/landscape/plants.js
+    growthYears: Number.isFinite(Number(raw.growthYears)) ? Math.min(100, Math.max(0, Math.round(Number(raw.growthYears)))) : 0,
     playCatalog: Array.isArray(raw.playCatalog) ? raw.playCatalog.filter((p) => p && typeof p.model === 'string').slice(0, 2000) : [],
   };
   for (const [kind, k] of Object.entries(ARCH_KINDS)) {
@@ -218,7 +220,8 @@ export function buildArch(arch, levels = [], project = {}) {
     out.problems.push(...[...new Set(utilityChecks(out.utilities, structures))].map((t) => `Utilities: ${t}`));
   }
   // plants: checked against the site's hardiness zone when it is known; crowding and trees close to the house are noted
-  out.plants = Object.values(arch.plants ?? {}).map((x) => planPlant(x, { zone: arch.location?.zone ?? null }));
+  out.growthYears = arch.growthYears ?? 0;
+  out.plants = Object.values(arch.plants ?? {}).map((x) => planPlant(x, { zone: arch.location?.zone ?? null, years: out.growthYears }));
   if (out.plants.length) {
     const pc = plantChecks(
       out.plants,

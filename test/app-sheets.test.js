@@ -355,3 +355,11 @@ test('landscape lights get a lighting plan with fixtures, circuits and energy', 
   assert.match(page.html, /class="light-cable/);
   assert.equal(app.view.arch.lighting.transformers[0].load, 9);
 });
+
+test('the planting plan says what age the plants are drawn at', () => {
+  const app = createApp({ catalog: mixed });
+  app.addArch('plants', { species: 'boxwood', x: 0, y: 0 });
+  app.setGrowthYears(5);
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Planting plan');
+  assert.match(page.html, /drawn 5 years after planting/);
+});

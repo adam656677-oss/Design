@@ -1710,6 +1710,38 @@ export function createArchUi(env) {
       toast(`Click to plant ${PLANTS[r.species].label}; keep clicking for more; Esc when done.`);
       render();
     },
+    async growthYears() {
+      const app = getApp(),
+        cur = app.view.arch.growthYears ?? 0;
+      const r = await askForm('Plants after some years', [
+        {
+          name: 'years',
+          label: 'Show the plants',
+          type: 'select',
+          value: String(cur),
+          options: [
+            ['0', 'As planted'],
+            ['1', 'After 1 year'],
+            ['3', 'After 3 years'],
+            ['5', 'After 5 years'],
+            ['10', 'After 10 years'],
+            ['20', 'After 20 years'],
+            ['100', 'At full size'],
+          ],
+        },
+      ]);
+      if (!r) return;
+      run2(() => app.setGrowthYears(num(r.years)));
+      ui.planView = 'site';
+      render();
+      toast(
+        r.years === '0'
+          ? 'Plants shown as planted'
+          : r.years === '100'
+            ? 'Plants shown at full size'
+            : `Plants shown ${r.years} year${r.years === '1' ? '' : 's'} after planting`,
+      );
+    },
     async addLight() {
       const r = await askForm(
         'Landscape lights',
@@ -3295,7 +3327,10 @@ export function createArchUi(env) {
       h(
         'p',
         { class: 'muted' },
-        `${s.botanical}. ${PLANT_TYPES[s.type]}, about ${s.height} ft tall and ${s.spread} ft wide when mature (${s.years} years or so); zones ${s.zoneLo} to ${s.zoneHi}; ${s.sun}; ${s.water} water. Typical values: confirm with a local nursery.`,
+        `${s.botanical}. ${PLANT_TYPES[s.type]}, about ${s.height} ft tall and ${s.spread} ft wide when mature (${s.years} years or so); zones ${s.zoneLo} to ${s.zoneHi}; ${s.sun}; ${s.water} water. Typical values: confirm with a local nursery.` +
+          (getApp().view.arch.growthYears
+            ? ` Drawn at ${getApp().view.arch.growthYears >= 100 ? 'full size' : `year ${getApp().view.arch.growthYears}`}: about ${pp.now.height} ft tall and ${pp.now.spread} ft wide.`
+            : ''),
       ),
       ...messages(pp),
       del('plants', p.id),

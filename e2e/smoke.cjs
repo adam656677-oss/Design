@@ -2923,6 +2923,16 @@ const ok = (c, m) => {
   const plants = await wr.evaluate(() => ({ n: document.querySelectorAll('#body-a .plant').length, placing: !!window.__ui.placing }));
   ok(plants.n === 2 && !plants.placing, `Plants: two clicks plant two red maples with their mature spread; Esc stops (${JSON.stringify(plants)})`);
 
+  // growth over time: drawing the plants at full size makes the solid circle (the size now) grow
+  const grow0 = await wr.evaluate(() => Number(document.querySelector('#body-a .plant .plant-now')?.getAttribute('r') ?? 0));
+  await wr.click('[data-cmd=growthYears]');
+  await wr.waitForSelector('#dlg[open] #f-years');
+  await wr.selectOption('#f-years', '100');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__app.view.arch.growthYears === 100);
+  const grow1 = await wr.evaluate(() => Number(document.querySelector('#body-a .plant .plant-now')?.getAttribute('r') ?? 0));
+  ok(grow0 > 0 && grow1 > grow0 * 2, `Plants at year: full size draws the plants larger (${grow0} -> ${grow1})`);
+
   // hardscape: a paver patio from four corner clicks and Enter, with its takeoff in the properties
   await wr.click('[data-cmd=addHardscape]');
   await wr.waitForSelector('#dlg[open] #f-type');

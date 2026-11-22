@@ -966,6 +966,12 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
         d.arch.irrigation = change === null ? null : normalizeIrrigation({ ...(d.arch.irrigation ?? {}), ...change });
       });
     },
+    // draw the plants as they will be this many years after planting (0: as planted)
+    setGrowthYears(years) {
+      commit('Plant growth', (d) => {
+        d.arch.growthYears = Math.min(100, Math.max(0, Math.round(Number(years) || 0)));
+      });
+    },
     setSite(change) {
       commit('Change site', (d) => {
         d.arch.site = normalizeSite({ ...d.arch.site, ...change });
