@@ -2602,3 +2602,52 @@ svg .spot.selected .spot-ring {
   stroke: var(--accent, #2a7de1);
   stroke-width: 2;
 }
+
+/* drainage */
+svg .swale-band {
+  fill: none;
+  stroke: #6fb3e0;
+  stroke-opacity: 0.25;
+  stroke-width: 10;
+}
+svg .swale-line {
+  fill: none;
+  stroke: #2b6c9e;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 3;
+}
+svg .swale-berm .swale-band {
+  stroke: #a07a50;
+}
+svg .swale-berm .swale-line {
+  stroke: #7a4b1e;
+  stroke-dasharray: 2 2;
+}
+svg .flow-arrow {
+  fill: #2b6c9e;
+}
+svg .drain-run path {
+  fill: none;
+  stroke: #2b6c9e;
+  stroke-width: 2;
+}
+svg .drain-run.bad path {
+  stroke: #c0392b;
+}
+svg .drain rect {
+  fill: #fff;
+  stroke: #2b6c9e;
+  stroke-width: 1.5;
+}
+svg .drain-drywell rect {
+  fill: #d6eaf8;
+}
+svg .drain-label {
+  font-size: 8px;
+  fill: #2b6c9e;
+}
+svg .swale.selected .swale-line,
+svg .drain-run.selected path,
+svg .drain.selected rect {
+  stroke: var(--accent, #2a7de1);
+}

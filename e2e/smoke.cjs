@@ -3178,6 +3178,45 @@ const ok = (c, m) => {
   }));
   ok(hgrade.running !== null && / %$/.test(hgrade.label), `Hardscape on the ground: the patio reads its slope from the survey (${JSON.stringify(hgrade)})`);
 
+  // drainage: a swale and a drain pipe drawn by clicking along them
+  for (const [cmd, kind, spots] of [
+    [
+      'addSwale',
+      'swales',
+      [
+        [-160, 130],
+        [-60, 130],
+      ],
+    ],
+    [
+      'addDrainRun',
+      'drainRuns',
+      [
+        [-160, 160],
+        [-60, 160],
+      ],
+    ],
+  ]) {
+    await wr.click(`[data-cmd=${cmd}]`);
+    await wr.waitForSelector('#dlg[open] #dlg-ok');
+    await wr.click('#dlg-ok');
+    await wr.waitForFunction((k) => window.__ui.placing?.kind === k, kind);
+    for (const [x, y] of spots) {
+      const q = await midScr(x, y);
+      await wr.mouse.click(q.x, q.y);
+      await wr.waitForTimeout(80);
+    }
+    await wr.keyboard.press('Enter');
+    await wr.waitForFunction((k) => window.__app.view.arch[k].length === 1, kind);
+  }
+  const drn = await wr.evaluate(() => ({
+    swales: document.querySelectorAll('#body-a .swale').length,
+    runs: document.querySelectorAll('#body-a .drain-run').length,
+    report: !!window.__app.view.arch.drainage,
+    runoff: window.__app.view.arch.drainage?.runoff?.intensity,
+  }));
+  ok(drn.swales === 1 && drn.runs === 1 && drn.report && drn.runoff === 4, `Drainage: a swale and a drain pipe are drawn and checked (${JSON.stringify(drn)})`);
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

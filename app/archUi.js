@@ -25,6 +25,7 @@ import { HEAD_TYPES, PIPE_SIZES, PIPE_MATERIALS, PLANT_FACTORS } from '../src/la
 import { LIGHT_TYPES, WIRE, TRANSFORMER_SIZES } from '../src/landscape/lighting.js';
 import { STRUCTURE_TYPES, KITCHEN_ITEMS } from '../src/landscape/structures.js';
 import { normalizeGrading } from '../src/site/grading.js';
+import { DRAIN_KINDS } from '../src/site/drainage.js';
 import { parsePointFile, guessOrder, ORDERS, parseLandXml, parseLas, moveNearOrigin } from '../src/site/surveyImport.js';
 import { parseObj, parseGlb, fitModel, dxfTopView, MODEL_UNITS } from '../src/core/modelImport.js';
 import { parseIfc, ifcToModel } from '../src/core/ifcRead.js';
@@ -1739,6 +1740,7 @@ export function createArchUi(env) {
         { name: 'ringWidth', label: 'Ring width (ft)', value: String(g.ringWidth) },
         { name: 'ringFall', label: 'Fall over the ring (in)', value: String(Math.round(feetToInches(g.ringFall) * 100) / 100) },
         { name: 'arrowSpacing', label: 'Slope arrows every (ft)', value: String(g.arrowSpacing) },
+        { name: 'rain', label: 'Design rainfall (in per hour)', value: String(g.rain) },
       ]);
       if (!r) return;
       run2(() =>
@@ -1749,12 +1751,70 @@ export function createArchUi(env) {
             ringWidth: num(r.ringWidth),
             ringFall: inchesToFeet(num(r.ringFall)),
             arrowSpacing: num(r.arrowSpacing),
+            rain: num(r.rain),
           },
         }),
       );
       ui.planView = 'site';
       render();
       if (!app.view.arch.site.terrain.ok) toast('Add survey points first (Site, Import survey or USGS terrain): grading works on the surveyed ground', true);
+    },
+    async addSwale() {
+      const r = await askForm(
+        'Swale or berm',
+        [
+          {
+            name: 'kind',
+            label: 'What',
+            type: 'select',
+            value: 'swale',
+            options: [
+              ['swale', 'Swale (a shallow channel that carries water away)'],
+              ['berm', 'Berm (a low mound that turns water aside)'],
+            ],
+          },
+          { name: 'depth', label: 'Depth or height (ft)', value: '' },
+          { name: 'width', label: 'Width (ft)', value: '' },
+        ],
+        { ok: 'Then click along it' },
+      );
+      if (!r) return;
+      ui.placing = {
+        kind: 'swales',
+        pts: [],
+        area: false,
+        props: { kind: r.kind, ...(r.depth ? { depth: num(r.depth) } : {}), ...(r.width ? { width: num(r.width) } : {}) },
+      };
+      toast('Click along it from the high end; press Enter at the last point. Esc cancels.');
+      render();
+    },
+    async addDrain() {
+      const r = await askForm(
+        'Drain',
+        [
+          { name: 'kind', label: 'What', type: 'select', value: 'basin', options: Object.entries(DRAIN_KINDS).map(([k, v]) => [k, v.label]) },
+          { name: 'depth', label: 'Rim to invert (ft, blank for the usual)', value: '' },
+        ],
+        { ok: 'Then click where it goes' },
+      );
+      if (!r) return;
+      ui.placing = { kind: 'drains', pts: [], props: { kind: r.kind, ...(r.depth ? { depth: num(r.depth) } : {}) } };
+      toast(`Click where the ${DRAIN_KINDS[r.kind].label.toLowerCase()} goes. Esc cancels.`);
+      render();
+    },
+    async addDrainRun() {
+      const r = await askForm(
+        'Drain pipe',
+        [
+          { name: 'size', label: 'Pipe size (in)', type: 'select', value: '4', options: ['3', '4', '6', '8'].map((v) => [v, `${v} in`]) },
+          { name: 'serves', label: 'Roof or paving it drains (sq ft)', value: '600' },
+        ],
+        { ok: 'Then click along it' },
+      );
+      if (!r) return;
+      ui.placing = { kind: 'drainRuns', pts: [], area: false, props: { size: num(r.size), serves: num(r.serves) } };
+      toast('Click along the pipe from the downspout or high end to the outlet; press Enter at the last point. Esc cancels.');
+      render();
     },
     async addSpot() {
       const r = await askForm('Spot elevation', [{ name: 'z', label: 'Proposed elevation (ft)', value: String(getApp().arch.site.pad?.elevation ?? 100) }], {
@@ -2117,7 +2177,7 @@ export function createArchUi(env) {
   // Enter while placing hardscape: make it from the points clicked so far
   function finishPlacing() {
     const pl = ui.placing;
-    if (!pl || !['hardscape', 'beds', 'fences', 'water', 'irrPipes'].includes(pl.kind)) return false;
+    if (!pl || !['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns'].includes(pl.kind)) return false;
     if (pl.pts.length < (pl.area ? 3 : 2)) {
       toast(pl.area ? 'Click at least three corners' : 'Click at least two points', true);
       return true;
@@ -2191,7 +2251,18 @@ export function createArchUi(env) {
       });
       return;
     }
-    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes'].includes(pl.kind)) {
+    if (pl.kind === 'drains') {
+      const q = snapPoint(w);
+      ui.placing = null;
+      run2(() => {
+        const id = app.addArch('drains', { ...pl.props, x: q.x, y: q.y, levelId: app.activeLevel });
+        sel('drains', id);
+        ui.planView = 'site';
+        render();
+      });
+      return;
+    }
+    if (['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns'].includes(pl.kind)) {
       const q = snapPoint(w);
       if (pl.area && pl.pts.length >= 3 && Math.hypot(q.x - pl.pts[0].x, q.y - pl.pts[0].y) < 1) return finishPlacing();
       pl.pts.push(q);
@@ -3431,6 +3502,80 @@ export function createArchUi(env) {
       ...messages(pp),
       del('plants', p.id),
     ];
+  }
+  function drainageProps(kind, item, rows) {
+    const upd = (c) => getApp().updateArch(kind, item.id, c),
+      setPt = (i, k, v) => upd({ points: item.points.map((q, j) => (j === i ? { ...q, [k]: len(v) } : q)) }),
+      n = (label, key) =>
+        field(
+          label,
+          input(String(item[key]), (v) => upd({ [key]: v === '' ? undefined : num(v) }), label),
+        );
+    const f = [
+      ...field(
+        'Name',
+        input(item.name, (v) => upd({ name: v }), 'Name'),
+      ),
+    ];
+    if (kind === 'swales')
+      f.push(
+        ...field(
+          'What',
+          pick(
+            item.kind,
+            [
+              ['swale', 'Swale'],
+              ['berm', 'Berm'],
+            ],
+            (v) => upd({ kind: v }),
+            'What',
+          ),
+        ),
+        ...n(item.kind === 'berm' ? 'Height (ft)' : 'Depth (ft)', 'depth'),
+        ...n('Width (ft)', 'width'),
+      );
+    if (kind === 'drains')
+      f.push(
+        ...field(
+          'What',
+          pick(
+            item.kind,
+            Object.entries(DRAIN_KINDS).map(([k, v]) => [k, v.label]),
+            (v) => upd({ kind: v }),
+            'What',
+          ),
+        ),
+        ...n('Rim to invert (ft)', 'depth'),
+        ...field(
+          'Position x',
+          input(fmt(item.x), (v) => upd({ x: len(v) }), 'Position x'),
+        ),
+        ...field(
+          'Position y',
+          input(fmt(item.y), (v) => upd({ y: len(v) }), 'Position y'),
+        ),
+      );
+    if (kind === 'drainRuns')
+      f.push(
+        ...n('Pipe size (in)', 'size'),
+        ...n('Cover at the start (ft)', 'cover'),
+        ...n('Roof or paving it drains (sq ft)', 'serves'),
+        ...n('Runoff coefficient', 'c'),
+      );
+    if (item.points)
+      f.push(
+        ...item.points.flatMap((q, i) => [
+          ...field(
+            `Point ${i + 1} x`,
+            input(fmt(q.x), (v) => setPt(i, 'x', v), `Point ${i + 1} x`),
+          ),
+          ...field(
+            `Point ${i + 1} y`,
+            input(fmt(q.y), (v) => setPt(i, 'y', v), `Point ${i + 1} y`),
+          ),
+        ]),
+      );
+    return [h('h3', {}, item.name), h('div', { class: 'kv' }, ...f), ...rows.map((t) => h('p', { class: 'muted' }, t)), del(kind, item.id)];
   }
   function spotProps(sp) {
     const s = sp.spot,
@@ -4798,6 +4943,30 @@ export function createArchUi(env) {
     } else if (s.kind === 'plants') {
       const p = arch.plants.find((x) => x.plant.id === s.id);
       if (p) kids = plantProps(p);
+    } else if (s.kind === 'swales') {
+      const p = arch.swales.find((x) => x.swale.id === s.id),
+        row = arch.drainage?.swales.find((r) => r.swale.id === s.id);
+      if (p)
+        kids = drainageProps('swales', p.swale, [
+          row?.slope !== null && row?.slope !== undefined ? `Its bottom falls ${row.fall} ft along ${p.length} ft (${row.slope} %).` : `${p.length} ft long.`,
+        ]);
+    } else if (s.kind === 'drains') {
+      const p = arch.drains.find((x) => x.drain.id === s.id),
+        row = arch.drainage?.drains.find((r) => r.drain.id === s.id);
+      if (p)
+        kids = drainageProps('drains', p.drain, [
+          row?.rim !== null && row?.rim !== undefined ? `Rim ${row.rim} ft, invert ${row.invert} ft.` : 'Outside the surveyed ground.',
+        ]);
+    } else if (s.kind === 'drainRuns') {
+      const p = arch.drainRuns.find((x) => x.run.id === s.id),
+        row = arch.drainage?.runs.find((r) => r.run.id === s.id);
+      if (p)
+        kids = drainageProps('drainRuns', p.run, [
+          row?.slope !== null && row?.slope !== undefined
+            ? `${p.length} ft, inverts ${row.startInvert} to ${row.endInvert} ft, ${row.slope} %; carries about ${row.capacity ?? 0} cfs full against ${row.flow} cfs from ${p.run.serves} sq ft.`
+            : `${p.length} ft.`,
+          'Pipe slope, cover, n and the runoff coefficients are starting values; confirm with the local code and an engineer.',
+        ]);
     } else if (s.kind === 'spots') {
       const p = arch.spots.find((x) => x.spot.id === s.id);
       if (p) kids = spotProps(p);

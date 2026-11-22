@@ -434,3 +434,50 @@ test('a driveway on a surveyed slope shows its grade and notes a steep one', () 
   const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Hardscape plan');
   assert.match(page.html, /20 % \/ 0 %/);
 });
+
+test('drainage: a swale shapes the proposed ground and a drainage plan lists the pipes and the runoff', () => {
+  const app = createApp({ catalog: mixed });
+  const pts = [];
+  for (let x = 0; x <= 100; x += 20) for (let y = 0; y <= 100; y += 20) pts.push({ x, y, z: 100 - 0.02 * x });
+  app.setSite({
+    points: pts,
+    pad: {
+      polygon: [
+        { x: 40, y: 40 },
+        { x: 60, y: 40 },
+        { x: 60, y: 60 },
+        { x: 40, y: 60 },
+      ],
+      elevation: 100,
+    },
+  });
+  app.addArch('swales', {
+    name: 'Back swale',
+    depth: 1,
+    points: [
+      { x: 10, y: 80 },
+      { x: 90, y: 80 },
+    ],
+  });
+  app.addArch('drains', { kind: 'basin', x: 90, y: 20, depth: 2 });
+  app.addArch('drainRuns', {
+    name: 'Downspout run',
+    size: 4,
+    serves: 600,
+    points: [
+      { x: 62, y: 20 },
+      { x: 90, y: 20 },
+    ],
+  });
+  const v = app.view.arch;
+  assert.ok(v.grading, 'a swale switches the proposed ground on');
+  // the swale bottom is a foot below the ground in the proposed surface
+  assert.ok(Math.abs(v.grading.proposed.elevationAt(50, 80) - (100 - 0.02 * 50 - 1)) < 0.01);
+  assert.equal(v.drainage.swales[0].slope, 2);
+  assert.ok(v.drainage.runs[0].slope > 1);
+  const page = buildSheets(app.view, { catalog: mixed }).find((p) => p.title === 'Drainage plan');
+  assert.ok(page);
+  assert.match(page.html, /Downspout run/);
+  assert.match(page.html, /rational method/);
+  assert.match(page.html, /class="swale swale-swale/);
+});

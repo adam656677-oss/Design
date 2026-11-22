@@ -7,6 +7,7 @@
 // AND 33 % (3:1) "TOO STEEP TO MOW" LIMITS ARE STARTING VALUES TO CONFIRM with the local code and a civil engineer. Plan feet. Pure.
 import { buildTerrain } from '../arch/terrain.js';
 import { insetPolygon, pointInPolygon } from './property.js';
+import { swalePoints } from './drainage.js';
 
 export const FLAT_PERCENT = 1;
 export const STEEP_PERCENT = 33.3;
@@ -36,6 +37,7 @@ export function normalizeGrading(raw) {
     ringWidth: num(g.ringWidth, 10, 2, 50), // ft out from the pad
     ringFall: num(g.ringFall, 0.5, 0, 5), // ft of fall over that width
     arrowSpacing: num(g.arrowSpacing, 10, 2, 100), // ft between slope arrows
+    rain: num(g.rain, 4, 0.5, 15), // design rainfall intensity, in/h (a starting value: use the local storm data)
   };
 }
 
@@ -46,7 +48,7 @@ export function normalizeGrading(raw) {
  * @param {any[]} spots normalized spots
  * @param {any} grading normalized grading settings
  */
-export function proposedSurface(site, spots, grading, existing) {
+export function proposedSurface(site, spots, grading, existing, swales = []) {
   const pts = [],
     pad = site.pad,
     g = grading;
@@ -61,6 +63,7 @@ export function proposedSurface(site, spots, grading, existing) {
   for (const p of site.points) {
     if (zone && pointInPolygon(p, zone)) continue;
     if (spots.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < s.radius)) continue;
+    if (swales.some((sw) => nearLine(p, sw.points) < sw.width / 2)) continue;
     pts.push(p);
   }
   if (pad) {
@@ -86,6 +89,8 @@ export function proposedSurface(site, spots, grading, existing) {
     }
   }
   for (const s of spots) pts.push({ x: s.x, y: s.y, z: s.z });
+  // swales and berms: the centre line lowered or raised, the edges at the existing ground
+  if (existing?.elevationAt) for (const sw of swales) pts.push(...swalePoints(sw, (x, y) => existing.elevationAt(x, y)));
   return { terrain: buildTerrain({ points: pts, interval: site.interval, pad: null }), ring };
 }
 
@@ -95,11 +100,11 @@ export function proposedSurface(site, spots, grading, existing) {
  * @param {any[]} spots normalized spots
  * @param {any} existing the existing terrain (buildTerrain)
  */
-export function planGrading(site, spots, existing) {
+export function planGrading(site, spots, existing, swales = []) {
   const g = normalizeGrading(site.grading),
     problems = [],
     notes = [];
-  const { terrain: P, ring } = proposedSurface(site, spots, g, existing);
+  const { terrain: P, ring } = proposedSurface(site, spots, g, existing, swales);
   if (!P.ok) return { grading: g, proposed: P, ring, contours: [], spots: [], arrows: [], earthwork: null, problems: P.problems, notes, ok: false };
   const contours = P.contours();
   const spotRows = spots.map((s) => {
@@ -152,4 +157,18 @@ export function planGrading(site, spots, existing) {
   }
   if (!site.pad) notes.push('Set the building pad (Site, Building pad) to grade the ground round the house');
   return { grading: g, proposed: P, ring, contours, spots: spotRows, arrows, earthwork, problems, notes, ok: problems.length === 0 };
+}
+
+/** the distance from a point to a polyline */
+function nearLine(p, P) {
+  let d = Infinity;
+  for (let i = 0; i + 1 < P.length; i++) {
+    const a = P[i],
+      b = P[i + 1],
+      dx = b.x - a.x,
+      dy = b.y - a.y,
+      t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    d = Math.min(d, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+  }
+  return d;
 }
