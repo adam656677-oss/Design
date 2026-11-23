@@ -97,6 +97,8 @@ export function normalizeSheetSetup(raw = {}) {
     scale: SCALES[raw.scale] ? raw.scale : 'fit',
     walls: raw.walls === 'poche' ? 'poche' : 'layers',
     planView: /^(set:)?[\w-]{1,44}$/.test(String(raw.planView ?? '')) ? String(raw.planView) : 'all',
+    // labels: a sheet of part labels for the shop (one per part of the shop-built cabinets)
+    labels: raw.labels === true,
   };
 }
 // the drawing area inside the margins and the title block, in inches (letter: 10 x 6.55)

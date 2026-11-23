@@ -3730,6 +3730,25 @@ const ok = (c, m) => {
     );
   }
 
+  // the company logo: Presentation, Company logo, pick a PNG; the printed sheets show it on the cover and in every title block
+  await wr.click('[data-tab=present]');
+  {
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    const [chooser] = await Promise.all([wr.waitForEvent('filechooser'), wr.click('[data-cmd=companyLogo]')]);
+    await chooser.setFiles({ name: 'logo.png', mimeType: 'image/png', buffer: PNG });
+    await wr.waitForFunction(() => window.__app.quoteSettings.logo.startsWith('data:image/png'), null, { timeout: 10000 });
+    await wr.click('[data-tab=present]');
+    await wr.click('[data-cmd=sheets]');
+    await wr.waitForSelector('#sheets:not([hidden]) .sheet');
+    const lg = await wr.evaluate(() => ({
+      cover: !!document.querySelector('#sheets .sheet .sh-logo'),
+      feet: document.querySelectorAll('#sheets .sh-foot-logo').length,
+      sheets: document.querySelectorAll('#sheets .sheet').length,
+    }));
+    await wr.click('#sheets-close');
+    ok(lg.cover && lg.feet === lg.sheets, `Company logo: on the cover and in every title block (${JSON.stringify(lg)})`);
+  }
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

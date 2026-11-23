@@ -48,6 +48,7 @@ import { clientViewerHtml } from '../src/export/clientViewer.js';
 import { buildProjectNodes } from '../src/export/projectExport.js';
 import { buildSheets } from './sheets.js';
 import { commentList } from '../src/core/comments.js';
+import { LOGO_MAX } from '../src/cabinets/quoteLines.js';
 
 const $ = (id) => document.getElementById(id);
 const AUTOSAVE = 'designapp.autosave.v1';
@@ -1096,6 +1097,46 @@ const commands = {
       bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
     download(fileName('view.png'), bytes, 'image/png');
     toast('Saved the 3D view as a PNG at twice the pane size');
+  },
+  // the company logo on the cover and in the title block of every sheet: a PNG or JPEG of up to about 200 KB
+  async companyLogo() {
+    if (app.quoteSettings.logo) {
+      const r = await askForm('Company logo', [
+        {
+          name: 'what',
+          label: 'Logo',
+          type: 'select',
+          value: 'replace',
+          options: [
+            ['replace', 'Choose another picture'],
+            ['remove', 'Remove the logo'],
+          ],
+        },
+      ]);
+      if (!r) return;
+      if (r.what === 'remove') {
+        app.setQuote({ logo: '' });
+        return toast('Logo removed from the sheets');
+      }
+    }
+    const inp = h('input', { type: 'file', accept: 'image/png,image/jpeg', hidden: true });
+    inp.addEventListener('change', () => {
+      const f = inp.files?.[0];
+      inp.remove();
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () =>
+        run2(() => {
+          const url = String(rd.result);
+          if (!/^data:image\/(png|jpeg);base64,/.test(url)) throw new Error('Choose a PNG or JPEG picture');
+          if (url.length > LOGO_MAX) throw new Error(`That picture is ${Math.round(f.size / 1024)} KB: use one of about 200 KB or less`);
+          app.setQuote({ logo: url });
+          toast('Logo added: it shows on the cover and in the title block of every sheet');
+        });
+      rd.readAsDataURL(f);
+    });
+    document.body.append(inp);
+    inp.click();
   },
   // a 360 panorama from a point on the plan, at eye height on the active level, saved as a 2:1 PNG
   panoramaAt(pt) {

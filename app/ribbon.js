@@ -433,6 +433,7 @@ export const TABS = [
         items: [
           { id: 'quote', label: 'Quote', icon: 'quote', when: 'hasItems' },
           { id: 'quoteSettings', label: 'Quote settings', icon: 'ruler' },
+          { id: 'companyLogo', label: 'Company logo', icon: 'plan' },
           { id: 'sheetSetup', label: 'Sheet setup (paper, scale)', icon: 'ruler' },
           { id: 'takeoffCsv', label: 'Material takeoff (CSV)', icon: 'csv', when: 'hasWalls' },
           { id: 'lumberCsv', label: 'Lumber list (CSV)', icon: 'csv', when: 'hasWalls' },

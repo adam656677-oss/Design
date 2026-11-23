@@ -334,3 +334,24 @@ export function cutListRows(cutList) {
     };
   });
 }
+
+// part labels for the shop: one per physical part, with the cabinet it belongs to, the part, its cut size (length x width x thickness,
+// inches), the material and the grain; "n of of" counts the same part across the whole list
+export function partLabels(cutList) {
+  const out = [];
+  for (const r of cutList) {
+    let n = 0;
+    for (const src of r.sources)
+      for (let k = 0; k < src.qty; k++)
+        out.push({
+          mark: String(src.mark ?? src.code ?? ''),
+          part: r.name,
+          size: `${plain(r.length)} x ${plain(r.width)} x ${plain(r.thickness)} in`,
+          material: r.material === 'back' ? 'back panel' : String(r.material),
+          grain: r.grain && r.grain !== 'none' ? String(r.grain) : '',
+          n: ++n,
+          of: r.qty,
+        });
+  }
+  return out;
+}

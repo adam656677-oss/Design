@@ -17,7 +17,7 @@ import { roomSchedule } from '../src/arch/roomProps.js';
 import { exteriorElevation, buildingSection, defaultSections, FACES } from '../src/arch/houseViews.js';
 import { houseSvg } from './houseSvg.js';
 import { elevationSvg } from '../src/cabinets/elevation.js';
-import { cutListRows } from '../src/cabinets/shopCutList.js';
+import { cutListRows, partLabels } from '../src/cabinets/shopCutList.js';
 import { formatLength } from '../src/core/units.js';
 import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
 import { inchesToFeet } from '../src/core/scale.js';
@@ -175,6 +175,8 @@ export function buildSheets(
       : '';
   const notesHtml = qs.notes ? `<p class="sh-note">${esc(qs.notes)}</p>` : '';
   const partPages = cl ? chunks(cutListRows(cl.cutList), ROWS_PER_PAGE) : [];
+  // part labels for the shop: one per part, 20 to a page, when Sheet setup asks for them
+  const labelPages = cl && setup.labels ? chunks(partLabels(cl.cutList), 20) : [];
   const arch = view.arch,
     hasSite = !!arch?.site?.terrain?.points?.length,
     hasDecks = !!arch?.decks?.some((x) => x.totals),
@@ -256,6 +258,7 @@ export function buildSheets(
     ...(rows.length ? rowPages.map((_, i) => `Item list${rowPages.length > 1 ? ` ${i + 1}` : ''}`) : []),
     ...(sf || tr ? ['Countertops and trim'] : []),
     ...(cl ? ['Cut list summary', ...partPages.map((_, i) => `Cut list parts${partPages.length > 1 ? ` ${i + 1}` : ''}`)] : []),
+    ...labelPages.map((_, i) => `Part labels${labelPages.length > 1 ? ` ${i + 1}` : ''}`),
     ...(view.warnings.length ? ['Checks'] : []),
   ];
   // which sheet each section and detail is on, for the callouts on the plans
@@ -263,7 +266,7 @@ export function buildSheets(
 
   add(
     'Cover',
-    `<h1>${esc(projectName)}</h1><p class="sh-sub">${esc(catalog.vendor.name)} · ${esc(catalog.collection)} · ${esc(catalog.revision)}</p>${qs.customer ? `<p class="sh-sub">Prepared for ${esc(qs.customer)}</p>` : ''}${qs.company ? `<p class="sh-company"><strong>${esc(qs.company)}</strong>${qs.contact ? `<br>${esc(qs.contact)}` : ''}</p>` : ''}
+    `<h1>${esc(projectName)}</h1><p class="sh-sub">${esc(catalog.vendor.name)} · ${esc(catalog.collection)} · ${esc(catalog.revision)}</p>${qs.customer ? `<p class="sh-sub">Prepared for ${esc(qs.customer)}</p>` : ''}${qs.logo ? `<img class="sh-logo" src="${qs.logo}" alt="">` : ''}${qs.company ? `<p class="sh-company"><strong>${esc(qs.company)}</strong>${qs.contact ? `<br>${esc(qs.contact)}` : ''}</p>` : ''}
     <div class="sh-cols"><div>${table(
       ['Project', ''],
       [
@@ -1462,6 +1465,17 @@ export function buildSheets(
       ),
     );
   }
+  labelPages.forEach((twenty, i) =>
+    add(
+      `Part labels${labelPages.length > 1 ? ` ${i + 1}` : ''}`,
+      `<div class="sh-labels">${twenty
+        .map(
+          (l) =>
+            `<div class="sh-label"><b>${esc(l.mark)}</b> <span class="n">${l.n} of ${l.of}</span><br>${esc(l.part)}<br>${esc(l.size)}<br><span class="m">${esc(l.material)}${l.grain ? ` · grain ${esc(l.grain)}` : ''}</span></div>`,
+        )
+        .join('')}</div><p class="sh-note">Print on plain paper and cut apart, or on full-sheet label stock; not laid out for a particular label brand.</p>`,
+    ),
+  );
 
   if (view.warnings.length) add('Checks', `<ul class="sh-checks">${view.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`);
 
@@ -1478,14 +1492,15 @@ export function buildSheets(
       paper,
       kFont,
       arch?.revisions?.at(-1) ?? null,
+      view.quoteSettings?.logo || '',
     ),
   }));
 }
 
 // one page: title, the content, and a title block along the bottom
-function sheetHtml(p, n, count, projectName, date, paper, kFont, rev = null) {
+function sheetHtml(p, n, count, projectName, date, paper, kFont, rev = null, logo = '') {
   return (
     `<section class="sheet" id="sheet-${n}" style="width:${paper.w}in;height:${paper.h}in;--k:${kFont}" data-sheet="${n}" aria-label="Sheet ${n} of ${count}: ${esc(p.title)}"><header><h2>${esc(p.title)}</h2></header><div class="sh-body">${p.html}</div>` +
-    `<footer><span>${esc(projectName)}</span><span>${esc(p.title)}</span><span>Sheet ${n} of ${count}</span><span>${esc(date)}${rev ? ` \u00b7 Rev ${rev.number}${rev.date ? ` ${esc(rev.date)}` : ''}` : ''}</span></footer></section>`
+    `<footer><span>${logo ? `<img class="sh-foot-logo" src="${logo}" alt="">` : ''}${esc(projectName)}</span><span>${esc(p.title)}</span><span>Sheet ${n} of ${count}</span><span>${esc(date)}${rev ? ` \u00b7 Rev ${rev.number}${rev.date ? ` ${esc(rev.date)}` : ''}` : ''}</span></footer></section>`
   );
 }
