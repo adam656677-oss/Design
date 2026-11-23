@@ -13,7 +13,8 @@
     "format": "prettier --write \"**/*.{js,mjs,cjs,css,html}\"",
     "format:check": "prettier --check \"**/*.{js,mjs,cjs,css,html}\"",
     "e2e": "node e2e/smoke.cjs",
-    "typecheck": "tsc -p jsconfig.json"
+    "typecheck": "tsc -p jsconfig.json",
+    "build:web": "node tools/build-web.mjs"
   },
   "dependencies": {
     "three": "0.170.0"

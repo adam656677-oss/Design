@@ -5,3 +5,4 @@ app/vendor
 test/fixtures
 *.md
 package-lock.json
+web-dist
