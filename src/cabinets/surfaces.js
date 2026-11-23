@@ -9,7 +9,7 @@
 import { buildCountertops } from './countertops.js';
 import { backsplashZones } from './backsplash.js';
 import { cornerNeighbour, crossRunObstacles, cornerEndOf } from './crossrun.js';
-import { inchesToFeet, sqInToSqFt } from '../core/scale.js';
+import { inchesToFeet, feetToInches, sqInToSqFt } from '../core/scale.js';
 
 const EPS = 1e-9;
 const COUNTER_TYPES = ['base', 'vanity', 'corner'];
@@ -64,6 +64,31 @@ const shoelaceIn = (poly) =>
       return a + (p.u * q.v - q.u * p.v);
     }, 0),
   ) / 2;
+
+// A peninsula's joined end: the wall run whose counter it meets, and where its own top starts so the two do not overlap (the wall top's
+// front overhang reaches over the peninsula's first inch or so). Inches along the peninsula; null if it meets no counter.
+function peninsulaJoin(run, runs, wallFrontOverhang) {
+  const { origin, dir } = run.link,
+    n = { x: -dir.y, y: dir.x },
+    mid = (run.island?.depthIn ?? 24) / 2,
+    p = { x: origin.x + n.x * inchesToFeet(mid), y: origin.y + n.y * inchesToFeet(mid) }; // the middle of the joined end, plan feet
+  let best = null;
+  for (const r of runs) {
+    if (r === run || r.island) continue;
+    const o = r.link.origin,
+      d = r.link.dir,
+      rn = { x: -d.y, y: d.x },
+      u = feetToInches((p.x - o.x) * d.x + (p.y - o.y) * d.y),
+      v = feetToInches((p.x - o.x) * rn.x + (p.y - o.y) * rn.y);
+    // a counter cabinet on that run behind the joined end, its front within an inch or two of it
+    const cab = r.items.find((i) => i.bottom === 0 && COUNTER_TYPES.includes(i.type) && u >= i.u - EPS && u <= i.u + i.width + EPS);
+    if (!cab) continue;
+    const gap = v - cab.depth;
+    if (gap < -1 || gap > 2) continue;
+    if (!best || Math.abs(gap) < Math.abs(best.gap)) best = { runId: r.id, gap, u0: Math.max(0, wallFrontOverhang - gap) };
+  }
+  return best;
+}
 
 export function buildRoomSurfaces(runs, settings) {
   const s = normalizeSurfaces(settings);
@@ -131,7 +156,9 @@ export function buildRoomSurfaces(runs, settings) {
         const on = real.filter((i) => i.u < seg.u1 + EPS && i.u + i.width > seg.u0 - EPS),
           lo = Math.min(...on.map((i) => i.u)),
           hi = Math.max(...on.map((i) => i.u + i.width));
-        seg.u0 = isl.kind === 'peninsula' && lo <= s.maxFiller + EPS ? 0 : lo - isl.endOverhang;
+        const joined = isl.kind === 'peninsula' && lo <= s.maxFiller + EPS ? peninsulaJoin(run, runs, s.frontOverhang) : null;
+        seg.u0 = joined ? joined.u0 : lo - isl.endOverhang;
+        if (joined) seg.joinedTo = wallNo.get(joined.runId);
         seg.u1 = hi + isl.endOverhang;
         seg.pieces[0].u0 = seg.u0;
         seg.pieces[seg.pieces.length - 1].u1 = seg.u1;
@@ -294,7 +321,7 @@ export function buildRoomSurfaces(runs, settings) {
     tops.push({
       id: `top-${tops.length + 1}`,
       kind: joined ? 'L' : 'straight',
-      island: list[0].run.island?.name ?? null, // an island's or peninsula's top is named for it, not a wall
+      island: list[0].run.island ? `${list[0].run.island.name}${list[0].seg.joinedTo ? `, joined to wall ${list[0].seg.joinedTo}` : ''}` : null, // an island's or peninsula's top is named for it, not a wall
       runIds: [...runIds],
       walls: [...runIds].map((id) => wallNo.get(id)),
       legs: list.map((e) => ({ runId: e.run.id, wall: wallNo.get(e.run.id), u0: e.seg.u0, u1: e.seg.u1, lengthIn: e.seg.lengthIn, depthIn: e.seg.depthIn })),

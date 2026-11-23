@@ -4,8 +4,10 @@
 //
 // THE NUMBERS ARE GUIDELINES, NOT CODE: they are the NKBA (National Kitchen & Bath Association) Kitchen Planning Guidelines as commonly
 // quoted: each leg of the triangle 4 to 9 ft, the three together no more than 26 ft; at least 24 in of counter on one side of the sink and
-// 18 in on the other; 15 in on one side of a cooking surface and 12 in on the other. They are starting values: confirm them against the
-// current edition of the guidelines. A designer may break them on purpose; the checks only say so.
+// 18 in on the other; 15 in on one side of a cooking surface and 12 in on the other; 15 in of counter beside a refrigerator (on its handle
+// side, which is not known here, so either side counts) or across from it no more than 48 in away; the nearest edge of a dishwasher within
+// 36 in of the nearest edge of a sink. They are starting values: confirm them against the current edition of the guidelines. A designer may
+// break them on purpose; the checks only say so.
 //
 // Where things are: the sink is the middle of the front of a sink base cabinet; the range and the refrigerator are the middle of their
 // furniture pieces (the kitchen layout places them as furniture). Counter is the base cabinets standing next to each other along the same
@@ -14,7 +16,8 @@
 import { feetToInches, inchesToFeet } from '../core/scale.js';
 
 export const TRIANGLE = { legMin: 4, legMax: 9, totalMax: 26 }; // feet
-export const LANDING = { sink: { long: 24, short: 18 }, range: { long: 15, short: 12 } }; // inches
+export const LANDING = { sink: { long: 24, short: 18 }, range: { long: 15, short: 12 }, fridge: 15, fridgeAcross: 48 }; // inches
+export const DISHWASHER_TO_SINK = 36; // in, nearest edge to nearest edge
 const GAP = 1; // in: cabinets closer than this count as one counter
 const r1 = (x) => Math.round(x * 10) / 10;
 
@@ -118,6 +121,55 @@ export function kitchenWorkProblems(runs, { ranges = [], fridges = [], underCoun
     if (!landingOk(c, LANDING.range))
       problems.push(
         `Range (wall ${wallNo.get(home.run.id)}): counter ${r1(c.left)} in and ${r1(c.right)} in beside it; the guideline is ${LANDING.range.long} in on one side and ${LANDING.range.short} in on the other`,
+      );
+  }
+  // landing beside each refrigerator that stands against a wall with cabinets, or across from it
+  for (const f of fridges) {
+    const home = againstWall(runs, f.footprint);
+    if (!home) continue;
+    const c = counterBeside(home.run, home.u0, home.u1, under.get(home.run.id));
+    if (Math.max(c.left, c.right) >= LANDING.fridge) continue;
+    // across: counter on another run or an island whose nearest point is within 48 in in front of the refrigerator
+    const front = toPlan(home.run, (home.u0 + home.u1) / 2, 30),
+      n = { x: -home.run.link.dir.y, y: home.run.link.dir.x };
+    const across = runs.some(
+      (r) =>
+        r !== home.run &&
+        r.items.some((it) => {
+          if (!isCounter(it)) return false;
+          const corners = [toPlan(r, it.u, 0), toPlan(r, it.u + it.width, 0), toPlan(r, it.u + it.width, it.depth), toPlan(r, it.u, it.depth)];
+          return corners.some((q) => {
+            const dx = feetToInches(q.x - front.x),
+              dy = feetToInches(q.y - front.y);
+            return dx * n.x + dy * n.y > 0 && Math.hypot(dx, dy) <= LANDING.fridgeAcross + 1e-6;
+          });
+        }),
+    );
+    if (!across)
+      problems.push(
+        `Refrigerator (wall ${wallNo.get(home.run.id)}): counter ${r1(c.left)} in and ${r1(c.right)} in beside it and none across within ${LANDING.fridgeAcross} in; the guideline is ${LANDING.fridge} in on its handle side`,
+      );
+  }
+  // each dishwasher within 36 in of a sink
+  for (const pc of underCounter) {
+    if (!sinks.length) break;
+    const home = againstWall(runs, pc.footprint);
+    let gap = Infinity;
+    for (const sk of sinks)
+      if (home && sk.run === home.run) gap = Math.min(gap, Math.max(0, sk.item.u - home.u1, home.u0 - (sk.item.u + sk.item.width)));
+      else {
+        // on different runs (across a corner): the nearest corners
+        const sc = [
+          toPlan(sk.run, sk.item.u, 0),
+          toPlan(sk.run, sk.item.u + sk.item.width, 0),
+          toPlan(sk.run, sk.item.u, sk.item.depth),
+          toPlan(sk.run, sk.item.u + sk.item.width, sk.item.depth),
+        ];
+        for (const a of sc) for (const b of pc.footprint) gap = Math.min(gap, feetToInches(Math.hypot(a.x - b.x, a.y - b.y)));
+      }
+    if (gap > DISHWASHER_TO_SINK + 1e-6)
+      problems.push(
+        `Dishwasher${home ? ` (wall ${wallNo.get(home.run.id)})` : ''}: ${r1(gap)} in from the nearest sink; the guideline is within ${DISHWASHER_TO_SINK} in`,
       );
   }
   // the triangle, from the tightest set of one of each

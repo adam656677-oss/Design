@@ -47,6 +47,7 @@ export function buildCountertops(run, opts = {}) {
       lengthIn,
       depthIn: depth,
       backV: 0, // where the top starts behind the cabinets' backs (an island's seating overhang makes it negative)
+      joinedTo: null, // a peninsula's top: the number of the wall whose counter it meets
       pieces,
       cutouts: segCut,
       backsplashLengthIn: lengthIn,

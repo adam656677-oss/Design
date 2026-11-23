@@ -116,3 +116,29 @@ test('the designer keeps the new choices and the project cut list orders the gla
   assert.deepEqual(Object.keys(shopInput(item('x', 0, null))).sort(), ['construction', 'depth', 'doors', 'drawerFronts', 'height', 'shelves', 'type', 'width']);
   assert.equal(effectiveDesign(item('x', 0, null)).doorProfile, 'slab');
 });
+
+test('3D: a designed cabinet shows its design: glass doors with glass panes, shaker drawer fronts, its door and drawer counts', async () => {
+  const { cabinetParts } = await import('../src/export/cabinetMesh.js');
+  const item = (design) => ({
+    id: 'a',
+    u: 0,
+    width: 30,
+    depth: 24,
+    bottom: 0,
+    top: 34.5,
+    type: 'base',
+    sku: 'SHOP-B',
+    snapshot: { vendor: SHOP_VENDOR, options: { construction: 'frameless', doors: 2, shelves: 1 } },
+    design,
+  });
+  const plain = cabinetParts(item(null)).parts;
+  assert.ok(!plain.some((p) => p.group === 'glass'));
+  const d = normalizeDesign({ construction: 'frameless', doors: 2, shelves: 1, drawers: [6], doorProfile: 'glass' }, { type: 'base' });
+  const parts = cabinetParts(item(d)).parts;
+  assert.equal(parts.filter((p) => p.group === 'glass').length, 2, 'a pane in each of the two doors');
+  assert.ok(parts.some((p) => /^Drawer front 1/.test(p.name)));
+  assert.ok(!parts.some((p) => /^Drawer front 1 glass/.test(p.name)), 'the drawer front is not glass');
+  // a single door
+  const one = cabinetParts(item(normalizeDesign({ construction: 'frameless', doors: 1, shelves: 0 }, { type: 'base' }))).parts;
+  assert.ok(one.some((p) => /^Door 1/.test(p.name)) && !one.some((p) => /^Door 2/.test(p.name)));
+});
