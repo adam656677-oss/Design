@@ -95,6 +95,13 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 9.4 Mobile or tablet viewer for job sites (L) (an offline job-site file for a phone or tablet; no installed mobile app)
 - [ ] 9.5 Automatic updates (needs public releases) and a signed installer (needs a certificate) — needs the owner (S)
 
+## 10. Kitchen design depth (from the CHECKLIST's recommended next)
+- [x] 10.1 Kitchen work checks: the work triangle and the counter beside the sink and the range (NKBA guidelines as starting values) (S)
+- [ ] 10.2 Islands and peninsulas: free-standing runs of cabinets with their own counter, seating overhang and clearance checks (M)
+- [ ] 10.3 Shop-built cabinet designer: corner cabinets, drawer-box options, door profiles and glass (M)
+- [ ] 10.4 Sheets: cut-list part labels and a company logo (S)
+- [ ] 10.5 Photo tracing: doors and windows on a traced wall, a perspective photo matched to the plan (L)
+
 ## Needs the owner
 - GameTime's written permission before their product data or models ship inside the app (1.6, 1.9).
 - A code-signing certificate and a public release channel (9.5).
