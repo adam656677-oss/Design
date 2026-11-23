@@ -15,7 +15,10 @@ const ok = (c, m) => {
 (async () => {
   const server = spawn(process.execPath, ['serve.mjs'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
   await new Promise((r) => setTimeout(r, 700));
-  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const b = await chromium.launch({
+    channel: 'chromium',
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  });
   // a command can live on a different ribbon tab than when a check was written: clicking [data-cmd=x] first opens the tab that holds x
   const autoTab = (pg) => {
     const click = pg.click.bind(pg);
@@ -1535,8 +1538,8 @@ const ok = (c, m) => {
   await ar.reload();
   await ar.waitForFunction(() => window.__app);
   ok(
-    (await ar.locator('.start-card .start-way').count()) === 6 && /Trace a picture/.test(await ar.textContent('.start-card')),
-    'a new project offers four ways to start, including tracing a picture',
+    (await ar.locator('.start-card .start-way').count()) === 7 && /Trace a picture/.test(await ar.textContent('.start-card')),
+    'a new project offers seven ways to start, including a template and tracing a picture',
   );
   await ar.click('.start-way >> nth=0');
   await ar.waitForSelector('#f-Width');
@@ -3547,6 +3550,184 @@ const ok = (c, m) => {
       furniture: Object.values(window.__app.arch.layerSets)[0]?.show.furniture,
     }));
     ok(ls.inMenu && ls.furniture === false, `Layer sets: a saved set is shown and offered in the plan view menu (${JSON.stringify(ls)})`);
+  }
+
+  // detail callouts: Annotate, Detail callout with a title, then the centre and the edge, draws the dashed circle and a numbered bubble
+  await wr.click('[data-tab=annotate]');
+  await wr.click('[data-cmd=addDetail]');
+  await wr.waitForSelector('#dlg[open] #f-title');
+  await wr.fill('#f-title', 'Corner');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.mode === 'detail');
+  for (const [x, y] of [
+    [0, 0],
+    [30, 0],
+  ]) {
+    const q = await midScr(x, y);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForTimeout(80);
+  }
+  await wr.waitForFunction(() => Object.values(window.__app.arch.annotations).some((a) => a.kind === 'detail'));
+  {
+    const dc = await wr.evaluate(() => ({
+      rings: document.querySelectorAll('#body-a .detail-ring').length,
+      num: document.querySelector('#body-a .detail-text')?.textContent,
+    }));
+    ok(dc.rings === 1 && dc.num === '1', `Detail callouts: the circle and its numbered bubble are drawn (${JSON.stringify(dc)})`);
+  }
+
+  // the printed set: a Details sheet for the callout, and the plan's bubble links to it
+  await wr.click('[data-tab=present]');
+  await wr.click('[data-cmd=sheets]');
+  await wr.waitForSelector('#sheets:not([hidden]) .sheet');
+  {
+    const sh = await wr.evaluate(() => {
+      const det = [...document.querySelectorAll('#sheets .sheet')].find((x) => x.querySelector('h2')?.textContent === 'Details');
+      return { det: det?.id ?? null, links: [...document.querySelectorAll('#sheets a[href^="#sheet-"]')].map((a) => a.getAttribute('href')) };
+    });
+    ok(!!sh.det && sh.links.includes('#' + sh.det), `Callouts: the printed set has a Details sheet and the plan's bubble links to it (${JSON.stringify(sh)})`);
+  }
+  await wr.click('#sheets-close');
+
+  // 360 panorama: click where to stand; a 2:1 PNG is saved
+  await wr.click('[data-tab=view]');
+  await wr.click('[data-cmd=panorama360]');
+  {
+    const q = await midScr(0, 0);
+    const [dl] = await Promise.all([
+      wr.waitForEvent('download', { timeout: 60000 }).catch(async (e) => {
+        throw new Error(`no panorama saved: ${await wr.evaluate(() => document.querySelector('#toast')?.textContent)} (${e.message})`);
+      }),
+      wr.mouse.click(q.x, q.y),
+    ]);
+    const buf = require('node:fs').readFileSync(await dl.path());
+    // the PNG header holds the width and height
+    const w = buf.readUInt32BE(16),
+      hgt = buf.readUInt32BE(20);
+    ok(/360\.png$/.test(dl.suggestedFilename()) && w >= 1024 && w === 2 * hgt, `360 panorama: a 2:1 PNG is saved (${dl.suggestedFilename()} ${w} x ${hgt})`);
+  }
+  // walkthrough: draw a short path, record it, a WebM video is saved
+  await wr.keyboard.press('Escape');
+  await wr.click('[data-tab=view]');
+  await wr.click('[data-cmd=addWalk]');
+  await wr.waitForSelector('#dlg[open] #f-speed');
+  await wr.fill('#f-speed', '12');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'walks');
+  for (const [x, y] of [
+    [-70, -30],
+    [70, -30],
+  ]) {
+    const q = await midScr(x, y),
+      n = await wr.evaluate(() => window.__ui.placing?.pts.length ?? 0);
+    await wr.mouse.click(q.x, q.y);
+    await wr.waitForFunction((n) => (window.__ui.placing?.pts.length ?? 0) > n, n, { timeout: 30000 });
+  }
+  await wr.keyboard.press('Enter');
+  await wr
+    .waitForFunction(() => Object.keys(window.__app.arch.walks ?? {}).length === 1, null, { timeout: 30000 })
+    .catch(async () => {
+      const st = await wr.evaluate(() => ({
+        toast: document.querySelector('#toast')?.textContent,
+        placing: window.__ui.placing,
+        panes: window.__ui.panes,
+        active: window.__ui.active,
+        layout: window.__ui.layout,
+      }));
+      throw new Error('the walkthrough path was not made: ' + JSON.stringify(st));
+    });
+  ok((await wr.evaluate(() => document.querySelectorAll('#body-a .walk-path').length)) === 1, 'Walkthrough: the path is drawn on the plan');
+  await wr.click('[data-tab=view]');
+  {
+    const [dl] = await Promise.all([
+      wr.waitForEvent('download', { timeout: 90000 }).catch(async (e) => {
+        throw new Error(`no walkthrough video saved: ${await wr.evaluate(() => document.querySelector('#toast')?.textContent)} (${e.message})`);
+      }),
+      wr.click('[data-cmd=recordWalk]'),
+    ]);
+    const size = require('node:fs').statSync(await dl.path()).size;
+    ok(/walkthrough\.webm$/.test(dl.suggestedFilename()) && size > 1000, `Walkthrough: recorded as a WebM video (${dl.suggestedFilename()}, ${size} bytes)`);
+  }
+
+  // templates: File, New from template, Backyard; the lot, patio, fence and plants are made
+  await wr.click('[data-tab=file]');
+  await wr.click('[data-cmd=newFromTemplate]');
+  await wr.waitForSelector('#dlg[open] #f-template');
+  await wr.selectOption('#f-template', 'backyard');
+  await wr.click('#dlg-ok');
+  await wr
+    .waitForFunction(() => Object.keys(window.__app.view.project.walls).length === 4 && window.__app.view.arch.plants.length === 5, null, { timeout: 10000 })
+    .catch(() => {});
+  {
+    const t = await wr.evaluate(() => ({
+      plants: window.__app.view.arch.plants.length,
+      fences: window.__app.view.arch.fences.length,
+      walls: Object.keys(window.__app.view.project.walls).length,
+    }));
+    ok(t.plants === 5 && t.fences === 1 && t.walls === 4, `Templates: the backyard template makes a lot, a house, a fence and plants (${JSON.stringify(t)})`);
+  }
+
+  // comments: Annotate, Comment, then click the plan; the pin is drawn and Resolve fades it
+  await wr.click('[data-tab=annotate]');
+  await wr.click('[data-cmd=addComment]');
+  await wr.waitForSelector('#dlg[open] #f-text');
+  await wr.fill('#f-text', 'Widen this opening');
+  await wr.click('#dlg-ok');
+  await wr.waitForFunction(() => window.__ui.placing?.kind === 'comments');
+  {
+    const q = await midScr(10, 10);
+    await wr.mouse.click(q.x, q.y);
+  }
+  await wr.waitForFunction(() => Object.keys(window.__app.arch.comments ?? {}).length === 1, null, { timeout: 30000 });
+  await wr.click('#props button:has-text("Resolve")');
+  await wr.waitForFunction(() => Object.values(window.__app.arch.comments)[0].status === 'resolved', null, { timeout: 30000 });
+  ok(
+    (await wr.evaluate(() => document.querySelectorAll('#body-a .comment-pin.resolved').length)) === 1,
+    'Comments: a pin is placed on the plan and resolved from its properties',
+  );
+
+  // the client viewer: View, 3D view for the client saves one HTML file; opened on its own it draws the model
+  await wr.click('[data-tab=view]');
+  {
+    const [dl] = await Promise.all([wr.waitForEvent('download', { timeout: 60000 }), wr.click('[data-cmd=shareViewer]')]);
+    // saved under its own name: the download's temporary file has no .html ending, so a browser would show it as text
+    const file = require('node:path').join(require('node:os').tmpdir(), `viewer-${Date.now()}.html`);
+    await dl.saveAs(file);
+    const vp = await wr.context().newPage();
+    const verrs = [];
+    vp.on('pageerror', (e) => verrs.push(e.message));
+    await vp.goto('file://' + file);
+    await vp.waitForFunction(() => window.__viewer?.meshes > 0, null, { timeout: 60000 }).catch(() => {});
+    const meshes = await vp.evaluate(() => window.__viewer?.meshes ?? 0);
+    await vp.close();
+    ok(
+      /3d\.html$/.test(dl.suggestedFilename()) && meshes > 0 && !verrs.length,
+      `Client viewer: the saved HTML opens on its own and draws the model (${meshes} meshes${verrs.length ? `, ${verrs[0]}` : ''})`,
+    );
+  }
+
+  // the job-site file: the sheets and the comments travel with the 3D view; on a phone-sized screen the sheets fit the width
+  await wr.click('[data-tab=view]');
+  {
+    const [dl] = await Promise.all([wr.waitForEvent('download', { timeout: 60000 }), wr.click('[data-cmd=jobSiteViewer]')]);
+    const file = require('node:path').join(require('node:os').tmpdir(), `site-${Date.now()}.html`);
+    await dl.saveAs(file);
+    const vp = await wr.context().newPage();
+    await vp.setViewportSize({ width: 390, height: 844 });
+    const verrs = [];
+    vp.on('pageerror', (e) => verrs.push(e.message));
+    await vp.goto('file://' + file);
+    await vp.waitForFunction(() => window.__viewer?.meshes > 0, null, { timeout: 60000 }).catch(() => {});
+    await vp.click('#tabs [data-tab=sheets]');
+    const st = await vp.evaluate(() => ({
+      ...window.__viewer,
+      fits: [...document.querySelectorAll('.fit')].every((f) => f.getBoundingClientRect().width <= innerWidth + 1),
+    }));
+    await vp.close();
+    ok(
+      st.sheets > 1 && st.fits && !verrs.length,
+      `Job-site file: the sheets travel with the model and fit a phone screen (${JSON.stringify(st)}${verrs.length ? ` ${verrs[0]}` : ''})`,
+    );
   }
 
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));

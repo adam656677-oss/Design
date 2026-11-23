@@ -4,8 +4,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildProjectNodes } from '../src/export/projectExport.js';
 import { createTextureCache } from './materialTextures.js';
+import { feetToInches } from '../src/core/scale.js';
 
 const M = 0.0254;
+// a point in plan feet (x east, y north, z up) to the scene's metres (y up, z toward the viewer)
+const toThree = (p) => new THREE.Vector3(feetToInches(p.x) * M, feetToInches(p.z) * M, -feetToInches(p.y) * M);
 
 export function createViewport(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -36,7 +39,8 @@ export function createViewport(container) {
   let selectedId = null,
     raf = 0,
     disposed = false,
-    hasContent = false;
+    hasContent = false,
+    recording = false;
   const look = { on: false, azimuth: 225, elevation: 45 },
     ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xc9cdc0, roughness: 1 }));
   ground.rotation.x = -Math.PI / 2;
@@ -60,8 +64,10 @@ export function createViewport(container) {
   ro.observe(container);
   function loop() {
     if (disposed) return;
-    controls.update();
-    renderer.render(scene, camera);
+    if (!recording) {
+      controls.update();
+      renderer.render(scene, camera);
+    }
     raf = requestAnimationFrame(loop);
   }
 
@@ -246,6 +252,97 @@ export function createViewport(container) {
       renderer.setPixelRatio(pr);
       resize();
       return url;
+    },
+    // a 360 panorama from a point (plan feet, z feet above plan zero): the six views of a cube camera turned into one 2:1
+    // equirectangular PNG that panorama viewers open; width in pixels
+    panorama(at, width = 4096) {
+      // no bigger than this graphics card (or software renderer) can draw
+      const cap = renderer.capabilities,
+        W = Math.max(512, Math.min(8192, cap.maxTextureSize, Math.round(width / 2) * 2)),
+        H = W / 2,
+        rt = new THREE.WebGLCubeRenderTarget(Math.min(2048, cap.maxCubemapSize, W / 4)),
+        cc = new THREE.CubeCamera(0.05, 400, rt);
+      cc.position.copy(toThree(at));
+      scene.add(cc);
+      grid.visible = false;
+      cc.update(renderer, scene);
+      scene.remove(cc);
+      grid.visible = !look.on;
+      // the cube to the picture: each pixel's direction, longitude round the horizon and latitude up and down (src/core/walkthrough.js equirectDir)
+      const quad = new THREE.Mesh(
+        new THREE.PlaneGeometry(2, 2),
+        new THREE.ShaderMaterial({
+          uniforms: { map: { value: rt.texture } },
+          vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+          fragmentShader: [
+            'uniform samplerCube map;',
+            'varying vec2 vUv;',
+            'void main() {',
+            '  float lon = (vUv.x - 0.5) * 6.283185307;',
+            '  float lat = (vUv.y - 0.5) * 3.141592654;',
+            '  vec3 d = vec3(cos(lat) * sin(lon), sin(lat), -cos(lat) * cos(lon));',
+            '  gl_FragColor = textureCube(map, d);',
+            '  #include <tonemapping_fragment>',
+            '  #include <colorspace_fragment>',
+            '}',
+          ].join('\n'),
+          depthTest: false,
+        }),
+      );
+      const flat = new THREE.Scene(),
+        cam2 = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+        pr = renderer.getPixelRatio();
+      flat.add(quad);
+      renderer.setPixelRatio(1);
+      renderer.setSize(W, H, false);
+      renderer.render(flat, cam2);
+      const url = renderer.domElement.toDataURL('image/png'),
+        size = { width: renderer.domElement.width, height: renderer.domElement.height };
+      renderer.setPixelRatio(pr);
+      resize();
+      quad.geometry.dispose();
+      quad.material.dispose();
+      rt.dispose();
+      return { url, ...size };
+    },
+    // a walkthrough as a WebM video: frames from walkFrames (plan feet; z already includes the floor's height), played at fps in
+    // real time while the canvas is recorded; resolves to the video Blob. onProgress(0..1) after each frame.
+    async recordWalk(frames, { fps = 30, onProgress = () => {} } = {}) {
+      if (!frames.length) throw new Error('The walkthrough has no frames');
+      if (typeof MediaRecorder === 'undefined' || !renderer.domElement.captureStream) throw new Error('This window cannot record video');
+      // frames are handed to the recorder one by one (captureStream(0) + requestFrame), so a slow renderer still records every frame
+      // VP8 first: far cheaper to encode than VP9, so a slow machine keeps up
+      const stream = renderer.domElement.captureStream(0),
+        track = stream.getVideoTracks()[0],
+        type = ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) ?? '',
+        rec = new MediaRecorder(stream, type ? { mimeType: type } : {}),
+        chunks = [],
+        saved = { pos: camera.position.clone(), target: controls.target.clone() };
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      const done = new Promise((res) => (rec.onstop = res));
+      recording = true;
+      grid.visible = false;
+      rec.start(250);
+      try {
+        for (let i = 0; i < frames.length; i++) {
+          camera.position.copy(toThree(frames[i].pos));
+          camera.lookAt(toThree(frames[i].look));
+          renderer.render(scene, camera);
+          track.requestFrame?.();
+          onProgress((i + 1) / frames.length);
+          await new Promise((r) => setTimeout(r, 1000 / fps));
+        }
+        await new Promise((r) => setTimeout(r, 300)); // let the last frames reach the recorder
+      } finally {
+        rec.stop();
+        await done;
+        recording = false;
+        grid.visible = !look.on;
+        camera.position.copy(saved.pos);
+        controls.target.copy(saved.target);
+        controls.update();
+      }
+      return new Blob(chunks, { type: rec.mimeType || 'video/webm' });
     },
     select(id) {
       selectedId = id;

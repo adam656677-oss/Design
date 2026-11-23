@@ -84,15 +84,15 @@ marked as a starting value the user must confirm, not presented as a code check.
 ## 8. Drawings and presentation
 - [x] 8.1 Revision clouds and revision tables; drawing index on the cover sheet (S)
 - [x] 8.2 Saved layer sets and per-sheet view settings (M)
-- [ ] 8.3 Section and detail callouts that link to their sheets (M)
-- [ ] 8.4 Construction details library (footings, wall sections, roof edges) (M)
-- [ ] 8.5 Ray-traced rendering, walkthrough video, 360 panoramas (L)
+- [x] 8.3 Section and detail callouts that link to their sheets (M)
+- [x] 8.4 Construction details library (footings, wall sections, roof edges) (M)
+- [x] 8.5 Ray-traced rendering, walkthrough video, 360 panoramas (L) (walkthrough video and 360 panoramas done; ray tracing is not built in: export GLB to Twinmotion for that)
 
 ## 9. Clients, teams and delivery
-- [ ] 9.1 Project templates: house, kitchen remodel, backyard, playground (S)
-- [ ] 9.2 Markup and comments on plans (M)
-- [ ] 9.3 Shareable 3D link or panorama for clients (M)
-- [ ] 9.4 Mobile or tablet viewer for job sites (L)
+- [x] 9.1 Project templates: house, kitchen remodel, backyard, playground (S)
+- [x] 9.2 Markup and comments on plans (M)
+- [x] 9.3 Shareable 3D link or panorama for clients (M) (a single HTML file to send; no hosted link: there is no server)
+- [x] 9.4 Mobile or tablet viewer for job sites (L) (an offline job-site file for a phone or tablet; no installed mobile app)
 - [ ] 9.5 Automatic updates (needs public releases) and a signed installer (needs a certificate) — needs the owner (S)
 
 ## Needs the owner

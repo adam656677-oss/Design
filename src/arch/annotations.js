@@ -4,14 +4,23 @@
 const num = (v, d, lo, hi) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.min(hi, Math.max(lo, Number(v))) : d);
 const pt = (p, d = { x: 0, y: 0 }) => (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)) ? { x: Number(p.x), y: Number(p.y) } : d);
 
-export const ANNOTATION_KINDS = ['dimension', 'text', 'leader', 'north', 'measure', 'cloud'];
+export const ANNOTATION_KINDS = ['dimension', 'text', 'leader', 'north', 'measure', 'cloud', 'detail'];
 const TARGETS = ['wall', 'furniture', 'opening'];
 export function normalizeAnnotation(raw = {}) {
   const kind = ANNOTATION_KINDS.includes(raw.kind) ? raw.kind : 'text';
   return {
     id: String(raw.id ?? ''),
     name: String(
-      raw.name ?? { dimension: 'Dimension', text: 'Note', leader: 'Leader', north: 'North arrow', measure: 'Kept measurements', cloud: 'Revision cloud' }[kind],
+      raw.name ??
+        {
+          dimension: 'Dimension',
+          text: 'Note',
+          leader: 'Leader',
+          north: 'North arrow',
+          measure: 'Kept measurements',
+          cloud: 'Revision cloud',
+          detail: 'Detail callout',
+        }[kind],
     ).slice(0, 60),
     levelId: String(raw.levelId ?? ''),
     kind,
@@ -35,6 +44,7 @@ export function planAnnotation(input) {
   if (a.kind === 'measure' && !a.target) problems.push('The kept measurements are not tied to an item');
   if (a.kind === 'cloud' && (Math.abs(a.b.x - a.a.x) < 0.1 || Math.abs(a.b.y - a.a.y) < 0.1))
     problems.push('The revision cloud has no area: drag its two corners apart');
+  if (a.kind === 'detail' && length < 0.5) problems.push('The detail circle is too small: make it at least 6 in across');
   return { annotation: a, ok: problems.length === 0, problems, notes, length: Math.round(length * 1000) / 1000 };
 }
 // the geometry of a dimension string in plan feet: the two points, the line offset to the side, and the extension lines
@@ -168,4 +178,21 @@ export function normalizeLayerSets(raw) {
     };
   }
   return out;
+}
+
+// callouts: which sheet each building section and each detail is drawn on, so the marks on the plans can name it (and link to it).
+// sheetNames is the printed set in order; sections are drawn two to a 'Building sections' sheet and details four to a 'Details' sheet.
+// Returns { sections: { id: sheet }, details: { id: { num, sheet } } }; sheet numbers start at 1 and are 0 when the sheet is not in the set.
+export function calloutRefs(sheetNames, sections = [], details = []) {
+  const pagesOf = (re) =>
+    sheetNames
+      .map((n, i) => [n, i + 1])
+      .filter(([n]) => re.test(n))
+      .map(([, i]) => i);
+  const secPages = pagesOf(/^Building sections/),
+    detPages = pagesOf(/^Details/);
+  return {
+    sections: Object.fromEntries(sections.map((s, i) => [s.id, secPages[Math.floor(i / 2)] ?? 0])),
+    details: Object.fromEntries(details.map((d, i) => [d.id, { num: i + 1, sheet: detPages[Math.floor(i / 4)] ?? 0 }])),
+  };
 }

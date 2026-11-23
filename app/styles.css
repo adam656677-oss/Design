@@ -2961,3 +2961,80 @@ svg .rev-num {
   font-weight: 700;
   fill: #c0392b;
 }
+
+/* callouts: split section and detail bubbles with the sheet number, detail circles */
+svg .section-split,
+svg .detail-split {
+  stroke: #222;
+  stroke-width: 1;
+}
+svg .section-sheet,
+svg .detail-sheet {
+  font-size: 8px;
+  fill: #222;
+}
+svg .detail-ring {
+  fill: none;
+  stroke: #222;
+  stroke-width: 1.2;
+  stroke-dasharray: 6 3;
+}
+svg .detail-leader {
+  stroke: #222;
+  stroke-width: 1;
+}
+svg .detail-tag {
+  fill: #fff;
+  stroke: #222;
+  stroke-width: 1.2;
+}
+svg .detail-text {
+  font-size: 9px;
+  font-weight: 700;
+  fill: #222;
+}
+
+/* walkthrough paths */
+svg .walk-path {
+  fill: none;
+  stroke: #7c3aed;
+  stroke-width: 2;
+  stroke-dasharray: 8 4;
+}
+svg .walk-head,
+svg .walk-eye {
+  fill: #7c3aed;
+}
+svg .walk-label {
+  font-size: 10px;
+  fill: #5b21b6;
+}
+svg .walk.selected .walk-path {
+  stroke-width: 3.5;
+}
+
+/* comments and markup */
+svg .markup {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+svg .comment-pin path {
+  fill: #f59e0b;
+  stroke: #92400e;
+  stroke-width: 1;
+}
+svg .comment-pin text {
+  font-size: 9px;
+  font-weight: 700;
+  fill: #fff;
+}
+svg .comment-pin.resolved {
+  opacity: 0.45;
+}
+svg .comment-pin.selected path {
+  stroke-width: 2.5;
+}
+.comment-reply {
+  margin-left: 12px;
+}

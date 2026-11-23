@@ -11,6 +11,7 @@ import { DEVICE_TYPES } from '../src/arch/electrical.js';
 import { FIXTURES, sizeLabel as PIPE_LABEL } from '../src/arch/plumbing.js';
 import { HVAC_TYPES } from '../src/arch/hvac.js';
 import { STUD_SIZES } from '../src/arch/wallFraming.js';
+import { MARKUP_COLORS } from '../src/core/comments.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const f1 = (n) => n.toFixed(1);
@@ -107,15 +108,43 @@ export function archExtent(view, show = {}) {
     for (const r of arch.plumbRuns ?? []) out.push(...r.line.points);
     if (arch.site.terrain.site.pad) out.push(...arch.site.terrain.site.pad.polygon);
   }
+  // section lines run 3 ft past the walls with a bubble beyond: keep room for them
+  if (show.sections && arch.sections?.length) {
+    const pts2 = Object.values(view.project.walls).flatMap((w) => [w.start, w.end]);
+    if (pts2.length) {
+      const xs = pts2.map((p) => p.x),
+        ys = pts2.map((p) => p.y);
+      for (const sp of arch.sections)
+        if (sp.section.axis === 'y') out.push({ x: Math.min(...xs) - 5, y: sp.section.at }, { x: Math.max(...xs) + 5, y: sp.section.at });
+        else out.push({ x: sp.section.at, y: Math.min(...ys) - 5 }, { x: sp.section.at, y: Math.max(...ys) + 5 });
+    }
+  }
+  if (show.annotations) for (const wp of arch.walks ?? []) out.push(...wp.walk.points);
+  if (show.annotations) for (const cp of arch.comments ?? []) out.push({ x: cp.comment.x, y: cp.comment.y });
+  if (show.annotations) for (const mp of arch.markups ?? []) out.push(...mp.markup.points);
+  // detail circles: the whole circle
+  if (show.annotations)
+    for (const ap of arch.annotations ?? []) {
+      const a = ap.annotation;
+      if (a.kind !== 'detail') continue;
+      const r = Math.hypot(a.b.x - a.a.x, a.b.y - a.a.y);
+      out.push({ x: a.a.x - r, y: a.a.y - r }, { x: a.a.x + r, y: a.a.y + r });
+    }
   return out;
 }
 
-export function archLayers(view, { show = {}, S, scale, units = 'imperial', selection = null, levelId = null, stack = [] } = {}) {
+export function archLayers(view, { show = {}, S, scale, units = 'imperial', selection = null, levelId = null, stack = [], refs = null } = {}) {
   const arch = view.arch,
     o = [];
   if (!arch) return o;
   const sel = (kind, id) => (selection?.type === 'arch' && selection.kind === kind && selection.id === id ? ' selected' : '');
 
+  // a callout bubble: the mark on top, the sheet it is drawn on underneath (when known), a link to that sheet in the printed set
+  const bubble = (x, y, top, sheet, cls = 'section') =>
+    sheet
+      ? `<a href="#sheet-${sheet}"><circle class="${cls}-tag" cx="${f1(x)}" cy="${f1(y)}" r="11"/><line class="${cls}-split" x1="${f1(x - 11)}" y1="${f1(y)}" x2="${f1(x + 11)}" y2="${f1(y)}"/><text class="${cls}-text" x="${f1(x)}" y="${f1(y - 2.5)}" text-anchor="middle">${top}</text><text class="${cls}-sheet" x="${f1(x)}" y="${f1(y + 8.5)}" text-anchor="middle">${sheet}</text></a>`
+      : `<circle class="${cls}-tag" cx="${f1(x)}" cy="${f1(y)}" r="8"/><text class="${cls}-text" x="${f1(x)}" y="${f1(y + 3.5)}" text-anchor="middle">${top}</text>`;
+  const detailNo = new Map((arch.annotations ?? []).filter((ap) => ap.annotation.kind === 'detail').map((ap, i) => [ap.annotation.id, i + 1]));
   // annotations: dimension strings, notes, leaders and the north arrow
   if (show.annotations)
     for (const ap of arch.annotations ?? []) {
@@ -177,6 +206,17 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
         o.push(
           `<g class="${cls}" data-arch="annotations:${esc(id)}"><path class="rev-cloud" d="${cloudPath(p, q)}"/><polygon class="rev-tag" points="${f1(tx0)},${f1(ty0 - 18)} ${f1(tx0 - 10)},${f1(ty0 - 1)} ${f1(tx0 + 10)},${f1(ty0 - 1)}"/><text class="rev-num" x="${f1(tx0)}" y="${f1(ty0 - 4)}" text-anchor="middle">${tx(a.text || '1')}</text></g>`,
         );
+      } else if (a.kind === 'detail') {
+        // a dashed circle round the part drawn larger, a leader to a bubble with the detail number over its sheet, and the title
+        const c = S(a.a),
+          e = S(a.b),
+          r = Math.max(6, Math.hypot(e.x - c.x, e.y - c.y)),
+          bx = c.x + (r + 22) * Math.SQRT1_2,
+          by = c.y - (r + 22) * Math.SQRT1_2,
+          ref = refs?.details?.[id];
+        o.push(
+          `<g class="${cls}" data-arch="annotations:${esc(id)}"><circle class="detail-ring" cx="${f1(c.x)}" cy="${f1(c.y)}" r="${f1(r)}"/><line class="detail-leader" x1="${f1(c.x + r * Math.SQRT1_2)}" y1="${f1(c.y - r * Math.SQRT1_2)}" x2="${f1(bx - 8)}" y2="${f1(by + 8)}"/>${bubble(bx, by, String(ref?.num ?? detailNo.get(id) ?? 1), ref?.sheet ?? 0, 'detail')}<text class="note-text" x="${f1(bx + 14)}" y="${f1(by + 4)}" font-size="${fs}">${tx(a.text)}</text></g>`,
+        );
       } else if (a.kind === 'north') {
         const c = S(a.a),
           r = { S: 18, M: 28, L: 40 }[a.size];
@@ -184,6 +224,42 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
           `<g class="${cls}" data-arch="annotations:${esc(id)}" transform="rotate(${-a.angle} ${f1(c.x)} ${f1(c.y)})"><circle class="north-ring" cx="${f1(c.x)}" cy="${f1(c.y)}" r="${r}"/><polygon class="north-arrow" points="${f1(c.x)},${f1(c.y - r - 6)} ${f1(c.x - r * 0.35)},${f1(c.y + r * 0.5)} ${f1(c.x)},${f1(c.y + r * 0.2)} ${f1(c.x + r * 0.35)},${f1(c.y + r * 0.5)}"/><text class="north-n" x="${f1(c.x)}" y="${f1(c.y - r - 10)}" text-anchor="middle" font-size="${fs + 2}">N</text></g>`,
         );
       }
+    }
+  // pen markup, then comment pins numbered in the order they were made (resolved ones faded)
+  if (show.annotations) {
+    for (const mp of arch.markups ?? []) {
+      const m = mp.markup;
+      if (levelId && m.levelId && m.levelId !== levelId) continue;
+      o.push(
+        `<polyline class="markup${sel('markups', m.id)}" data-arch="markups:${esc(m.id)}" points="${m.points
+          .map((q) => S(q))
+          .map((q) => `${f1(q.x)},${f1(q.y)}`)
+          .join(' ')}" stroke="${MARKUP_COLORS[m.color]}" stroke-width="${m.width}"/>`,
+      );
+    }
+    (arch.comments ?? []).forEach((cp, i) => {
+      const c = cp.comment;
+      if (levelId && c.levelId && c.levelId !== levelId) return;
+      const q = S({ x: c.x, y: c.y });
+      o.push(
+        `<g class="comment-pin ${c.status}${sel('comments', c.id)}" data-arch="comments:${esc(c.id)}"><title>${esc(c.text)}</title><path d="M${f1(q.x)} ${f1(q.y)} l-6 -10 a 8 8 0 1 1 12 0 z"/><text x="${f1(q.x)}" y="${f1(q.y - 13)}" text-anchor="middle">${i + 1}</text></g>`,
+      );
+    });
+  }
+  // walkthrough paths: dashed, an eye at the start, an arrow at the end, the name and the time it takes
+  if (show.annotations)
+    for (const wp of arch.walks ?? []) {
+      const w = wp.walk;
+      if (levelId && w.levelId && w.levelId !== levelId) continue;
+      const P = w.points.map(S),
+        a = P.at(-2),
+        b = P.at(-1),
+        ang = Math.atan2(b.y - a.y, b.x - a.x),
+        h1 = { x: b.x - Math.cos(ang - 0.45) * 10, y: b.y - Math.sin(ang - 0.45) * 10 },
+        h2 = { x: b.x - Math.cos(ang + 0.45) * 10, y: b.y - Math.sin(ang + 0.45) * 10 };
+      o.push(
+        `<g class="walk${sel('walks', w.id)}" data-arch="walks:${esc(w.id)}"><polyline class="walk-path" points="${P.map((q) => `${f1(q.x)},${f1(q.y)}`).join(' ')}"/><polygon class="walk-head" points="${f1(b.x)},${f1(b.y)} ${f1(h1.x)},${f1(h1.y)} ${f1(h2.x)},${f1(h2.y)}"/><circle class="walk-eye" cx="${f1(P[0].x)}" cy="${f1(P[0].y)}" r="5"/><text class="walk-label" x="${f1(P[0].x + 8)}" y="${f1(P[0].y - 6)}">${esc(w.name)} (${Math.round(wp.seconds)} s)</text></g>`,
+      );
     }
   // railings: the rail as a heavy line, a dot at every post
   if (show.stairs)
@@ -370,7 +446,7 @@ export function archLayers(view, { show = {}, S, scale, units = 'imperial', sele
             [p1, p2]
               .map(
                 (q) =>
-                  `<line class="section-arrow" x1="${f1(q.x)}" y1="${f1(q.y)}" x2="${f1(q.x + lx)}" y2="${f1(q.y + ly)}"/><circle class="section-tag" cx="${f1(q.x + lx * 1.6)}" cy="${f1(q.y + ly * 1.6)}" r="8"/><text class="section-text" x="${f1(q.x + lx * 1.6)}" y="${f1(q.y + ly * 1.6 + 3.5)}" text-anchor="middle">${tag}</text>`,
+                  `<line class="section-arrow" x1="${f1(q.x)}" y1="${f1(q.y)}" x2="${f1(q.x + lx)}" y2="${f1(q.y + ly)}"/>${bubble(q.x + lx * 1.6, q.y + ly * 1.6, tag, refs?.sections?.[s.id] ?? 0)}`,
               )
               .join('') +
             '</g>',

@@ -42,6 +42,12 @@ import { feetToInches, inchesToFeet } from '../src/core/scale.js';
 import { openingType, openingTypesFor, DEFAULT_TYPE, CASINGS } from '../src/core/openingLibrary.js';
 import { parseOpeningCatalog, OPENING_CATALOG_TEMPLATE } from '../src/core/openingCatalog.js';
 import { itemPoints } from '../src/core/transform.js';
+import { walkFrames } from '../src/core/walkthrough.js';
+import { PROJECT_TEMPLATES } from './templates.js';
+import { clientViewerHtml } from '../src/export/clientViewer.js';
+import { buildProjectNodes } from '../src/export/projectExport.js';
+import { buildSheets } from './sheets.js';
+import { commentList } from '../src/core/comments.js';
 
 const $ = (id) => document.getElementById(id);
 const AUTOSAVE = 'designapp.autosave.v1';
@@ -174,6 +180,60 @@ const download = (name, data, type) => {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
+// a client or job-site viewer file (src/export/clientViewer.js)
+async function viewerFile(site) {
+  const nodes = buildProjectNodes(app.view.project, {
+    roomProps: app.arch.rooms,
+    wallTypes: app.view.arch.wallTypes,
+    runs: app.view.runs,
+    surfaces: app.view.surfaces,
+    trim: app.view.trim,
+    extraNodes: archNodes(),
+    materials: app.view.materials,
+    openingParts: true,
+    cornerCheck: 'off',
+    ceilings: false,
+  }).nodes;
+  const text = async (u) => {
+    const r = await fetch(new URL(u, import.meta.url));
+    if (!r.ok) throw new Error('The 3D viewer scripts could not be read');
+    return r.text();
+  };
+  const html = clientViewerHtml({
+    name: app.view.project.name || 'Project',
+    date: new Date().toISOString().slice(0, 10),
+    nodes,
+    threeSrc: await text('../node_modules/three/build/three.module.js'),
+    orbitSrc: await text('./vendor/OrbitControls.js'),
+    ...(site
+      ? {
+          sheets: buildSheets(app.view, { catalog, units: ui.units, projectName: app.view.project.name || 'Project', setup: app.arch.sheet }),
+          sheetCss: await text('./styles.css'),
+          comments: commentList(app.view.arch.comments ?? []).rows,
+        }
+      : {}),
+  });
+  download(fileName(site ? 'site.html' : '3d.html'), html, 'text/html');
+  toast(
+    site
+      ? `Saved the job-site file (${Math.round(html.length / 1024)} KB): the 3D view, every sheet and the comments in one HTML file. Copy it to a phone or tablet; it opens in the browser with no app and no internet. It is a copy as of now.`
+      : `Saved a 3D view for the client (${Math.round(html.length / 1024)} KB): one HTML file that opens in any browser, with no install and no internet. Email it or put it on a shared drive. It is a copy as of now, not a live link.`,
+  );
+  return html.length;
+}
+
+// the 3D view, opening one in the other pane when none is showing
+function need3d() {
+  if (!Object.values(viewports).length) {
+    // the other pane shows the 3D view, side by side with the plan
+    ui.layout = 'split';
+    ui.panes[ui.active === 'a' ? 'b' : 'a'] = '3d';
+    render();
+  }
+  const vp = Object.values(viewports)[0];
+  if (!vp) throw new Error('The 3D view could not be opened');
+  return vp;
+}
 const fileName = (ext) => `${(app.view.project.name || 'project').replace(/[^\w.-]+/g, '_')}.${ext}`;
 const feetField = (label, value, hint) => ({ name: label, label, value, hint });
 
@@ -396,6 +456,7 @@ const archUi = createArchUi({
   field: (l, c) => field(l, c),
   run2: (fn) => run2(fn),
   units: () => ui.units,
+  onPano: (pt) => run2(() => commands.panoramaAt(pt)),
 });
 const commands = {
   ...archUi.commands,
@@ -536,6 +597,33 @@ const commands = {
         lines.length ? h('ul', {}, ...lines.map((t) => h('li', {}, t))) : null,
       ),
     );
+  },
+  // a new project from a template (app/templates.js): built with the ordinary commands, so all of it can be changed
+  async newFromTemplate() {
+    const keys = Object.keys(PROJECT_TEMPLATES);
+    const r = await askForm(
+      'New from a template',
+      [
+        {
+          name: 'template',
+          label: 'Template',
+          type: 'select',
+          value: keys[0],
+          options: keys.map((k) => [k, PROJECT_TEMPLATES[k].label]),
+          hint: keys.map((k) => `${PROJECT_TEMPLATES[k].label}: ${PROJECT_TEMPLATES[k].description}`).join(' '),
+        },
+      ],
+      { ok: app.canUndo ? 'Discard this project and start' : 'Start' },
+    );
+    if (!r) return;
+    const T = PROJECT_TEMPLATES[r.template];
+    start();
+    T.build(app);
+    ui.zoom = 1;
+    ui.pan = { x: 0, y: 0 };
+    ui.frame = null;
+    render();
+    toast(`${T.label}: ${T.description}`);
   },
   async new() {
     if (app.canUndo && !(await askForm('Start a new project?', [], { ok: 'Discard and start new' }))) return;
@@ -1008,6 +1096,57 @@ const commands = {
       bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
     download(fileName('view.png'), bytes, 'image/png');
     toast('Saved the 3D view as a PNG at twice the pane size');
+  },
+  // a 360 panorama from a point on the plan, at eye height on the active level, saved as a 2:1 PNG
+  panoramaAt(pt) {
+    const vp = need3d(),
+      lv = app.levels.find((l) => l.id === app.activeLevel) ?? app.levels[0],
+      pano = vp.panorama({ x: pt.x, y: pt.y, z: (lv?.elevation ?? 0) + 5.25 }, 4096),
+      bin = atob(pano.url.split(',')[1]);
+    download(
+      fileName('360.png'),
+      Uint8Array.from(bin, (c) => c.charCodeAt(0)),
+      'image/png',
+    );
+    toast(`Saved a 360 panorama (${pano.width} x ${pano.height}). Open it in any panorama viewer, or share it with the client.`);
+    return pano.url;
+  },
+  // a client viewer: one HTML file with the model and a small 3D viewer, to email or put on a shared drive (src/export/clientViewer.js)
+  async shareViewer() {
+    return viewerFile(false);
+  },
+  // the job-site version: the 3D view plus the printed sheets and the comments, for a phone or tablet on site, offline
+  async jobSiteViewer() {
+    return viewerFile(true);
+  },
+  // record a walkthrough path as a WebM video: the 3D view walks the path in real time
+  async recordWalk() {
+    const walks = app.view.arch.walks ?? [];
+    if (!walks.length) throw new Error('Draw a walkthrough path first (View > Walkthrough path)');
+    let pick = walks[0];
+    if (walks.length > 1) {
+      const r = await askForm('Record walkthrough', [
+        {
+          name: 'walk',
+          label: 'Path',
+          type: 'select',
+          value: pick.walk.id,
+          options: walks.map((p) => [p.walk.id, `${p.walk.name} (${Math.round(p.seconds)} s)`]),
+        },
+      ]);
+      if (!r) return;
+      pick = walks.find((p) => p.walk.id === r.walk) ?? pick;
+    }
+    const vp = need3d(),
+      lv = app.levels.find((l) => l.id === pick.walk.levelId) ?? app.levels[0],
+      base = lv?.elevation ?? 0,
+      frames = walkFrames(pick.walk, { fps: 30 }).map((f) => ({ pos: { ...f.pos, z: f.pos.z + base }, look: { ...f.look, z: f.look.z + base } }));
+    toast(`Recording "${pick.walk.name}": ${Math.round(pick.seconds)} seconds. Leave the window open until it is saved.`);
+    const blob = await vp.recordWalk(frames, { fps: 30 });
+    if (!blob.size) throw new Error('The video came out empty: this window could not record the 3D view. Try again with the 3D view showing.');
+    download(fileName('walkthrough.webm'), blob, 'video/webm');
+    toast(`Saved the walkthrough video (${Math.round(blob.size / 1024)} KB, WebM).`);
+    return blob.size;
   },
   camPersp: () => cam('persp'),
   camIso: () => cam('iso'),
@@ -1559,6 +1698,7 @@ function renderPane(key) {
           h('h2', {}, 'Start a design'),
           h('p', { class: 'muted' }, 'Pick one. You can mix them: trace a picture, then add rooms, cabinets, stairs and a roof.'),
           way('newRoom', 'A room of a known size', 'Type the width and depth. The walls and a floor appear at once.'),
+          way('newFromTemplate', 'From a template', 'A house, a kitchen remodel, a backyard or a playground, ready to change.'),
           way('drawWalls', 'Draw walls', 'Click the corners, or type each wall length. Closed loops become rooms.'),
           way('addPhoto', 'Trace a picture', 'Add a photo or a floor-plan picture, set its scale from one known length, then Room > Trace walls.'),
           way('addFurniture', 'A furniture piece', 'Pick a table, bed, sofa or bookcase from the library and change its size and parts.'),
@@ -2700,6 +2840,9 @@ function renderStatus() {
     ducts: 'Duct',
     loads: 'Post',
     soffits: 'Soffit',
+    walks: 'Walkthrough',
+    comments: 'Comment',
+    markups: 'Markup',
     structures: 'Outdoor structure',
     spots: 'Spot elevation',
     swales: 'Swale or berm',
@@ -3544,7 +3687,9 @@ function bind() {
       render();
       toast('Cancelled.');
     } else if (
-      ['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits'].includes(ui.placing?.kind) &&
+      ['hardscape', 'beds', 'fences', 'water', 'irrPipes', 'swales', 'drainRuns', 'earthAreas', 'plumbRuns', 'ducts', 'soffits', 'walks', 'markups'].includes(
+        ui.placing?.kind,
+      ) &&
       e.key === 'Enter'
     ) {
       e.preventDefault();

@@ -190,6 +190,7 @@ export function planView(
     pan = null,
     frame = null,
     poche = false,
+    refs = null,
   } = {},
 ) {
   if (fit) {
@@ -446,7 +447,7 @@ export function planView(
     for (const p of view.trim.endPanels) o.push(`<polygon class="endpanel" data-item="${esc(p.itemId)}" points="${S(p.polygon)}"/>`);
     for (const c of view.trim.crown.boards) o.push(`<polygon class="crown" points="${S(c.polygon)}"/>`);
   }
-  o.push(...archLayers(view, { show, S: toScreen, scale, units, selection, levelId: lv?.id ?? null, stack }));
+  o.push(...archLayers(view, { show, S: toScreen, scale, units, selection, levelId: lv?.id ?? null, stack, refs }));
   if (show.dims)
     for (const w of walls) {
       const L = wallLength(w),
