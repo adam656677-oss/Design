@@ -169,12 +169,9 @@ export function islandClearances(plan, obstacles) {
     problems = [];
   // the counter standing in a wall or another counter
   // (half an inch in from its edge, so a peninsula butted against a wall does not count)
-  const core = [
-    at(link, box.u0 + 0.5, box.v0 + 0.5),
-    at(link, box.u1 - 0.5, box.v0 + 0.5),
-    at(link, box.u1 - 0.5, box.v1 - 0.5),
-    at(link, box.u0 + 0.5, box.v1 - 0.5),
-  ];
+  // (a peninsula's joined end may sit under the wall counter's front overhang, so 2 in there)
+  const j = isl.kind === 'peninsula' ? 2 : 0.5,
+    core = [at(link, box.u0 + j, box.v0 + 0.5), at(link, box.u1 - 0.5, box.v0 + 0.5), at(link, box.u1 - 0.5, box.v1 - 0.5), at(link, box.u0 + j, box.v1 - 0.5)];
   if (obstacles.some((P) => core.some((q) => inside(q, P)) || P.some((q) => inside(q, core)) || edgesCross(core, P)))
     problems.push(`${isl.name}: the counter runs into a wall or other cabinets`);
   // each side: sample along it every 3 in (not at the very corners) and take the smallest gap
@@ -186,7 +183,9 @@ export function islandClearances(plan, obstacles) {
       // from a hair inside the edge, so a wall touching the edge is found at 0 rather than missed
       const p = at(link, u0 + ((u1 - u0) * i) / k, v0 + ((v1 - v0) * i) / k),
         q = { x: p.x - out.x * EDGE, y: p.y - out.y * EDGE };
-      best = Math.min(best, rayHit(q, out, obstacles) - EDGE);
+      // an edge already under something (a peninsula's end under the wall counter's overhang) has no clearance there
+      if (obstacles.some((P) => inside(p, P))) best = 0;
+      else best = Math.min(best, rayHit(q, out, obstacles) - EDGE);
     }
     return best === Infinity ? Infinity : Math.max(0, feetToInches(best));
   };

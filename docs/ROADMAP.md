@@ -99,7 +99,7 @@ marked as a starting value the user must confirm, not presented as a code check.
 ## 10. Kitchen design depth (from the CHECKLIST's recommended next)
 - [x] 10.1 Kitchen work checks: the work triangle and the counter beside the sink and the range (NKBA guidelines as starting values) (S)
 - [x] 10.2 Islands and peninsulas: free-standing runs of cabinets with their own counter, seating overhang and clearance checks (M)
-- [x] 10.3 Shop-built cabinet designer: corner cabinets, drawer-box options, door profiles and glass (M) (blind corners; a pie-cut or lazy Susan corner is not built)
+- [x] 10.3 Shop-built cabinet designer: corner cabinets, drawer-box options, door profiles and glass (M) (blind corners and a frameless pie-cut lazy Susan corner)
 - [x] 10.4 Sheets: cut-list part labels and a company logo (S)
 - [x] 10.5 Photo tracing: doors and windows on a traced wall, a perspective photo matched to the plan (L) (a flat surface in the photo is straightened; heights and lens distortion are not)
 

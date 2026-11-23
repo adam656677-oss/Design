@@ -116,3 +116,62 @@ test('the designer keeps the new choices and the project cut list orders the gla
   assert.deepEqual(Object.keys(shopInput(item('x', 0, null))).sort(), ['construction', 'depth', 'doors', 'drawerFronts', 'height', 'shelves', 'type', 'width']);
   assert.equal(effectiveDesign(item('x', 0, null)).doorProfile, 'slab');
 });
+
+test('3D: a designed cabinet shows its design: glass doors with glass panes, shaker drawer fronts, its door and drawer counts', async () => {
+  const { cabinetParts } = await import('../src/export/cabinetMesh.js');
+  const item = (design) => ({
+    id: 'a',
+    u: 0,
+    width: 30,
+    depth: 24,
+    bottom: 0,
+    top: 34.5,
+    type: 'base',
+    sku: 'SHOP-B',
+    snapshot: { vendor: SHOP_VENDOR, options: { construction: 'frameless', doors: 2, shelves: 1 } },
+    design,
+  });
+  const plain = cabinetParts(item(null)).parts;
+  assert.ok(!plain.some((p) => p.group === 'glass'));
+  const d = normalizeDesign({ construction: 'frameless', doors: 2, shelves: 1, drawers: [6], doorProfile: 'glass' }, { type: 'base' });
+  const parts = cabinetParts(item(d)).parts;
+  assert.equal(parts.filter((p) => p.group === 'glass').length, 2, 'a pane in each of the two doors');
+  assert.ok(parts.some((p) => /^Drawer front 1/.test(p.name)));
+  assert.ok(!parts.some((p) => /^Drawer front 1 glass/.test(p.name)), 'the drawer front is not glass');
+  // a single door
+  const one = cabinetParts(item(normalizeDesign({ construction: 'frameless', doors: 1, shelves: 0 }, { type: 'base' }))).parts;
+  assert.ok(one.some((p) => /^Door 1/.test(p.name)) && !one.some((p) => /^Door 2/.test(p.name)));
+});
+
+test('a shop-built lazy Susan corner: pie-cut parts, the Susan on the hardware list, placed in a corner', async () => {
+  const { buildCabinet: build, SUSAN_DIAMETERS } = await import('../src/cabinets/custom.js');
+  const c = build({ type: 'corner', corner: { kind: 'lazySusan' }, width: 36, height: 34.5, depth: 23.25 });
+  const names = c.parts.map((p) => p.name);
+  for (const n of ['Side', 'Bottom', 'Back', 'Back (second)', 'Front stretcher', 'Rear stretcher', 'Toe kick', 'Door']) assert.ok(names.includes(n), n);
+  assert.ok(!names.includes('Shelf'));
+  assert.equal(part(c, 'Door').qty, 2);
+  assert.equal(part(c, 'Bottom').length, 35.75);
+  assert.equal(c.hardware.lazySusans, 1);
+  assert.equal(c.susan.diameter, SUSAN_DIAMETERS[36]);
+  assert.throws(() => build({ type: 'corner', corner: { kind: 'lazySusan' }, width: 24, height: 34.5 }), /30 to 42/);
+  // a glass pair: frames and two panes
+  const g = build({ type: 'corner', corner: { kind: 'lazySusan' }, width: 33, height: 34.5, depth: 23.25, doorProfile: 'glass' });
+  assert.equal(part(g, 'Door stile').qty, 4);
+  assert.equal(g.glass[0].qty, 2);
+  // through the store with the shop catalog: placed at the start of a wall, in the corner
+  const { readFileSync } = await import('node:fs');
+  const { importCatalog } = await import('../src/catalog/catalog.js');
+  const { createApp } = await import('../app/store.js');
+  const app = createApp({ catalog: importCatalog(readFileSync(new URL('../data/shop-catalog.json', import.meta.url), 'utf8')) });
+  app.newRoom(12, 10);
+  const run = app.view.runs.find((r) => r.link.startKind === 'inside') ?? app.view.runs[0];
+  app.place(run.id, 'SB-SUSAN', { width: 36, height: 34.5, depth: 36, options: { construction: 'frameless' } }, 0);
+  const cl = app.view.cutList;
+  assert.deepEqual(cl.problems, []);
+  assert.ok(cl.hardware.some((h) => h.key === 'lazySusans' && h.qty === 1));
+  assert.ok(cl.cutList.some((r) => r.name === 'Back (second)'));
+  // its doors can be made shaker
+  const it = app.view.runs.find((r) => r.id === run.id).items[0];
+  app.setDesign(run.id, it.id, { construction: 'frameless', doors: 2, shelves: 0, doorProfile: 'shaker' });
+  assert.ok(app.view.cutList.cutList.some((r) => r.name === 'Door panel'));
+});

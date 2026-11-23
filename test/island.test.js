@@ -143,3 +143,21 @@ test('store: an island countertop overhangs its ends, front and seats, with no b
   assert.ok(near(Math.min(...ys), 6 - 12 / 12, 1e-6) && near(Math.max(...ys), 8 + 1.5 / 12, 1e-6), ys.join());
   assert.equal(app.view.surfaces.backsplashes.filter((b) => b.runId === `run-isl_${id}`).length, 0);
 });
+
+test('store: a peninsula butted against a wall run starts its top at that counter edge and says which wall it joins', () => {
+  const app = createApp({ catalog });
+  app.newRoom(16, 14);
+  const south = app.view.runs.find((r) => Math.abs(r.link.dir.x - 1) < 1e-9 && Math.abs(r.link.dir.y) < 1e-9);
+  for (const u of [72, 96, 120]) app.place(south.id, 'B-STD', base(24), u);
+  // the wall cabinets' fronts are 2 ft out from the wall face; the peninsula runs north from there, 72 in long, its middle over the wall cabinets
+  const x = south.link.origin.x + 108 / 12,
+    y = south.link.origin.y + 2 + 3;
+  const id = app.addArch('islands', { kind: 'peninsula', x, y, angle: 90, lengthIn: 72, overhang: 12 });
+  for (const u of [0, 24, 48]) app.place(`run-isl_${id}`, 'B-STD', base(24), u);
+  app.setSurfaces({ on: true });
+  const pen = app.view.surfaces.tops.find((t) => t.runIds.includes(`run-isl_${id}`));
+  assert.match(pen.island, /Peninsula, joined to wall \d/);
+  // its top starts 1 in in (the wall top's front overhang reaches over the first inch) and runs 72 + 1.5 in past the far end
+  assert.ok(near(pen.lengthIn, 72 + 1.5 - 1, 1e-6), String(pen.lengthIn));
+  assert.ok(!app.view.warnings.some((w) => /joined end is/.test(w)), app.view.warnings.join('\n'));
+});

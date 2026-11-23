@@ -22,7 +22,7 @@ export const SHOP_DEFAULTS = {
   prices: {
     sheets: { 'plywood:0.75': 0, 'plywood:0.5': 0, 'back:0.25': 0 },
     hardwoodBoardFootCents: 0,
-    hardware: { hinges: 0, shelfPins: 0, slidePairs: 0, underSlidePairs: 0, pulls: 0, pocketScrews: 0 },
+    hardware: { hinges: 0, shelfPins: 0, slidePairs: 0, underSlidePairs: 0, pulls: 0, pocketScrews: 0, lazySusans: 0 },
   },
 };
 const HARDWARE_LABELS = {
@@ -30,6 +30,7 @@ const HARDWARE_LABELS = {
   shelfPins: 'Shelf pins',
   slidePairs: 'Drawer slide pairs',
   underSlidePairs: 'Undermount slide pairs',
+  lazySusans: 'Lazy Susans (pie-cut, two shelves)',
   pulls: 'Pulls',
   pocketScrews: 'Pocket screws',
 };
@@ -165,6 +166,17 @@ export function normalizeDesign(input, { type } = {}) {
 
 // A placed shop cabinet -> input for custom.js buildCabinet.
 export function shopInput(item, settings = {}) {
+  // a lazy Susan corner is built as it is: its footprint is the corner square, its legs the usual base depth (src/cabinets/custom.js)
+  if (item.corner?.kind === 'lazySusan')
+    return {
+      type: 'corner',
+      corner: { kind: 'lazySusan' },
+      doors: 2, // the pie-cut pair (for the sketch; the builder makes them itself)
+      width: item.width,
+      height: item.top - item.bottom,
+      depth: 24 - FRONT_THICKNESS,
+      ...(item.design?.doorProfile && item.design.doorProfile !== 'slab' ? { doorProfile: item.design.doorProfile } : {}),
+    };
   const d = effectiveDesign(item, settings),
     ff = d.construction === 'face-frame';
   return {

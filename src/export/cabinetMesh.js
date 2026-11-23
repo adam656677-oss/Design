@@ -146,6 +146,20 @@ function frontPieces(name, b, style, c) {
 }
 
 // Parts of one cabinet as boxes in its own frame. Returns { parts: [{ name, group, box }], warnings }.
+// The fronts of a cabinet designed in the shop designer (src/cabinets/shopCutList.js): its doors, shelves, and false fronts and drawers from
+// the top down. A design whose heights do not fit the front this simple model draws (a face-frame cabinet's opening heights, say) falls back
+// to the default front rather than fail the 3D view.
+function designFronts(d, frontH) {
+  if (!d) return {};
+  const drawers = [...(d.falseFronts ?? []), ...(d.drawers ?? [])],
+    room = frontH - (d.doors ? 8 : 0) - drawers.length * 0.125;
+  return {
+    doors: d.doors,
+    shelves: d.shelves,
+    drawers: drawers.reduce((a, h) => a + h, 0) <= room ? drawers : [],
+  };
+}
+
 export function cabinetParts(item, overrides = {}) {
   checkItem(item);
   const c = { ...PART_DEFAULTS, ...overrides };
@@ -173,7 +187,7 @@ export function cabinetParts(item, overrides = {}) {
   add('Back', 'carcass', iu0, iu1, 0, c.back, bottom + toe, top);
   if (toe) add('Toe kick', 'carcass', iu0, iu1, Dc - c.kickSetback - T, Dc - c.kickSetback, bottom, bottom + toe);
 
-  const layout = item.fronts ?? {};
+  const layout = item.fronts ?? designFronts(item.design, H - toe);
   const shelves = layout.shelves ?? (type === 'tall' ? Math.max(2, Math.floor((H - toe) / 16) - 1) : type === 'wall' ? (H >= 36 ? 2 : 1) : 1);
   const lo = bottom + toe + T,
     hi = lower ? top : top - T,
@@ -190,7 +204,10 @@ export function cabinetParts(item, overrides = {}) {
       lo + gap * (i + 1) + T * (i + 1),
     );
 
-  const style = ['slab', 'shaker', 'glass'].includes(item.snapshot?.options?.doorStyle) ? item.snapshot.options.doorStyle : 'slab';
+  // the shop designer's door profile wins over the catalog option; glass is for doors, so drawer fronts of a glass-door cabinet are shaker
+  const pick = item.design?.doorProfile ?? item.snapshot?.options?.doorStyle,
+    style = ['slab', 'shaker', 'glass'].includes(pick) ? pick : 'slab',
+    drawerStyle = style === 'glass' ? 'shaker' : style;
   const pulls = item.snapshot?.options?.hardware === 'bar' || layout.pull === true;
   const doors = layout.doors ?? (W <= 24 ? 1 : 2),
     drawers = layout.drawers ?? [];
@@ -200,7 +217,7 @@ export function cabinetParts(item, overrides = {}) {
   drawers.forEach((h, i) => {
     const b = { u0: u + c.reveal, u1: u + W - c.reveal, w0: Dc, w1: D, v0: cursor - h, v1: cursor };
     if (b.v0 < frontBottom) throw new Error(`Cabinet ${item.id ?? '?'}: drawer fronts are taller than the cabinet`);
-    parts.push(...frontPieces(`Drawer front ${i + 1}`, b, style, c));
+    parts.push(...frontPieces(`Drawer front ${i + 1}`, b, drawerStyle, c));
     if (pulls) {
       const L = Math.min(c.drawerPullLength, 0.5 * (b.u1 - b.u0)),
         cx = (b.u0 + b.u1) / 2,

@@ -7,7 +7,7 @@ import { importCatalog } from '../src/catalog/catalog.js';
 import { dimValues, defaultConfig } from '../app/catalogUi.js';
 import { kitchenRuns, planKitchen, appliancePlacement } from '../src/cabinets/kitchenLayout.js';
 import { TEMPLATES } from '../src/furniture/furniture.js';
-import { workTriangle, counterBeside, TRIANGLE, LANDING } from '../src/cabinets/workTriangle.js';
+import { workTriangle, counterBeside, kitchenWorkProblems, TRIANGLE, LANDING, DISHWASHER_TO_SINK } from '../src/cabinets/workTriangle.js';
 
 test('the triangle: legs between 4 and 9 ft, the total no more than 26 ft', () => {
   const ok = workTriangle({ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 5 });
@@ -77,4 +77,40 @@ test('in the app: the Kitchen layout L kitchen passes; moving the refrigerator f
 test('a sink with no range or refrigerator on the level (a vanity, say) is not judged as a kitchen', () => {
   const app = kitchen({ range: false, fridge: false, dishwasher: false });
   assert.ok(!app.view.warnings.some((w) => /^Sink .*counter|^Work triangle/.test(w)), app.view.warnings.join('\n'));
+});
+
+test('refrigerator landing and dishwasher to sink: the L kitchen passes; moving them breaks each', () => {
+  const app = kitchen();
+  const msgs = () => app.view.warnings.filter((w) => /^Refrigerator|^Dishwasher/.test(w));
+  assert.deepEqual(msgs(), []);
+  assert.equal(LANDING.fridge, 15);
+  assert.equal(DISHWASHER_TO_SINK, 36);
+  // the dishwasher moved across the room, 5 ft or more from the sink
+  const dw = Object.values(app.arch.furniture).find((f) => f.template === 'dishwasher');
+  app.updateArch('furniture', dw.id, { x: dw.x + 6 });
+  assert.ok(
+    msgs().some((w) => /^Dishwasher.* in from the nearest sink; the guideline is within 36 in/.test(w)),
+    msgs().join('\n'),
+  );
+});
+
+test('refrigerator landing: 15 in beside it on either side, or counter across within 48 in', () => {
+  // a run along y = 0 (cabinets facing +y) with a refrigerator standing in it at u 36..72 and no counter beside it
+  const run = (id, items, origin = { x: 0, y: 0 }, dir = { x: 1, y: 0 }) => ({ id, items, link: { origin, dir } });
+  const base = (u, width) => ({ u, width, depth: 24, bottom: 0, top: 34.5, type: 'base' });
+  const fridge = {
+    footprint: [
+      { x: 3, y: 0 },
+      { x: 6, y: 0 },
+      { x: 6, y: 2.5 },
+      { x: 3, y: 2.5 },
+    ],
+  };
+  const lone = kitchenWorkProblems([run('a', [base(0, 12)])], { fridges: [fridge] }).problems;
+  assert.match(lone.join(), /Refrigerator \(wall 1\): counter 0 in and 0 in beside it and none across within 48 in/);
+  // 18 in of counter on its right: fine
+  assert.deepEqual(kitchenWorkProblems([run('a', [base(72, 18)])], { fridges: [fridge] }).problems, []);
+  // nothing beside, but an island counter 42 in across from its front: fine
+  const island = run('b', [base(0, 36)], { x: 6, y: 2.5 + 42 / 12 + 2 }, { x: -1, y: 0 });
+  assert.deepEqual(kitchenWorkProblems([run('a', []), island], { fridges: [fridge] }).problems, []);
 });
