@@ -3749,6 +3749,9 @@ const ok = (c, m) => {
     ok(lg.cover && lg.feet === lg.sheets, `Company logo: on the cover and in every title block (${JSON.stringify(lg)})`);
   }
 
+  // the iPad copy: a two-finger pinch, and the built web copy working offline (e2e/ipad.cjs)
+  await require('./ipad.cjs')(b, ok, URL);
+
   ok(errors.length === 0, 'no console errors: ' + errors.join(' | '));
   await b.close();
   server.kill();

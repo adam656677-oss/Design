@@ -12,6 +12,8 @@ const types = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
 };
 // The file a request may read, or null. Only the app, its sources, data and the three.js package are served, and nothing outside the project folder.
 // `p` is the path module to use (node:path, or node:path.win32 in tests), so the same rules hold with Windows separators.

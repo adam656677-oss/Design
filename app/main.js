@@ -49,6 +49,7 @@ import { buildProjectNodes } from '../src/export/projectExport.js';
 import { buildSheets } from './sheets.js';
 import { commentList } from '../src/core/comments.js';
 import { LOGO_MAX } from '../src/cabinets/quoteLines.js';
+import { pinchStep } from '../src/core/pinch.js';
 
 const $ = (id) => document.getElementById(id);
 const AUTOSAVE = 'designapp.autosave.v1';
@@ -1618,12 +1619,13 @@ function wallHandleDrag(d, pt, free) {
 // Space held down: a left drag pans the plan (as in many drawing programs)
 let spaceDown = false,
   lastWallClick = null;
-function zoomPlanAt(at, factor) {
+// move: an extra shift of the view in screen pixels after the zoom (a two-finger drag on a touch screen)
+function zoomPlanAt(at, factor, move = null) {
   const key = ui.panes[ui.active] === 'plan' ? ui.active : ['a', 'b'].find((k) => ui.panes[k] === 'plan');
   const body = key && $(`body-${key}`),
     p = body?._plan;
   const z = Math.min(40, Math.max(0.1, ui.zoom * factor));
-  if (!p || z === ui.zoom) {
+  if (!p || (z === ui.zoom && !move)) {
     ui.zoom = z;
     return render();
   }
@@ -1635,7 +1637,7 @@ function zoomPlanAt(at, factor) {
   ui.zoom = z;
   // where that world point lands at the new zoom with the same pan, then move the pan so it lands under the pointer again
   const q = planView(app.view, { ...body._planOpts, zoom: z, pan: ui.pan, frame: ui.frame }).toScreen(w);
-  ui.pan = { x: ui.pan.x + sx - q.x, y: ui.pan.y + sy - q.y };
+  ui.pan = { x: ui.pan.x + sx - q.x + (move?.x ?? 0), y: ui.pan.y + sy - q.y + (move?.y ?? 0) };
   render();
 }
 function renderPane(key) {
@@ -3175,6 +3177,69 @@ function bind() {
       },
       { passive: false },
     );
+    // ---- two fingers on a touch screen: pinch to zoom about the fingers, drag both to move the view. One finger works as a mouse
+    // (tap to select, drag an item, drag empty floor to pan); a second finger cancels what the first began and the gesture takes over.
+    const touches = new Map();
+    let pinch = null,
+      pinchFrame = 0;
+    const two = () => {
+      const [a, b] = [...touches.values()];
+      return { a, b };
+    };
+    body.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType !== 'touch' || ui.panes[key] !== 'plan' || !body._plan) return;
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) {
+          // whatever the first finger started (a pan, a drag, a selection box) is cancelled where it stands
+          const [firstId, first] = [...touches.entries()][0];
+          body.dispatchEvent(
+            new PointerEvent('pointercancel', { pointerId: firstId, pointerType: 'touch', clientX: first.x, clientY: first.y, bubbles: true }),
+          );
+          ui.active = key;
+          pinch = two();
+          e.stopImmediatePropagation();
+          e.preventDefault();
+        } else if (touches.size > 2) e.stopImmediatePropagation();
+      },
+      { capture: true },
+    );
+    body.addEventListener(
+      'pointermove',
+      (e) => {
+        if (!touches.has(e.pointerId)) return;
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (!pinch || touches.size < 2) return;
+        e.stopImmediatePropagation();
+        if (pinchFrame) return;
+        pinchFrame = requestAnimationFrame(() => {
+          pinchFrame = 0;
+          if (!pinch || touches.size < 2) return;
+          const now = two(),
+            st = pinchStep(pinch, now);
+          pinch = now;
+          if (Math.abs(st.factor - 1) > 1e-3 || Math.hypot(st.dx, st.dy) > 0.5) zoomPlanAt(st.at, st.factor, { x: st.dx, y: st.dy });
+        });
+      },
+      { capture: true },
+    );
+    const liftTouch = (e) => {
+      // the cancel sent above for the first finger is for the other handlers; that finger is still down
+      if (!e.isTrusted || !touches.has(e.pointerId)) return;
+      touches.delete(e.pointerId);
+      if (pinch) {
+        e.stopImmediatePropagation();
+        // the click a lifted finger makes after a pinch is not a tap on the plan
+        body._suppressClick = true;
+        setTimeout(() => {
+          body._suppressClick = false;
+        }, 0);
+        if (touches.size < 2) pinch = null;
+      }
+    };
+    body.addEventListener('pointerup', liftTouch, { capture: true });
+    body.addEventListener('pointercancel', liftTouch, { capture: true });
     // ---- drag a cabinet along its wall, or onto another wall
     let drag = null,
       odrag = null,
@@ -3833,7 +3898,9 @@ async function boot() {
   CATALOGS.push(...safe(() => listUserCatalogs(localStorage), []).map((c) => ({ id: c.id, label: `${c.label} (imported)`, user: true })));
   const wanted = new URLSearchParams(location.search).get('catalog') ?? safe(() => localStorage.getItem('designapp.catalog'));
   // the desktop app starts on the real catalogs (KraftMaid and shop-built together); the browser keeps the priced sample for trying things out
-  catalogId = CATALOGS.some((c) => c.id === wanted) ? wanted : host ? 'mixed' : 'sample';
+  // a hosted copy (https: the iPad or another device) is for real work too, so it also starts on the real catalogs
+  const hosted = !host && location.protocol === 'https:';
+  catalogId = CATALOGS.some((c) => c.id === wanted) ? wanted : host || hosted ? 'mixed' : 'sample';
   safe(() => localStorage.setItem('designapp.catalog', catalogId));
   catalog = await loadCatalog(catalogId);
   try {
@@ -3842,6 +3909,11 @@ async function boot() {
     console.warn('3D unavailable', e);
   }
   Object.assign(ui, sanitizeLayout(safe(() => JSON.parse(localStorage.getItem(LAYOUT_KEY)), null)));
+  // on a narrow screen (an iPad held upright) the catalog and properties slide over the plan, so they start closed
+  if (window.matchMedia?.('(max-width: 900px)').matches) {
+    ui.catalogOpen = false;
+    ui.sideOpen = false;
+  }
   applyLtab();
   bind();
   app = createApp({ catalog });
@@ -3871,6 +3943,12 @@ async function boot() {
     if (cmd === 'openRecent') host.openRecent(arg).then(adopt);
     else run(cmd);
   });
+  // installed on an iPad or another device (a hosted https copy): keep the app working offline, and ask the browser to keep this
+  // device's projects (Safari can otherwise clear a website's storage after weeks without a visit; a Home Screen app is kept)
+  if (hosted) {
+    navigator.serviceWorker?.register('sw.js').catch((e) => console.warn('offline copy not available', e));
+    navigator.storage?.persist?.().catch(() => {});
+  }
   window.__app = app;
   // open the ribbon tab that holds a command when it is not on screen (used by the browser checks; a command search could use it too)
   window.__openTabFor = (id) => {

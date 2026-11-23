@@ -92,7 +92,8 @@ marked as a starting value the user must confirm, not presented as a code check.
 - [x] 9.1 Project templates: house, kitchen remodel, backyard, playground (S)
 - [x] 9.2 Markup and comments on plans (M)
 - [x] 9.3 Shareable 3D link or panorama for clients (M) (a single HTML file to send; no hosted link: there is no server)
-- [x] 9.4 Mobile or tablet viewer for job sites (L) (an offline job-site file for a phone or tablet; no installed mobile app)
+- [x] 9.4 Mobile or tablet viewer for job sites (L) (an offline job-site file for a phone or tablet)
+- [x] 9.6 The whole app on an iPad: a web copy to host on Cloudflare Pages, added to the Home Screen, working offline, with touch (L) (checked in Chromium, not yet on a real iPad)
 - [ ] 9.5 Automatic updates (needs public releases) and a signed installer (needs a certificate) — needs the owner (S)
 
 ## 10. Kitchen design depth (from the CHECKLIST's recommended next)
