@@ -5,7 +5,14 @@ const http = require('node:http'),
   path = require('node:path'),
   { execFileSync } = require('node:child_process');
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TYPES = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+};
 
 // a plain static server for a folder (as a static host serves web-dist/)
 function serveDir(dir, port) {
@@ -79,7 +86,10 @@ module.exports = async function ipadChecks(b, ok, appUrl) {
         .waitForFunction(() => window.__app && document.querySelector('#tabs button'), null, { timeout: 30000 })
         .then(() => true)
         .catch(() => false);
-      ok(man === 'standalone' && offline && !errs.length, `iPad: the web copy opens from its own folder, installs, and opens again with no network (${JSON.stringify({ man, offline, errs })})`);
+      ok(
+        man === 'standalone' && offline && !errs.length,
+        `iPad: the web copy opens from its own folder, installs, and opens again with no network (${JSON.stringify({ man, offline, errs })})`,
+      );
     } finally {
       await ctx.close();
       server.close();
@@ -93,12 +103,19 @@ if (require.main === module) {
       { spawn } = require('node:child_process');
     const server = spawn(process.execPath, ['serve.mjs'], { cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: '5198' }, stdio: 'ignore' });
     await new Promise((r) => setTimeout(r, 700));
-    const b = await chromium.launch({ channel: 'chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+    const b = await chromium.launch({
+      channel: 'chromium',
+      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+    });
     try {
-      await module.exports(b, (c, m) => {
-        console.log((c ? 'PASS ' : 'FAIL ') + m);
-        if (!c) process.exitCode = 1;
-      }, 'http://localhost:5198/app/');
+      await module.exports(
+        b,
+        (c, m) => {
+          console.log((c ? 'PASS ' : 'FAIL ') + m);
+          if (!c) process.exitCode = 1;
+        },
+        'http://localhost:5198/app/',
+      );
     } finally {
       await b.close();
       server.kill();
