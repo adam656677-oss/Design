@@ -114,3 +114,21 @@ test('refrigerator landing: 15 in beside it on either side, or counter across wi
   const island = run('b', [base(0, 36)], { x: 6, y: 2.5 + 42 / 12 + 2 }, { x: -1, y: 0 });
   assert.deepEqual(kitchenWorkProblems([run('a', []), island], { fridges: [fridge] }).problems, []);
 });
+
+test('oven and microwave landing: counter beside or across an oven, counter under or beside a wall microwave', () => {
+  const run = (id, items, origin = { x: 0, y: 0 }, dir = { x: 1, y: 0 }) => ({ id, items, link: { origin, dir } });
+  const base = (u, width) => ({ u, width, depth: 24, bottom: 0, top: 34.5, type: 'base' });
+  const oven = (u) => ({ u, width: 30, depth: 24, bottom: 0, top: 84, type: 'tall', code: 'OC3S30', appliance: { kind: 'oven' } });
+  const mw = (u) => ({ u, width: 30, depth: 15, bottom: 54, top: 84, type: 'wall', code: 'WMC3036', appliance: { kind: 'microwave' } });
+  assert.equal(LANDING.oven, 15);
+  // an oven alone at the end of a wall: no landing
+  assert.match(
+    kitchenWorkProblems([run('a', [oven(0)])]).problems.join(),
+    /Oven OC3S30 \(wall 1\): counter 0 in and 0 in beside it and none across within 48 in/,
+  );
+  // 18 in of counter beside it: fine
+  assert.deepEqual(kitchenWorkProblems([run('a', [oven(0), base(30, 18)])]).problems, []);
+  // a microwave over a base cabinet: fine; over nothing with no counter beside: flagged
+  assert.deepEqual(kitchenWorkProblems([run('a', [base(0, 30), mw(0)])]).problems, []);
+  assert.match(kitchenWorkProblems([run('a', [mw(60)])]).problems.join(), /Microwave WMC3036 \(wall 1\): no counter under it/);
+});

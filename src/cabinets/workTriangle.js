@@ -6,7 +6,7 @@
 // quoted: each leg of the triangle 4 to 9 ft, the three together no more than 26 ft; at least 24 in of counter on one side of the sink and
 // 18 in on the other; 15 in on one side of a cooking surface and 12 in on the other; 15 in of counter beside a refrigerator (on its handle
 // side, which is not known here, so either side counts) or across from it no more than 48 in away; the nearest edge of a dishwasher within
-// 36 in of the nearest edge of a sink. They are starting values: confirm them against the current edition of the guidelines. A designer may
+// 36 in of the nearest edge of a sink; 15 in beside an oven or across from it within 48 in; a microwave with counter under it or 15 in beside it. They are starting values: confirm them against the current edition of the guidelines. A designer may
 // break them on purpose; the checks only say so.
 //
 // Where things are: the sink is the middle of the front of a sink base cabinet; the range and the refrigerator are the middle of their
@@ -16,7 +16,7 @@
 import { feetToInches, inchesToFeet } from '../core/scale.js';
 
 export const TRIANGLE = { legMin: 4, legMax: 9, totalMax: 26 }; // feet
-export const LANDING = { sink: { long: 24, short: 18 }, range: { long: 15, short: 12 }, fridge: 15, fridgeAcross: 48 }; // inches
+export const LANDING = { sink: { long: 24, short: 18 }, range: { long: 15, short: 12 }, fridge: 15, fridgeAcross: 48, oven: 15 }; // inches
 export const DISHWASHER_TO_SINK = 36; // in, nearest edge to nearest edge
 const GAP = 1; // in: cabinets closer than this count as one counter
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -123,18 +123,13 @@ export function kitchenWorkProblems(runs, { ranges = [], fridges = [], underCoun
         `Range (wall ${wallNo.get(home.run.id)}): counter ${r1(c.left)} in and ${r1(c.right)} in beside it; the guideline is ${LANDING.range.long} in on one side and ${LANDING.range.short} in on the other`,
       );
   }
-  // landing beside each refrigerator that stands against a wall with cabinets, or across from it
-  for (const f of fridges) {
-    const home = againstWall(runs, f.footprint);
-    if (!home) continue;
-    const c = counterBeside(home.run, home.u0, home.u1, under.get(home.run.id));
-    if (Math.max(c.left, c.right) >= LANDING.fridge) continue;
-    // across: counter on another run or an island whose nearest point is within 48 in in front of the refrigerator
-    const front = toPlan(home.run, (home.u0 + home.u1) / 2, 30),
-      n = { x: -home.run.link.dir.y, y: home.run.link.dir.x };
-    const across = runs.some(
+  // counter on another run or an island whose nearest point is within 48 in in front of the span u0..u1 of a run
+  const acrossWithin = (run, u0, u1) => {
+    const front = toPlan(run, (u0 + u1) / 2, 30),
+      n = { x: -run.link.dir.y, y: run.link.dir.x };
+    return runs.some(
       (r) =>
-        r !== home.run &&
+        r !== run &&
         r.items.some((it) => {
           if (!isCounter(it)) return false;
           const corners = [toPlan(r, it.u, 0), toPlan(r, it.u + it.width, 0), toPlan(r, it.u + it.width, it.depth), toPlan(r, it.u, it.depth)];
@@ -145,6 +140,33 @@ export function kitchenWorkProblems(runs, { ranges = [], fridges = [], underCoun
           });
         }),
     );
+  };
+  // ovens (a tall oven cabinet): 15 in of counter beside it, or across within 48 in; a wall microwave: counter under it, or 15 in beside it
+  for (const run of runs)
+    for (const it of run.items) {
+      const kind = it.appliance?.kind;
+      if (kind !== 'oven' && kind !== 'microwave') continue;
+      const c = counterBeside(run, it.u, it.u + it.width, under.get(run.id)),
+        beside = Math.max(c.left, c.right) >= LANDING.oven;
+      if (kind === 'oven' && !beside && !acrossWithin(run, it.u, it.u + it.width))
+        problems.push(
+          `Oven ${it.code ?? it.sku} (wall ${wallNo.get(run.id)}): counter ${r1(c.left)} in and ${r1(c.right)} in beside it and none across within ${LANDING.fridgeAcross} in; the guideline is ${LANDING.oven} in`,
+        );
+      if (kind === 'microwave' && it.bottom > 0) {
+        const below = run.items.some((b) => isCounter(b) && b.u < it.u + it.width - GAP && b.u + b.width > it.u + GAP);
+        if (!below && !beside)
+          problems.push(
+            `Microwave ${it.code ?? it.sku} (wall ${wallNo.get(run.id)}): no counter under it and ${r1(Math.max(c.left, c.right))} in beside it; the guideline is ${LANDING.oven} in of counter under or beside it`,
+          );
+      }
+    }
+  // landing beside each refrigerator that stands against a wall with cabinets, or across from it
+  for (const f of fridges) {
+    const home = againstWall(runs, f.footprint);
+    if (!home) continue;
+    const c = counterBeside(home.run, home.u0, home.u1, under.get(home.run.id));
+    if (Math.max(c.left, c.right) >= LANDING.fridge) continue;
+    const across = acrossWithin(home.run, home.u0, home.u1);
     if (!across)
       problems.push(
         `Refrigerator (wall ${wallNo.get(home.run.id)}): counter ${r1(c.left)} in and ${r1(c.right)} in beside it and none across within ${LANDING.fridgeAcross} in; the guideline is ${LANDING.fridge} in on its handle side`,
