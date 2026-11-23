@@ -840,6 +840,28 @@ const ok = (c, m) => {
   ok(/catalog options/.test(await sh.textContent('#design-summary')), 'starting again from the catalog options drops the design');
   await sh.keyboard.press('Control+z');
   ok((await sh.evaluate((id) => window.__app.view.runs[0].items.find((i) => i.id === id).design?.drawers.length, dId)) === 3, 'undo brings the design back');
+  // glass doors, dovetailed drawer boxes on undermount slides (10.3)
+  await sh.click('#itemlist tr:has(td:text-is("B2"))');
+  await sh.click('#props button:has-text("Design")');
+  await sh.selectOption('#f-doorProfile', 'glass');
+  await sh.selectOption('#f-boxJoinery', 'dovetail');
+  await sh.selectOption('#f-boxSlide', 'under');
+  await sh.click('#dlg-ok');
+  await sh.waitForFunction((id) => window.__app.view.runs[0].items.find((i) => i.id === id).design?.doorProfile === 'glass', dId);
+  const gl = await sh.evaluate(() => ({
+    glassRects: document.querySelectorAll('#props .front-sketch rect.f-glass').length,
+    stiles: window.__app.view.cutList.cutList.some((r) => r.name === 'Door stile'),
+    slab: window.__app.view.cutList.cutList.some((r) => r.name === 'Door' && r.sources.some((x) => x.mark === 'B2')),
+    glass: window.__app.view.cutList.glass.reduce((a, g) => a + g.qty, 0),
+    under: window.__app.view.cutList.hardware.find((h) => h.key === 'underSlidePairs')?.qty,
+    summary: document.querySelector('#design-summary')?.textContent,
+  }));
+  ok(
+    gl.glassRects === 2 && gl.stiles && !gl.slab && gl.glass === 2 && gl.under === 3 && /glass doors/.test(gl.summary) && /dovetailed/.test(gl.summary),
+    'Designer: glass doors (frame parts, two panes on the glass list) and dovetailed boxes on undermount slides: ' + JSON.stringify(gl),
+  );
+  await sh.keyboard.press('Control+z');
+  await sh.waitForFunction((id) => window.__app.view.runs[0].items.find((i) => i.id === id).design?.doorProfile !== 'glass', dId);
   // ---- odd sizes and the sink base
   await sh.click('#itemlist tr:has(td:text-is("B2"))');
   ok(
@@ -1946,9 +1968,19 @@ const ok = (c, m) => {
       g.fillRect(0, 0, 560, 400);
       g.fillStyle = '#222';
       g.fillRect(60, 60, 400, 8);
-      g.fillRect(60, 332, 400, 8);
+      // the bottom wall with a 3 ft door (a 60 px gap at 20 px a foot) and its swing
+      g.fillRect(60, 332, 160, 8);
+      g.fillRect(280, 332, 180, 8);
+      g.strokeStyle = '#222';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.arc(220, 332, 60, -Math.PI / 2, 0);
+      g.stroke();
       g.fillRect(60, 60, 8, 280);
-      g.fillRect(452, 60, 8, 280);
+      // the right wall with a 4 ft window: a gap with three thin lines across it
+      g.fillRect(452, 60, 8, 100);
+      g.fillRect(452, 240, 8, 100);
+      for (const x of [453, 456, 459]) g.fillRect(x, 160, 1, 80);
       g.fillRect(256, 68, 5, 160);
       return c.toDataURL('image/png').split(',')[1];
     }),
@@ -1985,6 +2017,102 @@ const ok = (c, m) => {
     `walls are found in the picture, flagged as not measured, and close into a room: ${JSON.stringify(traced)}`,
   );
   ok(Math.abs(traced.maxX - 20) < 0.7, 'and come out at the photo scale (20 ft wide)');
+  const tops = await trp.evaluate(() =>
+    Object.values(window.__app.view.project.openings).map((o) => ({ kind: o.kind, width: Math.round(o.width * 12), verified: o.verified })),
+  );
+  ok(
+    tops.length === 2 &&
+      tops.some((o) => o.kind === 'door' && Math.abs(o.width - 36) <= 2) &&
+      tops.some((o) => o.kind === 'window' && Math.abs(o.width - 48) <= 2) &&
+      tops.every((o) => o.verified === false),
+    'the door (a gap with a swing) and the window (thin lines across a gap) are found too, flagged as not measured: ' + JSON.stringify(tops),
+  );
+
+  // straighten a photo taken at an angle (10.5): a 10 x 8 ft floor seen in perspective, its four corners clicked, comes out square and to scale
+  {
+    const spCtx = await b.newContext({ viewport: { width: 1400, height: 950 } }),
+      sp = await spCtx.newPage();
+    sp.on('pageerror', (e) => errors.push('straighten pageerror: ' + e.message));
+    sp.on('console', (m) => m.type() === 'error' && errors.push('straighten: ' + m.text()));
+    await sp.goto(URL + '?catalog=sample');
+    await sp.waitForFunction(() => window.__app);
+    const corners = [
+      [140, 80],
+      [340, 80],
+      [440, 300],
+      [40, 300],
+    ];
+    const png = Buffer.from(
+      await sp.evaluate((cs) => {
+        const c = document.createElement('canvas');
+        c.width = 480;
+        c.height = 360;
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, 480, 360);
+        g.fillStyle = '#333';
+        g.beginPath();
+        cs.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+        g.closePath();
+        g.fill();
+        return c.toDataURL('image/png').split(',')[1];
+      }, corners),
+      'base64',
+    );
+    await sp.setInputFiles('#photo-open', { name: 'floor.png', mimeType: 'image/png', buffer: png });
+    await sp.waitForFunction(() => window.__app.references.length === 1);
+    await sp.click('[data-tab=room]');
+    await sp.click('[data-cmd=straightenPhoto]');
+    await sp.fill('#f-w', "10'");
+    await sp.fill('#f-l', "8'");
+    await sp.click('#dlg-ok');
+    await sp.waitForFunction(() => window.__ui.calib?.rectify && !document.querySelector('#dlg[open]'));
+    for (const [k, [px, py]] of corners.entries()) {
+      const c = await sp.evaluate(
+        ([px, py]) => {
+          const r = window.__app.references[0],
+            body = document.getElementById('body-a'),
+            svg = body.querySelector('svg').getBoundingClientRect(),
+            p = { x: r.cx + (px - r.widthPx / 2) * r.feetPerPixel, y: r.cy - (py - r.heightPx / 2) * r.feetPerPixel },
+            t = body._plan.toScreen(p);
+          return { x: svg.x + t.x, y: svg.y + t.y };
+        },
+        [px, py],
+      );
+      await sp.mouse.click(c.x, c.y);
+      if (k < 3) await sp.waitForFunction((n) => window.__ui.calib?.points.length === n, k + 1);
+    }
+    await sp.waitForFunction(() => window.__app.references.length === 2, null, { timeout: 15000 });
+    const st = await sp.evaluate(async () => {
+      const [orig, r] = window.__app.references,
+        img = new Image();
+      await new Promise((ok) => {
+        img.onload = ok;
+        img.src = r.dataUrl;
+      });
+      const c = document.createElement('canvas');
+      c.width = r.widthPx;
+      c.height = r.heightPx;
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      const ppf = 1 / r.feetPerPixel,
+        x0 = r.calibration.a.x,
+        y0 = r.calibration.a.y,
+        dark = (fx, fy) => g.getImageData(Math.round(x0 + fx * ppf), Math.round(y0 + fy * ppf), 1, 1).data[0] < 128;
+      return {
+        ppf: Math.round(ppf),
+        dist: r.calibration.distanceFt,
+        hidden: !orig.visible,
+        inside: [dark(0.5, 0.5), dark(9.5, 0.5), dark(9.5, 7.5), dark(0.5, 7.5), dark(5, 4)],
+        outside: [dark(5, -0.6), dark(5, 8.6), dark(-0.6, 4), dark(10.6, 4)],
+      };
+    });
+    ok(
+      st.ppf === 24 && st.dist === 10 && st.hidden && st.inside.every(Boolean) && !st.outside.some(Boolean),
+      'Straighten photo: a floor seen at an angle comes out a true 10 x 8 ft rectangle, to scale, with the original hidden: ' + JSON.stringify(st),
+    );
+    await spCtx.close();
+  }
 
   // multi-story, L-shaped roofs, wall framing, foundation and materials
   const ms = await ctx3.newPage();
@@ -3747,6 +3875,65 @@ const ok = (c, m) => {
     }));
     await wr.click('#sheets-close');
     ok(lg.cover && lg.feet === lg.sheets, `Company logo: on the cover and in every title block (${JSON.stringify(lg)})`);
+  }
+
+  // islands (10.2): Island from the ribbon, click its middle, cabinets on it, the seating side, clearance checks, drag and 3D
+  {
+    const ilCtx = await b.newContext({ viewport: { width: 1440, height: 900 } }); // its own storage: no project restored from an earlier test
+    const il = await ilCtx.newPage();
+    il.on('pageerror', (e) => errors.push('il pageerror: ' + e.message));
+    il.on('console', (m) => m.type() === 'error' && errors.push('il: ' + m.text()));
+    await il.goto(URL + '?catalog=sample');
+    await il.waitForFunction(() => window.__app);
+    await il.evaluate(() => window.__app.newRoom(16, 14));
+    await il.waitForSelector('#body-a svg');
+    await il.click('[data-tab=items]');
+    await il.click('[data-cmd=addIsland]');
+    await il.click('#dlg-ok');
+    await il.waitForFunction(() => window.__ui.placing?.kind === 'islands');
+    // click the middle of the room
+    const mid = await il.evaluate(() => {
+      const r = document.querySelector('#body-a svg .room, #body-a svg polygon').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await il.mouse.click(mid.x, mid.y);
+    await il.waitForFunction(() => window.__app.view.arch.islands?.length === 1);
+    const id = await il.evaluate(() => window.__app.view.arch.islands[0].island.id);
+    await il.evaluate((iid) => {
+      const base = { width: 24, height: 34.5, depth: 24, options: { doorStyle: 'shaker', finish: 'white', hardware: 'none' } };
+      for (const u of [0, 24, 48]) window.__app.place(`run-isl_${iid}`, 'B-STD', base, u);
+    }, id);
+    await il.waitForFunction(
+      () => document.querySelectorAll('#body-a .island .island-seat').length === 3 && document.querySelectorAll('#body-a .cabinet').length === 3,
+    );
+    // pushed up against the top wall: the work aisle check shows in the island's properties
+    await il.evaluate((iid) => window.__app.updateArch('islands', iid, { y: window.__app.view.arch.islands[0].island.y + 4 }), id);
+    await il.click('#body-a .island .island-seat');
+    await il.waitForFunction(() => window.__ui.selection?.kind === 'islands');
+    const props = await il.evaluate(() => document.querySelector('#side-panel').textContent);
+    // drag it back down 4 ft by its counter
+    const seat = await il.evaluate(() => {
+      const r = document.querySelector('#body-a .island .island-seat').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    const y0 = await il.evaluate(() => window.__app.view.arch.islands[0].island.y);
+    const ppf = await il.evaluate(() => {
+      const a = document.querySelector('#body-a .island-top').getBoundingClientRect();
+      return a.width / (75 / 12);
+    });
+    await il.mouse.move(seat.x, seat.y);
+    await il.mouse.down();
+    await il.mouse.move(seat.x, seat.y + ppf * 4, { steps: 6 });
+    await il.mouse.up();
+    await il.waitForFunction((y) => window.__app.view.arch.islands[0].island.y < y - 3, y0);
+    const after = await il.evaluate(() => window.__app.view.warnings.filter((w) => /^Island:/.test(w)));
+    const aisle = /in clear in front of its cabinets/.test(props),
+      counts = /3 seats; 3 cabinets on it/.test(props);
+    ok(
+      aisle && counts && after.length === 0,
+      `Island: placed from the ribbon, 3 cabinets and 3 seats, the work aisle check, dragged clear (${JSON.stringify({ aisle, counts, after, props: aisle && counts ? '' : props.slice(-400) })})`,
+    );
+    await ilCtx.close();
   }
 
   // the iPad copy: a two-finger pinch, and the built web copy working offline (e2e/ipad.cjs)

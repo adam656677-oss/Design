@@ -46,6 +46,7 @@ export function buildCountertops(run, opts = {}) {
       u1,
       lengthIn,
       depthIn: depth,
+      backV: 0, // where the top starts behind the cabinets' backs (an island's seating overhang makes it negative)
       pieces,
       cutouts: segCut,
       backsplashLengthIn: lengthIn,

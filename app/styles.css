@@ -1034,6 +1034,21 @@ svg.front .f-toe {
   fill: color-mix(in srgb, var(--cab-line) 40%, transparent);
   stroke: none;
 }
+svg.front .f-blind {
+  fill: color-mix(in srgb, var(--cab-line) 30%, transparent);
+  stroke: var(--cab-line);
+  stroke-width: 1;
+}
+svg.front .f-panel {
+  fill: none;
+  stroke: var(--cab-line);
+  stroke-width: 0.8;
+}
+svg.front .f-glass {
+  fill: rgba(140, 190, 220, 0.45);
+  stroke: var(--cab-line);
+  stroke-width: 0.8;
+}
 svg.front .f-bar {
   stroke: var(--cab-line);
   stroke-width: 1;
@@ -3115,4 +3130,34 @@ svg .comment-pin.selected path {
   #status {
     padding-bottom: env(safe-area-inset-bottom);
   }
+}
+
+/* kitchen islands and peninsulas: the counter with its seating overhang, the cabinets' outline, the stools */
+svg .island {
+  cursor: move;
+}
+svg .island-top {
+  fill: rgba(150, 160, 175, 0.28);
+  stroke: #56606e;
+  stroke-width: 1.2px;
+}
+svg .island-cab {
+  fill: none;
+  stroke: #56606e;
+  stroke-width: 0.8px;
+  stroke-dasharray: 4 3;
+}
+svg .island-seat {
+  fill: #fff;
+  stroke: #56606e;
+  stroke-width: 1px;
+}
+svg .island.selected .island-top {
+  stroke: var(--accent);
+  stroke-width: 2.4px;
+}
+svg .island-label {
+  font-size: 11px;
+  fill: #3b4350;
+  pointer-events: none;
 }

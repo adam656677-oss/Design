@@ -195,3 +195,109 @@ export function splitAtJunctions(walls, tol = 0.02) {
 export function segmentsToWalls(segments, toPlan) {
   return segments.map((s) => ({ start: toPlan({ x: s.x0, y: s.y0 }), end: toPlan({ x: s.x1, y: s.y1 }) }));
 }
+
+// Doors and windows in the traced walls. A plan draws an opening as a gap in a wall line: two traced segments on the same line with a gap
+// between them of a door's or window's width (minGap..maxGap pixels), where no other wall meets the line (that would be a corner or a T, not
+// an opening). What is in the gap says which it is: a swing arc beside it (dark pixels a quarter circle out from one jamb) is a door; thin
+// lines across the gap, along the wall (thinner than a wall, so not traced as one), are a window; an empty gap is an opening with no door
+// drawn, called a door. The two segments are joined into one wall across the gap. Pixel coordinates; the caller maps them to the plan. A
+// guess to check against the picture, like the walls: the openings come in flagged as not measured.
+export function findOpenings(segments, { gray, width, height, threshold }, { minGap = 20, maxGap = 120 } = {}) {
+  const isDark = (x, y) => {
+    const xi = Math.round(x),
+      yi = Math.round(y);
+    return xi >= 0 && yi >= 0 && xi < width && yi < height && gray[yi * width + xi] <= threshold;
+  };
+  // a thin line drawn a pixel or two off where it is looked for still counts
+  const darkNear = (x, y, r) => {
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (isDark(x + dx, y + dy)) return true;
+    return false;
+  };
+  // the share of sample points that are dark (within r pixels)
+  const share = (pts, r = 0) => pts.filter((p) => darkNear(p.x, p.y, r)).length / Math.max(1, pts.length);
+  const lines = segments.map((s) =>
+    s.axis === 'h'
+      ? { ...s, c: s.y0, a0: Math.min(s.x0, s.x1), a1: Math.max(s.x0, s.x1) }
+      : { ...s, c: s.x0, a0: Math.min(s.y0, s.y1), a1: Math.max(s.y0, s.y1) },
+  );
+  const used = new Set(),
+    leaves = new Set(), // door leaves drawn as a line from a jamb: door evidence, not walls
+    openings = [],
+    out = [];
+  // a point along a line: axis 'h' runs along x at y = c
+  const at = (axis, a, c) => (axis === 'h' ? { x: a, y: c } : { x: c, y: a });
+  for (const axis of ['h', 'v']) {
+    const same = lines.filter((l) => l.axis === axis).sort((p, q) => p.c - q.c || p.a0 - q.a0),
+      cross = lines.filter((l) => l.axis !== axis);
+    // chains of segments on one line, joined across opening-sized gaps
+    for (let i = 0; i < same.length; i++) {
+      if (used.has(same[i])) continue;
+      const chain = { ...same[i], src: same[i] };
+      used.add(same[i]);
+      for (;;) {
+        const next = same.find(
+          (l) =>
+            !used.has(l) &&
+            Math.abs(l.c - chain.c) <= Math.max(3, (l.thickness + chain.thickness) / 4) &&
+            l.a0 > chain.a1 &&
+            l.a0 - chain.a1 >= minGap &&
+            l.a0 - chain.a1 <= maxGap,
+        );
+        if (!next) break;
+        const g0 = chain.a1,
+          g1 = next.a0,
+          w = g1 - g0,
+          half = (chain.thickness + next.thickness) / 4 + 1;
+        // a door leaf: a line from one jamb, starting at the wall, about as long as the gap is wide, ending in nothing
+        const leaf = cross.find((x) => {
+          const len = x.a1 - x.a0,
+            fromWall = Math.abs(x.a0 - chain.c) <= half + 3 || Math.abs(x.a1 - chain.c) <= half + 3;
+          return (Math.abs(x.c - g0) <= half + 3 || Math.abs(x.c - g1) <= half + 3) && fromWall && len >= 0.6 * w && len <= 1.3 * w;
+        });
+        // another wall meeting the line inside the gap: a corner or a T, not an opening
+        if (cross.some((x) => x !== leaf && x.c > g0 - 2 && x.c < g1 + 2 && x.a0 <= chain.c + x.thickness && x.a1 >= chain.c - x.thickness)) break;
+        if (leaf) leaves.add(leaf);
+        // a window: thin lines along the wall inside the gap (sampled on the centre line and either face, away from the jambs)
+        const inner = [],
+          steps = Math.max(6, Math.round(w / 3));
+        for (let k = 1; k < steps; k++) {
+          const a = g0 + ((g1 - g0) * k) / steps;
+          for (const off of [-half, 0, half]) inner.push(at(axis, a, chain.c + off));
+        }
+        const lined = share(inner) >= 0.3;
+        // a door: a quarter circle of the gap's width swung from either jamb, to either side of the wall
+        let arc = 0;
+        for (const [pivot, dirA] of [
+          [g0, 1],
+          [g1, -1],
+        ])
+          for (const side of [-1, 1]) {
+            const pts = [];
+            for (let k = 2; k <= 16; k++) {
+              const t = ((k / 18) * Math.PI) / 2;
+              pts.push(at(axis, pivot + dirA * w * Math.cos(t), chain.c + side * (half + w * Math.sin(t))));
+            }
+            arc = Math.max(arc, share(pts, 2));
+          }
+        const swing = arc >= 0.4 || !!leaf,
+          kind = swing ? 'door' : lined ? 'window' : 'door';
+        openings.push({ axis, c: chain.c, a0: g0, a1: g1, width: w, kind, swing, thickness: Math.max(chain.thickness, next.thickness) });
+        chain.a1 = next.a1;
+        chain.thickness = Math.max(chain.thickness, next.thickness);
+        used.add(next);
+      }
+      out.push(chain);
+    }
+  }
+  const segs = out
+    .filter((l) => !leaves.has(l.src))
+    .map((l) =>
+      l.axis === 'h'
+        ? { x0: l.a0, y0: l.c, x1: l.a1, y1: l.c, thickness: l.thickness, axis: 'h' }
+        : { x0: l.c, y0: l.a0, x1: l.c, y1: l.a1, thickness: l.thickness, axis: 'v' },
+    );
+  return {
+    segments: segs,
+    openings: openings.map((o) => ({ ...o, mid: at(o.axis, (o.a0 + o.a1) / 2, o.c), ends: [at(o.axis, o.a0, o.c), at(o.axis, o.a1, o.c)] })),
+  };
+}

@@ -208,7 +208,7 @@ export function planView(
   const below = multi ? stack[stack.findIndex((l) => l.id === lv.id) - 1] : null,
     ghostWalls = below ? allWalls.filter((w) => wallLevel(w) === below.id) : [];
   const rooms = multi ? view.rooms.filter((r) => (r.levelId ?? stack[0].id) === lv.id) : view.rooms,
-    runs = multi ? view.runs.filter((r) => wallIds.has(r.wallId)) : view.runs;
+    runs = multi ? view.runs.filter((r) => wallIds.has(r.wallId) || (r.island && r.levelId === lv.id)) : view.runs;
   const empty = !walls.length && !archExtent(view, show).length;
   // reference photos sit under the drawing (show.photo is on unless a view turns it off); they count towards the extent so you can see what you trace
   const photos = show.photo === false ? [] : (view.references ?? []).filter((r) => r.visible && r.dataUrl);
@@ -384,6 +384,28 @@ export function planView(
         const m = toScreen(at(op.offset + op.width / 2, -(h + 0.55)));
         o.push(`<text class="mark-label" x="${m.x.toFixed(1)}" y="${(m.y + 3).toFixed(1)}" text-anchor="middle">${esc(mark)}</text>`);
       }
+    }
+  // islands and peninsulas, under their cabinets: the counter outline (click it to select the island, drag it to move), the stools along
+  // the seating side, and the name and size
+  if (show.cabinets)
+    for (const ip of view.arch?.islands ?? []) {
+      const isl = ip.island;
+      if (multi && (isl.levelId || stack[0]?.id) !== lv.id) continue;
+      const picked = selection?.type === 'arch' && selection.kind === 'islands' && selection.id === isl.id,
+        r = Math.max(2, inchesToFeet(7) * scale),
+        mid = toScreen({ x: isl.x, y: isl.y });
+      o.push(
+        `<g class="island${picked ? ' selected' : ''}" data-arch="islands:${esc(isl.id)}"><polygon class="island-top" points="${S(ip.counter)}"/><polygon class="island-cab" points="${S(ip.cabinets)}"/>${ip.seatAt
+          .map((q) => {
+            const c = toScreen(q);
+            return `<circle class="island-seat" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${r.toFixed(1)}"/>`;
+          })
+          .join('')}</g>`,
+      );
+      if (!runs.find((x) => x.island?.id === isl.id)?.items.length)
+        o.push(
+          `<text class="island-label" x="${mid.x.toFixed(1)}" y="${(mid.y + 3).toFixed(1)}" text-anchor="middle">${esc(isl.name)} ${esc(formatLength(inchesToFeet(isl.lengthIn), units))}</text>`,
+        );
     }
   if (show.cabinets)
     for (const run of runs) {

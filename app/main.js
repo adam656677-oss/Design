@@ -434,6 +434,7 @@ const {
   cmdSheets,
   readPhoto,
   cmdCalibratePhoto,
+  cmdStraightenPhoto,
   calibClick,
   cmdTraceWalls,
   cmdPhotoSettings,
@@ -561,7 +562,7 @@ const commands = {
     if (!r) return;
     const roomIndex = rooms.length > 1 ? Number(r.room) : rooms[0].i,
       runs = kitchenRuns(
-        app.view.runs.filter((x) => x.roomIndex === roomIndex),
+        app.view.runs.filter((x) => x.roomIndex === roomIndex && !x.island), // the layout is along the walls; islands are added on their own
         r.layout,
       );
     const plan = planKitchen({
@@ -991,6 +992,7 @@ const commands = {
     $('photo-open').click();
   },
   calibratePhoto: cmdCalibratePhoto,
+  straightenPhoto: cmdStraightenPhoto,
   photoSettings: cmdPhotoSettings,
   traceWalls: cmdTraceWalls,
   print() {
@@ -1912,7 +1914,7 @@ function renderPane(key) {
             h(
               'option',
               { value: r.id, selected: r.id === cur.id },
-              `${i + 1}: ${fmtIn(r.lengthIn)} long${r.items.length ? `, ${r.items.length} item(s)` : ''}`,
+              `${r.island ? r.island.name : i + 1}: ${fmtIn(r.lengthIn)} long${r.items.length ? `, ${r.items.length} item(s)` : ''}`,
             ),
           ),
         ),
@@ -2518,7 +2520,12 @@ function renderLists() {
           h(
             'tr',
             {},
-            h('td', {}, `${t.kind === 'L' ? 'L-shaped, walls ' : 'Wall '}${t.walls.join(' + ')}`, note(t) ? h('div', { class: 'muted' }, note(t)) : null),
+            h(
+              'td',
+              {},
+              t.island ?? `${t.kind === 'L' ? 'L-shaped, walls ' : 'Wall '}${t.walls.join(' + ')}`,
+              note(t) ? h('div', { class: 'muted' }, note(t)) : null,
+            ),
             h('td', { class: 'n' }, `${t.areaSqFt.toFixed(1)} sq ft`),
             h('td', { class: 'n' }, priced(t.priceCents)),
           ),
@@ -2859,6 +2866,7 @@ function renderStatus() {
     v = app.view;
   const ARCH_NAMES = {
     furniture: 'Furniture',
+    islands: 'Island or peninsula',
     stairs: 'Stairs',
     roofs: 'Roof',
     decks: 'Deck',
@@ -3348,9 +3356,9 @@ function bind() {
         e.preventDefault();
         return;
       }
-      const fHit = e.target.closest('[data-arch^="furniture:"], [data-arch^="play:"]');
+      const fHit = e.target.closest('[data-arch^="furniture:"], [data-arch^="play:"], [data-arch^="islands:"]');
       if (fHit) {
-        // a furniture piece or play equipment: drag it anywhere on the plan in 3 in steps
+        // a furniture piece, play equipment or a kitchen island: drag it anywhere on the plan in 3 in steps
         const [fkind, id] = fHit.dataset.arch.split(':'),
           f = app.view.arch[fkind].find((x) => x.piece.id === id);
         if (!f) return;

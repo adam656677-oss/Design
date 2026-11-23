@@ -3,10 +3,11 @@
 // Every edit runs on a copy and is validated before it replaces the document, so a refused change leaves nothing half done.
 import { createProject, migrate, newId } from '../src/core/project.js';
 import { detectRooms } from '../src/core/rooms.js';
-import { wallLength, openingFits, openingProblem } from '../src/core/geometry.js';
+import { wallLength, openingFits, openingProblem, wallFootprint } from '../src/core/geometry.js';
 import { OPENING_PRESETS } from '../src/core/openings.js';
 import { openingType, typeDefaults, setCustomOpeningTypes, normalizeOpeningType, casingById } from '../src/core/openingLibrary.js';
 import { createRunsForRoom } from '../src/cabinets/link.js';
+import { planIsland, islandClearances } from '../src/cabinets/island.js';
 import { findProduct, configureProduct } from '../src/catalog/catalog.js';
 import { crossRunObstacles, blockedBy, freeStart, freeEnd, gapItems, cornerEndOf } from '../src/cabinets/crossrun.js';
 import { firstFit } from './dragMove.js';
@@ -62,7 +63,7 @@ import { normalizeRevisions, normalizeLayerSets } from '../src/arch/annotations.
 // the work triangle and the counter beside the sink and range (src/cabinets/workTriangle.js), one kitchen per level
 function kitchenChecks(doc, runs) {
   const first = doc.project.levels[0]?.id,
-    levelOfRun = (r) => doc.project.walls[r.wallId]?.level ?? first,
+    levelOfRun = (r) => (r.island ? r.levelId : doc.project.walls[r.wallId]?.level) ?? first,
     pieces = Object.values(doc.arch?.furniture ?? {}).map((f) => {
       const fp = ARCH_KINDS.furniture.plan(f).footprint ?? [];
       return {
@@ -114,6 +115,36 @@ const levelHeight = (d, id) => d.project.levels.find((l) => l.id === id)?.height
 const sameLevelWalls = (d, w) => Object.values(d.project.walls).filter((n) => (n.level ?? d.project.levels[0].id) === (w.level ?? d.project.levels[0].id));
 const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < EPS;
 
+// an island's cabinets are saved under this key in doc.placements, as a wall's are under the wall id
+export const islandKey = (id) => `isl_${id}`;
+const pointIn = (q, P) => {
+  let c = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++)
+    if (P[i].y > q.y !== P[j].y > q.y && q.x < ((P[j].x - P[i].x) * (q.y - P[i].y)) / (P[j].y - P[i].y) + P[i].x) c = !c;
+  return c;
+};
+// what bounds the floor round an island: the walls of its level, the floor cabinets of the other runs, and the other islands' counters
+function islandObstacles(doc, runs, ip) {
+  const first = doc.project.levels[0]?.id,
+    lv = ip.island.levelId || first,
+    walls = Object.values(doc.project.walls).filter((w) => (w.level ?? first) === lv && wallLength(w) > 1e-6),
+    out = walls.map((w) => wallFootprint(w));
+  for (const r of runs) {
+    if (r.island?.id === ip.island.id || (r.levelId ?? first) !== lv) continue;
+    const { origin, dir } = r.link,
+      n = { x: -dir.y, y: dir.x },
+      at = (u, v) => ({ x: origin.x + inchesToFeet(dir.x * u + n.x * v), y: origin.y + inchesToFeet(dir.y * u + n.y * v) });
+    if (r.island) {
+      const o = planIsland(r.island);
+      out.push(o.counter);
+      continue;
+    }
+    for (const it of r.items.filter((i) => i.bottom === 0 || i.type === 'tall'))
+      out.push([at(it.u, 0), at(it.u + it.width, 0), at(it.u + it.width, it.depth + 1.5), at(it.u, it.depth + 1.5)]); // to the counter edge
+  }
+  return out;
+}
+
 // Runs follow the room walls; saved cabinets are attached by wall id. Throws if a change would leave a cabinet
 // outside its wall, inside a door or window, or on a wall that no longer bounds a room.
 export function deriveView(doc, catalog) {
@@ -141,6 +172,26 @@ export function deriveView(doc, catalog) {
       }
     }
   }
+  // islands and peninsulas: a free-standing run each, with its cabinets saved under its own key (src/cabinets/island.js)
+  const islandPlans = Object.values(doc.arch?.islands ?? {}).map((x) => planIsland(x));
+  for (const ip of islandPlans) {
+    const isl = ip.island,
+      key = islandKey(isl.id),
+      lvId = levelList.some((l) => l.id === isl.levelId) ? isl.levelId : firstLevel,
+      roomIndex = rooms.findIndex((r) => r.levelId === lvId && pointIn({ x: isl.x, y: isl.y }, r.polygon)),
+      saved = doc.placements[key];
+    seen.set(key, 1);
+    runs.push({
+      ...createRun(`run-${key}`, key, isl.lengthIn),
+      link: ip.link,
+      openings: [],
+      island: isl,
+      roomIndex,
+      levelId: lvId,
+      items: saved?.items ?? [],
+      nextId: saved?.nextId ?? 1,
+    });
+  }
   for (const [wallId, p] of Object.entries(doc.placements))
     if (p.items.length && !seen.has(wallId)) throw new Error(`Cabinets on wall ${wallId} would no longer face a room`);
   for (const run of runs)
@@ -163,7 +214,8 @@ export function deriveView(doc, catalog) {
     }
   warnings.push(
     ...doorSwingProblems(runs),
-    ...aisleProblems(runs),
+    ...aisleProblems(runs.filter((r) => !r.island)), // islands have their own clearance checks, all round
+    ...islandPlans.flatMap((ip) => islandClearances(ip, islandObstacles(doc, runs, ip)).problems),
     ...applianceProblems(runs),
     ...kitchenChecks(doc, runs),
     ...installProblems(runs, { ceilings: new Map(runs.map((r) => [r.id, feetToInches(doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT)])) }),
@@ -1099,6 +1151,7 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
       commit(`Delete ${ARCH_KINDS[kind]?.label.toLowerCase() ?? kind}`, (d) => {
         if (!d.arch[kind]?.[id]) throw new Error(`No ${kind.slice(0, -1)} ${id}`);
         delete d.arch[kind][id];
+        if (kind === 'islands') delete d.placements[islandKey(id)]; // its cabinets go with it
         dropOrphanDormers(d);
         dropOrphanMeasures(d);
       });
@@ -1454,7 +1507,12 @@ export function createApp({ catalog, name = 'Untitled' } = {}) {
           delete d.placements[wid];
         }
         for (const [oid, o] of Object.entries(d.project.openings)) if (gone.has(o.wallId)) delete d.project.openings[oid];
-        for (const kind of Object.keys(ARCH_KINDS)) for (const [aid, a] of Object.entries(d.arch[kind])) if (a.levelId === id) delete d.arch[kind][aid];
+        for (const kind of Object.keys(ARCH_KINDS))
+          for (const [aid, a] of Object.entries(d.arch[kind]))
+            if (a.levelId === id) {
+              delete d.arch[kind][aid];
+              if (kind === 'islands') delete d.placements[islandKey(aid)];
+            }
         dropOrphanDormers(d);
         d.project.levels.splice(i, 1);
         if (!d.project.levels.some((l) => l.id === first)) throw new Error('No level left');

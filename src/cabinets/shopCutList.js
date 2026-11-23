@@ -22,10 +22,17 @@ export const SHOP_DEFAULTS = {
   prices: {
     sheets: { 'plywood:0.75': 0, 'plywood:0.5': 0, 'back:0.25': 0 },
     hardwoodBoardFootCents: 0,
-    hardware: { hinges: 0, shelfPins: 0, slidePairs: 0, pulls: 0, pocketScrews: 0 },
+    hardware: { hinges: 0, shelfPins: 0, slidePairs: 0, underSlidePairs: 0, pulls: 0, pocketScrews: 0 },
   },
 };
-const HARDWARE_LABELS = { hinges: 'Hinges', shelfPins: 'Shelf pins', slidePairs: 'Drawer slide pairs', pulls: 'Pulls', pocketScrews: 'Pocket screws' };
+const HARDWARE_LABELS = {
+  hinges: 'Hinges',
+  shelfPins: 'Shelf pins',
+  slidePairs: 'Drawer slide pairs',
+  underSlidePairs: 'Undermount slide pairs',
+  pulls: 'Pulls',
+  pocketScrews: 'Pocket screws',
+};
 const FASTENER_LABELS = {
   backFasteners: 'Back fasteners',
   pocketScrews: 'Stretcher pocket screws',
@@ -74,6 +81,8 @@ const floor16 = (x) => Math.floor(x * 16 + 1e-9) / 16;
 //   drawers: front heights top to bottom (inches; for a face-frame cabinet the opening heights); falseFronts: heights of fixed fronts above the drawers;
 //   mullions: bars across every door.
 export const DESIGN_LIMITS = { doors: 3, shelves: 5, drawers: 6, falseFronts: 2, mullions: 3 };
+//   doorProfile 'slab' | 'shaker' | 'glass'; drawerBox { sides, material, joinery, slide } (see custom.js); blind { width, side } a blind corner.
+export const DRAWER_BOX_DEFAULTS = { sides: 0.5, material: 'plywood', joinery: 'butt', slide: 'side' };
 export function effectiveDesign(item, { drawerFrontHeight = SHOP_DEFAULTS.drawerFrontHeight } = {}) {
   const o = item.snapshot?.options ?? {},
     d = item.design ?? {};
@@ -100,6 +109,9 @@ export function effectiveDesign(item, { drawerFrontHeight = SHOP_DEFAULTS.drawer
     drawers: [...drawers],
     falseFronts: [...(d.falseFronts ?? [])],
     mullions: { vertical: d.mullions?.vertical ?? 0, horizontal: d.mullions?.horizontal ?? 0 },
+    doorProfile: d.doorProfile ?? o.doorProfile ?? 'slab',
+    drawerBox: { ...DRAWER_BOX_DEFAULTS, ...(d.drawerBox ?? {}) },
+    blind: d.blind ?? null,
     custom: !!item.design,
   };
 }
@@ -129,6 +141,23 @@ export function normalizeDesign(input, { type } = {}) {
       horizontal: count(input.mullions?.horizontal ?? 0, DESIGN_LIMITS.mullions, 'Horizontal mullions'),
     },
   };
+  const profile = input.doorProfile ?? 'slab';
+  if (!['slab', 'shaker', 'glass'].includes(profile)) throw new Error('Door profile must be slab, shaker or glass');
+  d.doorProfile = profile;
+  const box = { ...DRAWER_BOX_DEFAULTS, ...(input.drawerBox ?? {}) };
+  if (![0.5, 0.625].includes(Number(box.sides))) throw new Error('Drawer box sides must be 1/2 or 5/8 in');
+  if (!['plywood', 'hardwood'].includes(box.material)) throw new Error('Drawer box material must be plywood or hardwood');
+  if (!['butt', 'dovetail'].includes(box.joinery)) throw new Error('Drawer box joinery must be butt or dovetail');
+  if (!['side', 'under'].includes(box.slide)) throw new Error('Drawer slides must be side-mount or undermount');
+  d.drawerBox = { sides: Number(box.sides), material: box.material, joinery: box.joinery, slide: box.slide };
+  if (input.blind) {
+    const w = Math.round(Number(input.blind.width) * 16) / 16;
+    if (!(w > 0)) throw new Error('The blind panel width must be a number above 0');
+    if (!['left', 'right'].includes(input.blind.side)) throw new Error('The blind side must be left or right');
+    if (d.construction !== 'frameless') throw new Error('A blind corner is built frameless here');
+    if (!d.doors) throw new Error('A blind corner needs a door');
+    d.blind = { width: w, side: input.blind.side };
+  } else d.blind = null;
   if (type === 'wall' && d.drawers.length) throw new Error('A wall cabinet has no drawers');
   if ((d.mullions.vertical || d.mullions.horizontal) && !d.doors) throw new Error('Mullions need doors');
   return d;
@@ -150,6 +179,10 @@ export function shopInput(item, settings = {}) {
     ...(d.falseFronts.length ? { falseFronts: d.falseFronts } : {}),
     ...(d.mullions.vertical || d.mullions.horizontal ? { mullions: { ...d.mullions } } : {}),
     ...(ff ? { doorStyle: d.doorStyle } : {}),
+    // only what differs from the plain cabinet, so an existing design builds exactly as before
+    ...(d.doorProfile !== 'slab' ? { doorProfile: d.doorProfile } : {}),
+    ...(Object.keys(DRAWER_BOX_DEFAULTS).some((k) => d.drawerBox[k] !== DRAWER_BOX_DEFAULTS[k]) ? { drawerBox: { ...d.drawerBox } } : {}),
+    ...(d.blind ? { blind: { ...d.blind } } : {}),
   };
 }
 
@@ -168,16 +201,22 @@ export function frontLayout(input) {
     y += h + DOOR_GAP;
   }
   const n = input.doors ?? 0,
-    doorH = bottom - EDGE_REVEAL - y;
+    doorH = bottom - EDGE_REVEAL - y,
+    bl = input.blind;
   if (n && doorH > 0) {
-    const w = (W - 2 * EDGE_REVEAL - (n - 1) * DOOR_GAP) / n;
+    // a blind corner: the fixed panel on its side, the doors over the rest
+    const x0 = bl?.side === 'left' ? bl.width + DOOR_GAP : EDGE_REVEAL,
+      span = bl ? W - bl.width - EDGE_REVEAL - DOOR_GAP : W - 2 * EDGE_REVEAL,
+      w = (span - (n - 1) * DOOR_GAP) / n;
+    if (bl) rects.push({ kind: 'blind', x: bl.side === 'left' ? 0 : W - bl.width, y, w: bl.width, h: doorH });
     for (let k = 0; k < n; k++)
       rects.push({
         kind: 'door',
-        x: EDGE_REVEAL + k * (w + DOOR_GAP),
+        x: x0 + k * (w + DOOR_GAP),
         y,
         w,
         h: doorH,
+        profile: input.doorProfile ?? 'slab',
         bars: { vertical: input.mullions?.vertical ?? 0, horizontal: input.mullions?.horizontal ?? 0 },
       });
   }
@@ -192,8 +231,17 @@ export function describeDesign(d) {
     bits.push(
       `${d.doors} door${d.doors > 1 ? 's' : ''}${d.mullions.vertical || d.mullions.horizontal ? ` with ${d.mullions.vertical} \u00d7 ${d.mullions.horizontal} mullions` : ''}`,
     );
+  if (d.doors && d.doorProfile && d.doorProfile !== 'slab') bits.push(d.doorProfile === 'glass' ? 'glass doors' : 'shaker doors');
+  if (d.blind) bits.push(`blind ${d.blind.side} ${fmtIn(d.blind.width)}`);
   if (d.falseFronts.length) bits.push(`false front${d.falseFronts.length > 1 ? 's' : ''} ${d.falseFronts.map(fmtIn).join(', ')}`);
   if (d.drawers.length) bits.push(`drawer${d.drawers.length > 1 ? 's' : ''} ${d.drawers.map(fmtIn).join(', ')}`);
+  if (d.drawers.length && d.drawerBox) {
+    const b = d.drawerBox;
+    if (b.joinery !== 'butt' || b.material !== 'plywood' || b.slide !== 'side' || b.sides !== 0.5)
+      bits.push(
+        `${b.joinery === 'dovetail' ? 'dovetailed ' : ''}${b.material} boxes, ${fmtIn(b.sides)} sides, ${b.slide === 'under' ? 'undermount' : 'side-mount'} slides`,
+      );
+  }
   if (d.shelves) bits.push(d.shelves === 1 ? '1 shelf' : `${d.shelves} shelves`);
   return bits.join('; ');
 }
@@ -223,6 +271,7 @@ export function buildProjectCutList(runs, settings, { marks } = {}) {
           input,
           parts: m.machiningCabinet.parts,
           hardware: m.cabinet.hardware,
+          glass: m.cabinet.glass ?? [],
           fasteners: m.fasteners,
           warnings: m.warnings,
         });
@@ -299,6 +348,17 @@ export function buildProjectCutList(runs, settings, { marks } = {}) {
     cents: qty * (s.prices.hardware[k] ?? 0),
   }));
   const fastenerLines = Object.entries(fasteners).map(([k, qty]) => ({ key: k, label: FASTENER_LABELS[k] ?? k, qty }));
+  // glass for the glass doors, to order from a glass shop: one line per size, with the cabinets it is for
+  const glassMap = new Map();
+  for (const c of cabinets)
+    for (const g of c.glass) {
+      const key = `${g.width}x${g.height}`,
+        row = glassMap.get(key) ?? { width: g.width, height: g.height, qty: 0, marks: [] };
+      row.qty += g.qty;
+      row.marks.push(c.mark ?? c.code);
+      glassMap.set(key, row);
+    }
+  const glass = [...glassMap.values()].sort((a, b) => b.width * b.height - a.width * a.height);
   const boardFeet = hardwoodBoardFeet({ parts: allParts });
   const totals = {
     cabinets: cabinets.length,
@@ -311,7 +371,7 @@ export function buildProjectCutList(runs, settings, { marks } = {}) {
     hardwareCents: sum(hardwareLines, (x) => x.cents),
   };
   totals.cents = totals.sheetCents + totals.hardwoodCents + totals.hardwareCents;
-  return { settings: s, cabinets, failed, cutList, sheets, hardware: hardwareLines, fasteners: fastenerLines, problems, totals };
+  return { settings: s, cabinets, failed, cutList, sheets, hardware: hardwareLines, fasteners: fastenerLines, glass, problems, totals };
 }
 
 // Rows for the CSV (and the on-screen table): sizes in fractional inches without the inch mark (the header says inches), cabinets as marks (or codes)

@@ -6,8 +6,9 @@ import { cutListRows, isShopItem, effectiveDesign, DESIGN_LIMITS } from '../src/
 import { buildSheets } from './sheets.js';
 import { PAPERS, SCALES } from '../src/arch/annotations.js';
 import { extraLines, quoteTotals } from '../src/cabinets/quoteLines.js';
-import { REFERENCE_LIMITS, imageToPlan } from '../src/core/references.js';
-import { traceWalls, grayFromRgba, segmentsToWalls, splitAtJunctions } from '../src/core/planTrace.js';
+import { REFERENCE_LIMITS, imageToPlan, planToImage } from '../src/core/references.js';
+import { rectify } from '../src/core/rectify.js';
+import { traceWalls, grayFromRgba, segmentsToWalls, splitAtJunctions, findOpenings } from '../src/core/planTrace.js';
 import { parseLength, formatLength } from '../src/core/units.js';
 import { feetToInches, inchesToFeet } from '../src/core/scale.js';
 import { fmtIn } from '../src/cabinets/elevation.js';
@@ -120,7 +121,8 @@ export function createShopUi(env) {
       crown: { on: r.crown === 'yes', height: toInches(r.cheight), projection: toInches(r.cproj), pricePerFootCents: toCents(r.crownRate), waste },
     });
   }
-  // The designer for one shop-built cabinet: construction, doors, mullions, the heights of drawers and false fronts, shelves.
+  // The designer for one shop-built cabinet: construction, doors and how they are made (slab, shaker, glass), mullions, a blind corner, the heights
+  // of drawers and false fronts and how the drawer boxes are made, shelves.
   // Lists are inches separated by commas (6, 6 1/2, 9), top to bottom. Starting again goes back to the catalog options.
   const heightList = (text) =>
     String(text)
@@ -181,6 +183,74 @@ export function createShopUi(env) {
         count('mullionV', 'Vertical mullions in each door', d.mullions.vertical, DESIGN_LIMITS.mullions),
         count('mullionH', 'Horizontal mullions in each door', d.mullions.horizontal, DESIGN_LIMITS.mullions),
         {
+          name: 'doorProfile',
+          label: 'Doors',
+          type: 'select',
+          value: d.doorProfile,
+          options: [
+            ['slab', 'Slab (one panel, edge banded)'],
+            ['shaker', 'Shaker (hardwood frame, flat panel)'],
+            ['glass', 'Glass (hardwood frame, glass pane)'],
+          ],
+        },
+        {
+          name: 'blindSide',
+          label: 'Blind corner (frameless)',
+          type: 'select',
+          value: d.blind?.side ?? 'none',
+          options: [
+            ['none', 'No'],
+            ['left', 'Blind on the left'],
+            ['right', 'Blind on the right'],
+          ],
+        },
+        {
+          name: 'blindWidth',
+          label: 'Blind panel width (in)',
+          value: d.blind ? fmtIn(d.blind.width).replace('"', '') : '15',
+          hint: 'The part of the front the next run covers',
+        },
+        {
+          name: 'boxSides',
+          label: 'Drawer box sides',
+          type: 'select',
+          value: String(d.drawerBox.sides),
+          options: [
+            ['0.5', '1/2 in'],
+            ['0.625', '5/8 in'],
+          ],
+        },
+        {
+          name: 'boxMaterial',
+          label: 'Drawer box material',
+          type: 'select',
+          value: d.drawerBox.material,
+          options: [
+            ['plywood', 'Plywood'],
+            ['hardwood', 'Hardwood'],
+          ],
+        },
+        {
+          name: 'boxJoinery',
+          label: 'Drawer box corners',
+          type: 'select',
+          value: d.drawerBox.joinery,
+          options: [
+            ['butt', 'Rabbeted (front and back between the sides)'],
+            ['dovetail', 'Dovetailed'],
+          ],
+        },
+        {
+          name: 'boxSlide',
+          label: 'Drawer slides',
+          type: 'select',
+          value: d.drawerBox.slide,
+          options: [
+            ['side', 'Side-mount'],
+            ['under', 'Undermount'],
+          ],
+        },
+        {
           name: 'reset',
           label: 'Start again from the catalog options',
           type: 'select',
@@ -207,6 +277,9 @@ export function createShopUi(env) {
       drawers: heightList(r.drawers),
       falseFronts: heightList(r.falseFronts),
       mullions: { vertical: Number(r.mullionV), horizontal: Number(r.mullionH) },
+      doorProfile: r.doorProfile,
+      drawerBox: { sides: Number(r.boxSides), material: r.boxMaterial, joinery: r.boxJoinery, slide: r.boxSlide },
+      blind: r.blindSide === 'none' ? null : { side: r.blindSide, width: toInches(r.blindWidth) },
     });
   }
   // Presentation sheets: letter landscape pages shown over the app; Print (or Save as PDF) prints only the sheets.
@@ -283,10 +356,83 @@ export function createShopUi(env) {
     toast('Click two points on the photo whose real distance you know (two ends of a wall, a door width). Esc cancels.');
     render();
   }
+  // Straighten a photo taken at an angle (src/core/rectify.js): the size of a rectangle in it, then its four corners clicked in order.
+  async function cmdStraightenPhoto() {
+    const ref = await pickPhoto();
+    if (!ref) return;
+    const r = await askForm(
+      'Straighten the photo',
+      [
+        {
+          name: 'w',
+          label: 'Width: first corner to second',
+          value: "10'",
+          hint: 'A rectangle on the floor or the page whose size you know: a room, a rug, a tiled area, a printed sheet',
+        },
+        { name: 'l', label: 'Length: second corner to third', value: "10'" },
+      ],
+      { ok: 'Then click its four corners' },
+    );
+    if (!r) return;
+    const widthFt = parseLength(r.w, ui.units),
+      lengthFt = parseLength(r.l, ui.units);
+    if (!(widthFt > 0 && lengthFt > 0)) throw new Error('Type the width and length of the rectangle');
+    if (ui.draw) toggleDraw();
+    ui.calib = { id: ref.id, points: [], rectify: { widthFt, lengthFt } };
+    ui.selection = null;
+    if (ui.panes[ui.active] !== 'plan') ui.panes[ui.active] = 'plan';
+    toast('Click the four corners of the rectangle on the photo, in order round it. Esc cancels.');
+    render();
+  }
+  async function straighten(c) {
+    const ref = env.app.references.find((x) => x.id === c.id);
+    if (!ref) throw new Error('The photo is gone');
+    const img = new Image();
+    await new Promise((ok2, no) => {
+      img.onload = ok2;
+      img.onerror = () => no(new Error('The photo could not be read'));
+      img.src = ref.dataUrl;
+    });
+    const cv = document.createElement('canvas');
+    cv.width = ref.widthPx;
+    cv.height = ref.heightPx;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, ref.widthPx, ref.heightPx);
+    const src = g.getImageData(0, 0, ref.widthPx, ref.heightPx),
+      corners = c.points.map((p) => planToImage(ref, p)),
+      out = rectify({ data: src.data, width: src.width, height: src.height }, corners, { ...c.rectify, pxPerFt: 24 });
+    const oc = document.createElement('canvas');
+    oc.width = out.width;
+    oc.height = out.height;
+    oc.getContext('2d').putImageData(new ImageData(out.data, out.width, out.height), 0, 0);
+    const dataUrl = oc.toDataURL('image/jpeg', 0.85),
+      id = env.app.addReference({ name: `${ref.name} (straightened)`, dataUrl, widthPx: out.width, heightPx: out.height });
+    // to scale, with the rectangle's first corner where the first click was and its width along the plan's x
+    const [a0] = c.points,
+      fpp = out.feetPerPixel,
+      b = { x: out.corner.x + c.rectify.widthFt / fpp, y: out.corner.y };
+    env.app.updateReference(id, {
+      feetPerPixel: fpp,
+      cx: a0.x - (out.corner.x - out.width / 2) * fpp,
+      cy: a0.y + (out.corner.y - out.height / 2) * fpp,
+      calibration: { a: out.corner, b, distanceFt: c.rectify.widthFt },
+    });
+    env.app.updateReference(ref.id, { visible: false });
+    toast('Straightened and to scale: the original is hidden (Photo settings). Trace or draw the walls over the new photo; they stay flagged until measured.');
+  }
   async function calibClick(e, body) {
     if (!body._toWorld) return;
     const c = ui.calib;
     c.points.push(body._toWorld(e.clientX, e.clientY));
+    if (c.rectify) {
+      if (c.points.length < 4) {
+        render();
+        return;
+      }
+      ui.calib = null;
+      await straighten(c);
+      return;
+    }
     if (c.points.length < 2) {
       render();
       return;
@@ -315,6 +461,16 @@ export function createShopUi(env) {
       [
         { name: 'minLen', label: 'Shortest wall', value: "3'", hint: 'Marks shorter than this are ignored' },
         { name: 'thick', label: 'Thickest wall line (in)', value: '12', hint: 'Filled blocks thicker than this are ignored' },
+        {
+          name: 'openings',
+          label: 'Doors and windows',
+          type: 'select',
+          value: 'yes',
+          options: [
+            ['yes', 'Find them in the gaps in the walls'],
+            ['no', 'Walls only'],
+          ],
+        },
       ],
       { ok: 'Trace' },
     );
@@ -344,19 +500,51 @@ export function createShopUi(env) {
       snap: Math.max(6, Math.round(0.5 / ftPerPx)),
     });
     const q = (v) => Math.round(v * 192) / 192; // to 1/16 in, so corners that meet are the same point
-    const walls = splitAtJunctions(
-      segmentsToWalls(found.segments, (p) => {
-        const c = imageToPlan(ref, { x: p.x / scale, y: p.y / scale });
-        return { x: q(c.x), y: q(c.y) };
-      }),
-    );
+    const toPlan = (p) => {
+      const c = imageToPlan(ref, { x: p.x / scale, y: p.y / scale });
+      return { x: q(c.x), y: q(c.y) };
+    };
+    // doors and windows: gaps of 1 ft 6 in to 8 ft in a wall line (src/core/planTrace.js findOpenings); the walls are joined across them
+    const ops =
+      r.openings === 'no'
+        ? { segments: found.segments, openings: [] }
+        : findOpenings(
+            found.segments,
+            { gray: grayFromRgba(data.data, w, hgt), width: w, height: hgt, threshold: found.threshold },
+            { minGap: Math.round(1.5 / ftPerPx), maxGap: Math.round(8 / ftPerPx) },
+          );
+    const walls = splitAtJunctions(segmentsToWalls(ops.segments, toPlan));
     if (!walls.length)
       throw new Error(
         'No walls were found. The photo needs dark wall lines on a light page, drawn straight; try a clearer picture, or trace the walls by hand (Room > Draw walls)',
       );
     env.app.addWalls(walls, { fromPhoto: true });
+    // each opening goes on the traced wall that runs through its middle, as a door or window of the width of the gap
+    let placed = 0;
+    for (const o of ops.openings) {
+      const mid = toPlan(o.mid),
+        [e0, e1] = o.ends.map(toPlan),
+        width = Math.hypot(e1.x - e0.x, e1.y - e0.y);
+      const wall = Object.values(env.app.view.project.walls).find((wl) => {
+        const L = Math.hypot(wl.end.x - wl.start.x, wl.end.y - wl.start.y),
+          t = ((mid.x - wl.start.x) * (wl.end.x - wl.start.x) + (mid.y - wl.start.y) * (wl.end.y - wl.start.y)) / (L * L),
+          px = wl.start.x + t * (wl.end.x - wl.start.x),
+          py = wl.start.y + t * (wl.end.y - wl.start.y);
+        return wl.verified === false && t > 0 && t < 1 && Math.hypot(mid.x - px, mid.y - py) < 0.25;
+      });
+      if (!wall) continue;
+      const L = Math.hypot(wall.end.x - wall.start.x, wall.end.y - wall.start.y),
+        along = ((mid.x - wall.start.x) * (wall.end.x - wall.start.x) + (mid.y - wall.start.y) * (wall.end.y - wall.start.y)) / L,
+        rw = inchesToFeet(Math.round(feetToInches(width))); // to the inch
+      try {
+        env.app.addOpening(wall.id, o.kind, Math.max(0, along - rw / 2), rw);
+        placed++;
+      } catch {
+        // an opening that does not fit its wall (too close to a corner) is left for the user to add
+      }
+    }
     toast(
-      `${walls.length} wall${walls.length > 1 ? 's' : ''} found and added. They are flagged as not measured: check them against the photo and type in the lengths you have measured.`,
+      `${walls.length} wall${walls.length > 1 ? 's' : ''}${placed ? ` and ${placed} door${placed > 1 ? 's and windows' : ' or window'}` : ''} found and added. They are flagged as not measured: check them against the photo and type in the sizes you have measured.`,
     );
   }
   async function cmdPhotoSettings() {
@@ -510,6 +698,17 @@ export function createShopUi(env) {
             h('tr', {}, h('td', {}, x.label), h('td', { class: 'n' }, String(x.qty)), h('td', {}), h('td', { class: 'n' }, priced(x.cents))),
           ),
           ...cl.fasteners.map((x) => h('tr', {}, h('td', {}, x.label), h('td', { class: 'n' }, String(x.qty)), h('td', {}), h('td', {}))),
+          // glass doors: the panes to order from a glass shop (not priced here)
+          ...(cl.glass ?? []).map((g) =>
+            h(
+              'tr',
+              {},
+              h('td', {}, `Glass ${fmtIn(g.width)} x ${fmtIn(g.height)} (${g.marks.join(', ')})`),
+              h('td', { class: 'n' }, String(g.qty)),
+              h('td', {}),
+              h('td', {}),
+            ),
+          ),
           h('tr', {}, h('th', { colspan: 3 }, 'Materials and hardware'), h('th', { class: 'n' }, t.cents ? formatMoney(t.cents, 'USD') : '\u2014')),
         ),
         h(
@@ -661,6 +860,7 @@ export function createShopUi(env) {
     closeSheets,
     readPhoto,
     cmdCalibratePhoto,
+    cmdStraightenPhoto,
     calibClick,
     cmdTraceWalls,
     cmdPhotoSettings,

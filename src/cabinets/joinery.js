@@ -85,17 +85,20 @@ export function buildJoinery(cab, overrides = {}) {
 
   for (const p of cab.parts.filter((q) => /^Drawer \d+ side$/.test(q.name))) {
     const n = p.name.split(' ')[1];
-    op(p.name, 'rabbet', {
-      qty: p.qty,
-      purpose: 'front/back',
-      edge: 'both ends',
-      width: find(cab, `Drawer ${n} front/back`).thickness,
-      depth: j.boxRabbetDepth,
-    });
+    // butt-jointed boxes: a rabbet at each end of the sides takes the front and back; dovetailed boxes are cut on the dovetail jig instead
+    if (cab.drawerBox?.joinery === 'dovetail') op(p.name, 'dovetail', { qty: p.qty, purpose: 'front/back', edge: 'both ends' });
+    else
+      op(p.name, 'rabbet', {
+        qty: p.qty,
+        purpose: 'front/back',
+        edge: 'both ends',
+        width: find(cab, `Drawer ${n} front/back`).thickness,
+        depth: j.boxRabbetDepth,
+      });
     for (const nm of [p.name, `Drawer ${n} front/back`])
       op(nm, 'groove', { qty: find(cab, nm).qty, purpose: 'bottom', fromEdge: j.grooveFromEdge, width: j.grooveWidth, depth: j.grooveDepth });
   }
-  fasteners.slideScrews = (cab.hardware?.slidePairs ?? 0) * j.slideScrewsPerPair;
+  fasteners.slideScrews = ((cab.hardware?.slidePairs ?? 0) + (cab.hardware?.underSlidePairs ?? 0)) * j.slideScrewsPerPair;
   const gluedJoints = 2 + (tops ? 2 : 0) + (back ? 2 : 0);
   return { operations: ops, adjustments, fasteners, gluedJoints, warnings };
 }
