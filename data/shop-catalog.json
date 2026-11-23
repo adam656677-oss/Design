@@ -133,6 +133,48 @@
    }
   },
   {
+   "sku": "SB-SUSAN",
+   "name": "Lazy Susan corner (shop-built)",
+   "type": "corner",
+   "status": "active",
+   "corner": {
+    "kind": "lazySusan"
+   },
+   "dims": {
+    "width": {
+     "values": [
+      33,
+      36
+     ]
+    },
+    "height": {
+     "values": [
+      34.5
+     ]
+    },
+    "depth": {
+     "values": [
+      33,
+      36
+     ]
+    }
+   },
+   "options": {
+    "construction": [
+     "frameless"
+    ]
+   },
+   "codePattern": "CLS{width}",
+   "price": {
+    "baseCents": 0
+   },
+   "defaults": {
+    "width": 36,
+    "height": 34.5,
+    "depth": 36
+   }
+  },
+  {
    "sku": "SB-SINK",
    "name": "Sink base (shop-built)",
    "type": "base",

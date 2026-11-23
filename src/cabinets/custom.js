@@ -60,6 +60,7 @@ const hingesFor = (h) => (h <= 40 ? 2 : h <= 60 ? 3 : 4);
 // input.mullions: { vertical, horizontal } bar counts inside every door; bars are solid hardwood.
 export function buildCabinet(input, overrides = {}) {
   const s = { ...DEFAULTS, ...overrides };
+  if (input.corner?.kind === 'lazySusan') return buildSusanCorner(input, s);
   const type = input.type;
   if (!s.sizes[type]) throw new Error(`Unknown cabinet type: ${type}`);
   const construction = input.construction ?? 'frameless';
@@ -298,4 +299,75 @@ export function costCabinet(cab, prices, sheet) {
     cents += n * prices.hardware[k];
   }
   return { sheets, boardFeet: bf, cents };
+}
+
+// A pie-cut corner base with a lazy Susan (frameless): square, `width` along each wall, its legs `depth` deep. Two sides close the ends of
+// the legs; the bottom is one L-shaped piece cut from a square; two backs meet in the corner (the second shorter by the first's thickness);
+// front and rear stretchers and toe kicks run along each leg; the front is a pie-cut pair of doors hinged together, one on each leg, that
+// turn with the Susan. No shelves: the Susan's two shelves are bought. The Susan's diameter is the usual size for the cabinet (28 in in a
+// 33 in corner, 32 in in a 36 in one; otherwise 4 in less than the width): a starting value to check against the maker's sheet.
+export const SUSAN_DIAMETERS = { 33: 28, 36: 32 };
+function buildSusanCorner(input, s) {
+  const W = input.width,
+    H = input.height ?? s.sizes.base.height,
+    D = input.depth ?? s.sizes.base.depth,
+    t = s.thickness,
+    bt = s.backThickness,
+    toe = s.toeKick,
+    profile = input.doorProfile ?? 'slab';
+  if (!(W >= 30 && W <= 42)) throw new Error(`A lazy Susan corner is 30 to 42 in along each wall, not ${W}"`);
+  if (!(D >= 18 && D < W - 9)) throw new Error('The corner legs must be at least 18 in deep and leave at least 9 in of front on each side');
+  const leg = W - D - t, // a leg's front, from its side panel to the inside corner
+    parts = [],
+    warnings = [],
+    hardware = { hinges: 0, shelfPins: 0, slidePairs: 0, pulls: 0, pocketScrews: 0, lazySusans: 1 };
+  parts.push(part('Side', H, D, t, { qty: 2, banding: H }));
+  parts.push(part('Bottom', W - bt, W - bt, t, { grain: 'none', banding: 2 * leg, note: 'L-shaped: cut the front corner out' }));
+  parts.push(part('Back', W - t, H - toe, bt, { material: 'back', grain: 'none' }));
+  parts.push(part('Back (second)', W - t - bt, H - toe, bt, { material: 'back', grain: 'none' }));
+  parts.push(part('Front stretcher', leg, s.stretcherWidth, t, { qty: 2 }));
+  parts.push(part('Rear stretcher', W - t - bt, s.stretcherWidth, t, { qty: 2 }));
+  parts.push(part('Toe kick', leg + s.toeKick, toe, t, { qty: 2 }));
+  // the pie-cut doors: one leaf on each leg, hinged to each other, so the pair folds into the corner
+  const dh = H - toe - 2 * s.reveal,
+    dw = leg + t - s.reveal - s.doorGap / 2;
+  if (profile === 'slab') parts.push(part('Door', dh, dw, t, { qty: 2, banding: 2 * (dh + dw) }));
+  else {
+    const F = s.doorFrameWidth;
+    parts.push(part('Door stile', dh, F, t, { qty: 4, material: 'hardwood' }));
+    parts.push(part('Door rail', dw - 2 * F + 2 * s.tongue, F, t, { qty: 4, material: 'hardwood' }));
+    if (profile === 'shaker')
+      parts.push(
+        part('Door panel', dh - 2 * F + 2 * (s.tongue - s.panelClearance), dw - 2 * F + 2 * (s.tongue - s.panelClearance), s.panelThickness, { qty: 2 }),
+      );
+  }
+  hardware.hinges = 2 * hingesFor(dh) + 2; // each leaf to its side, and the two leaves to each other
+  hardware.pulls = 1;
+  const diameter = SUSAN_DIAMETERS[W] ?? Math.floor((W - 4) / 2) * 2;
+  const glass =
+    profile === 'glass'
+      ? [
+          {
+            width: r16(dw - 2 * s.doorFrameWidth + 2 * (s.glassRabbet - s.glassClearance)),
+            height: r16(dh - 2 * s.doorFrameWidth + 2 * (s.glassRabbet - s.glassClearance)),
+            qty: 2,
+          },
+        ]
+      : [];
+  return {
+    type: 'corner',
+    construction: 'frameless',
+    width: W,
+    height: H,
+    depth: D,
+    parts,
+    hardware,
+    warnings,
+    frame: null,
+    glass,
+    doorProfile: profile,
+    drawerBox: null,
+    blind: null,
+    susan: { diameter },
+  };
 }

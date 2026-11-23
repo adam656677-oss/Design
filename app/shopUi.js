@@ -140,6 +140,29 @@ export function createShopUi(env) {
       run0 = f?.run,
       it = f?.item;
     if (!it || !isShopItem(it)) throw new Error('Select a shop-built cabinet to design it');
+    // a lazy Susan corner is built as it is (src/cabinets/custom.js): only how its pie-cut doors are made is a choice
+    if (it.corner?.kind === 'lazySusan') {
+      const cur = it.design?.doorProfile ?? 'slab',
+        r = await askForm(
+          `Design ${it.code ?? it.sku}`,
+          [
+            {
+              name: 'doorProfile',
+              label: 'Doors (a pie-cut pair)',
+              type: 'select',
+              value: cur,
+              options: [
+                ['slab', 'Slab'],
+                ['shaker', 'Shaker'],
+                ['glass', 'Glass'],
+              ],
+            },
+          ],
+          { ok: 'Apply' },
+        );
+      if (r) env.app.setDesign(run0.id, it.id, { construction: 'frameless', doors: 2, shelves: 0, doorProfile: r.doorProfile });
+      return;
+    }
     const d = effectiveDesign(it, env.app.shopSettings),
       count = (name, label, v, max, min = 0) => ({
         name,
