@@ -2368,6 +2368,33 @@ export function createArchUi(env) {
       toast('Click inside walls to mark them bearing (click again to unmark); outside walls always bear. Esc when done.');
       render();
     },
+    // a kitchen island or a peninsula: a free-standing run of base cabinets with its own counter (src/cabinets/island.js)
+    async addIsland() {
+      const r = await askForm(
+        'Island or peninsula',
+        [
+          {
+            name: 'kind',
+            label: 'Kind',
+            type: 'select',
+            value: 'island',
+            options: [
+              ['island', 'Island (free-standing)'],
+              ['peninsula', 'Peninsula (one end against a wall or cabinets)'],
+            ],
+          },
+          { name: 'length', label: 'Length of the cabinets', value: formatLength(6, units()) },
+          { name: 'overhang', label: 'Seating overhang at the back (in, 0 for none)', value: '15' },
+        ],
+        { ok: 'Then click where its middle goes' },
+      );
+      if (!r) return;
+      const lengthIn = feetToInches(parseLength(r.length, units()));
+      if (!(lengthIn >= 12)) throw new Error('Type a length of at least 1 ft');
+      ui.placing = { kind: 'islands', pts: [], props: { kind: r.kind, lengthIn, overhang: num(r.overhang) } };
+      toast('Click where the middle of the cabinets goes; turn it and size it in Properties, then add cabinets to it from the catalog');
+      render();
+    },
     async addPost() {
       const r = await askForm(
         'Posts and point loads',
@@ -2883,6 +2910,16 @@ export function createArchUi(env) {
       run2(() => app.toggleBearing(best.id));
       toast(app.arch.bearing?.[best.id] ? 'Marked bearing' : 'No longer marked bearing');
       render();
+      return;
+    }
+    if (pl.kind === 'islands') {
+      const q = snapPoint(w);
+      ui.placing = null;
+      run2(() => {
+        const id = app.addArch('islands', { ...pl.props, x: q.x, y: q.y, levelId: app.activeLevel });
+        sel('islands', id);
+        render();
+      });
       return;
     }
     if (pl.kind === 'loads') {
@@ -4436,6 +4473,114 @@ export function createArchUi(env) {
       ),
       ...messages(sp),
       del('structures', s.id),
+    ];
+  }
+  function islandProps(ip) {
+    const isl = ip.island,
+      upd = (c) => getApp().updateArch('islands', isl.id, c),
+      inch = (v) => feetToInches(len(v)),
+      run = getApp().view.runs.find((r) => r.island?.id === isl.id),
+      checks = getApp().view.warnings.filter((w) => w.startsWith(`${isl.name}:`));
+    return [
+      h('h3', {}, isl.name),
+      h(
+        'div',
+        { class: 'kv' },
+        ...field(
+          'Name',
+          input(isl.name, (v) => upd({ name: v }), 'Name'),
+        ),
+        ...field(
+          'Kind',
+          pick(
+            isl.kind,
+            [
+              ['island', 'Island'],
+              ['peninsula', 'Peninsula'],
+            ],
+            (v) => upd({ kind: v }),
+            'Kind',
+          ),
+        ),
+        ...field(
+          'Length of the cabinets',
+          input(fmt(inchesToFeet(isl.lengthIn)), (v) => upd({ lengthIn: inch(v) }), 'Length'),
+        ),
+        ...field(
+          'Depth of the cabinets',
+          input(fmt(inchesToFeet(isl.depthIn)), (v) => upd({ depthIn: inch(v) }), 'Depth'),
+        ),
+        ...field(
+          'Turn (degrees)',
+          input(String(isl.angle), (v) => upd({ angle: num(v) }), 'Turn'),
+        ),
+        ...field(
+          'Middle x',
+          input(fmt(isl.x), (v) => upd({ x: len(v) }), 'Middle x'),
+        ),
+        ...field(
+          'Middle y',
+          input(fmt(isl.y), (v) => upd({ y: len(v) }), 'Middle y'),
+        ),
+        ...field(
+          'Seating overhang (in)',
+          input(String(isl.overhang), (v) => upd({ overhang: num(v) }), 'Seating overhang'),
+        ),
+        ...field(
+          'Overhang at the ends (in)',
+          input(String(isl.endOverhang), (v) => upd({ endOverhang: num(v) }), 'End overhang'),
+        ),
+        ...field(
+          'Counter height',
+          pick(
+            isl.counterHeight,
+            [
+              [30, 'Table, 30 in'],
+              [36, 'Counter, 36 in'],
+              [42, 'Bar, 42 in'],
+            ],
+            (v) => upd({ counterHeight: num(v) }),
+            'Counter height',
+          ),
+        ),
+        ...field(
+          'Seats (blank: as many as fit)',
+          input(isl.seats < 0 ? '' : String(isl.seats), (v) => upd({ seats: v.trim() === '' ? -1 : num(v) }), 'Seats'),
+        ),
+        ...field(
+          'Cooks at once',
+          pick(
+            isl.cooks,
+            [
+              [1, 'One (42 in aisle)'],
+              [2, 'Two (48 in aisle)'],
+            ],
+            (v) => upd({ cooks: num(v) }),
+            'Cooks',
+          ),
+        ),
+        ...field(
+          'People walk behind the seats',
+          pick(
+            isl.walkBehind ? 'yes' : 'no',
+            [
+              ['no', 'No (36 in behind)'],
+              ['yes', 'Yes (44 in behind)'],
+            ],
+            (v) => upd({ walkBehind: v === 'yes' }),
+            'Walk behind',
+          ),
+        ),
+      ),
+      h('p', {}, `${ip.seats} seat${ip.seats === 1 ? '' : 's'}; ${run?.items.length ?? 0} cabinet${run?.items.length === 1 ? '' : 's'} on it.`),
+      h(
+        'p',
+        { class: 'muted' },
+        'Add cabinets to it as to a wall: pick one in the catalog and click on the island. Drag the counter to move it. The clearances are the NKBA guidelines as commonly quoted: starting values to confirm.',
+      ),
+      ...checks.map((t) => h('p', { class: 'warn' }, t.slice(isl.name.length + 2))),
+      ...messages(ip),
+      del('islands', isl.id),
     ];
   }
   function postProps(pp) {
@@ -6076,6 +6221,9 @@ export function createArchUi(env) {
     } else if (s.kind === 'structures') {
       const p = arch.structures.find((x) => x.structure.id === s.id);
       if (p) kids = structureProps(p);
+    } else if (s.kind === 'islands') {
+      const p = arch.islands.find((x) => x.island.id === s.id);
+      if (p) kids = islandProps(p);
     } else if (s.kind === 'loads') {
       const p = arch.loads.find((x) => x.post.id === s.id);
       if (p) kids = postProps(p);

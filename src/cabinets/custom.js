@@ -22,6 +22,18 @@ export const DEFAULTS = {
   hardwoodRoughThickness: 1,
   sheet: { width: 48, length: 96 },
   slideLengths: [9, 12, 15, 18, 21],
+  // five-piece doors: the tongue on each rail end and the panel groove are 3/8 in deep; the panel is 1/4 in and 1/16 in short of the groove
+  // bottoms all round, to move; glass sits in a 3/8 in rabbet with 1/16 in clearance each side. Starting values to confirm with the shop.
+  tongue: 0.375,
+  panelThickness: 0.25,
+  panelClearance: 0.0625,
+  glassRabbet: 0.375,
+  glassClearance: 0.0625,
+  // drawer boxes: side-mount slides need 1/2 in each side; undermount slides need the box about 5/8 in narrower than the opening in all
+  // (check the slide maker's sheet); the bottom sits in a 1/4 in groove. Starting values to confirm with the slide you buy.
+  sideMountClearance: 1,
+  underMountClearance: 0.625,
+  bottomGroove: 0.25,
   sizes: { base: { height: 34.5, depth: 24 }, wall: { height: 30, depth: 12 }, tall: { height: 84, depth: 24 } },
 };
 const r16 = (x) => Math.round(x * 16) / 16;
@@ -38,6 +50,12 @@ const part = (name, length, width, thickness, o = {}) => ({
 });
 const hingesFor = (h) => (h <= 40 ? 2 : h <= 60 ? 3 : 4);
 
+// input.doorProfile: 'slab' (one panel, edge banded), 'shaker' (hardwood stiles and rails round a 1/4 in plywood panel) or 'glass' (the same
+//   frame round a glass pane: the pane goes on the glass list, not the cut list).
+// input.drawerBox: { sides: 0.5 | 0.625 in, material: 'plywood' | 'hardwood', joinery: 'butt' (front and back between the sides) |
+//   'dovetail' (front and back run the full width), slide: 'side' | 'under' }.
+// input.blind: { width, side: 'left' | 'right' } a blind corner cabinet (frameless): a fixed panel covers `width` of the front on that side,
+//   where the next run's cabinets butt against it; the doors cover the rest.
 // input.falseFronts: heights of fixed front panels stacked above the drawers (no box, slides or pull).
 // input.mullions: { vertical, horizontal } bar counts inside every door; bars are solid hardwood.
 export function buildCabinet(input, overrides = {}) {
@@ -56,6 +74,20 @@ export function buildCabinet(input, overrides = {}) {
   if (!faceFrame && input.drawerOpenings) throw new Error('drawerOpenings applies to face-frame cabinets only');
   const drawers = (faceFrame ? input.drawerOpenings : input.drawerFronts) ?? [];
   const falseFronts = input.falseFronts ?? [];
+  const profile = input.doorProfile ?? 'slab';
+  if (!['slab', 'shaker', 'glass'].includes(profile)) throw new Error(`Unknown door profile: ${profile}`);
+  const box = { sides: 0.5, material: 'plywood', joinery: 'butt', slide: 'side', ...(input.drawerBox ?? {}) };
+  if (![0.5, 0.625].includes(box.sides)) throw new Error('Drawer box sides must be 1/2 or 5/8 in');
+  if (!['plywood', 'hardwood'].includes(box.material)) throw new Error('Drawer box material must be plywood or hardwood');
+  if (!['butt', 'dovetail'].includes(box.joinery)) throw new Error('Drawer box joinery must be butt or dovetail');
+  if (!['side', 'under'].includes(box.slide)) throw new Error('Drawer slides must be side-mount or undermount');
+  const blind = input.blind ?? null;
+  if (blind) {
+    if (faceFrame) throw new Error('A blind corner is built frameless here');
+    if (!['left', 'right'].includes(blind.side)) throw new Error('The blind side must be left or right');
+    if (!(blind.width > 0 && blind.width < width - 6)) throw new Error('The blind panel must leave at least 6 in of the front for a door');
+    if (!doors) throw new Error('A blind corner needs a door');
+  }
   const t = s.thickness,
     bt = s.backThickness;
   if (!(width > 0) || !(height > 0) || !(depth > 0)) throw new Error('Dimensions must be positive');
@@ -80,6 +112,7 @@ export function buildCabinet(input, overrides = {}) {
 
   const frontH = height - toe;
   const hardware = { hinges: 0, shelfPins: shelves * 4, slidePairs: 0, pulls: 0, pocketScrews: 0 };
+  const glass = []; // panes for glass doors, ordered from a glass shop: { width, height, qty }
   for (const h of drawers) if (!(h > 0)) throw new Error('Drawer height must be positive');
   for (const h of falseFronts) if (!(h > 0)) throw new Error('False front height must be positive');
 
@@ -87,7 +120,7 @@ export function buildCabinet(input, overrides = {}) {
     doorSizes = [],
     drawerSizes = [],
     falseSizes = [],
-    boxW = inner - 1;
+    boxW = inner - (box.slide === 'under' ? s.underMountClearance : s.sideMountClearance);
   if (faceFrame) {
     frame = buildFaceFrame({ type, width, height, doors, drawerOpenings: drawers, falseFronts, style: input.doorStyle }, { toeKick: s.toeKick, thickness: t });
     parts.push(...frame.parts.map((p) => ({ ...p, banding: 0 })));
@@ -96,7 +129,7 @@ export function buildCabinet(input, overrides = {}) {
     falseSizes = frame.falseFronts;
     hardware.pocketScrews = frame.pocketScrews;
     const drawerOpening = frame.openings.find((o) => o.kind === 'drawer');
-    if (drawerOpening) boxW = drawerOpening.width - 1;
+    if (drawerOpening) boxW = drawerOpening.width - (box.slide === 'under' ? s.underMountClearance : s.sideMountClearance);
   } else {
     const frontSum = drawers.reduce((a, b) => a + b, 0) + falseFronts.reduce((a, b) => a + b, 0);
     const nFronts = drawers.length + falseFronts.length;
@@ -105,8 +138,11 @@ export function buildCabinet(input, overrides = {}) {
     if (nFronts && !doors && frontSum + 2 * s.reveal + (nFronts - 1) * s.doorGap > frontH + 1e-9) throw new Error('Drawer fronts are taller than the opening');
     if (doors) {
       const h = nFronts ? doorH : frontH - 2 * s.reveal;
-      const w = (width - 2 * s.reveal - (doors - 1) * s.doorGap) / doors;
+      // a blind corner: the fixed panel takes its width on the blind side (no reveal there: the next cabinet butts against it) and a door gap
+      const span = blind ? width - blind.width - s.reveal - s.doorGap : width - 2 * s.reveal;
+      const w = (span - (doors - 1) * s.doorGap) / doors;
       doorSizes = Array.from({ length: doors }, () => ({ width: r16(w), height: r16(h) }));
+      if (blind) parts.push(part('Blind panel', h, blind.width, t, { banding: 2 * (h + blind.width) }));
     }
     drawerSizes = drawers.map((h) => ({ width: r16(width - 2 * s.reveal), height: h }));
     falseSizes = falseFronts.map((h) => ({ width: r16(width - 2 * s.reveal), height: h }));
@@ -119,7 +155,27 @@ export function buildCabinet(input, overrides = {}) {
       groups.set(k, { ...d, qty: (groups.get(k)?.qty ?? 0) + 1 });
     }
     for (const d of groups.values()) {
-      parts.push(part('Door', d.height, d.width, t, { qty: d.qty, banding: 2 * (d.height + d.width) }));
+      if (profile === 'slab') parts.push(part('Door', d.height, d.width, t, { qty: d.qty, banding: 2 * (d.height + d.width) }));
+      else {
+        // five-piece: stiles run the full height; rails fit between them with a tongue on each end; the panel or glass fills the frame
+        const F = s.doorFrameWidth,
+          iw = d.width - 2 * F,
+          ih = d.height - 2 * F;
+        if (!(iw > 1 && ih > 1)) throw new Error(`A ${d.width}" x ${d.height}" door is too small for a ${F}" frame`);
+        parts.push(part('Door stile', d.height, F, t, { qty: 2 * d.qty, material: 'hardwood' }));
+        parts.push(part('Door rail', iw + 2 * s.tongue, F, t, { qty: 2 * d.qty, material: 'hardwood' }));
+        if (profile === 'shaker')
+          parts.push(
+            part('Door panel', ih + 2 * (s.tongue - s.panelClearance), iw + 2 * (s.tongue - s.panelClearance), s.panelThickness, {
+              qty: d.qty,
+              grain: 'length',
+            }),
+          );
+        else {
+          const g = { width: r16(iw + 2 * (s.glassRabbet - s.glassClearance)), height: r16(ih + 2 * (s.glassRabbet - s.glassClearance)), qty: d.qty };
+          glass.push(g);
+        }
+      }
       if (d.width > s.maxDoorWidthWarn) warnings.push(`Door width ${d.width}" exceeds ${s.maxDoorWidthWarn}"`);
     }
     for (const d of doorSizes) hardware.hinges += hingesFor(d.height);
@@ -162,16 +218,19 @@ export function buildCabinet(input, overrides = {}) {
       const n = i + 1;
       const f = drawerSizes[i];
       parts.push(part(`Drawer front ${n}`, f.width, f.height, t, { banding: 2 * (f.width + f.height) }));
-      const boxH = Math.max(h - 1.5, 2);
-      parts.push(part(`Drawer ${n} side`, slide, boxH, 0.5, { qty: 2 }));
-      parts.push(part(`Drawer ${n} front/back`, boxW - 1, boxH, 0.5, { qty: 2 }));
-      parts.push(part(`Drawer ${n} bottom`, slide - 0.5, boxW - 0.5, bt, { material: 'back', grain: 'none' }));
-      hardware.slidePairs += 1;
+      const boxH = Math.max(h - 1.5, 2),
+        st = box.sides,
+        mat = box.material;
+      parts.push(part(`Drawer ${n} side`, slide, boxH, st, { qty: 2, material: mat }));
+      parts.push(part(`Drawer ${n} front/back`, box.joinery === 'dovetail' ? boxW : boxW - 2 * st, boxH, st, { qty: 2, material: mat }));
+      parts.push(part(`Drawer ${n} bottom`, slide - 2 * st + 2 * s.bottomGroove, boxW - 2 * st + 2 * s.bottomGroove, bt, { material: 'back', grain: 'none' }));
+      if (box.slide === 'under') hardware.underSlidePairs = (hardware.underSlidePairs ?? 0) + 1;
+      else hardware.slidePairs += 1;
       hardware.pulls += 1;
     });
     hardware.slideLength = slide;
   }
-  return { type, construction, width, height, depth, parts, hardware, warnings, frame };
+  return { type, construction, width, height, depth, parts, hardware, warnings, frame, glass, doorProfile: profile, drawerBox: box, blind };
 }
 
 export function cutList(cab) {

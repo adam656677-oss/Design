@@ -1394,7 +1394,7 @@ export function buildSheets(
       pair
         .map(
           ({ run, n }) =>
-            `<div class="sh-elev"><h3>Wall ${n} · ${esc(formatLength(inchesToFeet(run.lengthIn), units))}</h3>${elevationSvg(run, { scale: 3.2, margin: 24 })}</div>`,
+            `<div class="sh-elev"><h3>${run.island ? esc(run.island.name) : `Wall ${n}`} · ${esc(formatLength(inchesToFeet(run.lengthIn), units))}</h3>${elevationSvg(run, { scale: 3.2, margin: 24 })}</div>`,
         )
         .join(''),
     ),
@@ -1417,7 +1417,7 @@ export function buildSheets(
     if (sf) {
       for (const t of sf.tops)
         lines.push([
-          `Countertop, ${t.kind === 'L' ? 'L-shaped, walls ' : 'wall '}${t.walls.join(' + ')}`,
+          `Countertop, ${t.island ?? `${t.kind === 'L' ? 'L-shaped, walls ' : 'wall '}${t.walls.join(' + ')}`}`,
           `${t.areaSqFt.toFixed(1)} sq ft`,
           t.cutouts.length ? `${t.cutouts.length} cutout${t.cutouts.length > 1 ? 's' : ''}` : '',
         ]);
@@ -1449,6 +1449,7 @@ export function buildSheets(
           ['Edge banding', `${inchesToFeet(t.bandingIn).toFixed(1)} ft`, ''],
           ...cl.hardware.map((x) => [x.label, x.qty, '']),
           ...cl.fasteners.map((x) => [x.label, x.qty, '']),
+          ...(cl.glass ?? []).map((g) => [`Glass ${fmtIn(g.width)} x ${fmtIn(g.height)} in (${g.marks.join(', ')})`, g.qty, '']),
         ],
         { right: [1, 2] },
       )}

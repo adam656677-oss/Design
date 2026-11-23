@@ -25,6 +25,7 @@ import { planTrusses } from './trusses.js';
 import { planRoofTrim } from './roofTrim.js';
 import { normalizeWallTypes, wallTypeById, studOfType } from './wallTypes.js';
 import { normalizeFurniture, planFurniture } from '../furniture/furniture.js';
+import { normalizeIsland, planIsland } from '../cabinets/island.js';
 import { furnitureClearances } from '../furniture/clearance.js';
 import { normalizePlay, planPlay, normalizeSurfacing, planSurfacing, playgroundChecks } from '../playground/playground.js';
 import { normalizeRoute, planRoute, accessibilityChecks } from '../playground/access.js';
@@ -81,6 +82,7 @@ export const ARCH_KINDS = {
   skylights: { normalize: normalizeSkylight, plan: (d) => planSkylight(d, []), label: 'Skylight' },
   retainingWalls: { normalize: normalizeRetainingWall, plan: (d) => planRetainingWall(d), label: 'Retaining wall' },
   furniture: { normalize: normalizeFurniture, plan: planFurniture, label: 'Furniture' },
+  islands: { normalize: normalizeIsland, plan: planIsland, label: 'Island' },
   play: { normalize: normalizePlay, plan: planPlay, label: 'Play equipment' },
   surfacing: { normalize: normalizeSurfacing, plan: planSurfacing, label: 'Surfacing' },
   playRoutes: { normalize: normalizeRoute, plan: planRoute, label: 'Accessible route' },
@@ -242,6 +244,7 @@ export function buildArch(arch, levels = [], project = {}) {
     out.notes.push(...bc.notes.map((t) => `Water: ${t}`), ...out.water.flatMap((w) => w.notes.map((t) => `Water: ${t}`)));
   }
   out.furniture = Object.values(arch.furniture ?? {}).map((x) => planFurniture(x));
+  out.islands = Object.values(arch.islands ?? {}).map((x) => planIsland(x));
   // playground equipment and protective surfacing, checked against the CPSC Public Playground Safety Handbook (src/playground/playground.js)
   out.play = Object.values(arch.play ?? {}).map((x) => planPlay(x));
   out.surfacing = Object.values(arch.surfacing ?? {}).map((x) => planSurfacing(x));

@@ -124,6 +124,22 @@ export function buildRoomSurfaces(runs, settings) {
         cutouts,
       },
     );
+    // an island or peninsula: its own overhangs (ends, front, the seating overhang at the back), and no wall to run to
+    const isl = run.island;
+    if (isl)
+      for (const seg of top.segments) {
+        const on = real.filter((i) => i.u < seg.u1 + EPS && i.u + i.width > seg.u0 - EPS),
+          lo = Math.min(...on.map((i) => i.u)),
+          hi = Math.max(...on.map((i) => i.u + i.width));
+        seg.u0 = isl.kind === 'peninsula' && lo <= s.maxFiller + EPS ? 0 : lo - isl.endOverhang;
+        seg.u1 = hi + isl.endOverhang;
+        seg.pieces[0].u0 = seg.u0;
+        seg.pieces[seg.pieces.length - 1].u1 = seg.u1;
+        seg.lengthIn = seg.u1 - seg.u0;
+        seg.depthIn = Math.max(...on.map((i) => i.depth)) + isl.frontOverhang + isl.overhang;
+        seg.backV = -isl.overhang;
+        seg.backsplashLengthIn = 0;
+      }
     // the cabinets of the next wall only carry a top across to the corner; a stretch made of nothing else is not a top
     const carriers = [...real, ...fillers];
     top.segments = top.segments.filter((seg) => carriers.some((c) => c.u < seg.u1 - EPS && c.u + c.width > seg.u0 + EPS));
@@ -184,7 +200,8 @@ export function buildRoomSurfaces(runs, settings) {
       runIds = new Set();
     for (const e of list) {
       const { run, seg } = e,
-        D = seg.depthIn,
+        B = seg.backV ?? 0, // an island's top starts behind its cabinets, over the seats
+        D = seg.depthIn + B,
         endJoin = joinAtEnd.get(e.k),
         startJoin = joinAtStart.get(e.k);
       runIds.add(run.id);
@@ -197,13 +214,13 @@ export function buildRoomSurfaces(runs, settings) {
         let pts;
         if (s.seam === 'miter') {
           pts = [
-            { u: startCut ? pc.u0 : pc.u0, v: 0 },
-            { u: pc.u1, v: 0 },
+            { u: startCut ? pc.u0 : pc.u0, v: B },
+            { u: pc.u1, v: B },
           ];
           // wall-side corner stays; the front corner moves in by the other top's depth
           pts = [
-            { u: pc.u0, v: 0 },
-            { u: pc.u1, v: 0 },
+            { u: pc.u0, v: B },
+            { u: pc.u1, v: B },
             { u: endCut ? pc.u1 - endJoin.otherDepth : pc.u1, v: D },
             { u: startCut ? pc.u0 + startJoin.otherDepth : pc.u0, v: D },
           ];
@@ -212,8 +229,8 @@ export function buildRoomSurfaces(runs, settings) {
           const a0 = startCut && !startJoin.primary ? pc.u0 + startJoin.otherDepth : pc.u0;
           const a1 = endCut && !endJoin.primary ? pc.u1 - endJoin.otherDepth : pc.u1;
           pts = [
-            { u: a0, v: 0 },
-            { u: a1, v: 0 },
+            { u: a0, v: B },
+            { u: a1, v: B },
             { u: a1, v: D },
             { u: a0, v: D },
           ];
@@ -277,6 +294,7 @@ export function buildRoomSurfaces(runs, settings) {
     tops.push({
       id: `top-${tops.length + 1}`,
       kind: joined ? 'L' : 'straight',
+      island: list[0].run.island?.name ?? null, // an island's or peninsula's top is named for it, not a wall
       runIds: [...runIds],
       walls: [...runIds].map((id) => wallNo.get(id)),
       legs: list.map((e) => ({ runId: e.run.id, wall: wallNo.get(e.run.id), u0: e.seg.u0, u1: e.seg.u1, lengthIn: e.seg.lengthIn, depthIn: e.seg.depthIn })),
@@ -294,6 +312,7 @@ export function buildRoomSurfaces(runs, settings) {
   // 4. backsplash behind each run's tops
   if (s.backsplash.style !== 'none')
     for (const { run, top } of built.values()) {
+      if (run.island) continue; // an island has no wall behind it
       const bs = backsplashZones(run, top.segments, {
         counterHeight: s.counterHeight,
         style: s.backsplash.style,

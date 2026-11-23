@@ -168,6 +168,7 @@ export const TABS = [
         items: [
           { id: 'addItem', label: 'Cabinet', icon: 'cabinet', when: 'canAdd' },
           { id: 'kitchenLayout', label: 'Kitchen layout', icon: 'counter', when: 'hasRooms' },
+          { id: 'addIsland', label: 'Island', icon: 'counter', when: 'hasRooms' },
           { id: 'addFurniture', label: 'Furniture', icon: 'sofa' },
         ],
       },
@@ -201,6 +202,7 @@ export const TABS = [
         items: [
           { id: 'addPhoto', label: 'Add photo', icon: 'plan' },
           { id: 'calibratePhoto', label: 'Set scale', icon: 'ruler', when: 'hasPhoto' },
+          { id: 'straightenPhoto', label: 'Straighten', icon: 'plan', when: 'hasPhoto' },
           { id: 'photoSettings', label: 'Photo', icon: 'elev', when: 'hasPhoto' },
           { id: 'traceWalls', label: 'Trace walls', icon: 'draw', when: 'hasPhoto' },
         ],
@@ -390,6 +392,7 @@ export const TABS = [
         items: [
           { id: 'addItem', label: 'Add to run', icon: 'cabinet', when: 'canAdd' },
           { id: 'kitchenLayout', label: 'Kitchen layout', icon: 'counter', when: 'hasRooms' },
+          { id: 'addIsland', label: 'Island or peninsula', icon: 'counter', when: 'hasRooms' },
         ],
       },
       {
