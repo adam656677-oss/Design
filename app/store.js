@@ -46,6 +46,7 @@ import { stackLevels, nextElevation, basementElevation, splitElevation, normaliz
 import { buildArchNodes } from '../src/arch/archMesh.js';
 import { installProblems } from '../src/cabinets/installChecks.js';
 import { doorSwingProblems, aisleProblems } from '../src/cabinets/doorChecks.js';
+import { kitchenWorkProblems } from '../src/cabinets/workTriangle.js';
 import { applianceProblems } from '../src/cabinets/applianceCheck.js';
 import { buildProjectCutList, normalizeShop, isShopItem, normalizeDesign, shopInput } from '../src/cabinets/shopCutList.js';
 import { buildManufacturing } from '../src/cabinets/manufacturing.js';
@@ -58,6 +59,32 @@ import { autoDimensions, AUTO_NAME } from '../src/arch/autoDims.js';
 import { arcPoints } from '../src/core/arcWalls.js';
 import { normalizeRevisions, normalizeLayerSets } from '../src/arch/annotations.js';
 // the outline an object covers on the plan: a furniture piece's footprint (it is placed by its corner), else its own points
+// the work triangle and the counter beside the sink and range (src/cabinets/workTriangle.js), one kitchen per level
+function kitchenChecks(doc, runs) {
+  const first = doc.project.levels[0]?.id,
+    levelOfRun = (r) => doc.project.walls[r.wallId]?.level ?? first,
+    pieces = Object.values(doc.arch?.furniture ?? {}).map((f) => {
+      const fp = ARCH_KINDS.furniture.plan(f).footprint ?? [];
+      return {
+        template: f.template,
+        level: f.levelId || first,
+        footprint: fp,
+        x: fp.reduce((a, q) => a + q.x, 0) / (fp.length || 1),
+        y: fp.reduce((a, q) => a + q.y, 0) / (fp.length || 1),
+      };
+    });
+  return [...new Set(runs.map(levelOfRun))].flatMap((lv) => {
+    const mine = pieces.filter((p) => p.level === lv && p.footprint.length),
+      ranges = mine.filter((p) => p.template === 'range'),
+      fridges = mine.filter((p) => p.template === 'refrigerator');
+    // only a kitchen is checked: a level with a range or a refrigerator (so a bathroom vanity is not judged as a kitchen sink)
+    if (!ranges.length && !fridges.length) return [];
+    return kitchenWorkProblems(
+      runs.filter((r) => levelOfRun(r) === lv),
+      { ranges, fridges, underCounter: mine.filter((p) => p.template === 'dishwasher') },
+    ).problems;
+  });
+}
 const footprintOf = (kind, obj) => (kind === 'furniture' ? (ARCH_KINDS.furniture.plan(obj).footprint ?? itemPoints(obj)) : itemPoints(obj));
 // after a mirror or turn, a piece placed by its corner is shifted so the middle of its footprint lands where the transform puts it
 function settle(kind, before, after, t) {
@@ -138,6 +165,7 @@ export function deriveView(doc, catalog) {
     ...doorSwingProblems(runs),
     ...aisleProblems(runs),
     ...applianceProblems(runs),
+    ...kitchenChecks(doc, runs),
     ...installProblems(runs, { ceilings: new Map(runs.map((r) => [r.id, feetToInches(doc.project.walls[r.wallId]?.height ?? WALL_HEIGHT)])) }),
   );
   // nothing may stand taller than its wall

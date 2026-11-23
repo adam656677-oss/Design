@@ -170,22 +170,7 @@ export function planKitchen({ runs, catalog, dimValues, choose = {} }) {
       take(main, a, w);
     }
   }
-  // 2. range: on the second run when there is one, else on the main run as far from the sink as the counter allows
-  if (want.range) {
-    const w = KITCHEN.range,
-      r = runs[1] ?? main;
-    const s = widest(r),
-      c =
-        r === main && sinkAt ? (sinkAt.a + sinkAt.w / 2 < (s.a + s.b) / 2 ? s.b - (len(s) - w) / 3 - w / 2 : s.a + (len(s) - w) / 3 + w / 2) : (s.a + s.b) / 2;
-    const a = near0(r, w, c);
-    if (a === null) notes.push('No room for a range');
-    else {
-      appliances.push({ runId: r.id, template: 'range', u: a, width: w });
-      take(r, a, w);
-      take(r, a, w, upper); // the hood goes there, not a wall cabinet
-    }
-  }
-  // 3. refrigerator at the free end of the last run (away from the corner), or the end of the main run farthest from the sink
+  // 2. refrigerator at the free end of the last run (away from the corner), or the end of the main run farthest from the sink
   if (want.fridge) {
     const w = KITCHEN.fridge,
       r = runs.at(-1),
@@ -202,6 +187,22 @@ export function planKitchen({ runs, catalog, dimValues, choose = {} }) {
       appliances.push({ runId: r.id, template: 'refrigerator', u: a, width: w });
       take(r, a, w);
       take(r, a, w, upper);
+    }
+  }
+  // 3. range: on the second run when there is one, else on the main run as far from the sink as the counter allows; placed after the
+  // refrigerator so it lands in the counter that is left and keeps counter on both sides (not hard against the refrigerator)
+  if (want.range) {
+    const w = KITCHEN.range,
+      r = runs[1] ?? main;
+    const s = widest(r),
+      c =
+        r === main && sinkAt ? (sinkAt.a + sinkAt.w / 2 < (s.a + s.b) / 2 ? s.b - (len(s) - w) / 3 - w / 2 : s.a + (len(s) - w) / 3 + w / 2) : (s.a + s.b) / 2;
+    const a = near0(r, w, c);
+    if (a === null) notes.push('No room for a range');
+    else {
+      appliances.push({ runId: r.id, template: 'range', u: a, width: w });
+      take(r, a, w);
+      take(r, a, w, upper); // the hood goes there, not a wall cabinet
     }
   }
   // 4. fill the rest: from each open stretch's start, the widest cabinet that leaves either nothing or room for another; what is left over is a filler gap
