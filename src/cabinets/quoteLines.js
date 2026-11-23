@@ -3,7 +3,9 @@
 // totals: subtotal, markup, discount, tax. Money is integer cents; every step is rounded to a cent, in this order: markup on the subtotal, discount on
 // subtotal plus markup, tax on what is left after the discount.
 import { inchesToFeet } from '../core/scale.js';
-export const QUOTE_DEFAULTS = { company: '', contact: '', customer: '', markupPct: 0, discountPct: 0, taxPct: 0, notes: '' };
+export const QUOTE_DEFAULTS = { company: '', contact: '', customer: '', markupPct: 0, discountPct: 0, taxPct: 0, notes: '', logo: '' };
+// a company logo: a PNG or JPEG as a data URL, no larger than this many characters (about 200 KB of picture); SVG is not taken (it can carry script)
+export const LOGO_MAX = 280000;
 
 export function normalizeQuote(input = {}) {
   const q = { ...QUOTE_DEFAULTS, ...input };
@@ -17,6 +19,7 @@ export function normalizeQuote(input = {}) {
   q.contact = String(q.contact).slice(0, 200);
   q.customer = String(q.customer).slice(0, 120);
   q.notes = String(q.notes).slice(0, 2000);
+  q.logo = typeof q.logo === 'string' && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(q.logo) && q.logo.length <= LOGO_MAX ? q.logo : '';
   return q;
 }
 

@@ -3038,3 +3038,36 @@ svg .comment-pin.selected path {
 .comment-reply {
   margin-left: 12px;
 }
+
+/* logo and part labels on the sheets */
+.sheet .sh-logo {
+  max-height: 0.9in;
+  max-width: 2.5in;
+  display: block;
+  margin: 0 0 8px;
+}
+.sheet .sh-foot-logo {
+  height: 0.22in;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.sheet .sh-labels {
+  display: grid;
+  grid-template-columns: repeat(4, 2.4in);
+  grid-auto-rows: 1.2in;
+  gap: 0.1in;
+}
+.sheet .sh-label {
+  border: 1px dashed #999;
+  padding: 4px 6px;
+  font-size: calc(11px * var(--k, 1));
+  line-height: 1.35;
+  overflow: hidden;
+}
+.sheet .sh-label .n {
+  float: right;
+  color: #555;
+}
+.sheet .sh-label .m {
+  color: #444;
+}

@@ -1123,6 +1123,16 @@ export function createArchUi(env) {
             hint: 'A plan that does not fit the sheet at this scale is drawn to fit, and the sheet says so',
           },
           {
+            name: 'labels',
+            label: 'Part labels for the shop',
+            type: 'select',
+            value: cur.labels ? 'yes' : 'no',
+            options: [
+              ['no', 'No'],
+              ['yes', 'Yes: a label for every part of the shop-built cabinets'],
+            ],
+          },
+          {
             name: 'planView',
             label: 'Floor plan sheets show',
             type: 'select',
@@ -1146,7 +1156,7 @@ export function createArchUi(env) {
         { ok: 'Apply' },
       );
       if (!r) return;
-      app.setSheetSetup({ paper: r.paper, scale: r.scale, walls: r.walls, planView: r.planView });
+      app.setSheetSetup({ paper: r.paper, scale: r.scale, walls: r.walls, planView: r.planView, labels: r.labels === 'yes' });
       toast(`Sheets are ${PAPERS[r.paper].label}, floor plans at ${SCALES[r.scale].label}. Open Presentation > Sheets to see them.`);
       render();
     },
