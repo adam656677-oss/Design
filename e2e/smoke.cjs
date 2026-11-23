@@ -15,7 +15,10 @@ const ok = (c, m) => {
 (async () => {
   const server = spawn(process.execPath, ['serve.mjs'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
   await new Promise((r) => setTimeout(r, 700));
-  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const b = await chromium.launch({
+    channel: 'chromium',
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  });
   // a command can live on a different ribbon tab than when a check was written: clicking [data-cmd=x] first opens the tab that holds x
   const autoTab = (pg) => {
     const click = pg.click.bind(pg);

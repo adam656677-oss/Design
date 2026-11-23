@@ -59,6 +59,7 @@ export function clientViewerHtml({ name = 'Project', nodes, threeSrc, orbitSrc, 
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(name)} - 3D view</title>
 ${sheetCss ? `<style>${sheetCss.replace(/<\/style/gi, '<\\/style')}</style>` : ''}
